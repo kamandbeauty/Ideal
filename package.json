@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && vite build && node scripts/pwa-build.mjs",
     "android:sync": "npm run build && cap sync android",
     "android:open": "cap open android",
     "test": "node tests/accounting.mjs && node tests/facilities.mjs && node tests/building-isolation.mjs && node tests/detailed-billing.mjs && node tests/cash-management.mjs",

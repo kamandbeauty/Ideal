@@ -1,5 +1,6 @@
 import {ArrowLeft,Building2,Home,ShieldCheck,UsersRound} from 'lucide-react';
 import './role-choice.css';
+import PwaInstallHelp from './PwaInstallHelp';
 type Role='manager'|'resident';
 
 export default function RoleChoice({onChoose}:{onChoose:(role:Role)=>void}){
@@ -16,6 +17,7 @@ export default function RoleChoice({onChoose}:{onChoose:(role:Role)=>void}){
      <span className="role-tile-icon"><Home size={31}/></span><span className="role-tile-title">از اهالی ساختمان</span><small>مشاهده صورتحساب و پرداخت‌ها</small><ArrowLeft className="role-arrow" size={19}/>
     </button>
    </div>
+   <PwaInstallHelp/>
    <small className="role-explanation"><ShieldCheck size={18}/> انتخاب نقش فقط مسیر ورود را تعیین می‌کند؛ دسترسی‌ها پس از ورود بررسی می‌شوند.</small>
   </div>
  </main>;
