@@ -303,7 +303,7 @@ func go_back() -> bool:
 			menus.show_main()
 	elif menus.screen == "arsenal":
 		menus.show_campaign()
-	elif menus.screen == "campaign":
+	elif menus.screen == "campaign" or menus.screen == "story":
 		menus.show_main()
 	elif menus.screen == "loading":
 		return true
