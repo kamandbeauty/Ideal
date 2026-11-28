@@ -392,7 +392,11 @@ func _zone(node: Control, rect: Rect2, element_name: String = "") -> void:
 
 func _plate() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.box(Color(0.025, 0.022, 0.019, 0.91), Color(0.68, 0.49, 0.27, 0.9), 2, 2, 14))
+	var style := UITheme.box(Color(0.025, 0.052, 0.070, 0.95), Color(0.29, 0.59, 0.66, 0.83), 16, 2, 18)
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.48)
+	style.shadow_size = 8
+	style.shadow_offset = Vector2(0.0, 4.0)
+	panel.add_theme_stylebox_override("panel", style)
 	return panel
 
 
@@ -404,12 +408,18 @@ func _column() -> VBoxContainer:
 
 func _build_main() -> void:
 	_background("res://assets/textures/branding/tehran_main.jpg")
+	var action_panel := _plate()
+	action_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone(action_panel, Rect2(0.60, 0.015, 0.39, 0.91), "MainActionPanel")
+	var balance_panel := _plate()
+	balance_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone(balance_panel, Rect2(0.005, 0.008, 0.26, 0.087), "MainWalletPanel")
 	var title := UITheme.outline(_heading("LAST WALL", 68, UITheme.TEXT), 5)
 	title.add_theme_font_override("font", load("res://assets/fonts/Rajdhani-SemiBold.ttf"))
-	_zone(title, Rect2(0.61, 0.01, 0.36, 0.12), "MainTitle")
+	_zone(title, Rect2(0.62, 0.045, 0.35, 0.13), "MainTitle")
 	var buttons := _column()
 	buttons.add_theme_constant_override("separation", 12)
-	_zone(buttons, Rect2(0.68, 0.23, 0.29, 0.62), "MainActions")
+	_zone(buttons, Rect2(0.64, 0.22, 0.31, 0.64), "MainActions")
 	play_button = UITheme.button(Loc.t("play"), show_campaign, "accent", "ui_start")
 	play_button.name = "MainPlay"
 	buttons.add_child(play_button)
@@ -418,7 +428,7 @@ func _build_main() -> void:
 	for button: Button in buttons.get_children():
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	var balance := _heading(Loc.t("coin_balance", [Loc.number(int(Profile.data.economy.coins))]), 22, UITheme.AMBER, false)
-	_zone(balance, Rect2(0.01, 0.01, 0.30, 0.06), "MainBalance")
+	_zone(balance, Rect2(0.025, 0.019, 0.23, 0.064), "MainBalance")
 	var tagline := _column()
 	_zone(tagline, Rect2(0.01, 0.70, 0.48, 0.10), "MainTagline")
 	tagline.add_child(UITheme.outline(_text(Loc.t("subtitle"), 19, UITheme.AMBER, false), 3))
@@ -488,6 +498,8 @@ func _build_campaign() -> void:
 	stage_brief = _text(stage_brief_for(stage), 21, UITheme.TEXT)
 	details.add_child(stage_brief)
 	details.add_child(UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start"))
+	# Immediately highlight the current district and display its three stage buttons.
+	_select_district(Campaign.district(stage), map_art)
 
 
 func _select_district(district: int, map_art: TextureRect) -> void:
