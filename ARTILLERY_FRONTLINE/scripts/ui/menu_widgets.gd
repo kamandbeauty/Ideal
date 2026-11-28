@@ -170,7 +170,7 @@ class Choices:
 	var content_bottom: float = 4.0
 	var allow_reselect: bool = false
 	var accent: Color = UITheme.AMBER
-	var corner_radius: int = 6
+	var corner_radius: int = 12
 
 	func _init(labels: Array = [], start: int = 0, icons: Array = [], wrap_after: int = 0) -> void:
 		# One row unless the caller asks to wrap (the title's five guns).
@@ -211,14 +211,14 @@ class Choices:
 		for place: int in buttons.size():
 			var button: Button = buttons[place]
 			var lit: bool = place == index
-			var back: Color = Color(0.22, 0.15, 0.07, 0.98) if lit else Color(0.075, 0.08, 0.082, 0.97)
-			var rim: Color = accent.lightened(0.15) if lit else Color(0.49, 0.43, 0.34, 0.85)
+			var back: Color = Color(0.27, 0.185, 0.06, 0.99) if lit else Color(0.045, 0.085, 0.105, 0.97)
+			var rim: Color = accent.lightened(0.15) if lit else Color(0.30, 0.52, 0.56, 0.85)
 			var ink: Color = accent.lightened(0.5) if lit else UITheme.TEXT
 			if locked.has(place):
 				back = Color(0.085, 0.088, 0.092, 0.8)
 				rim = Color(0.34, 0.33, 0.3, 0.5)
 				ink = Color(UITheme.MUTED, 0.55)
-			UITheme.trim_button(button, Color(accent, 0.9 if lit else 0.45))
+			UITheme.trim_button(button, Color(accent if lit else UITheme.TEAL, 0.9 if lit else 0.45))
 			for key: String in ["normal", "hover", "pressed", "disabled"]:
 				var state_back: Color = back
 				var state_rim: Color = rim
