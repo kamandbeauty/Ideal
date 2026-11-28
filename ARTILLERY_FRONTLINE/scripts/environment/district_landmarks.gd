@@ -62,6 +62,7 @@ func build(district: int) -> void:
 				_box(Vector3(side * 38, 29, -101.5), Vector3(4, 11, 1), steel)
 
 	_build_details(district)
+	_build_skyline_accents(district)
 
 
 ## Shared unit-box batches: windows, metalwork and pale fittings. These add
@@ -122,6 +123,42 @@ func _build_details(district: int) -> void:
 	_batch_details("DistrictWindows", panes, _plain(Color(0.07, 0.10, 0.11)))
 	_batch_details("DistrictMetalwork", trim, steel)
 	_batch_details("DistrictFittings", fittings, _plain(Color(0.54, 0.51, 0.42)))
+
+
+## Decorative roofline accents reuse a small number of batches and materials.
+## They sit on existing distant buildings, have no collision and do not change level layout.
+func _build_skyline_accents(district: int) -> void:
+	var metal_trim: Array[Transform3D] = []
+	var stone_trim: Array[Transform3D] = []
+	for side: int in [-1, 1]:
+		match district:
+			3:
+				for offset: float in [-6.0, 0.0, 6.0]:
+					_detail(metal_trim, Vector3(side * 39 + offset, 24.8, -111), Vector3(3.5, 1.1, 4.8))
+				_detail(stone_trim, Vector3(side * 39, 23.7, -100.2), Vector3(21.5, 0.7, 0.6))
+			4:
+				_detail(stone_trim, Vector3(side * 38, 19.7, -90.6), Vector3(25.6, 0.4, 0.6))
+				for col: int in 5:
+					_detail(stone_trim, Vector3(side * 38 + (col - 2) * 4.7, 18.1, -90.5), Vector3(0.55, 1.5, 0.4))
+			5:
+				for z: float in [-124.0, -116.0, -108.0, -100.0, -94.0]:
+					_detail(metal_trim, Vector3(side * 37, 19.25, z), Vector3(22, 0.35, 0.35))
+			6:
+				_detail(metal_trim, Vector3(side * 41, 71.6, -120), Vector3(10.0, 3.0, 10.5))
+				_detail(stone_trim, Vector3(side * 41, 69.9, -109.65), Vector3(17.4, 0.5, 0.6))
+			7:
+				_detail(metal_trim, Vector3(side * 43, 62.2, -115), Vector3(14.6, 0.5, 2.6))
+				_detail(metal_trim, Vector3(side * 43, 55.8, -115), Vector3(14.4, 0.35, 2.5))
+			8:
+				_detail(metal_trim, Vector3(side * 40, 30.2, -110), Vector3(20.5, 0.35, 3.2))
+				for x_offset: float in [-8.0, -4.0, 0.0, 4.0, 8.0]:
+					_detail(metal_trim, Vector3(side * 40 + x_offset, 31.0, -108.7), Vector3(0.15, 1.5, 0.15))
+			9:
+				_detail(stone_trim, Vector3(side * 38, 44.1, -101.4), Vector3(24.3, 0.8, 0.8))
+				for offset: float in [-8.0, 0.0, 8.0]:
+					_detail(stone_trim, Vector3(side * 38 + offset, 50.1, -101), Vector3(4.5, 0.55, 4.5))
+	_batch_details("SkylineMetalAccents", metal_trim, steel)
+	_batch_details("SkylineStoneAccents", stone_trim, concrete)
 
 
 func _detail(items: Array[Transform3D], at: Vector3, dimensions: Vector3) -> void:
