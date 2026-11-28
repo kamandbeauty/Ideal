@@ -10,14 +10,15 @@ extends RefCounted
 ## text is 2.2 mm, about 14 sp.
 
 const INK := Color(0.035, 0.04, 0.045, 0.95)
-const PANEL := Color(0.055, 0.06, 0.065, 0.92)
-const PLATE := Color(0.13, 0.135, 0.14, 0.95)
+const PANEL := Color(0.032, 0.056, 0.070, 0.94)
+const PLATE := Color(0.085, 0.115, 0.13, 0.96)
 ## Backing of HUD read-outs: dark enough to carry text over a sunlit wall, thin enough to see through.
 const HUD_PLATE := Color(0.025, 0.03, 0.035, 0.6)
-const LINE := Color(0.62, 0.58, 0.49, 0.55)
+const LINE := Color(0.50, 0.70, 0.76, 0.44)
 const TEXT := Color(0.96, 0.94, 0.88)
 const MUTED := Color(0.76, 0.74, 0.68)
-const AMBER := Color(0.98, 0.7, 0.2)
+const AMBER := Color(1.0, 0.74, 0.24)
+const TEAL := Color(0.35, 0.84, 0.88)
 const RED := Color(0.94, 0.25, 0.18)
 const GREEN := Color(0.56, 0.82, 0.46)
 const FONT_DIR: String = "res://assets/fonts/"
@@ -71,12 +72,12 @@ static func box(background: Color, border: Color = LINE, radius: int = 8, width:
 
 ## One restrained, layered metal plate shared by every menu button and card.
 ## Borders, margins and shadows never change the size of the touch target.
-static func button_plate(background: Color, border: Color, padding: int = 24, radius: int = 4) -> StyleBoxFlat:
-	var style: StyleBoxFlat = box(background, border, radius, 1, padding)
-	style.border_width_bottom = 2
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	style.shadow_size = 3
-	style.shadow_offset = Vector2(0, 3)
+static func button_plate(background: Color, border: Color, padding: int = 24, radius: int = 12) -> StyleBoxFlat:
+	var style: StyleBoxFlat = box(background, border, radius, 2, padding)
+	style.border_width_bottom = 3
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.62)
+	style.shadow_size = 6
+	style.shadow_offset = Vector2(0, 4)
 	return style
 
 
@@ -103,8 +104,12 @@ class ButtonTrim:
 		var w: float = size.x
 		var h: float = size.y
 		var edge := Color(color.r, color.g, color.b, color.a * 0.72)
-		var glint := Color(1.0, 0.91, 0.76, 0.12)
-		draw_line(Vector2(12, 5), Vector2(w - 12, 5), glint, 1.0)
+		var glint := Color(1.0, 0.96, 0.85, 0.17)
+		draw_line(Vector2(18, 7), Vector2(w - 18, 7), glint, 1.0, true)
+		# Restrained graphic accents along the lower edge keep the label clear.
+		var bar: float = minf(w * 0.28, 76.0)
+		draw_rect(Rect2((w - bar) * 0.5, h - 7.0, bar, 2.0), edge)
+		draw_colored_polygon(PackedVector2Array([Vector2(2, h - 18), Vector2(18, h - 2), Vector2(2, h - 2)]), Color(color.r, color.g, color.b, color.a * 0.16))
 		for side: float in [1.0, -1.0]:
 			var x: float = 7.0 if side > 0.0 else w - 7.0
 			draw_line(Vector2(x, 9), Vector2(x + side * 12.0, 9), edge, 2.0)
@@ -132,9 +137,9 @@ static func theme() -> Theme:
 	shared.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.75))
 	shared.set_constant("shadow_offset_x", "Label", 1)
 	shared.set_constant("shadow_offset_y", "Label", 2)
-	shared.set_stylebox("normal", "Button", button_plate(Color(0.075, 0.08, 0.082, 0.97), Color(0.49, 0.43, 0.34, 0.85)))
-	shared.set_stylebox("hover", "Button", button_plate(Color(0.15, 0.135, 0.11, 0.98), AMBER))
-	shared.set_stylebox("pressed", "Button", button_plate(Color(0.10, 0.085, 0.065, 0.99), AMBER.lightened(0.2)))
+	shared.set_stylebox("normal", "Button", button_plate(Color(0.045, 0.085, 0.105, 0.97), Color(0.30, 0.52, 0.56, 0.88)))
+	shared.set_stylebox("hover", "Button", button_plate(Color(0.075, 0.15, 0.17, 0.98), TEAL))
+	shared.set_stylebox("pressed", "Button", button_plate(Color(0.035, 0.09, 0.10, 0.99), TEAL.lightened(0.2)))
 	shared.set_stylebox("disabled", "Button", button_plate(Color(0.055, 0.055, 0.055, 0.85), Color(0.3, 0.29, 0.26, 0.5)))
 	shared.set_color("font_disabled_color", "Button", Color(0.64, 0.62, 0.57, 0.7))
 	shared.set_stylebox("focus", "Button", StyleBoxEmpty.new())
@@ -204,10 +209,10 @@ static func paint_button(node: Button, look: String) -> void:
 		node.remove_theme_stylebox_override(key)
 	for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
 		node.remove_theme_color_override(key)
-	var tone: Color = RED if look == "danger" else AMBER
+	var tone: Color = RED if look == "danger" else (AMBER if look == "accent" else TEAL)
 	trim_button(node, Color(tone, 0.90 if look != "plain" else 0.52))
 	if look == "accent" or look == "danger":
-		var base := Color(0.20, 0.125, 0.045, 0.98) if look == "accent" else Color(0.24, 0.055, 0.045, 0.98)
+		var base := Color(0.32, 0.205, 0.055, 0.99) if look == "accent" else Color(0.29, 0.055, 0.045, 0.98)
 		node.add_theme_stylebox_override("normal", button_plate(base, tone.lightened(0.18)))
 		node.add_theme_stylebox_override("hover", button_plate(base.lightened(0.13), tone.lightened(0.35)))
 		node.add_theme_stylebox_override("pressed", button_plate(base.darkened(0.25), tone))
