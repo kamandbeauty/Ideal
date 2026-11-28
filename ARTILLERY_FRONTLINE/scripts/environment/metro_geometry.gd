@@ -40,6 +40,9 @@ func _ready() -> void:
 	# The gun and player stand on the protected side of a continuous sandbag line.
 	_box("FiringPlatform", Vector3(0, 1.9, 5), Vector3(31, 3.8, 16), "concrete", true)
 	_box("PlatformTop", Vector3(0, 3.94, 5), Vector3(32, 0.12, 16), "concrete")
+	# Visual platform finish beneath the existing stand; its top is a thin
+	# decorative inlay, with no collision or changes to the player rig.
+	_box("MetroStandInlay", Vector3(0, 4.006, -1.35), Vector3(3.0, 0.012, 2.5), "trim")
 	_sandbags()
 	# The opening is real geometry, not a black rectangle laid on a solid wall.
 	_box("TunnelWest", Vector3(-29.5, 10, -136), Vector3(19, 20, 3), "wall", true)
