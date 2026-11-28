@@ -54,7 +54,7 @@ var fire_nodes: Array[Node3D] = []
 func _ready() -> void:
 	add_to_group("quality_listener")
 	geometry = get_node("Geometry")
-	MaterialLibrary.bind(geometry)
+	MaterialLibrary.bind(geometry, Campaign.district(stage) == 0)
 	if Campaign.district(stage) >= 3:
 		var landmarks := DistrictLandmarks.new()
 		geometry.add_child(landmarks)

@@ -90,7 +90,7 @@ static func set_normal_maps(enabled: bool) -> void:
 
 
 ## Swaps every surface of every mesh under `root` for the shared material of the same name.
-static func bind(root: Node) -> int:
+static func bind(root: Node, city_art: bool = false) -> int:
 	var bound: int = 0
 	for node: Node in root.find_children("*", "MeshInstance3D", true, false):
 		var instance: MeshInstance3D = node
@@ -100,9 +100,24 @@ static func bind(root: Node) -> int:
 			var source: Material = instance.mesh.surface_get_material(index)
 			if source == null:
 				continue
-			instance.set_surface_override_material(index, surface(source.resource_name))
+			var finish: Material = city_plaster() if city_art and source.resource_name == "plaster" else surface(source.resource_name)
+			instance.set_surface_override_material(index, finish)
 			bound += 1
 	return bound
+
+
+## Bespoke architectural surface for the original city district.
+## Reuses the existing world UVs and material properties without changing geometry.
+static func city_plaster() -> Material:
+	const KEY: String = "city_weathered_plaster"
+	if cache.has(KEY):
+		return cache[KEY]
+	var finish: StandardMaterial3D = surface("plaster").duplicate() as StandardMaterial3D
+	finish.resource_name = KEY
+	finish.albedo_texture = load(TEXTURE_DIR + "city_weathered_plaster.jpg")
+	finish.roughness = 0.93
+	cache[KEY] = finish
+	return finish
 
 
 ## One of the painted skins of a zombie type (zombie_<type>_a.png, _b, ...).
