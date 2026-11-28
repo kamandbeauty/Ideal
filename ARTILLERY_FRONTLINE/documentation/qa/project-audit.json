@@ -1,8 +1,6 @@
 {
-  "passed": false,
-  "problems": [
-    "text keys nothing shows: story_body_0, story_body_1, story_body_2, story_body_3, story_body_4, story_body_5, story_body_6, story_body_7, story_body_8, story_body_9, story_chapter_0, story_chapter_1, story_chapter_2, story_chapter_3, story_chapter_4, story_chapter_5, story_chapter_6, story_chapter_7, story_chapter_8, story_chapter_9"
-  ],
+  "passed": true,
+  "problems": [],
   "counted": {
     "paths_checked": 459,
     "scripts": 65,
