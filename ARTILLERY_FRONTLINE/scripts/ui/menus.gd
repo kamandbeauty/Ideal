@@ -16,6 +16,8 @@ signal next_requested
 ## The player picked the gun that stands on the mount (an id from Profile.GUNS).
 signal gun_chosen(id: String)
 
+const STORY_CHAPTER_KEYS: Array[String] = ["story_chapter_0", "story_chapter_1", "story_chapter_2", "story_chapter_3", "story_chapter_4", "story_chapter_5", "story_chapter_6", "story_chapter_7", "story_chapter_8", "story_chapter_9"]
+const STORY_BODY_KEYS: Array[String] = ["story_body_0", "story_body_1", "story_body_2", "story_body_3", "story_body_4", "story_body_5", "story_body_6", "story_body_7", "story_body_8", "story_body_9"]
 const FADE_TIME: float = 0.16
 ## A button that asks to be pressed twice stays armed this long.
 const CONFIRM_TIME: float = 3.0
@@ -459,7 +461,7 @@ func _build_story() -> void:
 	intro_panel.add_child(_text(Loc.t("story_intro"), 20, UITheme.MUTED))
 	story_chapter = clampi(story_chapter, 0, 9)
 	for chapter: int in 10:
-		var label: String = "%s  ·  %s" % [Loc.number(chapter + 1), Loc.t("story_chapter_%d" % chapter)]
+		var label: String = "%s  ·  %s" % [Loc.number(chapter + 1), Loc.t(STORY_CHAPTER_KEYS[chapter])]
 		var chapter_button := UITheme.button(label, func() -> void: _select_story_chapter(chapter), "accent" if story_chapter == chapter else "plain")
 		chapter_button.add_theme_font_size_override("font_size", UITheme.font_size(19))
 		chapter_button.clip_text = true
@@ -471,9 +473,9 @@ func _build_story() -> void:
 	column.add_theme_constant_override("separation", 18)
 	page.add_child(column)
 	column.add_child(_heading(Loc.t("story_chapter_number", [story_chapter + 1]), 22, UITheme.AMBER))
-	column.add_child(_heading(Loc.t("story_chapter_%d" % story_chapter), 38, UITheme.TEXT))
+	column.add_child(_heading(Loc.t(STORY_CHAPTER_KEYS[story_chapter]), 38, UITheme.TEXT))
 	column.add_child(MenuWidgets.Rule.new())
-	var body := _text(Loc.t("story_body_%d" % story_chapter), 26, UITheme.TEXT)
+	var body := _text(Loc.t(STORY_BODY_KEYS[story_chapter]), 26, UITheme.TEXT)
 	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
@@ -563,7 +565,7 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 		UITheme.paint_button(region_buttons[index], "accent" if index == district else "plain")
 	region_label.text = Loc.t("region_page", [Loc.number(district + 1), Loc.number(10)])
 	if is_instance_valid(campaign_chapter_label):
-		campaign_chapter_label.text = "%s  ·  %s" % [Loc.t("story_chapter_number", [district + 1]), Loc.t("story_chapter_%d" % district)]
+		campaign_chapter_label.text = "%s  ·  %s" % [Loc.t("story_chapter_number", [district + 1]), Loc.t(STORY_CHAPTER_KEYS[district])]
 	map_page = district / 3
 	var first: int = district * 3
 	if stage < first or stage >= first + 3:
