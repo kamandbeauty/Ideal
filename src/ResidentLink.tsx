@@ -1,10 +1,11 @@
+import {confirmAction} from './confirmAction';
 import {useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 
 export default function ResidentLink({db,residentId}:{db:SupabaseClient;residentId:string}){
  const [url,setUrl]=useState('');const [busy,setBusy]=useState(false);const [message,setMessage]=useState('');
  async function change(action:'issue'|'revoke'){
-  if(!window.confirm(action==='issue'?'لینک جدید ساخته و لینک قبلی این شخص باطل شود؟':'تمام لینک‌های این شخص باطل شود؟'))return;
+  if(!await confirmAction(action==='issue'?'لینک جدید ساخته و لینک قبلی این شخص باطل شود؟':'تمام لینک‌های این شخص باطل شود؟'))return;
   setBusy(true);setMessage('');setUrl('');
   try{
    const {data,error}=await db.rpc(action==='issue'?'issue_resident_link':'revoke_resident_links',{resident_id:residentId});if(error)throw error;

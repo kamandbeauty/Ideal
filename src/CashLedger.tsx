@@ -1,7 +1,7 @@
 import JalaliDateField from './JalaliDateField';
 import {useState} from 'react';
 type Entry={id:string;account_id:string;amount:number;transaction_type:string;description:string;occurred_at:string;document_no:string};
-const incoming=(t:Entry)=>['receipt','adjustment_in'].includes(t.transaction_type);
+const incoming=(t:Entry)=>['receipt','adjustment_in','transfer_in'].includes(t.transaction_type);
 const fmt=(v:number)=>new Intl.NumberFormat('fa-IR').format(v)+' تومان';
 const day=(v:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeZone:'Asia/Tehran'}).format(new Date(v));
 const localDate=(v:string)=>new Intl.DateTimeFormat('sv-SE',{year:'numeric',month:'2-digit',day:'2-digit',timeZone:'Asia/Tehran'}).format(new Date(v));

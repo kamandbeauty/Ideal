@@ -15,9 +15,9 @@ it('loads real overview and paginated searchable buildings',async()=>{
 });
 it('shows server denial without inventing overview figures',async()=>{
  const rpc=vi.fn(async()=>({data:null,error:{message:'Not authorized'}}));render(<AppAdmin db={{rpc} as unknown as SupabaseClient} onBack={()=>{}}/>);
- expect((await screen.findByRole('alert')).textContent).toContain('Not authorized');expect(screen.queryByText('ساختمان‌های ثبت‌شده')).toBeNull();
+ expect((await screen.findByRole('alert')).textContent).toContain('دسترسی لازم');expect(screen.queryByText('ساختمان‌های ثبت‌شده')).toBeNull();
 });
-it('displays subscription plan audit details',async()=>{
- const rpc=vi.fn(async(name:string)=>({data:name==='app_admin_plan_history'?[{id:'a',actor_id:'user-1',old_values:{title:'قدیم',unit_price_toman:7000,duration_days:90,active:true},new_values:{title:'سالانه',unit_price_toman:9000,duration_days:365,active:false},created_at:'2026-01-01T12:00:00Z'}]:[{buildings:0,units:0,active_plans:0}],error:null}));
- render(<AppAdmin db={{rpc} as unknown as SupabaseClient} onBack={()=>{}}/>);fireEvent.click(screen.getByRole('button',{name:'تاریخچه تعرفه'}));expect(await screen.findByText('ویرایش تعرفه · سالانه')).toBeTruthy();expect(screen.getByText(/پیشین: قدیم، ۷٬۰۰۰/)).toBeTruthy();expect(screen.getByText(/جدید: ۹٬۰۰۰/)).toBeTruthy();
+it('keeps paid plan management out of the free app admin',async()=>{
+ const rpc=vi.fn(async()=>({data:[{buildings:0,units:0,active_plans:0}],error:null}));
+ render(<AppAdmin db={{rpc} as unknown as SupabaseClient} onBack={()=>{}}/>);expect(await screen.findByText('رایگان')).toBeTruthy();expect(screen.queryByRole('button',{name:'تعرفه اشتراک'})).toBeNull();expect(screen.queryByRole('button',{name:'تاریخچه تعرفه'})).toBeNull();expect(rpc).toHaveBeenCalledWith('app_admin_overview');
 });

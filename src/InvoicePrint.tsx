@@ -1,0 +1,46 @@
+import {printDocument} from './printDocument';
+import {useEffect,useState} from 'react';
+import type {SupabaseClient} from '@supabase/supabase-js';
+import type {ChargeLine} from './billingLabels';
+import {categories,responsibilities} from './billingLabels';
+import './invoice-print.css';
+
+export type PrintableInvoice={id:string;building_id:string;invoice_number:string;period_title:string;principal:number;discount:number;penalty:number;previous_debt:number;paid_amount:number;issued_on:string;due_on:string;status:string;responsibility:'owner'|'resident'};
+const fa=(v:number|string)=>new Intl.NumberFormat('fa-IR').format(Number(v));
+const amount=(v:number)=>`${fa(v)} تومان`;
+const day=(v:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',day:'numeric',timeZone:'Asia/Tehran'}).format(new Date(v.length===10?v+'T12:00:00':v));
+const status:Record<string,string>={draft:'پیش‌نویس',issued:'صادر شده',partially_paid:'پرداخت جزئی',paid:'پرداخت شده',overdue:'سررسید گذشته',cancelled:'لغو شده'};
+
+export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:SupabaseClient;invoice:PrintableInvoice;buildingName:string;unitNumber:string}){
+ const [lines,setLines]=useState<ChargeLine[]>([]);const [printing,setPrinting]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
+ useEffect(()=>{if(!printing)return;const timer=window.setTimeout(()=>void printDocument("صورتحساب "+invoice.invoice_number).catch(()=>{setPrinting(false);setError("چاپ در این دستگاه ممکن نشد.")}),120);const after=()=>setPrinting(false);window.addEventListener('afterprint',after);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',after)}},[printing]);
+ async function print(){
+  setBusy(true);setError('');
+  try{
+   const {data,error}=await db.rpc('invoice_charge_lines',{b:invoice.building_id,invoice:invoice.id});
+   if(error)throw error;
+   if(!Array.isArray(data)||data.some(x=>!Number.isSafeInteger(Number(x.amount))||!Number.isSafeInteger(Number(x.total))))throw new Error('ریز اقلام صورتحساب معتبر نیست.');
+   setLines(data as ChargeLine[]);setPrinting(true);
+  }catch(e){setError(e&&typeof e==='object'&&'message' in e?String(e.message):'آماده‌سازی نسخه چاپی ممکن نشد.');}
+  finally{setBusy(false)}
+ }
+ const remaining=Math.max(0,Number(invoice.principal)-Number(invoice.discount)+Number(invoice.penalty)-Number(invoice.paid_amount));
+ return <>
+  <button type="button" className="outline invoice-print-button" disabled={busy} onClick={()=>void print()}>{busy?'آماده‌سازی...':'چاپ / ذخیره PDF'}</button>
+  {error&&<small className="invoice-print-error" role="alert">{error}</small>}
+  {printing&&<article className="invoice-print-sheet" dir="rtl" aria-label="صورتحساب قابل چاپ">
+   <header className="invoice-print-header"><div className="invoice-print-brand"><span>آ</span><div><b>آپارتمان‌یار</b><small>صورتحساب ساختمان</small></div></div><div className="invoice-print-title"><h1>صورتحساب شارژ</h1><b>{invoice.invoice_number}</b></div></header>
+   <section className="invoice-print-meta"><div><small>ساختمان</small><b>{buildingName||'—'}</b></div><div><small>واحد</small><b>{unitNumber||'—'}</b></div><div><small>حساب</small><b>{invoice.responsibility==='owner'?'مالک':'ساکن'}</b></div><div><small>دوره</small><b>{invoice.period_title}</b></div><div><small>تاریخ صدور</small><b>{day(invoice.issued_on)}</b></div><div><small>سررسید</small><b>{day(invoice.due_on)}</b></div></section>
+   <section className="invoice-print-total"><div><small>مانده این صورتحساب</small><strong>{amount(remaining)}</strong></div><span>{status[invoice.status]||invoice.status}</span></section>
+   <table className="invoice-print-table"><thead><tr><th>شرح</th><th>مبلغ</th></tr></thead><tbody>
+    <tr><td>مبلغ شارژ</td><td>{amount(Number(invoice.principal))}</td></tr>
+    <tr><td>تخفیف</td><td>− {amount(Number(invoice.discount))}</td></tr>
+    <tr><td>جریمه</td><td>{amount(Number(invoice.penalty))}</td></tr>
+    <tr><td>پرداخت تخصیص‌یافته</td><td>− {amount(Number(invoice.paid_amount))}</td></tr>
+    {Number(invoice.previous_debt)>0&&<tr><td>بدهی قبلی هنگام صدور (اطلاع‌رسانی)</td><td>{amount(Number(invoice.previous_debt))}</td></tr>}
+   </tbody></table>
+   {lines.length>0&&<section className="invoice-print-lines"><h2>ریز اقلام و سهم واحد</h2><table className="invoice-print-table"><thead><tr><th>عنوان</th><th>نوع هزینه</th><th>مسئولیت</th><th>سهم این واحد</th></tr></thead><tbody>{lines.map((line,index)=><tr key={index}><td>{line.title}{line.note&&<small className="invoice-print-note">{line.note}</small>}</td><td>{categories[line.category]||line.category}</td><td>{responsibilities[line.responsibility]||line.responsibility}</td><td>{amount(Number(line.amount))}</td></tr>)}</tbody></table></section>}
+   <footer className="invoice-print-footer"><span>این صورتحساب توسط سامانهٔ آپارتمان‌یار صادر شده است.</span><span>مبالغ به تومان</span></footer>
+  </article>}
+ </>;
+}

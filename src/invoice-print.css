@@ -1,0 +1,19 @@
+.invoice-print-button{margin:10px 0}
+.invoice-print-error{display:block;color:#b42318}
+.invoice-print-sheet{display:none}
+@media print{
+ @page{size:A4;margin:16mm}
+ body *{visibility:hidden!important}
+ .invoice-print-sheet,.invoice-print-sheet *{visibility:visible!important}
+ .invoice-print-sheet{display:block!important;position:absolute;inset:0 auto auto 0;width:100%;font-family:Vazirmatn,Arial,sans-serif;color:#182019;background:#fff;direction:rtl;font-size:11pt}
+ .invoice-print-header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #8b5cf6;padding-bottom:18px}
+ .invoice-print-brand{display:flex;align-items:center;gap:10px}.invoice-print-brand>span{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#8b5cf6;color:#fff;font-size:20px;font-weight:700}
+ .invoice-print-brand b,.invoice-print-brand small{display:block}.invoice-print-brand small{color:#667085;margin-top:3px}
+ .invoice-print-title{text-align:left}.invoice-print-title h1{font-size:19pt;margin:0 0 4px}.invoice-print-title b{color:#667085}
+ .invoice-print-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 22px;padding:22px 0}.invoice-print-meta div{border-bottom:1px solid #e4e7ec;padding-bottom:8px}
+ .invoice-print-meta small,.invoice-print-meta b{display:block}.invoice-print-meta small{color:#667085;margin-bottom:5px}.invoice-print-meta b{font-weight:600}
+ .invoice-print-total{display:flex;align-items:center;justify-content:space-between;padding:15px 18px;border-radius:10px;background:#f3edff;color:#4b2686}.invoice-print-total small,.invoice-print-total strong{display:block}.invoice-print-total strong{font-size:19pt;margin-top:4px}.invoice-print-total>span{border:1px solid #d0baf5;border-radius:20px;padding:5px 12px}
+ .invoice-print-table{width:100%;border-collapse:collapse;margin-top:18px}.invoice-print-table th,.invoice-print-table td{padding:10px 12px;border-bottom:1px solid #e4e7ec;text-align:right}.invoice-print-table th{background:#f8f6fc;color:#4b2686}.invoice-print-table td:last-child,.invoice-print-table th:last-child{text-align:left;white-space:nowrap}
+ .invoice-print-lines{margin-top:25px}.invoice-print-lines h2{font-size:13pt}.invoice-print-note{display:block;color:#667085;margin-top:3px}
+ .invoice-print-footer{display:flex;justify-content:space-between;margin-top:28px;padding-top:10px;border-top:1px solid #e4e7ec;color:#667085;font-size:9pt}
+}

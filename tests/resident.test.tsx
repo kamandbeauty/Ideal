@@ -14,7 +14,7 @@ it('loads only selected unit data and displays real invoice details',async()=>{
  const query={select:()=>query,eq:()=>query,order:()=>query,range:async()=>({data:rows,error:null})};
  const db={rpc,from:()=>query} as unknown as SupabaseClient;
  render(<ResidentPortal db={db} session={session} goBack={()=>{}}/>);
- await screen.findByText('مجموع بدهی');expect(rpc).toHaveBeenCalledWith('resident_invoices',{b:'b',u:'u'});expect(rpc).toHaveBeenCalledWith('unit_balance',{b:'b',u:'u'});
+ await screen.findByText('مجموع بدهی');expect(rpc).toHaveBeenCalledWith('resident_invoices',{b:'b',u:'u'});expect(rpc).toHaveBeenCalledWith('resident_role_balance',{b:'b',u:'u',target_role:'resident'});
  fireEvent.click(screen.getAllByRole('button',{name:'صورتحساب‌ها'})[0]);fireEvent.click(screen.getByRole('button',{name:/خرداد/}));expect(screen.getByText('بدهی قبلی (اطلاع‌رسانی)')).toBeTruthy();expect(screen.getByText(/شماره INV-1/)).toBeTruthy();
 });
 it('does not show fabricated data when authorization lookup fails',async()=>{

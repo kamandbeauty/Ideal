@@ -6,10 +6,14 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
-    "test": "node tests/accounting.mjs && node tests/facilities.mjs && node tests/detailed-billing.mjs",
+    "android:sync": "npm run build && cap sync android",
+    "android:open": "cap open android",
+    "test": "node tests/accounting.mjs && node tests/facilities.mjs && node tests/building-isolation.mjs && node tests/detailed-billing.mjs && node tests/cash-management.mjs",
     "test:ui": "vitest run"
   },
   "dependencies": {
+    "@capacitor/android": "^7.6.11",
+    "@capacitor/core": "^7.6.11",
     "@fontsource-variable/vazirmatn": "^5.3.0",
     "@supabase/supabase-js": "^2.49.0",
     "lucide-react": "^0.468.0",
@@ -17,6 +21,7 @@
     "react-dom": "^18.3.1"
   },
   "devDependencies": {
+    "@capacitor/cli": "^7.6.11",
     "@electric-sql/pglite": "^0.6.0",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
