@@ -15,6 +15,8 @@ func _ready() -> void:
 func _setup_materials() -> void:
 	materials["concrete"] = _material(Color(0.52, 0.53, 0.50))
 	materials["wall"] = _material(Color(0.68, 0.69, 0.64))
+	materials["hospital_tile"] = _material(Color(0.83, 0.84, 0.81))
+	materials["hospital_tile"].roughness = 0.76
 	materials["trim"] = _material(Color(0.29, 0.34, 0.34))
 	materials["glass"] = _material(Color(0.09, 0.16, 0.18), 0.35)
 	materials["road"] = _material(Color(0.20, 0.22, 0.22))
@@ -25,6 +27,7 @@ func _setup_materials() -> void:
 	_textured("road", "asphalt", Vector3(35, 35, 1))
 	_textured("concrete", "concrete", Vector3(4, 3, 1))
 	_textured("wall", "hospital_facade_detail", Vector3(4, 2, 1))
+	_textured("hospital_tile", "hospital_ceramic_facade", Vector3(4, 2, 1))
 	_textured("trim", "metal", Vector3(4, 2, 1))
 
 
@@ -32,7 +35,7 @@ func _build_hospital() -> void:
 	_box("HospitalGround", Vector3(0, -0.25, -77), Vector3(150, 0.5, 190), "road", true)
 	# The gun is on the roof of the near hospital, not on a wall looking at it.
 	# The roof ends just forward of the mount; it does not cover the firing lanes.
-	_box("HospitalMain", Vector3(0, 1.9, 5), Vector3(31, 3.8, 16), "wall", true)
+	_box("HospitalMain", Vector3(0, 1.9, 5), Vector3(31, 3.8, 16), "hospital_tile", true)
 	_box("HospitalRoof", Vector3(0, 3.95, 5), Vector3(32, 0.1, 16), "concrete")
 	_box("HospitalRoofEdge", Vector3(0, 4.08, -2.95), Vector3(30, 0.16, 0.35), "trim")
 	_hospital_upper_wings()
@@ -48,8 +51,8 @@ func _build_hospital() -> void:
 		for col: int in 3:
 			_box("CityColumn%d_%d" % [side, col], Vector3(cx - 9 + col * 9, 12, -142.82), Vector3(0.35, 23, 0.25), "concrete")
 	# Two damaged wings frame the forecourt without blocking the avenue.
-	_box("WestClinic", Vector3(-39, 11, -95), Vector3(14, 22, 38), "concrete", true)
-	_box("EastClinic", Vector3(39, 11, -95), Vector3(14, 22, 38), "concrete", true)
+	_box("WestClinic", Vector3(-39, 11, -95), Vector3(14, 22, 38), "hospital_tile", true)
+	_box("EastClinic", Vector3(39, 11, -95), Vector3(14, 22, 38), "hospital_tile", true)
 	_box("WestClinicStripe", Vector3(-31.9, 7, -95), Vector3(0.2, 1.2, 36), "red")
 	_box("EastClinicStripe", Vector3(31.9, 7, -95), Vector3(0.2, 1.2, 36), "red")
 	_clinic_windows()
@@ -97,7 +100,7 @@ func _hospital_upper_wings() -> void:
 	for side: int in [-1, 1]:
 		var x: float = -17.9 if side < 0 else 17.75
 		var inner: float = -16.69 if side < 0 else 16.54
-		_box("HospitalDoorWing%d" % side, Vector3(x, 13.0, -24), Vector3(2.2, 16.4, 48), "wall", true)
+		_box("HospitalDoorWing%d" % side, Vector3(x, 13.0, -24), Vector3(2.2, 16.4, 48), "hospital_tile", true)
 		_box("HospitalDoorWingRoof%d" % side, Vector3(x, 21.3, -24), Vector3(2.8, 0.4, 48), "trim")
 		for floor_index: int in 3:
 			var y: float = 7.1 + floor_index * 4.8
@@ -137,6 +140,25 @@ func _batch_windows(batch_name: String, dimensions: Vector3, positions: Array[Tr
 	instance.name = batch_name
 	instance.multimesh = batch
 	add_child(instance)
+	# An inset trim batch gives the existing panes a narrow architectural frame.
+	# This is decoration only, with no new collision or gameplay geometry.
+	var frame_mesh := BoxMesh.new()
+	if dimensions.x < dimensions.z:
+		frame_mesh.size = Vector3(dimensions.x * 0.65, dimensions.y + 0.20, dimensions.z + 0.20)
+	else:
+		frame_mesh.size = Vector3(dimensions.x + 0.20, dimensions.y + 0.20, dimensions.z * 0.65)
+	frame_mesh.material = materials["trim"]
+	var frames := MultiMesh.new()
+	frames.transform_format = MultiMesh.TRANSFORM_3D
+	frames.mesh = frame_mesh
+	frames.instance_count = positions.size()
+	for i: int in positions.size():
+		frames.set_instance_transform(i, positions[i])
+	var frame_instance := MultiMeshInstance3D.new()
+	frame_instance.name = batch_name + "Frames"
+	frame_instance.multimesh = frames
+	frame_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(frame_instance)
 
 
 func _build_shared_defenses() -> void:
