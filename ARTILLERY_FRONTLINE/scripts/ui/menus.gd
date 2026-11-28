@@ -451,7 +451,7 @@ func _build_main() -> void:
 
 # -- Narrative archive ------------------------------------------------------------------
 func _build_story() -> void:
-	_background("res://assets/textures/branding/tehran_campaign_map.jpg")
+	_background("res://assets/textures/branding/story_archive.jpg")
 	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.01, 0.01, 0.15, 0.115), "StoryBack")
 	_zone(UITheme.outline(_heading(Loc.t("story_heading"), 38, UITheme.TEXT), 4), Rect2(0.22, 0.02, 0.74, 0.11), "StoryTitle")
 	var intro_panel := _plate()
