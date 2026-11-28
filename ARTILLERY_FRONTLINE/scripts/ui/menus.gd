@@ -39,6 +39,8 @@ var result_onward: bool = false
 ## The stage the title screen shows as chosen, counted from 0. Game keeps it in step with its own.
 var stage: int = 0
 var stage_brief: Label
+var campaign_chapter_label: Label
+var story_chapter: int = 0
 var stage_choices: MenuWidgets.Choices
 var map_page: int = 0
 var neighborhood_button: Button
@@ -195,6 +197,9 @@ func _show(name: String, fade_in: bool = true) -> void:
 		"campaign":
 			dim.color = Color(0.02, 0.02, 0.028, 1.0)
 			_build_campaign()
+		"story":
+			dim.color = Color(0.02, 0.02, 0.028, 1.0)
+			_build_story()
 		"settings":
 			dim.color = Color(0.02, 0.02, 0.025, 0.74)
 			_build_settings()
@@ -424,6 +429,7 @@ func _build_main() -> void:
 	play_button.name = "MainPlay"
 	buttons.add_child(play_button)
 	buttons.add_child(UITheme.button(Loc.t("armory"), show_equipment))
+	buttons.add_child(UITheme.button(Loc.t("story_archive"), func() -> void: _show("story")))
 	buttons.add_child(UITheme.button(Loc.t("settings"), func() -> void: show_settings("main")))
 	for button: Button in buttons.get_children():
 		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -441,6 +447,42 @@ func _build_main() -> void:
 			var place: Vector2i = Campaign.place_of(int(totals.best_wave))
 			career.add_child(UITheme.outline(_text(Loc.t("best_run", [place.x, place.y]), 18, UITheme.TEXT, false), 3))
 		career.add_child(UITheme.outline(_text(Loc.t("career", [int(totals.matches), int(totals.victories), int(totals.kills)]), 18, UITheme.TEXT, false), 3))
+
+
+# -- Narrative archive ------------------------------------------------------------------
+func _build_story() -> void:
+	_background("res://assets/textures/branding/tehran_campaign_map.jpg")
+	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.01, 0.01, 0.15, 0.115), "StoryBack")
+	_zone(UITheme.outline(_heading(Loc.t("story_heading"), 38, UITheme.TEXT), 4), Rect2(0.22, 0.02, 0.74, 0.11), "StoryTitle")
+	var intro_panel := _plate()
+	_zone(intro_panel, Rect2(0.01, 0.15, 0.98, 0.105), "StoryIntro")
+	intro_panel.add_child(_text(Loc.t("story_intro"), 20, UITheme.MUTED))
+	story_chapter = clampi(story_chapter, 0, 9)
+	for chapter: int in 10:
+		var label: String = "%s  ·  %s" % [Loc.number(chapter + 1), Loc.t("story_chapter_%d" % chapter)]
+		var chapter_button := UITheme.button(label, func() -> void: _select_story_chapter(chapter), "accent" if story_chapter == chapter else "plain")
+		chapter_button.add_theme_font_size_override("font_size", UITheme.font_size(19))
+		chapter_button.clip_text = true
+		var pos := Vector2(0.015 + float(chapter % 2) * 0.235, 0.285 + float(chapter / 2) * 0.131)
+		_zone(chapter_button, Rect2(pos, Vector2(0.22, 0.121)), "StoryChapter%d" % chapter)
+	var page := _plate()
+	_zone(page, Rect2(0.50, 0.285, 0.49, 0.66), "StoryPage")
+	var column := _column()
+	column.add_theme_constant_override("separation", 18)
+	page.add_child(column)
+	column.add_child(_heading(Loc.t("story_chapter_number", [story_chapter + 1]), 22, UITheme.AMBER))
+	column.add_child(_heading(Loc.t("story_chapter_%d" % story_chapter), 38, UITheme.TEXT))
+	column.add_child(MenuWidgets.Rule.new())
+	var body := _text(Loc.t("story_body_%d" % story_chapter), 26, UITheme.TEXT)
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	column.add_child(body)
+
+
+func _select_story_chapter(chapter: int) -> void:
+	story_chapter = clampi(chapter, 0, 9)
+	_show("story", false)
 
 
 # -- Campaign map ----------------------------------------------------------------------
@@ -487,6 +529,8 @@ func _build_campaign() -> void:
 	neighborhood_button = region_buttons[0]
 	hospital_button = region_buttons[1]
 	metro_button = region_buttons[2]
+	campaign_chapter_label = UITheme.outline(_heading("", 25, UITheme.AMBER), 3)
+	_zone(campaign_chapter_label, Rect2(0.04, 0.46, 0.92, 0.08), "CampaignChapterTitle")
 	_zone(UITheme.outline(_text(Loc.t("choose_stage"), 22, UITheme.TEXT), 3), Rect2(0.05, 0.57, 0.39, 0.06), "StagePrompt")
 	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 18, UITheme.TEXT), 3)
 	_zone(region_label, Rect2(0.05, 0.85, 0.39, 0.05), "DistrictPage")
@@ -518,6 +562,8 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 	for index: int in region_buttons.size():
 		UITheme.paint_button(region_buttons[index], "accent" if index == district else "plain")
 	region_label.text = Loc.t("region_page", [Loc.number(district + 1), Loc.number(10)])
+	if is_instance_valid(campaign_chapter_label):
+		campaign_chapter_label.text = "%s  ·  %s" % [Loc.t("story_chapter_number", [district + 1]), Loc.t("story_chapter_%d" % district)]
 	map_page = district / 3
 	var first: int = district * 3
 	if stage < first or stage >= first + 3:
