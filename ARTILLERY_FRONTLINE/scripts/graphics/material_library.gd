@@ -119,8 +119,9 @@ static func zombie_skin(type_id: String, variant: int) -> Material:
 		material.albedo_texture = load(path)
 		# A little dirt so pale atlas islands cannot blow out to white.
 		material.albedo_color = Color(0.82, 0.72, 0.58)
-	material.roughness = 0.86
-	material.metallic_specular = 0.25
+	material.roughness = 0.82
+	material.metallic = 0.0
+	material.metallic_specular = 0.20
 	material.vertex_color_use_as_albedo = false
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	cache[key] = material
@@ -141,8 +142,9 @@ static func extra_skin(look_name: String) -> Material:
 	if ResourceLoader.exists(path):
 		material.albedo_texture = load(path)
 		material.albedo_color = Color(0.78, 0.66, 0.52)
-	material.roughness = 0.86
-	material.metallic_specular = 0.22
+	material.roughness = 0.83
+	material.metallic = 0.0
+	material.metallic_specular = 0.20
 	material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	cache[key] = material
 	return material
@@ -151,7 +153,8 @@ static func extra_skin(look_name: String) -> Material:
 ## Shared, subtly different colour grades of the same city-zombie atlas.
 ## Caching bounds material count even when a horde is recycled many times.
 static func city_zombie_skin(variant: int) -> Material:
-	var tones: Array[Color] = [Color(0.88, 0.84, 0.77), Color(0.73, 0.81, 0.72), Color(0.82, 0.75, 0.73), Color(0.75, 0.78, 0.80)]
+	# Muted cinematic color finishes on the existing character atlas.
+	var tones: Array[Color] = [Color(0.86, 0.81, 0.76), Color(0.77, 0.80, 0.74), Color(0.82, 0.76, 0.74), Color(0.76, 0.79, 0.80)]
 	var index: int = posmod(variant, tones.size())
 	var key: String = "city_zombie_tone_%d" % index
 	if cache.has(key):
@@ -159,6 +162,8 @@ static func city_zombie_skin(variant: int) -> Material:
 	var material: StandardMaterial3D = extra_skin("city").duplicate() as StandardMaterial3D
 	material.resource_name = key
 	material.albedo_color = tones[index]
+	# Small finish differences preserve the original texture and geometry.
+	material.roughness = [0.85, 0.89, 0.83, 0.87][index]
 	cache[key] = material
 	return material
 
