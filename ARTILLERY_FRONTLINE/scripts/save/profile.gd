@@ -33,6 +33,7 @@ const DEFAULTS: Dictionary = {
 		"kills": 0,
 		"headshots": 0,
 		"stages_cleared": 0,
+		"stage_stars": {},
 	},
 }
 const QUALITY_CHOICES: Array[String] = ["auto", "low", "medium", "high"]
@@ -124,6 +125,15 @@ func _sanitize() -> void:
 	if not GRENADES.has(settings.grenade):
 		settings.grenade = GRENADES[0]
 	data.stats.stages_cleared = clampi(int(data.stats.stages_cleared), 0, Campaign.count())
+	if not (data.stats.get("stage_stars", {}) is Dictionary):
+		data.stats.stage_stars = {}
+	var recorded_stars: Dictionary = data.stats.stage_stars
+	for key: Variant in recorded_stars.keys():
+		var stage_index: int = int(key)
+		if stage_index < 0 or stage_index >= Campaign.count():
+			recorded_stars.erase(key)
+		else:
+			recorded_stars[key] = clampi(int(recorded_stars[key]), 0, 3)
 	data.economy.coins = clampi(int(data.economy.coins), 0, 100000000)
 	for id: String in EQUIPMENT:
 		data.economy.upgrades[id] = clampi(int(data.economy.upgrades[id]), 0, MAX_UPGRADE)
@@ -156,6 +166,21 @@ func set_setting(key: String, value: Variant, persist_now: bool = true) -> void:
 		save()
 	changed.emit()
 	Events.settings_changed.emit()
+
+
+## One star for completing a stage, with extra stars for preserving the
+## defenses and landing a useful share of shots.
+static func stars_for(stats: Dictionary) -> int:
+	if not bool(stats.get("victory", false)):
+		return 0
+	var wall: float = clampf(float(stats.get("wall_left", 0.0)), 0.0, 1.0)
+	var gate: float = clampf(float(stats.get("gate_left", 0.0)), 0.0, 1.0)
+	var accuracy: float = clampf(float(stats.get("accuracy", 0.0)), 0.0, 1.0)
+	if wall >= 0.60 and gate >= 0.45 and accuracy >= 0.25:
+		return 3
+	if wall >= 0.25 or gate >= 0.25:
+		return 2
+	return 1
 
 
 ## The base is paid for victory; combat and cleared waves earn a bounded
@@ -260,6 +285,11 @@ func record_match(stats: Dictionary) -> void:
 	totals.matches += 1
 	if stats.get("victory", false):
 		totals.victories += 1
+		var stage_index: int = clampi(int(stats.get("stage", 0)), 0, Campaign.count() - 1)
+		var key: String = str(stage_index)
+		var stage_stars: Dictionary = totals.get("stage_stars", {})
+		stage_stars[key] = maxi(int(stage_stars.get(key, 0)), stars_for(stats))
+		totals.stage_stars = stage_stars
 	# The record is kept in waves of the whole siege, so that the second wave of stage 2 beats the third of stage 1.
 	totals.best_wave = maxi(totals.best_wave, int(stats.get("wave_overall", stats.get("wave", 0))))
 	# Winning the newest open stage opens the next one.

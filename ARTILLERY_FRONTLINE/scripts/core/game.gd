@@ -267,6 +267,7 @@ func _on_match_finished(victory: bool, stats: Dictionary) -> void:
 		return
 	stats = stats.duplicate(true)
 	stats["coins_earned"] = Profile.reward_for(stats)
+	stats["stars_earned"] = Profile.stars_for(stats)
 	last_stats = stats
 	mode = Mode.RESULT
 	Sound.stop_loop("wind")

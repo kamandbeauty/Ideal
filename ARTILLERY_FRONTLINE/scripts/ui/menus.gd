@@ -42,6 +42,7 @@ var result_onward: bool = false
 var stage: int = 0
 var stage_brief: Label
 var campaign_chapter_label: Label
+var campaign_stars_label: Label
 var story_chapter: int = 0
 var stage_choices: MenuWidgets.Choices
 var map_page: int = 0
@@ -146,6 +147,7 @@ func is_open() -> bool:
 func _clear() -> void:
 	armed = null
 	stage_brief = null
+	campaign_stars_label = null
 	stage_choices = null
 	neighborhood_button = null
 	hospital_button = null
@@ -492,8 +494,20 @@ func _select_story_chapter(chapter: int) -> void:
 func _build_campaign() -> void:
 	_background("res://assets/textures/branding/tehran_campaign_map.jpg")
 	var map_art: TextureRect = holder.get_child(holder.get_child_count() - 1) as TextureRect
-	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.01, 0.01, 0.15, 0.11), "CampaignBack")
-	_zone(UITheme.outline(_heading(Loc.t("choose_neighborhood"), 30, UITheme.TEXT), 4), Rect2(0.25, 0.02, 0.50, 0.08), "MapPrompt")
+	map_art.modulate = Color(0.72, 0.76, 0.78)
+	var veil := ColorRect.new()
+	veil.name = "CampaignMapVeil"
+	veil.color = Color(0.008, 0.018, 0.027, 0.58)
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(veil)
+
+	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.015, 0.018, 0.14, 0.09), "CampaignBack")
+	_zone(UITheme.outline(_heading(Loc.t("choose_neighborhood"), 38, UITheme.TEXT), 4),
+		Rect2(0.22, 0.012, 0.56, 0.09), "MapPrompt")
+	_zone(UITheme.outline(_text(Loc.t("tagline"), 17, UITheme.MUTED), 2),
+		Rect2(0.24, 0.086, 0.52, 0.045), "CampaignSubheading")
+
 	var names: Array = []
 	var open: int = Campaign.open_stages(int(Profile.data.stats.stages_cleared))
 	for index: int in Campaign.count():
@@ -507,54 +521,80 @@ func _build_campaign() -> void:
 	stage_choices.chosen.connect(func(index: int) -> void:
 		stage = index
 		stage_brief.text = stage_brief_for(index)
+		campaign_stars_label.text = _star_line(_stage_star_count(index))
 		stage_chosen.emit(index))
 	for index: int in stage_choices.buttons.size():
 		var button: Button = stage_choices.buttons[index]
 		stage_choices.remove_child(button)
 		button.text = Loc.number(index + 1)
-		_zone(button, Rect2(0.05 + 0.135 * (index % 3), 0.68, 0.12, 0.12), "MapStage%d" % (index + 1))
+		button.name = "MapStage%d" % (index + 1)
+		button.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		button.add_theme_font_size_override("font_size", UITheme.font_size(48))
+		button.custom_minimum_size = Vector2(0.0, 210.0)
+		var card_title := UITheme.outline(_heading(Loc.t("stage_n", [index + 1]), 17, UITheme.AMBER), 2)
+		card_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+		card_title.offset_left = 8.0
+		card_title.offset_right = -8.0
+		card_title.offset_top = 12.0
+		card_title.offset_bottom = 42.0
+		button.add_child(card_title)
+		var card_stars := UITheme.outline(_heading(_star_line(_stage_star_count(index)), 25, UITheme.AMBER), 3)
+		card_stars.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+		card_stars.offset_left = 8.0
+		card_stars.offset_right = -8.0
+		card_stars.offset_top = -48.0
+		card_stars.offset_bottom = -8.0
+		button.add_child(card_stars)
+		_zone(button, Rect2(0.025 + 0.215 * float(index % 3), 0.525, 0.20, 0.38), "MapStage%d" % (index + 1))
 		button.visible = false
 	stage_choices.visible = false
+
 	var region_keys: Array[String] = ["neighborhood_city", "neighborhood_hospital", "neighborhood_metro",
 		"neighborhood_industrial", "neighborhood_bazaar", "neighborhood_terminal", "neighborhood_towers",
 		"neighborhood_stadium", "neighborhood_refinery", "neighborhood_citadel"]
 	for district: int in region_keys.size():
 		var name: String = Loc.t(region_keys[district]).split("  •")[0]
-		var button: Button = UITheme.button(name, func() -> void:
+		var label: String = "%s  ·  %s" % [Loc.number(district + 1), name]
+		var button: Button = UITheme.button(label, func() -> void:
 			_select_district(district, map_art), "plain")
-		button.add_theme_font_size_override("font_size", UITheme.font_size(18))
+		button.add_theme_font_size_override("font_size", UITheme.font_size(16))
 		button.clip_text = true
-		var pos := Vector2(0.01 + (district % 5) * 0.198, 0.18 + (district / 5) * 0.14)
+		var pos := Vector2(0.025 + float(district % 5) * 0.194, 0.145 + float(district / 5) * 0.108)
 		var node_name: String = ["Neighborhood", "HospitalNeighborhood", "MetroNeighborhood"][district] if district < 3 else "Region%d" % district
-		_zone(button, Rect2(pos, Vector2(0.185, 0.115)), node_name)
+		_zone(button, Rect2(pos, Vector2(0.184, 0.096)), node_name)
 		region_buttons.append(button)
 	neighborhood_button = region_buttons[0]
 	hospital_button = region_buttons[1]
 	metro_button = region_buttons[2]
+
 	campaign_chapter_label = UITheme.outline(_heading("", 25, UITheme.AMBER), 3)
-	_zone(campaign_chapter_label, Rect2(0.04, 0.46, 0.92, 0.08), "CampaignChapterTitle")
-	_zone(UITheme.outline(_text(Loc.t("choose_stage"), 22, UITheme.TEXT), 3), Rect2(0.05, 0.57, 0.39, 0.06), "StagePrompt")
-	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 18, UITheme.TEXT), 3)
-	_zone(region_label, Rect2(0.05, 0.85, 0.39, 0.05), "DistrictPage")
+	_zone(campaign_chapter_label, Rect2(0.03, 0.385, 0.62, 0.06), "CampaignChapterTitle")
+	_zone(UITheme.outline(_text(Loc.t("choose_stage"), 20, UITheme.TEXT, false), 2),
+		Rect2(0.035, 0.45, 0.62, 0.05), "StagePrompt")
+	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 16, UITheme.TEXT, false), 2)
+	_zone(region_label, Rect2(0.035, 0.918, 0.62, 0.04), "DistrictPage")
+
 	var info := _plate()
-	_zone(info, Rect2(0.61, 0.58, 0.37, 0.38), "MissionBrief")
+	_zone(info, Rect2(0.69, 0.42, 0.28, 0.50), "MissionBrief")
 	var details := _column()
+	details.add_theme_constant_override("separation", 14)
 	info.add_child(details)
-	details.add_child(_heading(Loc.t("mission_brief"), 23, UITheme.AMBER))
-	stage_brief = _text(stage_brief_for(stage), 21, UITheme.TEXT)
+	details.add_child(_heading(Loc.t("mission_brief"), 24, UITheme.AMBER))
+	stage_brief = _text(Loc.t("choose_neighborhood"), 19, UITheme.TEXT)
+	stage_brief.custom_minimum_size = Vector2(0.0, 86.0)
 	details.add_child(stage_brief)
-	details.add_child(UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start"))
-	# Keep stage pins hidden until a neighborhood is chosen.
-	campaign_chapter_label.text = "%s  ·  %s" % [
-		Loc.t("story_chapter_number", [Campaign.district(stage) + 1]),
-		Loc.t(STORY_CHAPTER_KEYS[Campaign.district(stage)])]
+	campaign_stars_label = UITheme.outline(_heading(_star_line(_stage_star_count(stage)), 34, UITheme.AMBER), 4)
+	details.add_child(campaign_stars_label)
+	play_button = UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start")
+	play_button.disabled = true
+	details.add_child(play_button)
+	campaign_chapter_label.text = Loc.t("choose_neighborhood")
+	region_label.text = Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)])
 
 
 func _select_district(district: int, map_art: TextureRect) -> void:
 	if district < 0 or district >= 10:
 		return
-	# The first three areas retain their individual illustrations; the other
-	# districts share the Tehran overview so all locations remain navigable.
 	var art: String = "res://assets/textures/branding/tehran_campaign_map.jpg"
 	if district == 0:
 		art = "res://assets/textures/branding/design_map.png"
@@ -576,6 +616,23 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 	for index: int in stage_choices.buttons.size():
 		stage_choices.buttons[index].visible = index >= first and index < first + 3
 	stage_brief.text = stage_brief_for(stage)
+	campaign_stars_label.text = _star_line(_stage_star_count(stage))
+	play_button.disabled = false
+
+
+func _stage_star_count(index: int) -> int:
+	var records: Variant = Profile.data.stats.get("stage_stars", {})
+	if not (records is Dictionary):
+		return 0
+	return clampi(int((records as Dictionary).get(str(index), 0)), 0, 3)
+
+
+func _star_line(count: int) -> String:
+	var line: String = ""
+	for index: int in 3:
+		line += "★" if index < count else "☆"
+	return line
+
 
 # -- Armory ----------------------------------------------------------------------------
 ## After PLAY: pick the stage and the gun, then go to the wall. The street behind
@@ -945,7 +1002,12 @@ func _build_result() -> void:
 	if not result_victory and int(result_stats.get("wave", 0)) > 0:
 		story += "  " + Loc.t("fell_in_wave", [int(result_stats.get("stage", 0)) + 1, int(result_stats.wave)])
 	_zone(UITheme.outline(_heading(title, 52, color), 5), Rect2(0.25, 0.02, 0.50, 0.10), "ResultTitle")
-	_zone(UITheme.outline(_text(story, 20, UITheme.TEXT), 3), Rect2(0.16, 0.14, 0.68, 0.09), "ResultStory")
+	_zone(UITheme.outline(_text(story, 20, UITheme.TEXT), 3), Rect2(0.16, 0.14, 0.68, 0.08), "ResultStory")
+	var earned_stars: int = clampi(int(result_stats.get("stars_earned", 0)), 0, 3)
+	var result_star_line: String = ""
+	for star: int in 3:
+		result_star_line += "★" if star < earned_stars else "☆"
+	_zone(UITheme.outline(_heading(result_star_line, 42, UITheme.AMBER), 5), Rect2(0.36, 0.22, 0.28, 0.07), "ResultStars")
 	var first: Array = [
 		["kills", Loc.number(int(result_stats.get("kills", 0)))],
 		["accuracy", Loc.percent(float(result_stats.get("accuracy", 0.0)))],
@@ -956,10 +1018,10 @@ func _build_result() -> void:
 		["explosives_used", "%s + %s" % [Loc.number(int(result_stats.get("rockets", 0))), Loc.number(int(result_stats.get("grenades", 0)))]],
 	]
 	var stats_panel := _plate()
-	_zone(stats_panel, Rect2(0.24, 0.27, 0.27, 0.44), "ResultStats")
+	_zone(stats_panel, Rect2(0.24, 0.31, 0.27, 0.40), "ResultStats")
 	stats_panel.add_child(_stat_column(first))
 	var prize := _plate()
-	_zone(prize, Rect2(0.55, 0.27, 0.27, 0.44), "ResultReward")
+	_zone(prize, Rect2(0.55, 0.31, 0.27, 0.40), "ResultReward")
 	var prize_column := _column()
 	prize.add_child(prize_column)
 	if result_record:
