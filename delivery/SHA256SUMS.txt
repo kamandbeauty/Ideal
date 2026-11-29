@@ -1,1 +1,1 @@
-f2408abea21967882ca1429133d0cbbc20dbc4b3a79b9a01c17f296bf2ba02e6  delivery/LastWall-arm64.apk
+398c80878bc7afa7cd0c8f6f25a84e1ee295a9d4c31f59e3cd59f0b94893efac  delivery/LastWall-arm64.apk
