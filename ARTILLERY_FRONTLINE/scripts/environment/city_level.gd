@@ -92,6 +92,13 @@ func _ready() -> void:
 	defense = Defense.new()
 	defense.name = "Defense"
 	defense.data = defense_data
+	var installed_flanks: int = int(Profile.has_auto_turret("left")) + int(Profile.has_auto_turret("right"))
+	if Campaign.district(stage) >= Profile.AUTO_TURRET_UNLOCK_DISTRICT and installed_flanks > 0 and defense_data != null:
+		var reinforced_data: DefenseData = defense_data.duplicate(true) as DefenseData
+		var integrity_bonus: float = 1.0 + 0.2 * installed_flanks
+		reinforced_data.gate_max_health *= integrity_bonus
+		reinforced_data.wall_max_health *= integrity_bonus
+		defense.data = reinforced_data
 	add_child(defense)
 	horde = Horde.new()
 	horde.name = "Horde"
@@ -222,9 +229,6 @@ func _build_auto_turrets() -> void:
 			continue
 		var turret := AutoTurret.new()
 		turret.name = "AutoTurret_" + side.capitalize()
-		turret.horde = horde
-		turret.bullets = bullets
-		turret.effects = effects
 		var flank: float = -1.0 if side == "left" else 1.0
 		turret.position = layout.mount_position + Vector3(flank * 3.2, -0.2, -0.15)
 		add_child(turret)

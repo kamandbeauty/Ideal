@@ -1,74 +1,18 @@
 class_name AutoTurret
 extends Node3D
-## A purchased flank gun. It acquires the nearest visible attacker and fires
-## through the shared bullet pool without changing the player's accuracy stats.
+## Purchased flank emplacement. This is a decorative, non-combat installation;
+## each owned side reinforces the bunker through CityLevel's arcade defense stats.
 
-const DAMAGE: float = 21.0
-const FIRE_INTERVAL: float = 0.28
-const PROJECTILE_SPEED: float = 360.0
-const MAX_RANGE: float = 100.0
-const TARGET_REFRESH: float = 0.18
-
-var horde: Horde
-var bullets: BulletPool
-var effects: EffectPool
-var traverse: Node3D
-var muzzle: Marker3D
-var target: Zombie
-var fire_left: float = 0.0
-var target_refresh_left: float = 0.0
+var status_light: OmniLight3D
 
 
 func _ready() -> void:
 	_build_model()
 
 
-func _physics_process(delta: float) -> void:
-	if horde == null or bullets == null:
-		return
-	fire_left = maxf(0.0, fire_left - delta)
-	target_refresh_left -= delta
-	if target_refresh_left <= 0.0 or not is_instance_valid(target) or not target.alive:
-		target_refresh_left = TARGET_REFRESH
-		target = _nearest_target()
-	if not is_instance_valid(target) or not target.alive:
-		return
-	var aim_at: Vector3 = target.global_position + Vector3.UP * target.data.height() * 0.58
-	traverse.look_at(aim_at, Vector3.UP)
-	if fire_left > 0.0 or not _has_visible_target(aim_at):
-		return
-	var direction: Vector3 = (aim_at - muzzle.global_position).normalized()
-	var shot: int = bullets.fire(muzzle.global_position, direction * PROJECTILE_SPEED, DAMAGE, MAX_RANGE,
-		true, 0, 0.5, 1.0, false)
-	if shot >= 0:
-		fire_left = FIRE_INTERVAL
-
-
-func _nearest_target() -> Zombie:
-	var nearest: Zombie
-	var best_distance: float = MAX_RANGE * MAX_RANGE
-	for candidate: Zombie in horde.active:
-		if not is_instance_valid(candidate) or not candidate.alive:
-			continue
-		var distance: float = global_position.distance_squared_to(candidate.global_position)
-		if distance < best_distance:
-			best_distance = distance
-			nearest = candidate
-	return nearest
-
-
-func _has_visible_target(aim_at: Vector3) -> bool:
-	var query := PhysicsRayQueryParameters3D.create(muzzle.global_position, aim_at, Layers.BULLET_MASK)
-	query.collide_with_areas = true
-	query.collide_with_bodies = true
-	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(query)
-	if hit.is_empty():
-		return false
-	var collider: Object = hit.get("collider")
-	if collider == null or not collider.has_meta("zombie"):
-		return false
-	var visible_zombie: Zombie = collider.get_meta("zombie") as Zombie
-	return visible_zombie != null and visible_zombie.alive
+func _process(_delta: float) -> void:
+	if status_light != null:
+		status_light.light_energy = 0.65 + 0.15 * sin(float(Time.get_ticks_msec()) * 0.0018)
 
 
 func _build_model() -> void:
@@ -84,10 +28,7 @@ func _build_model() -> void:
 	var body := BoxMesh.new()
 	body.size = Vector3(0.78, 0.42, 0.82)
 	_mesh(body, Vector3(0.0, 0.74, 0.0), Vector3.ONE, steel)
-	traverse = Node3D.new()
-	traverse.name = "Traverse"
-	traverse.position.y = 0.92
-	add_child(traverse)
+	# A fixed, non-rotating decorative barrel keeps the flank emplacement legible.
 	var barrel := CylinderMesh.new()
 	barrel.top_radius = 0.12
 	barrel.bottom_radius = 0.16
@@ -97,19 +38,35 @@ func _build_model() -> void:
 	barrel_mesh.mesh = barrel
 	barrel_mesh.material_override = trim
 	barrel_mesh.rotation.x = PI / 2.0
-	barrel_mesh.position = Vector3(0.0, 0.0, -0.64)
-	traverse.add_child(barrel_mesh)
+	barrel_mesh.position = Vector3(0.0, 0.92, -0.64)
+	add_child(barrel_mesh)
 	var receiver := BoxMesh.new()
 	receiver.size = Vector3(0.48, 0.28, 0.62)
 	var receiver_mesh := MeshInstance3D.new()
 	receiver_mesh.mesh = receiver
 	receiver_mesh.material_override = steel
-	receiver_mesh.position.z = -0.12
-	traverse.add_child(receiver_mesh)
-	muzzle = Marker3D.new()
-	muzzle.name = "Muzzle"
-	muzzle.position = Vector3(0.0, 0.0, -1.32)
-	traverse.add_child(muzzle)
+	receiver_mesh.position = Vector3(0.0, 0.92, -0.12)
+	add_child(receiver_mesh)
+	var lens := SphereMesh.new()
+	lens.radius = 0.09
+	lens.height = 0.18
+	var lens_material := StandardMaterial3D.new()
+	lens_material.albedo_color = Color(0.94, 0.54, 0.17)
+	lens_material.emission_enabled = true
+	lens_material.emission = Color(0.94, 0.28, 0.06)
+	lens_material.emission_energy_multiplier = 1.2
+	var lens_mesh := MeshInstance3D.new()
+	lens_mesh.mesh = lens
+	lens_mesh.material_override = lens_material
+	lens_mesh.position = Vector3(0.0, 1.03, 0.35)
+	add_child(lens_mesh)
+	status_light = OmniLight3D.new()
+	status_light.light_color = Color(1.0, 0.36, 0.08)
+	status_light.omni_range = 2.4
+	status_light.light_energy = 0.65
+	status_light.shadow_enabled = false
+	status_light.position = lens_mesh.position
+	add_child(status_light)
 
 
 func _mesh(mesh: Mesh, at: Vector3, size: Vector3, material: Material) -> void:
