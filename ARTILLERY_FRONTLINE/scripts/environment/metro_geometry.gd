@@ -21,6 +21,14 @@ func is_underground() -> bool:
 func _ready() -> void:
 	_setup_materials()
 	_textured("wall", "metro_wall_detail", Vector3(8, 2, 1))
+	# Lift only the firing-lane floor so dark zombie silhouettes stay readable.
+	var floor_finish: StandardMaterial3D = (materials["concrete"] as StandardMaterial3D).duplicate() as StandardMaterial3D
+	floor_finish.resource_name = "MetroFloorFinish"
+	floor_finish.albedo_color = Color(0.78, 0.75, 0.68)
+	floor_finish.emission_enabled = true
+	floor_finish.emission = Color(0.055, 0.048, 0.034)
+	floor_finish.emission_energy_multiplier = 0.55
+	materials["metro_floor"] = floor_finish
 	materials["tunnel_dark"] = _material(Color(0.018, 0.023, 0.025))
 	(materials["tunnel_dark"] as StandardMaterial3D).shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	materials["train_body"] = _material(Color(0.82, 0.82, 0.78), 0.15)
@@ -36,7 +44,7 @@ func _ready() -> void:
 	materials["emergency"] = emergency_material
 	_textured("sandbag", "burlap", Vector3(2, 1, 1))
 	_metro_defenses()
-	_box("MetroFloor", Vector3(0, -0.25, -77), Vector3(150, 0.5, 190), "concrete", true)
+	_box("MetroFloor", Vector3(0, -0.25, -77), Vector3(150, 0.5, 190), "metro_floor", true)
 	# The gun and player stand on the protected side of a continuous sandbag line.
 	_box("FiringPlatform", Vector3(0, 1.9, 5), Vector3(31, 3.8, 16), "concrete", true)
 	_box("PlatformTop", Vector3(0, 3.94, 5), Vector3(32, 0.12, 16), "concrete")

@@ -193,8 +193,8 @@ func _build_environment() -> void:
 	if geometry.has_method("is_underground") and geometry.is_underground():
 		environment.background_mode = Environment.BG_COLOR
 		environment.background_color = Color(0.018, 0.022, 0.025)
-		environment.ambient_light_color = Color(0.48, 0.49, 0.46)
-		environment.ambient_light_energy = 0.85
+		environment.ambient_light_color = Color(0.54, 0.55, 0.52)
+		environment.ambient_light_energy = 1.02
 		environment.fog_light_color = Color(0.11, 0.12, 0.12)
 		environment.fog_density = 0.007
 	environment.glow_bloom = 0.08
@@ -209,7 +209,7 @@ func _build_sun() -> void:
 	sun = DirectionalLight3D.new()
 	sun.name = "Sun"
 	sun.light_color = Color(1.0, 0.86, 0.7)
-	sun.light_energy = 1.1 if geometry.has_method("is_underground") and geometry.is_underground() else 1.75
+	sun.light_energy = 1.28 if geometry.has_method("is_underground") and geometry.is_underground() else 1.75
 	sun.shadow_enabled = true
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 	sun.directional_shadow_max_distance = 85.0
