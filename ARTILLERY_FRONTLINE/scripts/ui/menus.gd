@@ -544,8 +544,10 @@ func _build_campaign() -> void:
 	stage_brief = _text(stage_brief_for(stage), 21, UITheme.TEXT)
 	details.add_child(stage_brief)
 	details.add_child(UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start"))
-	# Immediately highlight the current district and display its three stage buttons.
-	_select_district(Campaign.district(stage), map_art)
+	# Keep stage pins hidden until a neighborhood is chosen.
+	campaign_chapter_label.text = "%s  ·  %s" % [
+		Loc.t("story_chapter_number", [Campaign.district(stage) + 1]),
+		Loc.t(STORY_CHAPTER_KEYS[Campaign.district(stage)])]
 
 
 func _select_district(district: int, map_art: TextureRect) -> void:
