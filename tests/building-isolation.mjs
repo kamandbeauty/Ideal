@@ -180,5 +180,24 @@ try{
  await as(incoming);
  assert.equal((await q('select * from public.invoices')).length,1);
  assert.equal(Number((await q("select * from public.resident_role_balance($1,$2,'resident')",[buildingA,unitA1]))[0].net_debt),1000000);
+
+ // In-app notifications are personal and never cross the building membership.
+ const personalNotifications=await q('select building_id,user_id,event_type from public.notification_events');
+ assert.ok(personalNotifications.length>0);
+ assert.ok(personalNotifications.every(n=>n.building_id===buildingA&&n.user_id===incoming));
+ // Anonymous readers can only access the explicitly fictional catalog, never production tables.
+ await db.exec('reset role');await db.exec('set role anon');
+ const catalog=(await q('select public.list_demo_buildings() as data'))[0].data;
+ assert.equal(catalog.length,2);assert.ok(catalog.every(b=>b.units.length===5));
+ const [demoA,demoB]=catalog;
+ const managerDemo=(await q("select public.read_demo_building($1,'manager',null) as data",[demoA.id]))[0].data;
+ assert.equal(managerDemo.units.length,5);assert.equal(managerDemo.records.length,60);
+ assert.ok(managerDemo.records.every(r=>r.building_id===demoA.id));
+ const residentDemo=(await q("select public.read_demo_building($1,'resident',$2) as data",[demoB.id,demoB.units[0].id]))[0].data;
+ assert.equal(residentDemo.units.length,1);
+ assert.ok(residentDemo.records.every(r=>r.building_id===demoB.id&&r.audience!=='manager'&&(r.unit_id===null||r.unit_id===demoB.units[0].id)&&(r.responsibility===null||r.responsibility==='resident')));
+ await assert.rejects(()=>q("select public.read_demo_building($1,'resident',$2)",[demoA.id,demoB.units[0].id]));
+ await assert.rejects(()=>q('select * from public.demo_records'));
+ console.log('PASS: fictional demo catalog, role-scoped demo snapshots and personal notification inbox.');
  console.log('PASS: 2 isolated buildings, 5 units each, manager/resident separation, announcements, messages, facilities, accounting and private poll votes/results.');
 }finally{await db.close()}

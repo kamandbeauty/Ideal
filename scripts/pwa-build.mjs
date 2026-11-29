@@ -26,6 +26,20 @@ self.addEventListener('install', event => {
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('apartment-yar-static-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
 });
+self.addEventListener('push', event => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch {}
+  const title = typeof data.title === 'string' ? data.title.slice(0,100) : 'آپارتمان‌یار';
+  const body = typeof data.body === 'string' ? data.body.slice(0,160) : 'اعلان جدیدی دارید.';
+  event.waitUntil(self.registration.showNotification(title,{body,icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',tag:'ideal-update',renotify:true}));
+});
+self.addEventListener('notificationclick', event => {
+  event.notification.close();
+  event.waitUntil(self.clients.matchAll({type:'window',includeUncontrolled:true}).then(clients => {
+    if(clients.length) return clients[0].focus();
+    return self.clients.openWindow('/');
+  }));
+});
 self.addEventListener('fetch', event => {
   const request = event.request;
   const url = new URL(request.url);
