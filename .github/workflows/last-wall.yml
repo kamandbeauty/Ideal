@@ -5,7 +5,7 @@ name: LAST WALL
 on:
   push:
     branches: [codex/auto-turret-and-closer-zombies]
-    paths: ['ARTILLERY_FRONTLINE/**', '!ARTILLERY_FRONTLINE/documentation/**', '!ARTILLERY_FRONTLINE/**/*.md', '.github/workflows/last-wall.yml']
+    paths: ['ARTILLERY_FRONTLINE/**', '!ARTILLERY_FRONTLINE/documentation/**', '!ARTILLERY_FRONTLINE/**/*.md', '!delivery/**', '.github/workflows/last-wall.yml']
   workflow_dispatch:
 permissions:
   contents: write
@@ -83,9 +83,8 @@ jobs:
           test -s "$PROJECT/documentation/qa/32-six-barrel-firing.png"
           test -s "$PROJECT/documentation/qa/35-second-stage-begins.png"
       - name: Preserve validation evidence
-        if: always() && github.ref_name == env.SESSION_BRANCH
-        run: |
-          bash "$PROJECT/tools/publish_ci.sh" 'test: record headless suites and software-rendered play-through' "$PROJECT/documentation/qa"
+        if: always()
+        run: echo "Validation evidence is retained in the workflow artifact."
       - uses: actions/upload-artifact@v4
         if: always()
         with:
