@@ -528,7 +528,6 @@ func _build_campaign() -> void:
 		stage_choices.remove_child(button)
 		button.text = Loc.number(index + 1)
 		button.name = "MapStage%d" % (index + 1)
-		button.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 		button.add_theme_font_size_override("font_size", UITheme.font_size(48))
 		button.custom_minimum_size = Vector2(0.0, 210.0)
 		var card_title := UITheme.outline(_heading(Loc.t("stage_n", [index + 1]), 17, UITheme.AMBER), 2)
