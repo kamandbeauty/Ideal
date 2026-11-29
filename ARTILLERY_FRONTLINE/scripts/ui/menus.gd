@@ -493,20 +493,31 @@ func _select_story_chapter(chapter: int) -> void:
 ## Three real stage choices, not decorative map pins: locked stages stay locked.
 func _build_campaign() -> void:
 	_background("res://assets/textures/branding/tehran_campaign_map.jpg")
-	var map_art: TextureRect = holder.get_child(holder.get_child_count() - 1) as TextureRect
-	map_art.modulate = Color(0.72, 0.76, 0.78)
+	var world_backdrop: TextureRect = holder.get_child(holder.get_child_count() - 1) as TextureRect
+	world_backdrop.modulate = Color(0.72, 0.76, 0.78)
 	var veil := ColorRect.new()
 	veil.name = "CampaignMapVeil"
-	veil.color = Color(0.008, 0.018, 0.027, 0.58)
+	veil.color = Color(0.008, 0.018, 0.027, 0.62)
 	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	holder.add_child(veil)
 
-	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.015, 0.018, 0.14, 0.09), "CampaignBack")
+	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.018, 0.018, 0.14, 0.09), "CampaignBack")
 	_zone(UITheme.outline(_heading(Loc.t("choose_neighborhood"), 38, UITheme.TEXT), 4),
-		Rect2(0.22, 0.012, 0.56, 0.09), "MapPrompt")
-	_zone(UITheme.outline(_text(Loc.t("tagline"), 17, UITheme.MUTED), 2),
-		Rect2(0.24, 0.086, 0.52, 0.045), "CampaignSubheading")
+		Rect2(0.27, 0.012, 0.46, 0.09), "MapPrompt")
+
+	var map_frame := _plate()
+	_zone(map_frame, Rect2(0.235, 0.145, 0.445, 0.645), "DistrictFrame")
+	var map_art := TextureRect.new()
+	map_art.name = "DistrictArtwork"
+	map_art.texture = load("res://assets/textures/branding/tehran_campaign_map.jpg")
+	map_art.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	map_art.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	map_art.modulate = Color(0.86, 0.88, 0.88)
+	map_art.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone(map_art, Rect2(0.25, 0.16, 0.415, 0.615), "DistrictArtwork")
+	campaign_chapter_label = UITheme.outline(_heading(Loc.t("choose_neighborhood"), 28, UITheme.TEXT), 4)
+	_zone(campaign_chapter_label, Rect2(0.27, 0.18, 0.38, 0.09), "CampaignChapterTitle")
 
 	var names: Array = []
 	var open: int = Campaign.open_stages(int(Profile.data.stats.stages_cleared))
@@ -528,23 +539,23 @@ func _build_campaign() -> void:
 		stage_choices.remove_child(button)
 		button.text = Loc.number(index + 1)
 		button.name = "MapStage%d" % (index + 1)
-		button.add_theme_font_size_override("font_size", UITheme.font_size(48))
-		button.custom_minimum_size = Vector2(0.0, 210.0)
-		var card_title := UITheme.outline(_heading(Loc.t("stage_n", [index + 1]), 17, UITheme.AMBER), 2)
+		button.add_theme_font_size_override("font_size", UITheme.font_size(38))
+		button.custom_minimum_size = Vector2(0.0, 126.0)
+		var card_title := UITheme.outline(_heading(Loc.t("stage_n", [index + 1]), 15, UITheme.AMBER), 2)
 		card_title.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
 		card_title.offset_left = 8.0
 		card_title.offset_right = -8.0
-		card_title.offset_top = 12.0
-		card_title.offset_bottom = 42.0
+		card_title.offset_top = 5.0
+		card_title.offset_bottom = 31.0
 		button.add_child(card_title)
-		var card_stars := UITheme.outline(_heading(_star_line(_stage_star_count(index)), 25, UITheme.AMBER), 3)
+		var card_stars := UITheme.outline(_heading(_star_line(_stage_star_count(index)), 23, UITheme.AMBER), 3)
 		card_stars.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
 		card_stars.offset_left = 8.0
 		card_stars.offset_right = -8.0
-		card_stars.offset_top = -48.0
-		card_stars.offset_bottom = -8.0
+		card_stars.offset_top = -42.0
+		card_stars.offset_bottom = -4.0
 		button.add_child(card_stars)
-		_zone(button, Rect2(0.025 + 0.215 * float(index % 3), 0.525, 0.20, 0.38), "MapStage%d" % (index + 1))
+		_zone(button, Rect2(0.715, 0.225 + float(index % 3) * 0.187, 0.255, 0.16), "MapStage%d" % (index + 1))
 		button.visible = false
 	stage_choices.visible = false
 
@@ -556,38 +567,41 @@ func _build_campaign() -> void:
 		var label: String = "%s  ·  %s" % [Loc.number(district + 1), name]
 		var button: Button = UITheme.button(label, func() -> void:
 			_select_district(district, map_art), "plain")
-		button.add_theme_font_size_override("font_size", UITheme.font_size(16))
+		button.add_theme_font_size_override("font_size", UITheme.font_size(15))
 		button.clip_text = true
-		var pos := Vector2(0.025 + float(district % 5) * 0.194, 0.145 + float(district / 5) * 0.108)
+		button.custom_minimum_size = Vector2.ZERO
 		var node_name: String = ["Neighborhood", "HospitalNeighborhood", "MetroNeighborhood"][district] if district < 3 else "Region%d" % district
-		_zone(button, Rect2(pos, Vector2(0.184, 0.096)), node_name)
+		_zone(button, Rect2(0.018, 0.145 + float(district) * 0.078, 0.205, 0.071), node_name)
 		region_buttons.append(button)
 	neighborhood_button = region_buttons[0]
 	hospital_button = region_buttons[1]
 	metro_button = region_buttons[2]
+	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 15, UITheme.TEXT), 2)
+	_zone(region_label, Rect2(0.02, 0.94, 0.20, 0.04), "DistrictPage")
 
-	campaign_chapter_label = UITheme.outline(_heading("", 25, UITheme.AMBER), 3)
-	_zone(campaign_chapter_label, Rect2(0.03, 0.385, 0.62, 0.06), "CampaignChapterTitle")
-	_zone(UITheme.outline(_text(Loc.t("choose_stage"), 20, UITheme.TEXT, false), 2),
-		Rect2(0.035, 0.45, 0.62, 0.05), "StagePrompt")
-	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 16, UITheme.TEXT, false), 2)
-	_zone(region_label, Rect2(0.035, 0.918, 0.62, 0.04), "DistrictPage")
-
+	_zone(UITheme.outline(_heading(Loc.t("choose_stage"), 23, UITheme.AMBER), 3),
+		Rect2(0.715, 0.145, 0.255, 0.065), "StagePrompt")
 	var info := _plate()
-	_zone(info, Rect2(0.69, 0.42, 0.28, 0.50), "MissionBrief")
-	var details := _column()
+	_zone(info, Rect2(0.235, 0.81, 0.735, 0.14), "MissionBrief")
+	var details := HBoxContainer.new()
 	details.add_theme_constant_override("separation", 14)
 	info.add_child(details)
-	details.add_child(_heading(Loc.t("mission_brief"), 24, UITheme.AMBER))
-	stage_brief = _text(Loc.t("choose_neighborhood"), 19, UITheme.TEXT)
-	stage_brief.custom_minimum_size = Vector2(0.0, 86.0)
-	details.add_child(stage_brief)
-	campaign_stars_label = UITheme.outline(_heading(_star_line(_stage_star_count(stage)), 34, UITheme.AMBER), 4)
+	var brief_column := VBoxContainer.new()
+	brief_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	brief_column.add_theme_constant_override("separation", 4)
+	brief_column.add_child(_heading(Loc.t("mission_brief"), 18, UITheme.AMBER, false))
+	stage_brief = _text(Loc.t("choose_neighborhood"), 16, UITheme.TEXT, false)
+	stage_brief.autowrap_mode = TextServer.AUTOWRAP_OFF
+	stage_brief.clip_text = true
+	brief_column.add_child(stage_brief)
+	details.add_child(brief_column)
+	campaign_stars_label = UITheme.outline(_heading(_star_line(_stage_star_count(stage)), 29, UITheme.AMBER), 4)
+	campaign_stars_label.custom_minimum_size.x = 118.0
 	details.add_child(campaign_stars_label)
 	play_button = UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start")
+	play_button.custom_minimum_size.x = 225.0
 	play_button.disabled = true
 	details.add_child(play_button)
-	campaign_chapter_label.text = Loc.t("choose_neighborhood")
 	region_label.text = Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)])
 
 
