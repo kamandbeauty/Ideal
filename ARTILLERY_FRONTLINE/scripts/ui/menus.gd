@@ -394,14 +394,7 @@ func _zone(node: Control, rect: Rect2, element_name: String = "") -> void:
 
 func _plate() -> PanelContainer:
 	var panel := PanelContainer.new()
-	# Shared command-console plate used by every menu screen.
-	var steel := UITheme.box(Color(0.025, 0.022, 0.019, 0.93), Color(0.62, 0.37, 0.20, 0.94), 3, 2, 20)
-	steel.border_width_top = 2
-	steel.border_width_bottom = 5
-	steel.shadow_color = Color(0.0, 0.0, 0.0, 0.72)
-	steel.shadow_size = 9
-	steel.shadow_offset = Vector2(0.0, 5.0)
-	panel.add_theme_stylebox_override("panel", steel)
+	panel.add_theme_stylebox_override("panel", UITheme.box(Color(0.025, 0.022, 0.019, 0.91), Color(0.68, 0.49, 0.27, 0.9), 2, 2, 14))
 	return panel
 
 
@@ -535,7 +528,7 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 func _build_arsenal() -> void:
 	_background("res://assets/textures/branding/armory_bunker.jpg")
 	arsenal_backdrop = holder.get_child(holder.get_child_count() - 1) as TextureRect
-	arsenal_backdrop.name = "ArsenalBackdrop"
+	arsenal_backdrop.name = "MenuBackdrop"
 	weapon_spotlight = TextureRect.new()
 	weapon_spotlight.name = "WeaponSpotlight"
 	weapon_spotlight.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
