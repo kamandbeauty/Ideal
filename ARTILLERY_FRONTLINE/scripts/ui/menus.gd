@@ -50,6 +50,8 @@ var gun_choices: MenuWidgets.Choices
 var gun_note: Label
 var upgrade_photo: TextureRect
 var weapon_photo: TextureRect
+var arsenal_backdrop: TextureRect
+var weapon_spotlight: TextureRect
 var gun_preview_name: Label
 var gun_stats: Label
 var equipment_choices: MenuWidgets.Choices
@@ -532,6 +534,14 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 ## the menu shows the gun that is lit.
 func _build_arsenal() -> void:
 	_background("res://assets/textures/branding/armory_bunker.jpg")
+	arsenal_backdrop = holder.get_child(holder.get_child_count() - 1) as TextureRect
+	arsenal_backdrop.name = "ArsenalBackdrop"
+	weapon_spotlight = TextureRect.new()
+	weapon_spotlight.name = "WeaponSpotlight"
+	weapon_spotlight.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	weapon_spotlight.stretch_mode = TextureRect.STRETCH_SCALE
+	weapon_spotlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone(weapon_spotlight, Rect2(0.015, 0.13, 0.57, 0.79), "WeaponSpotlight")
 	_zone(UITheme.outline(_heading(Loc.t("armory"), 40, UITheme.TEXT), 4), Rect2(0.25, 0.01, 0.50, 0.07), "ArsenalTitle")
 	_zone(UITheme.button(Loc.t("back"), show_campaign, "plain", "ui_back"), Rect2(0.84, 0.01, 0.14, 0.11), "ArsenalBack")
 	var gallery := _column()
@@ -636,11 +646,46 @@ void fragment() {
 
 
 ## One static, compressed render per gun: no extra 3D world on this screen.
+func _weapon_accent(id: String) -> Color:
+	match id:
+		"twin_hmg": return Color(1.0, 0.58, 0.20)
+		"rotary_gun": return Color(1.0, 0.34, 0.16)
+		"dual_mauler": return Color(0.86, 0.24, 0.20)
+		"bushmaster": return Color(0.28, 0.78, 0.76)
+		"gilded_minigun": return Color(1.0, 0.77, 0.30)
+	return UITheme.AMBER
+
+
 func _show_weapon_photo(id: String) -> void:
 	if weapon_photo != null:
 		var cutout: String = "res://assets/textures/branding/weapons/stand_%s_cutout.png" % id
 		var fallback: String = "res://assets/textures/branding/weapons/stand_%s.jpg" % id
 		weapon_photo.texture = load(cutout if ResourceLoader.exists(cutout) else fallback)
+	var accent: Color = _weapon_accent(id)
+	if arsenal_backdrop != null:
+		# Subtle per-weapon grade: keeps the bunker image visible while matching
+		# the selected weapon's metal, heat and lighting.
+		arsenal_backdrop.modulate = Color(0.76 + accent.r * 0.18, 0.72 + accent.g * 0.16, 0.68 + accent.b * 0.16, 1.0)
+	if weapon_spotlight != null:
+		var glow := Gradient.new()
+		glow.set_color(0, Color(accent.r, accent.g, accent.b, 0.42))
+		glow.add_point(0.48, Color(accent.r, accent.g, accent.b, 0.15))
+		glow.set_color(1, Color(accent.r, accent.g, accent.b, 0.0))
+		var tex := GradientTexture2D.new()
+		tex.gradient = glow
+		tex.fill = GradientTexture2D.FILL_RADIAL
+		tex.fill_from = Vector2(0.50, 0.48)
+		tex.fill_to = Vector2(0.96, 0.94)
+		tex.width = 256
+		tex.height = 256
+		weapon_spotlight.texture = tex
+	if gun_preview_name != null:
+		gun_preview_name.add_theme_color_override("font_color", accent.lightened(0.12))
+	if gun_stats != null:
+		gun_stats.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+	if gun_choices != null:
+		for index: int in gun_choices.buttons.size():
+			UITheme.paint_button(gun_choices.buttons[index], "accent" if Profile.GUNS[index] == id else "plain")
 
 
 func _add_weapon_thumbnails(choices: MenuWidgets.Choices, ids: Array, image_height: float = 40.0) -> void:
