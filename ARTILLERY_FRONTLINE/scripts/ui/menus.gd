@@ -404,6 +404,11 @@ func _column() -> VBoxContainer:
 
 func _build_main() -> void:
 	_background("res://assets/textures/branding/tehran_main.jpg")
+	# Option A landscape composition: cinematic battlefield remains open on the
+	# left while the command controls sit on a framed steel panel at the right.
+	var action_panel := _plate()
+	action_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_zone(action_panel, Rect2(0.65, 0.15, 0.33, 0.73), "MainActionPanel")
 	var title := UITheme.outline(_heading("LAST WALL", 68, UITheme.TEXT), 5)
 	title.add_theme_font_override("font", load("res://assets/fonts/Rajdhani-SemiBold.ttf"))
 	_zone(title, Rect2(0.61, 0.01, 0.36, 0.12), "MainTitle")
