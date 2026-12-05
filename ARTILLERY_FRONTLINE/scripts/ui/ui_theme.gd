@@ -73,10 +73,11 @@ static func box(background: Color, border: Color = LINE, radius: int = 8, width:
 ## Borders, margins and shadows never change the size of the touch target.
 static func button_plate(background: Color, border: Color, padding: int = 24, radius: int = 4) -> StyleBoxFlat:
 	var style: StyleBoxFlat = box(background, border, radius, 1, padding)
-	style.border_width_bottom = 2
-	style.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	style.shadow_size = 3
-	style.shadow_offset = Vector2(0, 3)
+	style.border_width_bottom = 5
+	style.border_width_top = 2
+	style.shadow_color = Color(0.0, 0.0, 0.0, 0.68)
+	style.shadow_size = 7
+	style.shadow_offset = Vector2(0, 5)
 	return style
 
 
@@ -103,8 +104,19 @@ class ButtonTrim:
 		var w: float = size.x
 		var h: float = size.y
 		var edge := Color(color.r, color.g, color.b, color.a * 0.72)
-		var glint := Color(1.0, 0.91, 0.76, 0.12)
-		draw_line(Vector2(12, 5), Vector2(w - 12, 5), glint, 1.0)
+		var glint := Color(1.0, 0.91, 0.76, 0.17)
+		# Layered steel bevel and restrained rust wear; keep the text center clear.
+		draw_line(Vector2(18, 5), Vector2(w - 18, 5), glint, 1.4, true)
+		draw_line(Vector2(18, h - 5), Vector2(w - 18, h - 5), Color(0.025, 0.022, 0.019, 0.72), 2.0, true)
+		for i: int in range(16):
+			var px: float = 12.0 + fmod(float(i * 47 + int(w)), maxf(1.0, w - 24.0))
+			var py: float = 7.0 if i % 2 == 0 else h - 8.0
+			draw_line(Vector2(px, py), Vector2(px + 3.0 + float(i % 4), py + (1.0 if i % 3 == 0 else 0.0)), Color(0.58, 0.25, 0.10, 0.46), 1.6, true)
+		for i: int in range(6):
+			var rx: float = 10.0 if i % 2 == 0 else w - 10.0
+			var ry: float = 10.0 + float(i / 2) * maxf(10.0, (h - 20.0) / 2.0)
+			draw_circle(Vector2(rx, ry), 3.5, Color(0.035, 0.033, 0.03, 0.96))
+			draw_arc(Vector2(rx, ry), 2.5, PI, TAU, 8, Color(0.72, 0.59, 0.43, 0.78), 1.1, true)
 		for side: float in [1.0, -1.0]:
 			var x: float = 7.0 if side > 0.0 else w - 7.0
 			draw_line(Vector2(x, 9), Vector2(x + side * 12.0, 9), edge, 2.0)
@@ -132,9 +144,9 @@ static func theme() -> Theme:
 	shared.set_color("font_shadow_color", "Label", Color(0, 0, 0, 0.75))
 	shared.set_constant("shadow_offset_x", "Label", 1)
 	shared.set_constant("shadow_offset_y", "Label", 2)
-	shared.set_stylebox("normal", "Button", button_plate(Color(0.075, 0.08, 0.082, 0.97), Color(0.49, 0.43, 0.34, 0.85)))
-	shared.set_stylebox("hover", "Button", button_plate(Color(0.15, 0.135, 0.11, 0.98), AMBER))
-	shared.set_stylebox("pressed", "Button", button_plate(Color(0.10, 0.085, 0.065, 0.99), AMBER.lightened(0.2)))
+	shared.set_stylebox("normal", "Button", button_plate(Color(0.14, 0.105, 0.078, 0.98), Color(0.60, 0.39, 0.22, 0.92)))
+	shared.set_stylebox("hover", "Button", button_plate(Color(0.24, 0.16, 0.095, 0.99), Color(1.0, 0.67, 0.25)))
+	shared.set_stylebox("pressed", "Button", button_plate(Color(0.075, 0.055, 0.042, 0.99), Color(0.83, 0.48, 0.19)))
 	shared.set_stylebox("disabled", "Button", button_plate(Color(0.055, 0.055, 0.055, 0.85), Color(0.3, 0.29, 0.26, 0.5)))
 	shared.set_color("font_disabled_color", "Button", Color(0.64, 0.62, 0.57, 0.7))
 	shared.set_stylebox("focus", "Button", StyleBoxEmpty.new())
@@ -207,7 +219,7 @@ static func paint_button(node: Button, look: String) -> void:
 	var tone: Color = RED if look == "danger" else AMBER
 	trim_button(node, Color(tone, 0.90 if look != "plain" else 0.52))
 	if look == "accent" or look == "danger":
-		var base := Color(0.20, 0.125, 0.045, 0.98) if look == "accent" else Color(0.24, 0.055, 0.045, 0.98)
+		var base := Color(0.33, 0.205, 0.105, 0.99) if look == "accent" else Color(0.27, 0.065, 0.045, 0.99)
 		node.add_theme_stylebox_override("normal", button_plate(base, tone.lightened(0.18)))
 		node.add_theme_stylebox_override("hover", button_plate(base.lightened(0.13), tone.lightened(0.35)))
 		node.add_theme_stylebox_override("pressed", button_plate(base.darkened(0.25), tone))
