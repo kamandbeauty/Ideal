@@ -1,7 +1,7 @@
 /* Apartment-yar / Green — shared design tokens for every portal.
    Success, warning and error colors remain semantic rather than decorative. */
 :root {
-  --app-bg: #f2f8f4;
+  --app-bg: #edf7f3;
   --surface: #ffffff;
   --surface-subtle: #f7fbf8;
   --surface-muted: #e8f4ec;
@@ -11,14 +11,14 @@
   --text: #193328;
   --text-secondary: #325448;
   --muted: #516e60;
-  --accent: #176747;
+  --accent: #087c55;
   --accent-hover: #125138;
   --accent-strong: #12593a;
   --accent-light: #75bd98;
   --focus: #328461;
   --on-accent: #ffffff;
-  --hero-start: #20734f;
-  --hero-end: #115339;
+  --hero-start: #07966b;
+  --hero-end: #07543c;
   --hero-soft: #e9f5ed;
   --hero-muted: #dcf4e5;
   --shadow: 0 8px 28px #153f2a09, 0 1px 2px #153f2a08;
