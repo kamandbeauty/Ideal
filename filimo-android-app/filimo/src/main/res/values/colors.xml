@@ -5,11 +5,11 @@
     <color name="colorPrimaryDark">#e7ac00</color>
     <color name="colorAccent">#ffbe00</color>-->
 
-    <color name="colorPrimary">#f1c712</color>
-    <color name="colorPrimaryDark">#f1c712</color>
-    <color name="colorAccent">#f1c712</color>
+    <color name="colorPrimary">#9B7CFA</color>
+    <color name="colorPrimaryDark">#12111B</color>
+    <color name="colorAccent">#9B7CFA</color>
 
-    <color name="colorGradient">#c70032</color>
+    <color name="colorGradient">#5D3BC4</color>
     <color name="black">#000000</color>
     <color name="gray">#333333</color>
     <color name="white">#FFFFFF</color>
@@ -17,7 +17,7 @@
     <color name="primary_text">#212121</color>
     <color name="secondary_text">#757575</color>
     <color name="white_text">#BDBDBD</color>
-    <color name="dark_gray">#111111</color>
+    <color name="dark_gray">#111019</color>
     <color name="blue">#303f9f</color>
     <color name="green">#388e3c</color>
     <color name="red">#f1c712</color>
