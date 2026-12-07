@@ -1,0 +1,52 @@
+import type {ReactNode} from 'react';
+import {Building2,ChevronDown,ChevronLeft,Wallet,Wrench,Bell,ReceiptText,UsersRound,UserRound,Home,CalendarDays,CheckCircle2,Clock3,Coins,Megaphone,BookOpen} from 'lucide-react';
+import type {LucideIcon} from 'lucide-react';
+import './reference-ui.css';
+
+export const residentMenu = [
+ {id:'home',label:'خانه',Icon:Home},
+ {id:'communications',label:'اطلاعیه‌ها',Icon:Bell},
+ {id:'invoices',label:'شارژ',Icon:Wallet},
+ {id:'facilities',label:'تعمیرات',Icon:Wrench},
+ {id:'profile',label:'پروفایل',Icon:UserRound}
+] as const;
+export type ResidentPage=typeof residentMenu[number]['id'];
+export const persianNumber=(n:number)=>new Intl.NumberFormat('fa-IR').format(n);
+export const toman=(n:number)=>persianNumber(n)+' تومان';
+
+export function BuildingCard({name,detail,onClick}:{name:string;detail:string;onClick?:()=>void}){
+ const body=<><div className="ref-building-copy"><span>ساختمان شما</span><h2>{name}</h2><p>{detail}</p></div><div className="ref-building-art" aria-hidden="true"/>{onClick&&<ChevronDown className="ref-building-chevron" size={18}/>}</>;
+ return onClick?<button type="button" className="ref-building" onClick={onClick}>{body}</button>:<section className="ref-building">{body}</section>;
+}
+type Metric={label:string;value:ReactNode;detail?:string;Icon:LucideIcon;tone?:'mint'|'rose'|'neutral';onClick?:()=>void};
+export function MetricStrip({items}:{items:Metric[]}){
+ return <div className="ref-metrics">{items.map(({label,value,detail,Icon,tone='mint',onClick})=>{
+ const body=<><span className="ref-metric-icon"><Icon size={19}/></span><span className="ref-metric-label">{label}</span><strong>{value}</strong>{detail&&<small>{detail}</small>}</>;
+ return onClick?<button type="button" key={label} className={'ref-metric '+tone} onClick={onClick}>{body}</button>:<div key={label} className={'ref-metric '+tone}>{body}</div>;
+ })}</div>;
+}
+export type QuickAction={label:string;Icon:LucideIcon;onClick:()=>void};
+export function QuickActions({items}:{items:QuickAction[]}){
+ return <section className="ref-quick"><h2>دسترسی سریع</h2><div className="ref-quick-grid">{items.map(({label,Icon,onClick})=><button type="button" key={label} onClick={onClick}><span><Icon size={23}/></span>{label}</button>)}</div></section>;
+}
+export function ResidentBottom({page,onSelect}:{page:ResidentPage|'payments';onSelect:(page:ResidentPage)=>void}){
+ return <nav className="ref-bottom" aria-label="منوی اصلی ساکنین">{residentMenu.map(({id,label,Icon})=>{const current=id===page||id==='invoices'&&page==='payments';return <button key={id} type="button" aria-current={current?'page':undefined} className={current?'current':''} onClick={()=>onSelect(id)}><Icon size={23} strokeWidth={current?2.4:1.75}/><span>{label}</span></button>})}</nav>;
+}
+export function ChargeCard({balance,detail,onReport}:{balance:number;detail?:string;onReport:()=>void}){
+ return <section className="ref-charge-card"><div className="ref-charge-copy"><span>مجموع بدهی شما</span><strong>{toman(Math.max(0,balance))}</strong>{detail&&<small>{detail}</small>}</div><div className="ref-coins" aria-hidden="true"><Coins size={48} strokeWidth={1.2}/></div><button type="button" onClick={onReport}><ReceiptText size={19}/> اعلام واریزی و ارسال فیش</button></section>;
+}
+export function InvoiceRow({title,amount,detail,paid,status,onClick}:{title:string;amount:number;detail?:string;paid:boolean;status:string;onClick?:()=>void}){
+ const body=<><span className={'ref-invoice-icon '+(paid?'paid':'due')}>{paid?<CheckCircle2 size={22}/>:<Clock3 size={22}/>}</span><span className="ref-row-copy"><b>{title}</b><strong>{toman(amount)}</strong>{detail&&<small>{detail}</small>}</span><span className={'ref-pill '+(paid?'paid':'due')}>{status}</span>{onClick&&<ChevronLeft className="ref-row-chevron" size={16}/>}</>;
+ return onClick?<button type="button" className="ref-invoice-row" onClick={onClick}>{body}</button>:<article className="ref-invoice-row">{body}</article>;
+}
+export function NoticeCard({title,body,date,kind='notice'}:{title:string;body:string;date?:string;kind?:'notice'|'rules'|'news'}){
+ const Icon=kind==='rules'?BookOpen:kind==='news'?UsersRound:Megaphone;
+ return <article className={'ref-notice '+kind}><span className="ref-notice-icon"><Icon size={23}/></span><div className="ref-notice-copy"><span className="ref-pill">{kind==='rules'?'قوانین ساختمان':kind==='news'?'خبر عمومی':'اطلاعیه ساختمان'}</span><h3>{title}</h3><p>{body}</p>{date&&<small><CalendarDays size={13}/>{date}</small>}</div></article>;
+}
+export function RepairRow({title,description,date,status,complete=false,response}:{title:string;description:string;date?:string;status:string;complete?:boolean;response?:string}){
+ return <article className="ref-repair-row"><span className="ref-repair-icon"><Wrench size={23}/></span><div className="ref-row-copy"><b>{title}</b><p>{description}</p>{response&&<small>پاسخ مدیر: {response}</small>}{date&&<small>{date}</small>}</div><span className={'ref-pill '+(complete?'paid':'pending')}>{status}</span></article>;
+}
+export function ActivityCard({title,detail,kind,children}:{title:string;detail:string;kind:'repair'|'receipt'|'notice';children?:ReactNode}){
+ const Icon=kind==='repair'?Wrench:kind==='notice'?Megaphone:ReceiptText;
+ return <article className={'ref-activity '+kind}><span className="ref-activity-icon"><Icon size={20}/></span><div className="ref-activity-copy"><b>{title}</b><p>{detail}</p>{children}</div></article>;
+}
