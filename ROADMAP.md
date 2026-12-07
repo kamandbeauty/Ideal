@@ -11,12 +11,12 @@ Status labels: **Code added** means source committed, not verified or released. 
 | Common water, electricity and gas bill allocation | Code added | Exact whole-toman shares, preview, selected payer role, existing draft/issuance pipeline |
 | Allocation by floor | Code added (manual coefficients) | Per-unit coefficients, validation, exact allocation; automatic floor defaults remain planned |
 | Submeter register and historical readings | Code added (manager UI, schema and isolation tests; pending verification and deployment) | Meter identity, unit, utility, timestamps, replacement/reset history, duplicate protection |
-| Automatic monthly charge issuance | Planned | Persian calendar schedule, preview/approval rules, idempotency, job logs and retry |
+| Automatic monthly charge issuance | Code added (manager-run scheduled drafts; unattended scheduler pending) | Persian calendar schedule, preview/approval rules, idempotency, job logs and retry |
 | Expense invoice and image attachments | Planned | Private storage, manager/accountant authorization, validation and linked accounting entry |
 | Bulk SMS to debtors | Planned | Verified recipient scope, preview, opt-in/settings, deduplicated delivery and retry |
-| Annual building budget | Planned | Category budgets, actual spending, variance, period selection |
+| Annual building budget | Code added (category budgets and actuals; verification pending) | Category budgets, actual spending, variance, period selection |
 | Debt installment plans | Planned | Separate owner/resident obligations, schedules, partial settlement, no double posting |
-| Recurring expenses | Planned | Templates, scheduled drafts, confirmation and duplicate prevention |
+| Recurring expenses | Code added (monthly templates and confirmed payment posting; unattended scheduler pending) | Templates, scheduled drafts, confirmation and duplicate prevention |
 | Excel bulk import | Planned | Validated workbook, dry-run, duplicate checks, atomic commit |
 | Configurable late fees | Planned | Explicit policy, grace period, caps, immutable calculation history and reversals |
 | Major repair reserve | Planned | Dedicated fund, transfers and reconciliation |
