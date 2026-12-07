@@ -1,0 +1,38 @@
+name: Filimo Android CI
+on:
+  push:
+    branches:
+      - 'arena/163e71b5-ideal'
+    paths:
+      - 'filimo-android-app/**'
+      - '.github/workflows/filimo-android-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        working-directory: filimo-android-app
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: filimo-android-app
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+      - name: Build and unit test
+        run: bash gradlew --no-daemon :filimo:assembleDebug :filimo:testDebugUnitTest :filimo:lintDebug
+      - name: Upload debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: filimo-debug
+          path: filimo-android-app/filimo/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
