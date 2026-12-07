@@ -11,6 +11,7 @@ export default function RoleBalances({db,buildingId}:{db:SupabaseClient;building
  if(safe.some(r=>![r.debt,r.credit,r.net_debt].every(Number.isSafeInteger)))throw Error('مبلغ خارج از محدوده معتبر است.');
  setRows(safe);
  }).catch(e=>{if(live)setError(e?.message||'دریافت گزارش ناموفق بود.')}).finally(()=>{if(live)setBusy(false)});return()=>{live=false}},[db,buildingId,retry]);
+ useEffect(()=>{const refresh=(event:Event)=>{if((event as CustomEvent).detail?.buildingId===buildingId)setRetry(x=>x+1)};window.addEventListener('ideal-finance-changed',refresh);return()=>window.removeEventListener('ideal-finance-changed',refresh)},[buildingId]);
  const scoped=useMemo(()=>rows.filter(r=>role==='all'||r.responsibility===role),[rows,role]);
  const debtors=scoped.filter(r=>r.net_debt>0);
  const total=debtors.reduce((n,r)=>n+r.net_debt,0);
