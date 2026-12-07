@@ -28,6 +28,21 @@ public class MainActivity extends BridgeActivity {
                     return;
                 }
                 NewVersionState state = result.getState();
+                if (state == NewVersionState.UNKNOWN) {
+                    BazaarUpdater.getLastUpdateState(this, legacy -> runOnUiThread(() -> {
+                        if (isFinishing() || isDestroyed() || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                            updateChecked = false;
+                            return;
+                        }
+                        if (legacy.isUpdateNeeded()) new AlertDialog.Builder(this)
+                            .setTitle("نسخه جدید آپارتمان‌یار")
+                            .setMessage("نسخه جدید در بازار در دسترس است. آیا برنامه را به‌روزرسانی می‌کنید؟")
+                            .setNegativeButton("بعداً", (dialog, which) -> {})
+                            .setPositiveButton("به‌روزرسانی", (dialog, which) -> openBazaarUpdate())
+                            .show();
+                    }));
+                    return;
+                }
                 if (state != NewVersionState.NEW_VERSION_AVAILABLE && state != NewVersionState.NEW_VERSION_DOWNLOADED) return;
                 new AlertDialog.Builder(this)
                     .setTitle("نسخه جدید آپارتمان‌یار")
