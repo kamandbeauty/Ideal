@@ -21,7 +21,7 @@ it('requires explicit confirmation before posting an identified receipt to the s
  const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
  render(<Receipts db={db} buildingId="b" manager units={[{id:'u',number:'۱'}]}/>);
  await screen.findByText('واریز');fireEvent.change(screen.getByLabelText('صندوق دریافت'),{target:{value:'account'}});
- const button=screen.getByRole('button',{name:'ثبت دریافت پس از تأیید واریز'});
+ const button=screen.getByRole('button',{name:'تأیید و ثبت دریافت'});
  fireEvent.submit(button.closest('form')!);expect(confirm).toHaveBeenCalled();expect(rpc).not.toHaveBeenCalled();
  confirm.mockReturnValue(true);fireEvent.submit(button.closest('form')!);
  await waitFor(()=>expect(rpc).toHaveBeenCalledWith('post_receipt_payment',{b:'b',rid:'r',a:'account'}));
@@ -31,5 +31,5 @@ it('does not show a posting form for an already linked or rejected receipt',asyn
  const receipts=[{id:'r1',unit_id:'u',amount:100,note:'ثبت شده',status:'reviewed',payment_id:'p'}, {id:'r2',unit_id:'u',amount:200,note:'رد شده',status:'rejected',payment_id:null}];
  const rq={select:()=>rq,eq:()=>rq,order:()=>rq,range:async()=>({data:receipts,error:null})};const aq={select:()=>aq,eq:()=>aq,order:async()=>({data:[],error:null})};
  const db={from:(name:string)=>name==='accounts'?aq:rq} as unknown as SupabaseClient;
- render(<Receipts db={db} buildingId="b" manager/>);await screen.findByText('ثبت شده');expect(screen.queryByRole('button',{name:'ثبت دریافت پس از تأیید واریز'})).toBeNull();
+ render(<Receipts db={db} buildingId="b" manager/>);await screen.findByText('ثبت شده');expect(screen.queryByRole('button',{name:'تأیید و ثبت دریافت'})).toBeNull();
 });
