@@ -3,7 +3,7 @@
     <!-- Base application theme. -->
     <style name="AppThemeActionDestils" parent="Theme.AppCompat.Light.DarkActionBar">
         <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:navigationBarColor">#0C1327</item>
+        <item name="android:navigationBarColor">#100F18</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
@@ -17,7 +17,7 @@
         <item name="colorPrimaryDark">@color/black</item>
         <item name="colorAccent">@color/colorAccent</item>
         <item name="android:textColor">@color/white</item>
-        <item name="android:windowBackground">#1e1e1e</item>
+        <item name="android:windowBackground">#14131D</item>
         <item name="cardViewStyle">@style/DarkCardView</item>
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogDarkTheme</item>
         <item name="android:forceDarkAllowed">false</item>
@@ -25,7 +25,7 @@
     </style>
 
     <style name="DarkCardView" parent="CardView.Dark">
-        <item name="cardBackgroundColor">#1e1e1e</item>
+        <item name="cardBackgroundColor">#14131D</item>
     </style>
 
     <style name="AppBottomSheetDialogDarkTheme"
@@ -48,7 +48,7 @@
         <item name="android:fontFamily">@font/sans</item>
         <item name="fontFamily">@font/sans</item>
         <item name="android:textColor">@color/white</item>
-        <item name="android:windowBackground">#1e1e1e</item>
+        <item name="android:windowBackground">#14131D</item>
         <item name="cardViewStyle">@style/DarkCardView</item>
         <item name="bottomSheetDialogTheme">@style/AppBottomSheetDialogDarkTheme</item>
         <item name="android:forceDarkAllowed">false</item>
@@ -178,16 +178,16 @@
         <item name="castShowImageThumbnail">true</item>
 
         <item name="castBackground">@color/transparent</item>
-        <item name="castButtonColor">@color/yellow</item>
+        <item name="castButtonColor">@color/colorAccent</item>
 
-        <item name="castProgressBarColor">@color/yellow</item>
-        <item name="castMiniControllerLoadingIndicatorColor">@color/yellow</item>
-        <item name="castAdBreakMarkerColor">@color/yellow</item>
-        <item name="castAdInProgressTextColor">@color/yellow</item>
-        <item name="castSeekBarProgressAndThumbColor">@color/yellow</item>
-        <item name="castLiveIndicatorColor">@color/yellow</item>
-        <item name="castExpandedControllerLoadingIndicatorColor">@color/yellow</item>
-        <item name="castSeekBarTooltipBackgroundColor">@color/yellow</item>
+        <item name="castProgressBarColor">@color/colorAccent</item>
+        <item name="castMiniControllerLoadingIndicatorColor">@color/colorAccent</item>
+        <item name="castAdBreakMarkerColor">@color/colorAccent</item>
+        <item name="castAdInProgressTextColor">@color/colorAccent</item>
+        <item name="castSeekBarProgressAndThumbColor">@color/colorAccent</item>
+        <item name="castLiveIndicatorColor">@color/colorAccent</item>
+        <item name="castExpandedControllerLoadingIndicatorColor">@color/colorAccent</item>
+        <item name="castSeekBarTooltipBackgroundColor">@color/colorAccent</item>
 
         <item name="castControlButtons">
             @array/cast_mini_controller_control_buttons
@@ -196,14 +196,14 @@
 
     <style name="CustomCastExpandedController" parent="CastExpandedController">
 
-        <item name="castButtonColor">@color/yellow</item>
-        <item name="castAdBreakMarkerColor">@color/yellow</item>
-        <item name="castAdInProgressTextColor">@color/yellow</item>
-        <item name="castSeekBarProgressAndThumbColor">@color/yellow</item>
+        <item name="castButtonColor">@color/colorAccent</item>
+        <item name="castAdBreakMarkerColor">@color/colorAccent</item>
+        <item name="castAdInProgressTextColor">@color/colorAccent</item>
+        <item name="castSeekBarProgressAndThumbColor">@color/colorAccent</item>
 
         <item name="castLiveIndicatorColor">@color/red</item>
-        <item name="castExpandedControllerLoadingIndicatorColor">@color/yellow</item>
-        <item name="castSeekBarTooltipBackgroundColor">@color/yellow</item>
+        <item name="castExpandedControllerLoadingIndicatorColor">@color/colorAccent</item>
+        <item name="castSeekBarTooltipBackgroundColor">@color/colorAccent</item>
         <item name="castPlayButtonDrawable">@drawable/cast_ic_expanded_controller_play</item>
         <item name="castPauseButtonDrawable">@drawable/cast_ic_expanded_controller_pause</item>
         <item name="castStopButtonDrawable">@drawable/cast_ic_expanded_controller_stop</item>
@@ -222,15 +222,15 @@
     </style>
 
     <style name="TextAppearance.CustomCastIntroOverlay.Button" parent="android:style/TextAppearance">
-        <item name="android:textColor">@color/yellow</item>
+        <item name="android:textColor">@color/colorAccent</item>
     </style>
 
     <style name="TextAppearance.CustomCastIntroOverlay.Title" parent="android:style/TextAppearance.Large">
-        <item name="android:textColor">@color/yellow</item>
+        <item name="android:textColor">@color/colorAccent</item>
     </style>
 
     <style name="MiniControllerTextAppearace" parent="TextAppearance.AppCompat">
-        <item name="android:textColor">@color/yellow</item>
+        <item name="android:textColor">@color/colorAccent</item>
     </style>
 
     <style name="BottomSheetItem">
