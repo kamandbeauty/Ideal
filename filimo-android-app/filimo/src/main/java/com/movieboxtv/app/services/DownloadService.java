@@ -51,6 +51,10 @@ public class DownloadService  extends IntentService  implements PlaylistDownload
     @Override
     public int onStartCommand (Intent intent, int flags, int startId) {
 
+        if (intent == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         playlistUrl = intent.getStringExtra("url");
         title = intent.getStringExtra("title");
         image = intent.getStringExtra("image");
@@ -61,7 +65,10 @@ public class DownloadService  extends IntentService  implements PlaylistDownload
 
         playlistUrl = intent.getStringExtra("url");
         id = intent.getIntExtra("id",0);
-        Log.d("MY SERVICE DATA", "url ="+playlistUrl+";id = "+id);
+        if (playlistUrl == null || playlistUrl.trim().isEmpty() || title == null) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         notificationManager = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
