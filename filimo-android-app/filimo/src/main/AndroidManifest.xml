@@ -36,7 +36,7 @@
 
     <application
         android:name="com.movieboxtv.app.MyApplication"
-        android:allowBackup="true"
+        android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:largeHeap="true"
@@ -116,11 +116,11 @@
         <service
             android:name="com.movieboxtv.app.services.DownloadService"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
         <service
             android:name="com.movieboxtv.app.services.ToastService"
             android:enabled="true"
-            android:exported="true" />
+            android:exported="false" />
 
         <activity
             android:name="com.facebook.FacebookActivity"
