@@ -185,6 +185,25 @@ try{
  const personalNotifications=await q('select building_id,user_id,event_type from public.notification_events');
  assert.ok(personalNotifications.length>0);
  assert.ok(personalNotifications.every(n=>n.building_id===buildingA&&n.user_id===incoming));
+ const ownDevice='30000000-0000-0000-0000-000000000011';
+ const otherDevice='30000000-0000-0000-0000-000000000021';
+ await assert.rejects(()=>q("select public.register_push_device($1,'android',$2,null)",[ownDevice,'a'.repeat(29)]));
+ await assert.rejects(()=>q("select public.register_push_device($1,'android',$2,null)",[ownDevice,'a'.repeat(4097)]));
+ await q("select public.register_push_device($1,'android',$2,null)",[ownDevice,'fixture-token-incoming-00000000001']);
+ await as(managerB);
+ await q("select public.register_push_device($1,'android',$2,null)",[otherDevice,'fixture-token-manager-b-00000000002']);
+ await as(incoming);
+ await assert.rejects(()=>q('select public.request_notification_test($1,$2)',[buildingB,ownDevice]));
+ assert.equal((await q('select public.request_notification_test($1,$2) status',[buildingA,otherDevice]))[0].status,'device_missing');
+ assert.equal((await q('select public.request_notification_test($1,$2) status',[buildingA,ownDevice]))[0].status,'queued');
+ assert.equal((await q('select public.request_notification_test($1,$2) status',[buildingA,ownDevice]))[0].status,'recent');
+ assert.equal((await q("select * from public.notification_events where event_type='device_test'")).length,1);
+ await as(managerB);
+ assert.equal((await q("select * from public.notification_events where event_type='device_test'")).length,0);
+ await db.exec('reset role');
+ assert.equal((await q("select * from public.claim_notification_deliveries(10) where endpoint='fixture-token-incoming-00000000001'")).length,1);
+ assert.equal((await q("select count(*)::int total from public.notification_deliveries d join public.notification_events e on e.id=d.event_id where e.event_type='device_test'"))[0].total,1);
+
  // Anonymous readers can only access the explicitly fictional catalog, never production tables.
  await db.exec('reset role');await db.exec('set role anon');
  const catalog=(await q('select public.list_demo_buildings() as data'))[0].data;

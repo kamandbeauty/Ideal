@@ -1,6 +1,6 @@
 // Generate a versioned, allowlisted service worker after the production build.
 // It never caches API calls, signed image URLs, authenticated pages or user data.
-import { readdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 const root = new URL('../dist/', import.meta.url);
 const directory = new URL('assets/', root);
@@ -46,7 +46,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Only the explicitly known SPA routes get the generic connection screen.
   // A normal navigation always comes from the server, never from a stored session.
-  if (request.mode === 'navigate' && ['/', '/resident', '/resident/', '/index.html'].includes(url.pathname)) {
+  if (request.mode === 'navigate' && ['/', '/demo', '/demo/', '/resident', '/resident/', '/index.html'].includes(url.pathname)) {
     event.respondWith(fetch(request).catch(async () => {
       const offline = await caches.open(CACHE).then(cache => cache.match('/offline.html'));
       return offline || new Response('Connection unavailable', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
@@ -64,7 +64,10 @@ self.addEventListener('fetch', event => {
 });
 `;
 await writeFile(new URL('sw.js', root), worker);
-// Ensure clean /resident deep links are served on static hosts without rewrite rules.
-await import('node:fs/promises').then(fs => fs.mkdir(new URL('resident/', root), {recursive: true}));
-await writeFile(new URL('resident/index.html', root), await readFile(new URL('index.html', root)));
+// Serve direct app links on static hosts without rewrite rules.
+const index = await readFile(new URL('index.html', root));
+for (const route of ['resident', 'demo']) {
+  await mkdir(new URL(route + '/', root), {recursive: true});
+  await writeFile(new URL(route + '/index.html', root), index);
+}
 console.log('PWA prepared: ' + staticPaths.length + ' public assets, version ' + version);

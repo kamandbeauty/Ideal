@@ -27,6 +27,9 @@ public final class MainActivity extends Activity {
  private JSONArray scopes=new JSONArray(),demoCatalog=new JSONArray(),units=new JSONArray();private JSONObject demoSnapshot;private long pageEpoch=0;
  private long otpRetryAt;
  private boolean busy=false,writing=false,canManage=true;private Consumer<byte[]> selectedImage;private String pendingRole="manager";
+ private static final int EXPORT_REPORT=93;
+ private List<List<?>> pendingReport;
+ private String pendingReportUser="",pendingReportBuilding="";
  private static final String[][] SECTIONS={
  {"units","واحدها","units"},{"balances","حساب تفصیلی",""},{"invoices","صورتحساب","invoices"},{"payments","دریافت‌ها","payments"},
  {"funds","صندوق‌ها","accounts"},{"expenses","هزینه‌ها","expenses"},{"charges","اعلام شارژ","charge_periods"},{"transfers","انتقال صندوق","account_transfers"},
@@ -165,7 +168,7 @@ public final class MainActivity extends Activity {
  }
  private String rowTitle(String id,JSONObject r){switch(id){case "units":return "واحد "+r.optString("number");case "balances":return "حساب "+label(r.optString("responsibility"));case "payments":return "دریافت شارژ";case "checks":return "چک "+r.optString("number");case "messages":return "گفتگوی ساختمان";case "staff":return label(r.optString("role"));case "reservations":return "رزرو مشاعات";case "receipts":return "اعلام واریزی";case "transfers":return "انتقال صندوق";default:return r.optString("name",r.optString("title",r.optString("period_title",r.optString("invoice_number",title(id)))));}}
  private String label(String s){switch(s){case "manager":return "مدیر";case "accountant":return "حسابدار";case "maintenance":return "تأسیسات";case "resident":case "tenant":return "ساکن";case "owner":return "مالک";case "paid":return "پرداخت شده";case "issued":return "صادر شده";case "partially_paid":return "پرداخت جزئی";case "pending":return "در انتظار";case "approved":return "تأیید شده";case "rejected":return "رد شده";case "draft":return "پیش‌نویس";case "open":return "باز";case "closed":return "پایان یافته";case "published":return "منتشر شده";case "active":return "فعال";default:return s;}}
- private void renderRows(String id,JSONArray rows){if(canManage&&manager&&id.equals("units"))units=rows;renderActions(id);if(rows.length()==0){line(card(body),"هنوز اطلاعاتی ثبت نشده است.",14,MUTED,false);return;}for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,rowTitle(id,r),17,INK,true);if(id.equals("units"))line(c,"متراژ "+fa(r.optLong("area"))+" · نفرات "+fa(r.optLong("occupants"))+" · طبقه "+r.optString("floor"),13,MUTED,false);for(String k:new String[]{"description","body","note","reference","phone","due_on","paid_at","occurred_at","next_due_on","starts_at","status"})if(r.has(k)&&!r.isNull(k)&&!r.optString(k).isEmpty())line(c,k.equals("status")?label(r.optString(k)):r.optString(k),12,MUTED,false);
+ private void renderRows(String id,JSONArray rows){if(canManage&&manager&&id.equals("units"))units=rows;renderActions(id);if(rows.length()==0){line(card(body),"هنوز اطلاعاتی ثبت نشده است.",14,MUTED,false);return;}if(id.equals("reports"))addButton(body,"ذخیره گزارش Excel",false,()->exportReport(rows));for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,rowTitle(id,r),17,INK,true);if(id.equals("units"))line(c,"متراژ "+fa(r.optLong("area"))+" · نفرات "+fa(r.optLong("occupants"))+" · طبقه "+r.optString("floor"),13,MUTED,false);for(String k:new String[]{"description","body","note","reference","phone","due_on","paid_at","occurred_at","next_due_on","starts_at","status"})if(r.has(k)&&!r.isNull(k)&&!r.optString(k).isEmpty())line(c,k.equals("status")?label(r.optString(k)):r.optString(k),12,MUTED,false);
    if(r.has("principal"))line(c,"مانده: "+money(r.optLong("principal")-r.optLong("discount")+r.optLong("penalty")-r.optLong("paid_amount")),18,PURPLE,true);else if(r.has("amount"))line(c,money(r.optLong("amount")),18,PURPLE,true);
    if(r.has("debt")){line(c,"بدهی: "+money(r.optLong("debt")),15,PURPLE,true);line(c,"اعتبار: "+money(r.optLong("credit")),13,MUTED,false);}if(r.has("responsibility"))line(c,"حساب "+label(r.optString("responsibility")),12,MUTED,false);
    if(canManage&&manager&&id.equals("charges")&&r.optString("status").equals("draft"))addButton(c,"صدور صورتحساب",true,()->confirm("صورتحساب صادر شود؟",()->mutate(()->api.rpc("issue_charge_period",SupabaseApi.obj("p",r.optString("id")),true),()->openSection(id))));
@@ -212,12 +215,58 @@ public final class MainActivity extends Activity {
  }
  private void checkForm(String direction,String u,String a){form("ثبت چک",new String[]{"شماره چک","بانک","مبلغ تومان","سررسید میلادی","حساب (owner یا resident)","طرف حساب","یادداشت"},new String[]{"","","",today(),"resident","",""},v->mutate(()->api.rpc("create_managed_check",SupabaseApi.obj("b",buildingId,"direction",direction,"check_number",v[0],"bank_name",v[1],"amount",amount(v[2]),"due_on",v[3],"account_id",a,"unit_id",u,"responsibility",v[4],"counterparty",v[5],"note",v[6],"request_id",UUID.randomUUID().toString()),true),()->openSection("checks")));}
  private void pickImage(Consumer<byte[]> callback){selectedImage=callback;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("image/*").addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,92);}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request!=92||result!=RESULT_OK||data==null||data.getData()==null||selectedImage==null)return;Consumer<byte[]> callback=selectedImage;selectedImage=null;android.net.Uri uri=data.getData();task(()->compressImage(uri),callback);}
+ private void exportReport(JSONArray data){
+  List<List<?>> result=new ArrayList<>();
+  result.add(Arrays.asList("واحد","حساب","بدهی (تومان)","اعتبار (تومان)","خالص بدهی (تومان)"));
+  for(JSONObject row:list(data))result.add(Arrays.asList(row.optString("unit_number"),
+    label(row.optString("responsibility")),row.optLong("debt"),row.optLong("credit"),row.optLong("net_debt")));
+  Intent picker=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+   .setType(NativeSpreadsheet.MIME).putExtra(Intent.EXTRA_TITLE,"unit-balances-"+today()+".xlsx");
+  pendingReport=result;pendingReportUser=api.userId();pendingReportBuilding=buildingId;
+  try{startActivityForResult(picker,EXPORT_REPORT);}
+  catch(ActivityNotFoundException error){pendingReport=null;Toast.makeText(this,"فایل‌گردان دستگاه در دسترس نیست.",Toast.LENGTH_LONG).show();}
+ }
+ @Override protected void onActivityResult(int request,int result,Intent data){
+  super.onActivityResult(request,result,data);
+  if(request==EXPORT_REPORT){
+   List<List<?>> rows=pendingReport;pendingReport=null;
+   if(result!=RESULT_OK||data==null||data.getData()==null||rows==null||
+      !api.userId().equals(pendingReportUser)||!buildingId.equals(pendingReportBuilding))return;
+   android.net.Uri uri=data.getData();
+   task(()->{
+    try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){
+     if(out==null)throw new java.io.IOException("No document stream");
+     NativeSpreadsheet.write(out,rows);
+    }
+    return true;
+   },saved->Toast.makeText(this,"گزارش Excel ذخیره شد.",Toast.LENGTH_SHORT).show());
+   return;
+  }
+  if(request!=92)return;
+  Consumer<byte[]> callback=selectedImage;selectedImage=null;
+  if(result==RESULT_OK&&data!=null&&data.getData()!=null&&callback!=null){
+   android.net.Uri uri=data.getData();task(()->compressImage(uri),callback);
+  }
+ }
+
  private byte[] compressImage(android.net.Uri uri)throws Exception{android.graphics.BitmapFactory.Options opts=new android.graphics.BitmapFactory.Options();opts.inJustDecodeBounds=true;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){android.graphics.BitmapFactory.decodeStream(in,null,opts);}int sample=1;while(Math.max(opts.outWidth,opts.outHeight)/sample>2400)sample*=2;opts.inJustDecodeBounds=false;opts.inSampleSize=sample;android.graphics.Bitmap im;try(java.io.InputStream in=getContentResolver().openInputStream(uri)){im=android.graphics.BitmapFactory.decodeStream(in,null,opts);}if(im==null)throw new java.io.IOException("Invalid image");try{java.io.ByteArrayOutputStream out=new java.io.ByteArrayOutputStream();for(int quality=84;quality>=48;quality-=12){out.reset();if(im.compress(android.graphics.Bitmap.CompressFormat.WEBP,quality,out)&&out.size()<=5242880)return out.toByteArray();}throw new java.io.IOException("Image too large");}finally{im.recycle();}}
  private void unitDetails(JSONObject unit){shell("واحد "+unit.optString("number"),true);line(body,"مشخصات و اعضای واحد",21,INK,true);task(()->api.table("unit_residents?select=*&building_id=eq."+SupabaseApi.enc(buildingId)+"&unit_id=eq."+SupabaseApi.enc(unit.optString("id")),true),rows->{for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,r.optString("full_name")+" · "+label(r.optString("kind")),17,INK,true);line(c,r.optString("phone"),13,MUTED,false);if(r.isNull("user_id"))addButton(c,"اتصال حساب تأییدشده",true,()->mutate(()->api.rpc("link_unit_resident",SupabaseApi.obj("resident_id",r.optString("id")),true),()->unitDetails(unit)));}addButton(body,"افزودن مالک یا مستأجر",true,()->form("عضو واحد",new String[]{"نام","موبایل","نقش (owner یا tenant)"},new String[]{"","","tenant"},v->mutate(()->api.insert("unit_residents",SupabaseApi.obj("building_id",buildingId,"unit_id",unit.optString("id"),"full_name",v[0],"phone",v[1],"kind",v[2])),()->unitDetails(unit))));addButton(body,"بازگشت",false,()->openSection("units"));});}
  private void openConversation(String cid){shell("گفتگو",true);task(()->api.table("messages?select=id,body,sender_id,created_at&building_id=eq."+SupabaseApi.enc(buildingId)+"&conversation_id=eq."+SupabaseApi.enc(cid)+"&order=created_at.asc",true),rows->{for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,r.optString("sender_id").equals(api.userId())?"پیام شما":"پیام دریافتی",12,PURPLE,true);line(c,r.optString("body"),15,INK,false);}addButton(body,"ارسال پیام",true,()->form("پیام جدید",new String[]{"متن"},new String[]{""},v->mutate(()->api.rpc("send_conversation_message",SupabaseApi.obj("b",buildingId,"c",cid,"body",v[0]),true),()->openConversation(cid))));});}
  private void openPoll(JSONObject p){shell("نظرخواهی",true);line(body,p.optString("title"),22,INK,true);line(body,p.optString("description"),13,MUTED,false);task(()->api.table("building_poll_options?select=id,label,position&building_id=eq."+SupabaseApi.enc(buildingId)+"&poll_id=eq."+SupabaseApi.enc(p.optString("id"))+"&order=position.asc",true),rows->{for(JSONObject choice:list(rows)){if(!manager&&p.optString("status").equals("open"))addButton(body,choice.optString("label"),false,()->confirm("رأی واحد ثبت شود؟",()->mutate(()->api.rpc("vote_building_poll_for_unit",SupabaseApi.obj("poll",p.optString("id"),"selected_option",choice.optString("id"),"voting_unit",unitId),true),()->openSection("polls"))));else line(card(body),choice.optString("label"),15,INK,true);}if(p.optString("status").equals("published")||(manager&&p.optString("status").equals("closed")))addButton(body,"نتیجه تجمیعی",true,()->task(()->array(api.rpc("building_poll_results",SupabaseApi.obj("poll",p.optString("id")),true)),results->{for(JSONObject r:list(results))line(card(body),r.optString("label")+" · "+fa(r.optLong("vote_count"))+" رأی",16,INK,true);}));if(canManage&&manager&&p.optString("status").equals("open"))addButton(body,"پایان رأی‌گیری",true,()->mutate(()->api.rpc("review_building_poll",SupabaseApi.obj("b",buildingId,"poll",p.optString("id"),"decision","close"),true),()->openSection("polls")));if(canManage&&manager&&p.optString("status").equals("closed"))addButton(body,"انتشار نتایج",true,()->mutate(()->api.rpc("review_building_poll",SupabaseApi.obj("b",buildingId,"poll",p.optString("id"),"decision","publish"),true),()->openSection("polls")));});}
- private void notificationScreen(){line(body,"مرکز اعلان‌ها",22,INK,true);if(!BuildConfig.FCM_CONFIGURED)line(card(body),"کد پوش آماده است؛ تنظیم Firebase پروژه برای ارسال اعلان اندروید لازم است.",13,MUTED,false);else addButton(body,getSharedPreferences("push-settings",MODE_PRIVATE).getBoolean("enabled",false)?"خاموش کردن پوش":"فعال کردن پوش",true,this::togglePush);
+ private void notificationScreen(){
+  line(body,"مرکز اعلان‌ها",22,INK,true);
+  if(!BuildConfig.FCM_CONFIGURED)line(card(body),"برای ارسال پوش اندروید، Firebase این نسخه باید تنظیم شود.",13,MUTED,false);
+  else{
+   boolean enabled=getSharedPreferences("push-settings",MODE_PRIVATE).getBoolean("enabled",false);
+   addButton(body,enabled?"خاموش کردن پوش":"فعال کردن پوش",true,this::togglePush);
+   if(enabled)addButton(body,"ارسال اعلان آزمایشی",false,()->{
+    if(busy)return;
+    task(()->api.rpc("request_notification_test",SupabaseApi.obj("b",buildingId,"p_device_key",IdealMessagingService.deviceKey(this)),true),state->{
+     if("device_missing".equals(state))line(body,"دستگاه ثبت نشده است. پوش را دوباره فعال کنید.",13,MUTED,false);
+     else line(body,"recent".equals(state)?"اعلان آزمایشی اخیراً درخواست شده است.":"اعلان آزمایشی در صف ارسال قرار گرفت.",13,MUTED,false);
+    });
+   });
+  }
  task(()->api.table("notification_events?select=id,title,body,read_at,created_at&order=created_at.desc&limit=50",true),rows->{for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,r.optString("body"),15,INK,true);line(c,r.optString("created_at"),11,MUTED,false);}if(rows.length()==0)line(card(body),"اعلان جدیدی ندارید.",14,MUTED,false);addButton(body,"خواندن همه",false,()->mutate(()->api.rpc("mark_notification_read",SupabaseApi.obj("p_id",null),true),()->openSection("notifications")));});}
  private void togglePush(){boolean active=getSharedPreferences("push-settings",MODE_PRIVATE).getBoolean("enabled",false);if(active){task(()->{api.rpc("unregister_push_device",SupabaseApi.obj("p_device_key",IdealMessagingService.deviceKey(this)),true);return true;},x->{getSharedPreferences("push-settings",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();FirebaseMessaging.getInstance().setAutoInitEnabled(false);FirebaseMessaging.getInstance().deleteToken();openSection("notifications");});return;}
   if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS},41);return;}activatePush();}

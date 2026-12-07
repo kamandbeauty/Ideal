@@ -1,8 +1,21 @@
 name: Supabase encrypted backup and recovery
 
 on:
-  schedule:
-    - cron: '17 3 * * 1'
+  workflow_call:
+    inputs:
+      backup_commit:
+        description: Immutable application commit for scheduled backups
+        type: string
+        required: true
+    secrets:
+      SUPABASE_DB_URL:
+        required: true
+      SUPABASE_URL:
+        required: true
+      SUPABASE_SERVICE_ROLE_KEY:
+        required: true
+      BACKUP_PASSPHRASE:
+        required: true
   workflow_dispatch:
     inputs:
       mode:
@@ -12,7 +25,7 @@ on:
         options: [backup, restore]
         default: backup
       backup_path:
-        description: Encrypted object path for restore, for example 2026-11-28T03-17-00.000Z.tar.gz.gpg
+        description: Encrypted object path for restore, for example 2026-11-28T03-17-00.000Z.v2.tar.gz.gpg
         type: string
       confirm_restore:
         description: Type RESTORE_TO_RECOVERY_PROJECT to enable recovery
@@ -21,42 +34,39 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ideal-supabase-backup-recovery
+  cancel-in-progress: false
+
 jobs:
   backup:
-    if: github.event_name == 'schedule' || inputs.mode == 'backup'
+    if: inputs.backup_commit != '' || inputs.mode == 'backup'
     runs-on: ubuntu-latest
     steps:
       - name: Check backup configuration
-        id: backup_config
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
         run: |
-          if [ -n "$SUPABASE_DB_URL" ] && [ -n "$SUPABASE_URL" ] && [ -n "$SUPABASE_SERVICE_ROLE_KEY" ] && [ -n "$BACKUP_PASSPHRASE" ]; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo 'Required backup secrets are missing.' >&2
+            exit 1
           fi
-      - name: Explain skipped backup
-        if: steps.backup_config.outputs.ready != 'true'
-        run: echo 'Backup is skipped until the required repository secrets are configured.'
       - uses: actions/checkout@v4
-        if: steps.backup_config.outputs.ready == 'true'
+        with:
+          ref: ${{ inputs.backup_commit || github.sha }}
+          persist-credentials: false
       - uses: actions/setup-node@v4
-        if: steps.backup_config.outputs.ready == 'true'
         with:
           node-version: 22
       - uses: supabase/setup-cli@v3
-        if: steps.backup_config.outputs.ready == 'true'
         with:
           version: latest
       - name: Install encryption tools
-        if: steps.backup_config.outputs.ready == 'true'
         run: sudo apt-get update && sudo apt-get install -y gpg
       - name: Create encrypted backup in private Supabase Storage
-        if: steps.backup_config.outputs.ready == 'true'
         run: node scripts/supabase-backup.mjs backup
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
@@ -65,7 +75,7 @@ jobs:
           BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
 
   restore:
-    if: github.event_name == 'workflow_dispatch' && inputs.mode == 'restore'
+    if: inputs.mode == 'restore' && inputs.backup_commit == ''
     runs-on: ubuntu-latest
     environment: supabase-recovery
     steps:
