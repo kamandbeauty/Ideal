@@ -24,7 +24,7 @@ import retrofit2.converter.gson.GsonConverterFactory;
 import static okhttp3.logging.HttpLoggingInterceptor.Level.HEADERS;
 import static okhttp3.logging.HttpLoggingInterceptor.Level.NONE;
 
-import androidx.multidex.BuildConfig;
+import com.movieboxtv.app.BuildConfig;
 
 
 public class apiClient {
@@ -32,19 +32,15 @@ public class apiClient {
     private static Retrofit retrofit = null;
     private static final String CACHE_CONTROL = "Cache-Control";
 
-    public static Retrofit getClient() {
+    public static synchronized Retrofit getClient() {
         if (retrofit==null) {
             OkHttpClient okHttpClient = new OkHttpClient().newBuilder()
-                    .addInterceptor( provideHttpLoggingInterceptor() )
-                    .addInterceptor( provideOfflineCacheInterceptor() )
-                    .addNetworkInterceptor( provideCacheInterceptor() )
-                    .cache( provideCache() )
                     .connectTimeout(60, TimeUnit.SECONDS)
                     .readTimeout(60, TimeUnit.SECONDS)
                     .writeTimeout(60, TimeUnit.SECONDS)
                     .build();
 
-            OkHttp3Downloader okHttp3Downloader = new OkHttp3Downloader(okHttpClient);
+            OkHttp3Downloader okHttp3Downloader = new OkHttp3Downloader(okHttpClient.newBuilder().cache(provideCache()).build());
             Picasso picasso = new Picasso.Builder(MyApplication.getInstance())
                     .downloader(okHttp3Downloader)
                     .build();
@@ -84,7 +80,7 @@ public class apiClient {
 
                     }
                 } );
-        httpLoggingInterceptor.setLevel( BuildConfig.DEBUG ? HEADERS : NONE );
+        httpLoggingInterceptor.setLevel(NONE);
         return httpLoggingInterceptor;
     }
     public static Interceptor provideCacheInterceptor ()
@@ -95,13 +91,8 @@ public class apiClient {
             public Response intercept (Chain chain) throws IOException
             {
                 Response response = chain.proceed( chain.request() );
-                // re-write response header to force use of cache
-                CacheControl cacheControl = new CacheControl.Builder()
-                        .maxAge( 2, TimeUnit.SECONDS )
-                        .build();
-                return response.newBuilder()
-                        .header( CACHE_CONTROL, cacheControl.toString() )
-                        .build();
+                // Honor the origin server cache policy.
+                return response;
             }
         };
     }
@@ -113,15 +104,7 @@ public class apiClient {
             public Response intercept (Chain chain) throws IOException
             {
                 Request request = chain.request();
-                if ( !MyApplication.hasNetwork() )
-                {
-                    CacheControl cacheControl = new CacheControl.Builder()
-                            .maxStale( 30, TimeUnit.DAYS )
-                            .build();
-                    request = request.newBuilder()
-                            .cacheControl( cacheControl )
-                            .build();
-                }
+                // Never force stale authenticated responses.
                 return chain.proceed( request );
             }
         };
