@@ -25,6 +25,7 @@ public final class MainActivity extends Activity {
  private SupabaseApi api; private LinearLayout root,body,nav,header; private ScrollView scroll;
  private boolean demo=false,manager=true; private String role="manager",buildingId="",unitId="",buildingName="",phone="",current="overview";
  private JSONArray scopes=new JSONArray(),demoCatalog=new JSONArray(),units=new JSONArray();private JSONObject demoSnapshot;private long pageEpoch=0;
+ private long otpRetryAt;
  private boolean busy=false,writing=false,canManage=true;private Consumer<byte[]> selectedImage;private String pendingRole="manager";
  private static final String[][] SECTIONS={
  {"units","واحدها","units"},{"balances","حساب تفصیلی",""},{"invoices","صورتحساب","invoices"},{"payments","دریافت‌ها","payments"},
@@ -59,14 +60,56 @@ public final class MainActivity extends Activity {
  private String money(long n){return fa(n)+" تومان";}
  private String today(){SimpleDateFormat s=new SimpleDateFormat("yyyy-MM-dd",Locale.US);s.setTimeZone(TimeZone.getTimeZone("Asia/Tehran"));return s.format(new Date());}
  private String digits(String s){StringBuilder out=new StringBuilder();for(char ch:s.toCharArray()){int v=Character.digit(ch,10);out.append(v>=0?(char)('0'+v):ch);}return out.toString();}
- private String safeError(Exception e){String m=String.valueOf(e.getMessage());if(m.contains("401")||m.contains("Authentication"))return "نشست شما منقضی شده یا ورود لازم است.";if(m.contains("403")||m.contains("Not authorized")||m.contains("42501"))return "دسترسی لازم برای این عملیات را ندارید.";if(m.contains("Server configuration"))return "تنظیمات سرور در نسخه نصب‌شده کامل نیست.";if(m.contains("Invalid")||m.contains("400"))return "اطلاعات معتبر نیست یا شرایط ثبت فراهم نیست.";return "ارتباط یا عملیات انجام نشد؛ دوباره تلاش کنید.";}
+ private String safeError(Exception e){String m=String.valueOf(e.getMessage());if(m.contains("phone_provider_disabled")||m.toLowerCase(Locale.ROOT).contains("phone signups are disabled"))return "ورود پیامکی هنوز روی سرور فعال نشده است.";if(m.contains("429"))return "درخواست‌ها زیاد است. کمی صبر کنید و دوباره تلاش کنید.";if(m.contains("expired")||m.contains("otp_expired"))return "کد تأیید نامعتبر یا منقضی شده است.";if(m.contains("401")||m.contains("Authentication"))return "نشست شما منقضی شده یا ورود لازم است.";if(m.contains("403")||m.contains("Not authorized")||m.contains("42501"))return "دسترسی لازم برای این عملیات را ندارید.";if(m.contains("Server configuration"))return "تنظیمات سرور در نسخه نصب‌شده کامل نیست.";if(m.contains("Invalid")||m.contains("400"))return "اطلاعات معتبر نیست یا شرایط ثبت فراهم نیست.";return "ارتباط یا عملیات انجام نشد؛ دوباره تلاش کنید.";}
  private <T> void task(Work<T> work,Consumer<T> success){long token=pageEpoch;busy=true;io.execute(()->{try{T result=work.run();runOnUiThread(()->{if(token!=pageEpoch||isFinishing())return;busy=false;writing=false;success.accept(result);});}catch(Exception error){runOnUiThread(()->{if(token!=pageEpoch||isFinishing())return;busy=false;writing=false;Toast.makeText(this,safeError(error),Toast.LENGTH_LONG).show();line(body,safeError(error),13,MUTED,false);});}});}
  private JSONArray array(Object result){return result instanceof JSONArray?(JSONArray)result:new JSONArray();}
  private List<JSONObject> list(JSONArray arr){List<JSONObject> out=new ArrayList<>();if(arr!=null)for(int i=0;i<arr.length();i++){JSONObject item=arr.optJSONObject(i);if(item!=null)out.add(item);}return out;}
  private void chooser(){demo=false;buildingId="";unitId="";current="overview";shell("آپارتمان‌یار",false);LinearLayout intro=card(body);line(intro,"مدیریت ساده و امن ساختمان",23,PURPLE,true);space(intro,8);line(intro,"نسخه بومی اندروید · بدون مرورگر داخلی",13,MUTED,false);for(String[] option:new String[][]{{"manager","مدیر ساختمان"},{"resident","مالک یا ساکن"}}){addButton(intro,option[1],true,()->{pendingRole=option[0];if(api.signedIn())loadRealScopes();else login(false);});}addButton(intro,"مشاهده دمو · دو ساختمان نمونه",false,this::loadDemoCatalog);if(api.signedIn())addButton(intro,"خروج از حساب",false,this::logout);if(!api.configured())line(intro,"تنظیمات اتصال نسخه انتشار لازم است.",13,MUTED,false);}
- private void login(boolean sent){shell("ورود امن",false);LinearLayout c=card(body);line(c,sent?"کد تأیید پیامکی":"شماره موبایل",22,INK,true);line(c,"ورود با رمز یک‌بارمصرف",13,MUTED,false);EditText input=new EditText(this);input.setSingleLine(true);input.setTextDirection(View.TEXT_DIRECTION_LTR);input.setInputType(sent?InputType.TYPE_CLASS_NUMBER:InputType.TYPE_CLASS_PHONE);input.setTextSize(19);input.setHint(sent?"کد تأیید":"۰۹۱۲۱۲۳۴۵۶۷");if(!sent&&!phone.isEmpty())input.setText(phone);c.addView(input);
-  addButton(c,sent?"تأیید و ورود":"دریافت کد",true,()->{if(busy)return;String value=digits(input.getText().toString()).trim().replaceAll("[\\s-]","");if(!sent){phone=value.startsWith("0")?"+98"+value.substring(1):value;if(!phone.matches("^\\+[1-9][0-9]{7,14}$")){input.setError("شماره معتبر وارد کنید");return;}task(()->{api.sendOtp(phone);return true;},ok->login(true));}else{if(!value.matches("[0-9]{4,10}")){input.setError("کد معتبر نیست");return;}task(()->{api.verify(phone,value);return true;},ok->loadRealScopes());}});
-  addButton(c,sent?"تغییر شماره":"بازگشت",false,()->{if(sent)login(false);else chooser();});
+ private String phoneInE164(String input){
+  String number=digits(input).replaceAll("[\\s()-]","");
+  if(number.startsWith("0098"))return "+"+number.substring(2);
+  if(number.matches("98[0-9]{10}"))return "+"+number;
+  return number.startsWith("0")?"+98"+number.substring(1):number;
+ }
+ private void sendLoginCode(){
+  task(()->{api.sendOtp(phone);return true;},ok->{
+   otpRetryAt=android.os.SystemClock.elapsedRealtime()+60_000;
+   login(true);
+  });
+ }
+ private void login(boolean sent){
+  shell("ورود امن",false);
+  LinearLayout c=card(body);
+  line(c,sent?"کد تأیید پیامکی":"شماره موبایل",22,INK,true);
+  line(c,sent?"کد شش‌رقمی ارسال‌شده به "+phone:"ورود با رمز یک‌بارمصرف",13,MUTED,false);
+  EditText input=new EditText(this);
+  input.setSingleLine(true);input.setTextDirection(View.TEXT_DIRECTION_LTR);
+  input.setInputType(sent?InputType.TYPE_CLASS_NUMBER:InputType.TYPE_CLASS_PHONE);
+  input.setTextSize(19);input.setHint(sent?"کد تأیید":"۰۹۱۲۱۲۳۴۵۶۷");
+  if(sent&&android.os.Build.VERSION.SDK_INT>=26)input.setAutofillHints("smsOTPCode");
+  if(!sent&&!phone.isEmpty())input.setText(phone);
+  c.addView(input);
+  addButton(c,sent?"تأیید و ورود":"دریافت کد",true,()->{
+   if(busy)return;
+   String value=digits(input.getText().toString()).replaceAll("\\s","");
+   if(!sent){
+    String number=phoneInE164(value);
+    if(!number.matches("\\+989[0-9]{9}")){input.setError("شماره موبایل ایران را وارد کنید.");return;}
+    phone=number;sendLoginCode();return;
+   }
+   if(!value.matches("[0-9]{6}")){input.setError("کد شش‌رقمی را وارد کنید.");return;}
+   task(()->{api.verify(phone,value);return true;},ok->loadRealScopes());
+  });
+  if(sent)addButton(c,"ارسال دوباره کد",false,()->{
+   if(busy)return;
+   long remaining=otpRetryAt-android.os.SystemClock.elapsedRealtime();
+   if(remaining>0){
+    Toast.makeText(this,"ارسال دوباره پس از "+fa((remaining+999)/1000)+" ثانیه",Toast.LENGTH_SHORT).show();
+    return;
+   }
+   sendLoginCode();
+  });
+  addButton(c,sent?"تغییر شماره":"بازگشت",false,()->{if(!busy){if(sent)login(false);else chooser();}});
  }
  private void loadDemoCatalog(){demo=true;role="manager";manager=true;shell("ساختمان‌های نمونه",false);line(body,"دریافت داده ساختگی از Supabase…",14,MUTED,false);task(()->array(api.rpc("list_demo_buildings",new JSONObject(),false)),rows->{demoCatalog=rows;demoChoose();});}
  private void demoChoose(){shell("نسخه دمو",false);line(body,"اطلاعات کاملاً ساختگی؛ هیچ تغییر واقعی ثبت نمی‌شود.",14,MUTED,false);for(JSONObject b:list(demoCatalog)){LinearLayout c=card(body);line(c,b.optString("name"),19,INK,true);line(c,"پنج واحد نمونه · "+b.optString("code"),12,MUTED,false);addButton(c,"نمای مدیر",true,()->selectDemo(b,"manager",null));addButton(c,"نمای مالک",false,()->selectDemoUnit(b,"owner"));addButton(c,"نمای مستأجر",false,()->selectDemoUnit(b,"resident"));}addButton(body,"بازگشت",false,this::chooser);}
@@ -79,13 +122,28 @@ public final class MainActivity extends Activity {
  private void pickScope(){if(writing)return;if(demo){demoChoose();return;}shell(manager?"ساختمان‌های من":"واحدهای من",false);if(scopes.length()==0)line(body,manager?"هنوز ساختمان مدیریتی ثبت نشده است.":"هنوز واحدی به این حساب متصل نشده است.",15,MUTED,false);
  for(JSONObject x:list(scopes)){LinearLayout c=card(body);String n=manager?x.optString("name"):x.optString("building_name")+" · واحد "+x.optString("unit_number");line(c,n,19,INK,true);if(manager)line(c,x.optString("address"),13,MUTED,false);else line(c,x.optString("kind").equals("owner")?"مالک":"مستأجر",13,MUTED,false);addButton(c,"ورود",true,()->{canManage=manager&&x.optString("membership_role").equals("manager");buildingId=manager?x.optString("id"):x.optString("building_id");buildingName=manager?x.optString("name"):x.optString("building_name");unitId=manager?"":x.optString("unit_id");role=manager?"manager":x.optString("kind").equals("owner")?"owner":"resident";openSection("overview");});}
  if(manager)addButton(body,"ثبت ساختمان جدید",true,()->form("ثبت ساختمان",new String[]{"نام ساختمان","آدرس"},new String[]{"",""},v->mutate(()->api.rpc("create_building",SupabaseApi.obj("p_name",v[0],"p_address",v[1]),true),this::loadRealScopes)));
+ addButton(body,"پروفایل کاربری",false,()->profile(this::pickScope));
  addButton(body,"تغییر نقش",false,this::chooser);addButton(body,"خروج",false,this::logout);}
+ private void profile(Runnable back){
+  shell("پروفایل کاربری",false);
+  LinearLayout info=card(body);
+  line(info,"شماره تأییدشده",13,MUTED,false);
+  line(info,api.signedInPhone(),17,INK,true);
+  addButton(info,"بازگشت",false,back);
+  task(api::profileName,name->addButton(info,"ویرایش نام",true,()->form(
+    "نام و نام خانوادگی",new String[]{"نام و نام خانوادگی"},new String[]{name},values->{
+     String value=values[0].trim();
+     if(value.isEmpty()||value.length()>120)throw new IllegalArgumentException("Invalid name");
+     mutate(()->{api.saveProfile(value);return null;},()->profile(back));
+    }
+  )));
+ }
  private void logout(){if(writing)return;new AlertDialog.Builder(this).setTitle("خروج از حساب").setMessage("از حساب کاربری خارج شوید؟").setNegativeButton("انصراف",null).setPositiveButton("خروج",(d,w)->{task(()->{try{api.rpc("unregister_push_device",SupabaseApi.obj("p_device_key",IdealMessagingService.deviceKey(this)),true);}catch(Exception ignored){}getSharedPreferences("push-settings",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();if(BuildConfig.FCM_CONFIGURED)try{FirebaseMessaging.getInstance().setAutoInitEnabled(false);FirebaseMessaging.getInstance().deleteToken();}catch(Exception ignored){}api.signOut();return true;},x->chooser());}).show();}
  private String title(String id){for(String[] s:SECTIONS)if(s[0].equals(id))return s[1];return id.equals("more")?"همه امکانات":"داشبورد";}
  private boolean residentAllowed(String s){return Arrays.asList("units","balances","invoices","payments","receipts","announcements","polls","messages","rules","spaces","reservations","repairs","notifications").contains(s);}
  private String tableFor(String id){for(String[] s:SECTIONS)if(s[0].equals(id))return s[2];return "";}
  private void openSection(String id){if(writing)return;current=id;shell("آپارتمان‌یار",true);if(demo){renderDemo(id);return;}if(id.equals("more")){renderMenu();return;}if(id.equals("notifications")){notificationScreen();return;}if(id.equals("overview")){loadDashboard();return;}if(!manager&&!residentAllowed(id)){line(body,"این بخش در حساب ساکن در دسترس نیست.",13,MUTED,false);return;}line(body,title(id),22,INK,true);line(body,buildingName,13,MUTED,false);task(()->loadPage(id),rows->renderRows(id,rows));}
- private void renderMenu(){line(body,"امکانات ساختمان",22,INK,true);for(String[] s:SECTIONS)if((manager||residentAllowed(s[0]))&&(!demo||demoHas(s[0])))addButton(body,s[1],false,()->openSection(s[0]));addButton(body,"تغییر نقش و ساختمان",false,this::pickScope);if(!demo)addButton(body,"خروج از حساب",false,this::logout);}
+ private void renderMenu(){line(body,"امکانات ساختمان",22,INK,true);for(String[] s:SECTIONS)if((manager||residentAllowed(s[0]))&&(!demo||demoHas(s[0])))addButton(body,s[1],false,()->openSection(s[0]));addButton(body,"تغییر نقش و ساختمان",false,this::pickScope);if(!demo){addButton(body,"پروفایل کاربری",false,()->profile(()->openSection("more")));addButton(body,"خروج از حساب",false,this::logout);}}
  private boolean demoHas(String section){if(section.equals("units"))return true;if(demoSnapshot==null)return false;for(JSONObject o:list(demoSnapshot.optJSONArray("records")))if(section.equals(o.optString("section")))return true;return false;}
  private void renderDemo(String id){if(demoSnapshot==null){line(body,"اطلاعات دمو بارگیری نشده است.",14,MUTED,false);return;}if(id.equals("more")){renderMenu();return;}if(id.equals("notifications")){line(body,"اعلان نسخه دمو",20,INK,true);line(card(body),"پس از ورود واقعی امکان فعال کردن اعلان دستگاه وجود دارد.",13,MUTED,false);return;}LinearLayout h=card(body);h.setBackground(rounded(PURPLE,19,false));line(h,buildingName,23,WHITE,true);line(h,"حالت نمایشی · "+(role.equals("manager")?"مدیر":role.equals("owner")?"مالک":"مستأجر"),13,WHITE,false);
   if(id.equals("overview")){long paid=0,debt=0,expenses=0;for(JSONObject r:list(demoSnapshot.optJSONArray("records"))){long amount=r.optLong("amount");switch(r.optString("section")){case "payments":paid+=amount;break;case "balances":debt+=amount;break;case "expenses":expenses+=amount;break;}}

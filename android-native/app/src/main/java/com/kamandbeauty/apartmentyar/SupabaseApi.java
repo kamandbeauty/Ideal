@@ -17,6 +17,23 @@ final class SupabaseApi {
     synchronized String userId(){JSONObject user=session==null?null:session.optJSONObject("user");return user==null?"":user.optString("id");}
     static JSONObject obj(Object... pairs){JSONObject result=new JSONObject();try{for(int i=0;i<pairs.length;i+=2)result.put(String.valueOf(pairs[i]),pairs[i+1]==null?JSONObject.NULL:pairs[i+1]);return result;}catch(Exception e){throw new IllegalArgumentException("Invalid request");}}
     static String enc(String s){try{return URLEncoder.encode(s,"UTF-8");}catch(Exception e){throw new IllegalArgumentException("Invalid value");}}
+    synchronized String signedInPhone(){
+        JSONObject user=session==null?null:session.optJSONObject("user");
+        if(user==null)return "";
+        String phone=user.optString("phone");
+        return phone.isEmpty()||phone.startsWith("+")?phone:"+"+phone;
+    }
+    synchronized String profileName()throws Exception{
+        JSONArray profiles=table("profiles?select=full_name&id=eq."+enc(userId()),true);
+        JSONObject profile=profiles.optJSONObject(0);
+        if(profile!=null&&!profile.optString("full_name").trim().isEmpty())return profile.optString("full_name");
+        JSONObject user=session==null?null:session.optJSONObject("user");
+        JSONObject metadata=user==null?null:user.optJSONObject("user_metadata");
+        return metadata==null?"":metadata.optString("full_name");
+    }
+    synchronized void saveProfile(String name)throws Exception{
+        call("POST","/rest/v1/profiles?on_conflict=id",obj("id",userId(),"full_name",name),true,true);
+    }
     synchronized void sendOtp(String phone)throws Exception{call("POST","/auth/v1/otp",obj("phone",phone,"create_user",true),false,false);}
     synchronized void verify(String phone,String code)throws Exception{
         JSONObject result=(JSONObject)call("POST","/auth/v1/verify",obj("phone",phone,"token",code,"type","sms"),false,false);
@@ -62,7 +79,7 @@ final class SupabaseApi {
         connection.setRequestMethod(method);connection.setRequestProperty("apikey",BuildConfig.SUPABASE_ANON_KEY);connection.setRequestProperty("Accept","application/json");
         if(auth)connection.setRequestProperty("Authorization","Bearer "+session.optString("access_token"));
         else if(BuildConfig.SUPABASE_ANON_KEY.startsWith("ey"))connection.setRequestProperty("Authorization","Bearer "+BuildConfig.SUPABASE_ANON_KEY);
-        if(payload!=null){connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json");if(path.startsWith("/rest/v1/")&&!path.contains("/rpc/"))connection.setRequestProperty("Prefer","return=representation");try(OutputStream out=connection.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}}
+        if(payload!=null){connection.setDoOutput(true);connection.setRequestProperty("Content-Type","application/json");if(path.startsWith("/rest/v1/")&&!path.contains("/rpc/"))connection.setRequestProperty("Prefer",path.equals("/rest/v1/profiles?on_conflict=id")?"resolution=merge-duplicates,return=minimal":"return=representation");try(OutputStream out=connection.getOutputStream()){out.write(payload.toString().getBytes(StandardCharsets.UTF_8));}}
         int status=connection.getResponseCode();String response="";
         try(InputStream input=status>=400?connection.getErrorStream():connection.getInputStream()){if(input!=null){ByteArrayOutputStream out=new ByteArrayOutputStream();byte[] buffer=new byte[8192];int n;while((n=input.read(buffer))!=-1){out.write(buffer,0,n);if(out.size()>8*1024*1024)throw new IOException("Response too large");}response=out.toString("UTF-8");}}
         finally{connection.disconnect();}
