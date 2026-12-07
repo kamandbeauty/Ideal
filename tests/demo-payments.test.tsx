@@ -11,7 +11,9 @@ it('shows a receipt to the manager and a personal payment to either resident rol
   const building={id:'b1',code:'DEMO-A',name:'مجتمع آفتاب',address:'تهران',units:[unit]};
   const rpc=vi.fn(async (name:string, args?:{demo_role:string})=>({error:null,data:name==='list_demo_buildings'?[building]:{
     role:args?.demo_role,building,units:[unit],records:[{id:'one',section:'payments',
-      title:'دریافت شارژ · واحد 4',detail:'واریز بانکی نمونه',amount:150000,status:'ثبت شده'}]
+      title:'دریافت شارژ · واحد 4',detail:'واریز بانکی نمونه',amount:150000,status:'ثبت شده'},
+      {id:'news',section:'announcements',title:'جلسه ساختمان',detail:'خبر همین ساختمان',amount:null,status:'منتشر شده'},
+      {id:'rule',section:'rules',title:'ساعت سکوت',detail:'مقررات همین ساختمان',amount:null,status:'فعال'}]
   }}));
   render(<DemoPortal db={{rpc} as unknown as SupabaseClient} onBack={()=>{}}/>);
   const receipts=await screen.findAllByRole('button',{name:/^دریافت‌ها/});
@@ -27,4 +29,13 @@ it('shows a receipt to the manager and a personal payment to either resident rol
     expect(screen.queryByText(/دریافت شارژ/)).toBeNull();
     expect(rpc).toHaveBeenLastCalledWith('read_demo_building',{b:'b1',demo_role:role,u:'u4'});
   }
+
+  fireEvent.click(screen.getByRole('button',{name:'اخبار عمومی'}));
+  expect(screen.getByText('راهنمای اعلان‌های آپارتمان‌یار')).toBeTruthy();
+  expect(screen.queryByText('جلسه ساختمان')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'اخبار ساختمان'}));
+  expect(screen.getByText('جلسه ساختمان')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'قوانین آپارتمان‌نشینی'}));
+  expect(screen.getByText('ساعت سکوت')).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'استفاده از مشاعات'})).toBeTruthy();
 });

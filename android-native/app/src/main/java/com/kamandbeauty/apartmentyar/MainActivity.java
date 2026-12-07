@@ -30,11 +30,12 @@ public final class MainActivity extends Activity {
  private static final int EXPORT_REPORT=93;
  private List<List<?>> pendingReport;
  private String pendingReportUser="",pendingReportBuilding="";
+ private static final List<String> BOARD_SECTIONS=Arrays.asList("general","announcements","rules");
  private static final String[][] SECTIONS={
  {"units","واحدها","units"},{"balances","حساب تفصیلی",""},{"invoices","صورتحساب","invoices"},{"payments","دریافت‌ها","payments"},
  {"funds","صندوق‌ها","accounts"},{"expenses","هزینه‌ها","expenses"},{"charges","اعلام شارژ","charge_periods"},{"transfers","انتقال صندوق","account_transfers"},
- {"checks","چک‌ها","checks"},{"receipts","رسیدها","payment_receipts"},{"reports","گزارش‌ها",""},{"announcements","تابلو اعلانات","announcements"},
- {"polls","نظرخواهی","building_polls"},{"messages","گفتگو","conversations"},{"rules","مقررات","building_rules"},{"spaces","مشاعات","common_spaces"},
+ {"checks","چک‌ها","checks"},{"receipts","رسیدها","payment_receipts"},{"reports","گزارش‌ها",""},{"general","اخبار عمومی",""},{"announcements","اخبار ساختمان","announcements"},
+ {"polls","نظرخواهی","building_polls"},{"messages","گفتگو","conversations"},{"rules","قوانین آپارتمان‌نشینی","building_rules"},{"spaces","مشاعات","common_spaces"},
  {"reservations","رزرو","space_reservations"},{"repairs","تعمیرات","maintenance_requests"},{"assets","دارایی‌ها","assets"},{"services","سرویس دوره‌ای","service_schedules"},
  {"contractors","پیمانکاران","contractors"},{"staff","اعضا",""},{"notifications","اعلان‌ها","notification_events"}};
  interface Work<T>{T run()throws Exception;}
@@ -143,20 +144,63 @@ public final class MainActivity extends Activity {
  }
  private void logout(){if(writing)return;new AlertDialog.Builder(this).setTitle("خروج از حساب").setMessage("از حساب کاربری خارج شوید؟").setNegativeButton("انصراف",null).setPositiveButton("خروج",(d,w)->{task(()->{try{api.rpc("unregister_push_device",SupabaseApi.obj("p_device_key",IdealMessagingService.deviceKey(this)),true);}catch(Exception ignored){}getSharedPreferences("push-settings",MODE_PRIVATE).edit().putBoolean("enabled",false).apply();if(BuildConfig.FCM_CONFIGURED)try{FirebaseMessaging.getInstance().setAutoInitEnabled(false);FirebaseMessaging.getInstance().deleteToken();}catch(Exception ignored){}api.signOut();return true;},x->chooser());}).show();}
  private String title(String id){if(id.equals("payments")&&!manager)return "پرداخت‌های من";for(String[] s:SECTIONS)if(s[0].equals(id))return s[1];return id.equals("more")?"همه امکانات":"داشبورد";}
- private boolean residentAllowed(String s){return Arrays.asList("units","balances","invoices","payments","receipts","announcements","polls","messages","rules","spaces","reservations","repairs","notifications").contains(s);}
+ private boolean residentAllowed(String s){return Arrays.asList("units","balances","invoices","payments","receipts","general","announcements","polls","messages","rules","spaces","reservations","repairs","notifications").contains(s);}
  private String tableFor(String id){for(String[] s:SECTIONS)if(s[0].equals(id))return s[2];return "";}
- private void openSection(String id){if(writing)return;current=id;shell("آپارتمان‌یار",true);if(demo){renderDemo(id);return;}if(id.equals("more")){renderMenu();return;}if(id.equals("notifications")){notificationScreen();return;}if(id.equals("overview")){loadDashboard();return;}if(!manager&&!residentAllowed(id)){line(body,"این بخش در حساب ساکن در دسترس نیست.",13,MUTED,false);return;}line(body,title(id),22,INK,true);line(body,buildingName,13,MUTED,false);task(()->loadPage(id),rows->renderRows(id,rows));}
+ private void openSection(String id){
+  if(writing)return;
+  current=id;shell("آپارتمان‌یار",true);
+  if(demo){renderDemo(id);return;}
+  if(id.equals("more")){renderMenu();return;}
+  if(id.equals("notifications")){notificationScreen();return;}
+  if(id.equals("overview")){loadDashboard();return;}
+  if(!manager&&!residentAllowed(id)){line(body,"این بخش در حساب ساکن در دسترس نیست.",13,MUTED,false);return;}
+  if(BOARD_SECTIONS.contains(id))renderBoardNavigation();
+  line(body,title(id),22,INK,true);
+  if(!id.equals("general"))line(body,buildingName,13,MUTED,false);
+  if(id.equals("rules"))renderApartmentGuide();
+  task(()->loadPage(id),rows->renderRows(id,rows));
+ }
+ private void renderBoardNavigation(){
+  LinearLayout tabs=row();
+  for(String section:BOARD_SECTIONS){
+   Button tab=button(title(section),current.equals(section),()->openSection(section));
+   tab.setTextSize(13);
+   LinearLayout.LayoutParams params=new LinearLayout.LayoutParams(0,-2,1);
+   params.setMargins(dp(2),dp(4),dp(2),dp(10));
+   tabs.addView(tab,params);
+  }
+  body.addView(tabs);
+ }
+ private void renderApartmentGuide(){
+  LinearLayout guide=card(body);
+  line(guide,"راهنمای همسایگی",17,INK,true);
+  line(guide,"در ساعات استراحت از صدای بلند و کارهای تعمیراتی غیرضروری خودداری کنید.",14,MUTED,false);
+  line(guide,"راهرو و مسیرهای خروج اضطراری را از وسایل شخصی خالی نگه دارید.",14,MUTED,false);
+  line(guide,"آسیب یا خرابی مشاعات را به مدیر یا مسئول نگهداری اطلاع دهید.",14,MUTED,false);
+  line(body,"مقررات اختصاصی ساختمان",17,INK,true);
+ }
  private void renderMenu(){line(body,"امکانات ساختمان",22,INK,true);for(String[] s:SECTIONS)if((manager||residentAllowed(s[0]))&&(!demo||demoHas(s[0])))addButton(body,title(s[0]),false,()->openSection(s[0]));addButton(body,"تغییر نقش و ساختمان",false,this::pickScope);if(!demo){addButton(body,"پروفایل کاربری",false,()->profile(()->openSection("more")));addButton(body,"خروج از حساب",false,this::logout);}}
- private boolean demoHas(String section){if(section.equals("units"))return true;if(demoSnapshot==null)return false;for(JSONObject o:list(demoSnapshot.optJSONArray("records")))if(section.equals(o.optString("section")))return true;return false;}
+ private boolean demoHas(String section){if(section.equals("units")||BOARD_SECTIONS.contains(section))return true;if(demoSnapshot==null)return false;for(JSONObject o:list(demoSnapshot.optJSONArray("records")))if(section.equals(o.optString("section")))return true;return false;}
  private void renderDemo(String id){if(demoSnapshot==null){line(body,"اطلاعات دمو بارگیری نشده است.",14,MUTED,false);return;}if(id.equals("more")){renderMenu();return;}if(id.equals("notifications")){line(body,"اعلان نسخه دمو",20,INK,true);line(card(body),"پس از ورود واقعی امکان فعال کردن اعلان دستگاه وجود دارد.",13,MUTED,false);return;}LinearLayout h=card(body);h.setBackground(rounded(PURPLE,19,false));line(h,buildingName,23,WHITE,true);line(h,"حالت نمایشی · "+(role.equals("manager")?"مدیر":role.equals("owner")?"مالک":"مستأجر"),13,WHITE,false);
+  if(id.equals("overview")||BOARD_SECTIONS.contains(id))renderBoardNavigation();
+  if(id.equals("general")){
+   line(body,title(id),21,INK,true);
+   LinearLayout news=card(body);
+   line(news,"راهنمای اعلان‌های آپارتمان‌یار",17,INK,true);
+   line(news,"برای دریافت اعلان‌های ساختمان، تنظیمات اعلان را از حساب خود بررسی کنید.",14,MUTED,false);
+   line(news,"خبر نمونه",12,MUTED,false);
+   return;
+  }
   if(id.equals("overview")){long paid=0,debt=0,expenses=0;for(JSONObject r:list(demoSnapshot.optJSONArray("records"))){long amount=r.optLong("amount");switch(r.optString("section")){case "payments":paid+=amount;break;case "balances":debt+=amount;break;case "expenses":expenses+=amount;break;}}
    if(manager)metric("مانده صندوق",money(demoSnapshot.optJSONObject("building").optLong("opening_cash")+paid-expenses));metric("مانده حساب‌ها",money(debt));metric(manager?"دریافت‌های ثبت‌شده":"پرداخت‌های من",money(paid));metric("تعداد واحد قابل نمایش",fa(units.length()));renderMenu();return;}
   if(id.equals("units")){for(JSONObject u:list(units)){LinearLayout c=card(body);line(c,"واحد "+fa(u.optInt("number")),19,INK,true);line(c,fa(u.optInt("area"))+" متر · "+fa(u.optInt("occupants"))+" نفر · طبقه "+fa(u.optInt("floor")),13,MUTED,false);if(manager)line(c,u.optString("owner_label")+" · "+u.optString("tenant_label"),13,INK,false);}return;}
-  line(body,title(id),21,INK,true);int count=0;for(JSONObject r:list(demoSnapshot.optJSONArray("records")))if(id.equals(r.optString("section"))){LinearLayout c=card(body);line(c,id.equals("payments")&&!manager?"پرداخت شارژ":r.optString("title"),17,INK,true);line(c,r.optString("detail"),13,MUTED,false);if(!r.isNull("amount"))line(c,money(r.optLong("amount")),18,PURPLE,true);line(c,r.optString("status"),11,PURPLE,false);count++;}if(count==0)line(body,"برای این نقش داده نمونه‌ای در این بخش وجود ندارد.",13,MUTED,false);}
+  line(body,title(id),21,INK,true);if(id.equals("rules"))renderApartmentGuide();int count=0;for(JSONObject r:list(demoSnapshot.optJSONArray("records")))if(id.equals(r.optString("section"))){LinearLayout c=card(body);line(c,id.equals("payments")&&!manager?"پرداخت شارژ":r.optString("title"),17,INK,true);line(c,r.optString("detail"),13,MUTED,false);if(!r.isNull("amount"))line(c,money(r.optLong("amount")),18,PURPLE,true);line(c,r.optString("status"),11,PURPLE,false);count++;}if(count==0)line(body,"برای این نقش داده نمونه‌ای در این بخش وجود ندارد.",13,MUTED,false);}
  private void metric(String name,String value){LinearLayout c=card(body);line(c,name,12,MUTED,false);line(c,value,23,PURPLE,true);}
  private void loadDashboard(){LinearLayout h=card(body);h.setBackground(rounded(PURPLE,20,false));line(h,buildingName,25,WHITE,true);line(h,"مدیریت ساختمان · "+(manager?"مدیر":role.equals("owner")?"حساب مالک":"حساب ساکن"),13,WHITE,false);
- task(()->{if(manager){JSONArray u=api.table("units?select=id,number&building_id=eq."+SupabaseApi.enc(buildingId)+"&order=number.asc",true);JSONArray tx=api.tableAll("financial_transactions?select=amount,transaction_type&building_id=eq."+SupabaseApi.enc(buildingId)+"&order=id.asc",true);long cash=0;for(JSONObject t:list(tx))cash+=(Arrays.asList("receipt","adjustment_in","transfer_in").contains(t.optString("transaction_type"))?1:-1)*t.optLong("amount");return SupabaseApi.obj("units",u.length(),"cash",cash);}JSONArray b=array(api.rpc("resident_role_balance",SupabaseApi.obj("b",buildingId,"u",unitId,"target_role",role),true));return b.optJSONObject(0)==null?new JSONObject():b.getJSONObject(0);},result->{if(manager){metric("مانده صندوق",money(result.optLong("cash")));metric("تعداد واحدها",fa(result.optLong("units")));}else{metric("بدهی",money(result.optLong("debt")));metric("اعتبار",money(result.optLong("credit")));}line(body,"دسترسی سریع",18,INK,true);for(String id:new String[]{"units","invoices","payments","announcements","spaces","repairs"})addButton(body,title(id),false,()->openSection(id));addButton(body,"همه امکانات",true,()->openSection("more"));});}
+ renderBoardNavigation();
+ task(()->{if(manager){JSONArray u=api.table("units?select=id,number&building_id=eq."+SupabaseApi.enc(buildingId)+"&order=number.asc",true);JSONArray tx=api.tableAll("financial_transactions?select=amount,transaction_type&building_id=eq."+SupabaseApi.enc(buildingId)+"&order=id.asc",true);long cash=0;for(JSONObject t:list(tx))cash+=(Arrays.asList("receipt","adjustment_in","transfer_in").contains(t.optString("transaction_type"))?1:-1)*t.optLong("amount");return SupabaseApi.obj("units",u.length(),"cash",cash);}JSONArray b=array(api.rpc("resident_role_balance",SupabaseApi.obj("b",buildingId,"u",unitId,"target_role",role),true));return b.optJSONObject(0)==null?new JSONObject():b.getJSONObject(0);},result->{if(manager){metric("مانده صندوق",money(result.optLong("cash")));metric("تعداد واحدها",fa(result.optLong("units")));}else{metric("بدهی",money(result.optLong("debt")));metric("اعتبار",money(result.optLong("credit")));}line(body,"دسترسی سریع",18,INK,true);for(String id:new String[]{"units","invoices","payments","spaces","repairs"})addButton(body,title(id),false,()->openSection(id));addButton(body,"همه امکانات",true,()->openSection("more"));});}
  private JSONArray loadPage(String id)throws Exception{
+  if(id.equals("general"))return array(api.rpc("current_app_announcements",new JSONObject(),true));
   if(id.equals("balances")||id.equals("reports")){if(manager)return array(api.rpc("report_role_balances",SupabaseApi.obj("b",buildingId),true));return array(api.rpc("resident_role_balance",SupabaseApi.obj("b",buildingId,"u",unitId,"target_role",role),true));}
   if(id.equals("staff"))return array(api.rpc("list_staff",SupabaseApi.obj("b",buildingId),true));
   if(id.equals("invoices")&&!manager){JSONArray out=new JSONArray();for(JSONObject row:list(array(api.rpc("resident_invoices",SupabaseApi.obj("b",buildingId,"u",unitId),true))))if(role.equals(row.optString("responsibility")))out.put(row);return out;}
@@ -168,7 +212,7 @@ public final class MainActivity extends Activity {
  }
  private String rowTitle(String id,JSONObject r){switch(id){case "units":return "واحد "+r.optString("number");case "balances":return "حساب "+label(r.optString("responsibility"));case "payments":return manager?"دریافت شارژ":"پرداخت شارژ";case "checks":return "چک "+r.optString("number");case "messages":return "گفتگوی ساختمان";case "staff":return label(r.optString("role"));case "reservations":return "رزرو مشاعات";case "receipts":return "اعلام واریزی";case "transfers":return "انتقال صندوق";default:return r.optString("name",r.optString("title",r.optString("period_title",r.optString("invoice_number",title(id)))));}}
  private String label(String s){switch(s){case "manager":return "مدیر";case "accountant":return "حسابدار";case "maintenance":return "تأسیسات";case "resident":case "tenant":return "ساکن";case "owner":return "مالک";case "paid":return "پرداخت شده";case "issued":return "صادر شده";case "partially_paid":return "پرداخت جزئی";case "pending":return "در انتظار";case "approved":return "تأیید شده";case "rejected":return "رد شده";case "draft":return "پیش‌نویس";case "open":return "باز";case "closed":return "پایان یافته";case "published":return "منتشر شده";case "active":return "فعال";default:return s;}}
- private void renderRows(String id,JSONArray rows){if(canManage&&manager&&id.equals("units"))units=rows;renderActions(id);if(rows.length()==0){line(card(body),"هنوز اطلاعاتی ثبت نشده است.",14,MUTED,false);return;}if(id.equals("reports"))addButton(body,"ذخیره گزارش Excel",false,()->exportReport(rows));for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,rowTitle(id,r),17,INK,true);if(id.equals("units"))line(c,"متراژ "+fa(r.optLong("area"))+" · نفرات "+fa(r.optLong("occupants"))+" · طبقه "+r.optString("floor"),13,MUTED,false);for(String k:new String[]{"description","body","note","reference","phone","due_on","paid_at","occurred_at","next_due_on","starts_at","status"})if(r.has(k)&&!r.isNull(k)&&!r.optString(k).isEmpty())line(c,k.equals("status")?label(r.optString(k)):r.optString(k),12,MUTED,false);
+ private void renderRows(String id,JSONArray rows){if(canManage&&manager&&id.equals("units"))units=rows;renderActions(id);if(rows.length()==0){line(card(body),"هنوز اطلاعاتی ثبت نشده است.",14,MUTED,false);return;}if(id.equals("reports"))addButton(body,"ذخیره گزارش Excel",false,()->exportReport(rows));for(JSONObject r:list(rows)){LinearLayout c=card(body);line(c,rowTitle(id,r),17,INK,true);if(id.equals("units"))line(c,"متراژ "+fa(r.optLong("area"))+" · نفرات "+fa(r.optLong("occupants"))+" · طبقه "+r.optString("floor"),13,MUTED,false);for(String k:new String[]{"description","body","note","reference","phone","due_on","paid_at","occurred_at","published_at","next_due_on","starts_at","status"})if(r.has(k)&&!r.isNull(k)&&!r.optString(k).isEmpty())line(c,k.equals("status")?label(r.optString(k)):r.optString(k),12,MUTED,false);
    if(r.has("principal"))line(c,"مانده: "+money(r.optLong("principal")-r.optLong("discount")+r.optLong("penalty")-r.optLong("paid_amount")),18,PURPLE,true);else if(r.has("amount"))line(c,money(r.optLong("amount")),18,PURPLE,true);
    if(r.has("debt")){line(c,"بدهی: "+money(r.optLong("debt")),15,PURPLE,true);line(c,"اعتبار: "+money(r.optLong("credit")),13,MUTED,false);}if(r.has("responsibility"))line(c,"حساب "+label(r.optString("responsibility")),12,MUTED,false);
    if(canManage&&manager&&id.equals("charges")&&r.optString("status").equals("draft"))addButton(c,"صدور صورتحساب",true,()->confirm("صورتحساب صادر شود؟",()->mutate(()->api.rpc("issue_charge_period",SupabaseApi.obj("p",r.optString("id")),true),()->openSection(id))));
