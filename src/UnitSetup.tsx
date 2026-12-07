@@ -1,14 +1,18 @@
 import {useState} from 'react';
+import {readUnitWorkbook,unitHeaders} from './unitExcelImport';
+import {downloadSpreadsheet} from './xlsx';
 import {generateUnitSetup,validateUnitSetup,type SetupUnit} from './bulkUnits';
 export default function UnitSetup({buildingId,existing,busy}:{buildingId:string;existing:string[];busy:boolean}){
  const [floors,setFloors]=useState(3),[perFloor,setPerFloor]=useState(2),[startFloor,setStartFloor]=useState(1),[first,setFirst]=useState(1),[numbering,setNumbering]=useState<'floor'|'sequential'>('floor'),[block,setBlock]=useState(''),[area,setArea]=useState(0),[rows,setRows]=useState<SetupUnit[]>([]),[error,setError]=useState('');
+ const [importing,setImporting]=useState(false);
  const [common,setCommon]=useState({occupants:0,parking:0,storage:0,default_owner_charge:0,default_resident_charge:0,is_vacant:false});
  const invalidate=()=>{setRows([]);setError('')};
  const update=(i:number,patch:Partial<SetupUnit>)=>setRows(r=>r.map((u,j)=>j===i?{...u,...patch}:u));
  const numeric=(key:'floors'|'perFloor'|'startFloor'|'first'|'area',value:string)=>{const n=Number(value);({floors:setFloors,perFloor:setPerFloor,startFloor:setStartFloor,first:setFirst,area:setArea}[key])(n);invalidate()};
  function generate(){try{const next=generateUnitSetup(floors,perFloor,startFloor,first,numbering,block,area).map(u=>({...u,...common}));setRows(next);setError('')}catch(e){setError(e instanceof Error?e.message:'ساخت فهرست ممکن نشد.')}}
+ async function importFile(file:File){setImporting(true);setError('');setRows([]);try{const next=await readUnitWorkbook(file);setRows(next)}catch(e){setError(e instanceof Error?e.message:'خواندن اکسل ممکن نیست.')}finally{setImporting(false)}}
  let valid=false,validation='';if(rows.length){try{validateUnitSetup(rows,existing,buildingId);valid=true}catch(e){validation=e instanceof Error?e.message:'اطلاعات نامعتبر است.'}}
- return <section className="unit-setup"><p className="form-hint">ابتدا تعداد طبقات و واحدها را مشخص کنید، سپس فهرست را یکجا بررسی و ویرایش کنید. اطلاعات مالک و ساکن را می‌توانید بعداً وارد کنید.</p><div className="form-grid">
+ return <section className="unit-setup"><div className="panel"><h3>ورود واحدها از Excel</h3><button type="button" className="outline" onClick={()=>downloadSpreadsheet([unitHeaders,[101,1,"",90,2,1,1,"خیر",0,0]],"unit-import-template")}>دانلود الگوی اکسل</button><label>انتخاب فایل XLSX<input type="file" accept=".xlsx" disabled={busy||importing} onChange={e=>{const file=e.target.files?.[0];if(file)void importFile(file);e.target.value=""}}/></label>{importing&&<p>در حال بررسی فایل...</p>}</div><p className="form-hint">ابتدا تعداد طبقات و واحدها را مشخص کنید، سپس فهرست را یکجا بررسی و ویرایش کنید. اطلاعات مالک و ساکن را می‌توانید بعداً وارد کنید.</p><div className="form-grid">
  <label>تعداد طبقات<input type="number" min="1" max="99" value={floors} onChange={e=>numeric('floors',e.target.value)}/></label>
  <label>واحد در هر طبقه<input type="number" min="1" max="200" value={perFloor} onChange={e=>numeric('perFloor',e.target.value)}/></label>
  <label>طبقه شروع (همکف = ۰)<input type="number" min="0" max="99" value={startFloor} onChange={e=>numeric('startFloor',e.target.value)}/></label>
@@ -16,8 +20,8 @@ export default function UnitSetup({buildingId,existing,busy}:{buildingId:string;
  {numbering==='sequential'&&<label>اولین شماره<input type="number" min="1" value={first} onChange={e=>numeric('first',e.target.value)}/></label>}
  <label>بلوک (اختیاری)<input value={block} maxLength={120} onChange={e=>{setBlock(e.target.value);invalidate()}}/></label><label>متراژ مشترک<input type="number" min="0" step="0.01" value={area} onChange={e=>numeric('area',e.target.value)}/></label></div>
  <details><summary>مشخصات مشترک اختیاری</summary><div className="form-grid">{([['occupants','تعداد نفرات'],['parking','پارکینگ'],['storage','انباری'],['default_owner_charge','شارژ مالک (تومان)'],['default_resident_charge','شارژ ساکن (تومان)']] as const).map(([k,label])=><label key={k}>{label}<input type="number" min="0" step="1" value={common[k]} onChange={e=>{setCommon(p=>({...p,[k]:Number(e.target.value)}));invalidate()}}/></label>)}</div><label><input type="checkbox" checked={common.is_vacant} onChange={e=>{setCommon(p=>({...p,is_vacant:e.target.checked}));invalidate()}}/> واحدها خالی هستند</label></details>
- <button type="button" className="outline" disabled={busy} onClick={generate}>ساخت پیش‌نمایش {Math.max(0,floors*perFloor).toLocaleString('fa-IR')} واحد</button>
+ <button type="button" className="outline" disabled={busy||importing} onClick={generate}>ساخت پیش‌نمایش {Math.max(0,floors*perFloor).toLocaleString('fa-IR')} واحد</button>
  {error&&<p role="alert">{error}</p>}{rows.length>0&&<><h3>پیش‌نمایش قابل ویرایش</h3><div className="table-scroll setup-table"><table><thead><tr><th>شماره</th><th>طبقه</th><th>متراژ</th><th>نفرات</th><th>پارکینگ</th><th>انباری</th><th>حذف</th></tr></thead><tbody>{rows.map((r,i)=><tr key={i}><td><input aria-label={'شماره ردیف '+(i+1)} value={r.number} onChange={e=>update(i,{number:e.target.value})}/></td><td><input aria-label={'طبقه ردیف '+(i+1)} value={r.floor} onChange={e=>update(i,{floor:e.target.value})}/></td>{(['area','occupants','parking','storage'] as const).map(k=><td key={k}><input aria-label={k+' '+(i+1)} type="number" min="0" step={k==='area'?'0.01':'1'} disabled={k==='occupants'&&r.is_vacant} value={k==='occupants'&&r.is_vacant?0:r[k]} onChange={e=>update(i,{[k]:Number(e.target.value)})}/></td>)}<td><button type="button" className="outline" onClick={()=>setRows(p=>p.filter((_,j)=>i!==j))}>حذف</button></td></tr>)}</tbody></table></div>{validation&&<p role="alert" className="notice error">{validation}</p>}<p>{valid?rows.length.toLocaleString('fa-IR')+' واحد آماده ثبت است.':'شماره‌ها و مشخصات را اصلاح کنید.'}</p></>}
- <input type="hidden" name="setup_rows" value={valid?JSON.stringify(rows):''}/>
+ <input type="hidden" name="setup_rows" value={valid&&!importing?JSON.stringify(rows):''}/>
  </section>
 }
