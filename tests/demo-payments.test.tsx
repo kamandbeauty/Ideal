@@ -27,8 +27,9 @@ it('shows only the guest manager and the selected sample building', async () => 
   await screen.findByRole('heading',{name:'مجتمع باران'});
   expect(rpc).toHaveBeenLastCalledWith('read_demo_building',{b:'b2',demo_role:'manager',u:null});
 
+  fireEvent.click(screen.getAllByRole('button',{name:'اطلاعیه‌ها'})[0]);
   fireEvent.click(screen.getByRole('button',{name:'اخبار عمومی'}));
-  expect(screen.getByText('راهنمای اعلان‌های آپارتمان‌یار')).toBeTruthy();
+  expect(screen.getByRole('heading',{name:'راهنمای اعلان‌های آپارتمان‌یار'})).toBeTruthy();
   expect(screen.queryByText('جلسه ساختمان')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'اخبار ساختمان'}));
   expect(screen.getByText('جلسه ساختمان')).toBeTruthy();
