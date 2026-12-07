@@ -86,7 +86,12 @@ try{
  await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-03',1400)",[buildingA,meterA]));
  await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-02',1600)",[buildingA,meterA]));
  await assert.rejects(()=>q("insert into public.utility_meters(building_id,unit_id,utility,serial_number,installed_on,initial_milli) values($1,$2,'water','TEST-B','2026-01-01',0)",[buildingA,unitB1]));
+ const sharedMeter=(await q("insert into public.utility_meters(building_id,unit_id,scope,utility,serial_number,installed_on,initial_milli) values($1,null,'shared','water','SHARED-A','2026-01-01',1000) returning id",[buildingA]))[0].id;
+ await q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-02',2500)",[buildingA,sharedMeter]);
+ await assert.rejects(()=>q("insert into public.utility_meters(building_id,unit_id,scope,utility,serial_number,installed_on,initial_milli) values($1,$2,'shared','water','INVALID','2026-01-01',0)",[buildingA,unitA1]));
+ await assert.rejects(()=>q("insert into public.utility_meters(building_id,unit_id,scope,utility,serial_number,installed_on,initial_milli) values($1,null,'unit','gas','INVALID','2026-01-01',0)",[buildingA]));
  await as(managerB);
+ assert.equal((await q('select id from public.utility_meters where id=$1',[sharedMeter])).length,0);
  assert.equal((await q('select id from public.utility_meters where id=$1',[meterA])).length,0);
  await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-04',2000)",[buildingA,meterA]));
  await as(managerA);
