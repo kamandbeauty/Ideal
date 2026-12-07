@@ -17,7 +17,7 @@ export function expenseDistribution(txs:SummaryTx[]){
  }
  return Object.entries(totals).sort((a,b)=>b[1]-a[1]).map(([key,value],i)=>({key,label:categories[key],value,color:chartColors[i%chartColors.length]}));
 }
-type SummaryPage='ledger'|'payments'|'expenses'|'periods'|'reports'|'invoices';
+type SummaryPage='ledger'|'payments'|'expenses'|'periods'|'reports'|'invoices'|'roleBalances';
 type Props={
  transactions:SummaryTx[];cash:number;debts:Record<string,number>;
  latest?:string;latestDate?:string;accountCount?:number;canManage:boolean;
@@ -37,10 +37,10 @@ export default function FinanceSummary({transactions,cash,debts,latest,latestDat
     <strong>{fa(cash)} <small>تومان</small></strong>
     <div className="summary-balance-footer"><span>گردش صندوق <ArrowLeft size={15}/></span>{accountCount!==undefined&&<small>{fa(accountCount)} صندوق</small>}</div>
    </button>
-   <button type="button" className="summary-tile" onClick={()=>onNavigate('reports')}>
-    <div className="summary-tile-label"><span>واحدهای بدهکار</span><span className="summary-tile-icon"><UsersRound size={18}/></span></div>
+   <button type="button" className="summary-tile" onClick={()=>onNavigate('roleBalances')}>
+    <div className="summary-tile-label"><span>مانده شارژ واحدها</span><span className="summary-tile-icon"><UsersRound size={18}/></span></div>
     <strong>{fa(overdue.length)} <small>واحد</small></strong>
-    <small>{amountText(overdue.reduce((n,v)=>n+v,0))}</small>
+    <small>{amountText(overdue.reduce((n,v)=>n+v,0))}</small><small>مشاهده بدهی خالص هر حساب ←</small>
    </button>
    <button type="button" className="summary-tile" onClick={()=>onNavigate('periods')}>
     <div className="summary-tile-label"><span>آخرین شارژ</span><span className="summary-tile-icon"><CalendarDays size={18}/></span></div>
