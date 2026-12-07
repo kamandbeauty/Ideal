@@ -1,3 +1,4 @@
+import {NoticeCard} from './ReferenceUI';
 import {friendlyError} from './friendlyError';
 import {confirmAction} from './confirmAction';
 import {Bell,X} from 'lucide-react';
@@ -7,7 +8,7 @@ import type {SupabaseClient} from '@supabase/supabase-js';
 type Announcement={id:string;title:string;body:string;published_at:string;archived_at?:string|null};
 const errorText=(e:unknown)=>friendlyError(e);
 const date=(s:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short'}).format(new Date(s));
-function Entry({item}:{item:Announcement}){return <div className="app-notice-entry"><b>{item.title}</b><small>{date(item.published_at)}{item.archived_at?' · بایگانی‌شده':''}</small><p>{item.body}</p></div>}
+function Entry({item}:{item:Announcement}){return <NoticeCard title={item.title} body={item.body} date={date(item.published_at)+(item.archived_at?' · بایگانی‌شده':'')} kind="news"/>}
 export function AppNotices({db,compact=false,inline=false}:{db:SupabaseClient;compact?:boolean;inline?:boolean}){
  const [open,setOpen]=useState(false);useEffect(()=>{if(!open)return;const close=(e:KeyboardEvent)=>{if(e.key==='Escape')setOpen(false)};window.addEventListener('keydown',close);return()=>window.removeEventListener('keydown',close)},[open]);const [rows,setRows]=useState<Announcement[]>([]);const [error,setError]=useState('');const [busy,setBusy]=useState(false);const [retry,setRetry]=useState(0);
  const expanded=inline||open;
