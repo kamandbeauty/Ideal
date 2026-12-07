@@ -6,11 +6,12 @@ import DemoPortal from '../src/DemoPortal';
 
 afterEach(cleanup);
 
-it('shows a receipt to the manager and a personal payment to either resident role', async () => {
+it('shows only the guest manager and the selected sample building', async () => {
   const unit={id:'u4',number:'4'};
   const building={id:'b1',code:'DEMO-A',name:'مجتمع آفتاب',address:'تهران',units:[unit]};
-  const rpc=vi.fn(async (name:string, args?:{demo_role:string})=>({error:null,data:name==='list_demo_buildings'?[building]:{
-    role:args?.demo_role,building,units:[unit],records:[{id:'one',section:'payments',
+  const other={...building,id:'b2',name:'مجتمع باران'};
+  const rpc=vi.fn(async (name:string, args?:{demo_role:string;b:string})=>({error:null,data:name==='list_demo_buildings'?[building,other]:{
+    role:args?.demo_role,building:args?.b==='b2'?other:building,units:[unit],records:[{id:'one',section:'payments',
       title:'دریافت شارژ · واحد 4',detail:'واریز بانکی نمونه',amount:150000,status:'ثبت شده'},
       {id:'news',section:'announcements',title:'جلسه ساختمان',detail:'خبر همین ساختمان',amount:null,status:'منتشر شده'},
       {id:'rule',section:'rules',title:'ساعت سکوت',detail:'مقررات همین ساختمان',amount:null,status:'فعال'}]
@@ -20,15 +21,11 @@ it('shows a receipt to the manager and a personal payment to either resident rol
   fireEvent.click(receipts[0]);
   expect(screen.getByText('دریافت شارژ · واحد 4')).toBeTruthy();
 
-  for(const role of ['resident','owner']){
-    fireEvent.change(screen.getByLabelText('نقش نمایشی'),{target:{value:role}});
-    const payments=await screen.findAllByRole('button',{name:/^پرداخت‌های من/});
-    fireEvent.click(payments[0]);
-    expect(screen.getByRole('heading',{name:'پرداخت‌های من'})).toBeTruthy();
-    expect(screen.getByText('پرداخت شارژ')).toBeTruthy();
-    expect(screen.queryByText(/دریافت شارژ/)).toBeNull();
-    expect(rpc).toHaveBeenLastCalledWith('read_demo_building',{b:'b1',demo_role:role,u:'u4'});
-  }
+  expect(await screen.findByText('آقای فلاحی، خوش آمدید')).toBeTruthy();
+  expect(screen.queryByLabelText('نقش نمایشی')).toBeNull();
+  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'b2'}});
+  await screen.findByRole('heading',{name:'مجتمع باران'});
+  expect(rpc).toHaveBeenLastCalledWith('read_demo_building',{b:'b2',demo_role:'manager',u:null});
 
   fireEvent.click(screen.getByRole('button',{name:'اخبار عمومی'}));
   expect(screen.getByText('راهنمای اعلان‌های آپارتمان‌یار')).toBeTruthy();

@@ -1,0 +1,8 @@
+.home-greeting{margin-bottom:16px;padding:20px;border-radius:var(--radius-lg);background:linear-gradient(135deg,var(--hero-start),var(--hero-end));color:white}
+.home-greeting h2{color:white;margin:0 0 6px}
+.home-greeting p{color:var(--hero-muted);margin:0}
+.home-activity{margin-bottom:16px}
+.home-event{border-top:1px solid var(--border);padding:12px 0;overflow-wrap:anywhere}
+.home-event p{margin:4px 0;color:var(--text-secondary)}
+.home-receipt{display:block;width:min(100%,360px);height:auto;margin-top:8px;border-radius:12px}
+.guest-entry{margin-top:10px;width:100%}

@@ -68,6 +68,35 @@ final class SupabaseApi {
         c.setRequestProperty("apikey",BuildConfig.SUPABASE_ANON_KEY);c.setRequestProperty("Authorization","Bearer "+session.optString("access_token"));c.setRequestProperty("Content-Type","image/webp");c.setRequestProperty("x-upsert","false");
         try{try(OutputStream os=c.getOutputStream()){os.write(data);}int status=c.getResponseCode();if(status<200||status>=300)throw new IOException("Upload HTTP "+status);}finally{c.disconnect();}
     }
+    synchronized android.graphics.Bitmap readReceiptImage(String path)throws Exception{
+        if(!signedIn())throw new IOException("Authentication required");
+        StringBuilder safePath=new StringBuilder();
+        for(String part:path.split("/")){
+            if(part.isEmpty()||part.equals(".")||part.equals(".."))throw new IOException("Invalid path");
+            safePath.append("/").append(enc(part));
+        }
+        String base=BuildConfig.SUPABASE_URL.replaceAll("/+$","");
+        HttpURLConnection connection=(HttpURLConnection)new URL(base+"/storage/v1/object/authenticated/apartment-yar-receipts"+safePath).openConnection();
+        connection.setInstanceFollowRedirects(false);
+        connection.setConnectTimeout(15000);connection.setReadTimeout(20000);
+        connection.setRequestProperty("apikey",BuildConfig.SUPABASE_ANON_KEY);
+        connection.setRequestProperty("Authorization","Bearer "+session.optString("access_token"));
+        try{
+            if(connection.getResponseCode()!=200)throw new IOException("Image not available");
+            try(InputStream input=connection.getInputStream()){
+                ByteArrayOutputStream data=new ByteArrayOutputStream();
+                byte[] buffer=new byte[8192];
+                for(int n;(n=input.read(buffer))!=-1;){
+                    data.write(buffer,0,n);
+                    if(data.size()>5242880)throw new IOException("Image too large");
+                }
+                byte[] bytes=data.toByteArray();
+                android.graphics.Bitmap bitmap=android.graphics.BitmapFactory.decodeByteArray(bytes,0,bytes.length);
+                if(bitmap==null)throw new IOException("Invalid image");
+                return bitmap;
+            }
+        }finally{connection.disconnect();}
+    }
     synchronized Object insert(String table,JSONObject data)throws Exception{return call("POST","/rest/v1/"+table,data,true,true);}
     synchronized Object update(String table,String filter,JSONObject data)throws Exception{return call("PATCH","/rest/v1/"+table+"?"+filter,data,true,true);}
     private Object call(String method,String path,JSONObject payload,boolean auth,boolean retry)throws Exception{

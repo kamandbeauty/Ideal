@@ -3,7 +3,7 @@ import './role-choice.css';
 import PwaInstallHelp from './PwaInstallHelp';
 type Role='manager'|'resident';
 
-export default function RoleChoice({onChoose,onDemo}:{onChoose:(role:Role)=>void;onDemo?:()=>void}){
+export default function RoleChoice({onChoose,onGuest}:{onChoose:(role:Role)=>void;onGuest?:()=>void}){
  return <main className="role-screen" dir="rtl">
   <div className="role-inner">
    <div className="role-brand"><span><Building2 size={34}/></span><b>آپارتمان‌یار</b><small>مدیریت ساده ساختمان</small></div>
@@ -17,7 +17,7 @@ export default function RoleChoice({onChoose,onDemo}:{onChoose:(role:Role)=>void
      <span className="role-tile-icon"><Home size={31}/></span><span className="role-tile-title">از اهالی ساختمان</span><small>مشاهده صورتحساب و پرداخت‌ها</small><ArrowLeft className="role-arrow" size={19}/>
     </button>
    </div>
-   {onDemo&&<button className="outline" onClick={onDemo} type="button">مشاهده نسخه دمو · دو ساختمان نمونه</button>}
+   {onGuest&&<button className="outline" onClick={onGuest} type="button">ورود مهمان</button>}
    <PwaInstallHelp/>
    <small className="role-explanation"><ShieldCheck size={18}/> انتخاب نقش فقط مسیر ورود را تعیین می‌کند؛ دسترسی‌ها پس از ورود بررسی می‌شوند.</small>
   </div>

@@ -46,7 +46,7 @@ self.addEventListener('fetch', event => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   // Only the explicitly known SPA routes get the generic connection screen.
   // A normal navigation always comes from the server, never from a stored session.
-  if (request.mode === 'navigate' && ['/', '/demo', '/demo/', '/resident', '/resident/', '/index.html'].includes(url.pathname)) {
+  if (request.mode === 'navigate' && ['/', '/resident', '/resident/', '/index.html'].includes(url.pathname)) {
     event.respondWith(fetch(request).catch(async () => {
       const offline = await caches.open(CACHE).then(cache => cache.match('/offline.html'));
       return offline || new Response('Connection unavailable', {status: 503, headers: {'Content-Type': 'text/plain; charset=utf-8'}});
@@ -66,7 +66,7 @@ self.addEventListener('fetch', event => {
 await writeFile(new URL('sw.js', root), worker);
 // Serve direct app links on static hosts without rewrite rules.
 const index = await readFile(new URL('index.html', root));
-for (const route of ['resident', 'demo']) {
+for (const route of ['resident']) {
   await mkdir(new URL(route + '/', root), {recursive: true});
   await writeFile(new URL(route + '/index.html', root), index);
 }

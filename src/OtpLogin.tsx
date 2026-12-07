@@ -19,7 +19,7 @@ function authMessage(error: unknown, verifying: boolean): string {
   return verifying ? 'تأیید کد انجام نشد. دوباره تلاش کنید.' : 'ارسال پیامک انجام نشد. دوباره تلاش کنید.';
 }
 
-export default function OtpLogin({db, resident, onBack}: {db: SupabaseClient; resident: boolean; onBack: () => void}) {
+export default function OtpLogin({db, resident, onBack, onGuest}: {db: SupabaseClient; resident: boolean; onBack: () => void; onGuest?: () => void}) {
   const [phone, setPhone] = useState('');
   const [destination, setDestination] = useState('');
   const [code, setCode] = useState('');
@@ -111,6 +111,7 @@ export default function OtpLogin({db, resident, onBack}: {db: SupabaseClient; re
     <label>شماره موبایل<input className="field" value={destination || phone} onChange={event => setPhone(event.target.value)} readOnly={Boolean(destination)} type="tel" autoComplete="tel" inputMode="tel" placeholder="۰۹۱۲ ۱۲۳ ۴۵۶۷" dir="ltr" required/></label>
     {destination && <label>کد تأیید<input autoFocus className="field" value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" required autoComplete="one-time-code" placeholder="کد شش‌رقمی" dir="ltr"/></label>}
     <button className="primary w-full" disabled={loading}>{loading ? 'لطفاً صبر کنید...' : destination ? 'تأیید و ورود' : 'دریافت کد تأیید'} <ArrowLeft size={17}/></button>
+    {!destination&&onGuest&&<button type="button" className="outline guest-entry" disabled={loading} onClick={onGuest}>ورود مهمان</button>}
     {destination && <div className="dialog-actions">
       <button type="button" className="link" onClick={changeNumber} disabled={loading}>تغییر شماره</button>
       <button type="button" className="link" onClick={() => void send()} disabled={loading || remaining > 0}>{remaining > 0 ? `ارسال دوباره پس از ${remaining.toLocaleString('fa-IR')} ثانیه` : 'ارسال دوباره کد'}</button>
