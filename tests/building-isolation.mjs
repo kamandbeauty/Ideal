@@ -81,7 +81,21 @@ try{
  const pollA=(await q("select public.create_building_poll($1,'نظرخواهی آفتاب','نمونه دمو','[\"بله\",\"خیر\"]'::jsonb) id",[buildingA]))[0].id;
  await assert.rejects(()=>q("select public.create_building_poll($1,'نظرخواهی غیرمجاز','','[\"بله\",\"خیر\"]'::jsonb)",[buildingB]));
 
+ const meterA=(await q("insert into public.utility_meters(building_id,unit_id,utility,serial_number,installed_on,initial_milli) values($1,$2,'water','TEST-A','2026-01-01',1000) returning id",[buildingA,unitA1]))[0].id;
+ await q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-02',1500)",[buildingA,meterA]);
+ await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-03',1400)",[buildingA,meterA]));
+ await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-02',1600)",[buildingA,meterA]));
+ await assert.rejects(()=>q("insert into public.utility_meters(building_id,unit_id,utility,serial_number,installed_on,initial_milli) values($1,$2,'water','TEST-B','2026-01-01',0)",[buildingA,unitB1]));
+ await as(managerB);
+ assert.equal((await q('select id from public.utility_meters where id=$1',[meterA])).length,0);
+ await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-04',2000)",[buildingA,meterA]));
+ await as(managerA);
+ await q("update public.utility_meters set active=false where id=$1",[meterA]);
+ await assert.rejects(()=>q("insert into public.utility_readings(building_id,meter_id,read_on,reading_milli) values($1,$2,'2026-01-04',2000)",[buildingA,meterA]));
+ assert.equal((await q('select id from public.utility_readings where meter_id=$1',[meterA])).length,1);
+ await q("insert into public.utility_meters(building_id,unit_id,utility,serial_number,installed_on,initial_milli) values($1,$2,'water','TEST-A2','2026-01-03',0)",[buildingA,unitA1]);
  await as(residentA);
+ assert.equal((await q('select id from public.utility_meters')).length,0);
  assert.deepEqual((await q('select building_id,unit_id from public.my_resident_units()')).map(x=>[x.building_id,x.unit_id]),[[buildingA,unitA1]]);
  assert.deepEqual((await q('select id from public.units')).map(x=>x.id),[unitA1]);
  assert.equal((await q('select * from public.invoices')).length,1);
