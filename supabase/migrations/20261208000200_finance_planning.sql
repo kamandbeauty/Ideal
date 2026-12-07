@@ -12,7 +12,7 @@ create table public.finance_templates (
  id uuid primary key default gen_random_uuid(),
  building_id uuid not null references public.buildings(id),
  kind text not null check(kind in ('charge','expense')),
- title text not null check(length(btrim(title)) between 1 and 120),
+ title text not null check(length(btrim(title)) between 1 and 105),
  category text not null check(category in ('monthly','water','electricity','gas','cleaning','insurance','maintenance','other')),
  amount bigint not null check(amount between 1 and 1000000000000),
  responsibility text not null default 'resident' check(responsibility in ('resident','owner')),
@@ -64,13 +64,13 @@ begin
  if not found then raise exception 'Template not found'; end if;
  select result_id into result from public.finance_template_runs where building_id=b and template_id=template and scheduled_on=scheduled;
  if found then return result; end if;
- if not t.active or scheduled is distinct from t.next_on or scheduled>(now() at time zone 'Asia/Tehran')::date or following is null or following-scheduled not between 29 and 31 then raise exception 'Invalid or future schedule';end if;
+ if scheduled is null or not t.active or scheduled is distinct from t.next_on or scheduled>(now() at time zone 'Asia/Tehran')::date or following is null or following-scheduled not between 29 and 31 then raise exception 'Invalid or future schedule';end if;
  req:=gen_random_uuid();
  if t.kind='charge' then
-  result:=public.create_detailed_charge_period(b,t.title||' - '||scheduled::text,scheduled,scheduled+t.due_days,jsonb_build_array(jsonb_build_object('title',t.title,'category',t.category,'note','Recurring monthly charge','responsibility',t.responsibility,'method',t.method,'amount',t.amount,'units',null)),req);
+  result:=public.create_detailed_charge_period(b,t.title||' - '||scheduled::text,scheduled,scheduled+t.due_days,jsonb_build_array(jsonb_build_object('title',t.title,'category',t.category,'note','شارژ ماهانه تکرارشونده','responsibility',t.responsibility,'method',t.method,'amount',t.amount,'units',null)),req);
  else
   if paid_confirmed is distinct from true then raise exception 'Confirm actual payment first'; end if;
-  result:=public.record_expense_details(b,t.account_id,t.title,t.amount,req,t.category,'Recurring expense',scheduled);
+  result:=public.record_expense_details(b,t.account_id,t.title,t.amount,req,t.category,'هزینه تکرارشونده',scheduled);
  end if;
  insert into public.finance_template_runs(building_id,template_id,scheduled_on,result_id) values(b,template,scheduled,result);
  update public.finance_templates set next_on=following where building_id=b and id=template;
