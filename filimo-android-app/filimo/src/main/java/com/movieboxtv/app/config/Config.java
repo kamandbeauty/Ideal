@@ -3,7 +3,7 @@ package com.movieboxtv.app.config;
 public class Config {
 
     // آدرس سایت شما
-    public static final String API_URL = "";
+    public static final String API_URL = com.movieboxtv.app.BuildConfig.VOD_API_URL;
 
     //کلید برنامه که باید در سمت سرور و اپ یکی باشد
     public static final String SECURE_KEY = "";
