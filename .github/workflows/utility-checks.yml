@@ -1,0 +1,26 @@
+name: Utility billing checks
+on:
+  workflow_dispatch:
+  push:
+    branches: ['arena/82d35a90-ideal']
+    paths:
+      - 'src/**'
+      - 'tests/**'
+      - 'supabase/migrations/**'
+      - 'package*.json'
+      - '.github/workflows/utility-checks.yml'
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx tsc -b
+      - run: npx vitest run tests/charge-allocation.test.ts
+      - run: node tests/building-isolation.mjs
