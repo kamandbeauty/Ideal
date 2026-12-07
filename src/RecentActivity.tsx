@@ -1,3 +1,4 @@
+import {ActivityCard} from './ReferenceUI';
 import {useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import {confirmAction} from './confirmAction';
@@ -40,11 +41,8 @@ export default function RecentActivity({db,buildingId,unitId,responsibility,unit
   {rows?.map(event=>{
    const unit=units?.find(u=>u.id===event.unit_id)?.number;
    const subject=unit?`واحد ${unit}`:unitId?'واحد شما':'ساختمان';
-   return <article className="home-event" key={event.kind+event.id}><div>
-    <strong>{subject} · {event.kind==='repair'? 'درخواست تعمیر: '+event.title:event.title}</strong>
-    <p>{persianDate(new Date(event.created_at))}{event.amount!=null?' · '+event.amount.toLocaleString('fa-IR')+' تومان':''}</p>
-   </div>{event.kind==='receipt'&&<div className="activity-receipt-details"><p>{event.responsibility==='owner'?'حساب مالک':event.responsibility==='resident'?'حساب مستأجر':''}{event.reference?' · شماره پیگیری: '+event.reference:''}</p>{event.note&&<p>{event.note}</p>}{event.payment_id?<span className="receipt-approved">تأیید و ثبت مالی شده</span>:event.status==='rejected'?<span className="receipt-rejected">رد شده</span>:event.status==='submitted'||event.status==='reviewed'?<span className="receipt-pending">در انتظار ثبت مالی</span>:null}</div>}{event.object_path&&<ReceiptPreview db={db} path={event.object_path}/>}
-   {manager&&event.kind==='receipt'&&!event.payment_id&&['submitted','reviewed'].includes(event.status||'')&&<ReceiptApproval db={db} buildingId={buildingId} event={event} onApproved={(id)=>{setRows(current=>current?.map(r=>r.id===event.id&&r.kind==='receipt'?{...r,payment_id:id,status:'reviewed'}:r)||null);setRevision(n=>n+1);window.dispatchEvent(new CustomEvent('ideal-finance-changed',{detail:{buildingId}}));}}/>}</article>
+   return <ActivityCard key={event.kind+event.id} kind={event.kind} title={subject+' · '+(event.kind==='repair'?'درخواست تعمیر: '+event.title:event.title)} detail={persianDate(new Date(event.created_at))+(event.amount!=null?' · '+event.amount.toLocaleString('fa-IR')+' تومان':'')}>{event.kind==='receipt'&&<div className="activity-receipt-details"><p>{event.responsibility==='owner'?'حساب مالک':event.responsibility==='resident'?'حساب مستأجر':''}{event.reference?' · شماره پیگیری: '+event.reference:''}</p>{event.note&&<p>{event.note}</p>}{event.payment_id?<span className="receipt-approved">تأیید و ثبت مالی شده</span>:event.status==='rejected'?<span className="receipt-rejected">رد شده</span>:event.status==='submitted'||event.status==='reviewed'?<span className="receipt-pending">در انتظار ثبت مالی</span>:null}</div>}{event.object_path&&<ReceiptPreview db={db} path={event.object_path}/>}
+   {manager&&event.kind==='receipt'&&!event.payment_id&&['submitted','reviewed'].includes(event.status||'')&&<ReceiptApproval db={db} buildingId={buildingId} event={event} onApproved={(id)=>{setRows(current=>current?.map(r=>r.id===event.id&&r.kind==='receipt'?{...r,payment_id:id,status:'reviewed'}:r)||null);setRevision(n=>n+1);window.dispatchEvent(new CustomEvent('ideal-finance-changed',{detail:{buildingId}}));}}/>}</ActivityCard>
   })}
  </section>;
 }
