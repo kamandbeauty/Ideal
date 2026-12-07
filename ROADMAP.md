@@ -10,7 +10,7 @@ Status labels: **Code added** means source committed, not verified or released. 
 | --- | --- | --- |
 | Common water, electricity and gas bill allocation | Code added | Exact whole-toman shares, preview, selected payer role, existing draft/issuance pipeline |
 | Allocation by floor | Code added (manual coefficients) | Per-unit coefficients, validation, exact allocation; automatic floor defaults remain planned |
-| Submeter register and historical readings | Planned | Meter identity, unit, utility, timestamps, replacement/reset history, duplicate protection |
+| Submeter register and historical readings | Code added (manager UI, schema and isolation tests; pending verification and deployment) | Meter identity, unit, utility, timestamps, replacement/reset history, duplicate protection |
 | Automatic monthly charge issuance | Planned | Persian calendar schedule, preview/approval rules, idempotency, job logs and retry |
 | Expense invoice and image attachments | Planned | Private storage, manager/accountant authorization, validation and linked accounting entry |
 | Bulk SMS to debtors | Planned | Verified recipient scope, preview, opt-in/settings, deduplicated delivery and retry |
