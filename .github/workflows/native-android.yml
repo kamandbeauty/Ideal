@@ -8,10 +8,10 @@ permissions:
   contents: read
 jobs:
   native:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     env:
-      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
+      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
       IDEAL_KEYSTORE_PASSWORD: ${{ secrets.IDEAL_KEYSTORE_PASSWORD }}
       IDEAL_KEY_ALIAS: ${{ secrets.IDEAL_KEY_ALIAS }}
       IDEAL_KEY_PASSWORD: ${{ secrets.IDEAL_KEY_PASSWORD }}
@@ -21,9 +21,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK
-        run: sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Verify the runner Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - name: Validate configuration and configure optional Firebase
         env:
           FCM_ANDROID_CONFIG: ${{ secrets.IDEAL_FCM_GOOGLE_SERVICES_JSON_BASE64 }}

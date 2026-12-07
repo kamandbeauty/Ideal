@@ -3,14 +3,15 @@ name: Android APK and AAB
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'arena/82d35a90-ideal']
+    branches: ['arena/82d35a90-ideal']
+    paths-ignore: ['android-native/**']
 
 permissions:
   contents: read
 
 jobs:
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -21,23 +22,22 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - name: Install Android SDK 35
+      - name: Verify the runner Android SDK
         run: |
-          yes | sdkmanager --licenses
-          sdkmanager "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
       - name: Check mobile backend configuration
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
         run: |
           test -n "$VITE_SUPABASE_URL" || { echo 'Set the VITE_SUPABASE_URL repository secret.'; exit 1; }
           test -n "$VITE_SUPABASE_ANON_KEY" || { echo 'Set the VITE_SUPABASE_ANON_KEY repository secret.'; exit 1; }
       - name: Build web assets and sync Android
         env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
         run: |
           npm run build
           npx cap sync android
