@@ -1,0 +1,23 @@
+name: Encrypted application backup
+
+on:
+  schedule:
+    - cron: '17 3 * * 1'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/supabase-backup.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    uses: kamandbeauty/Ideal/.github/workflows/supabase-backup.yml@7cc7d6ccada17d628eb3d25efe7bc4cb12a64345
+    with:
+      backup_commit: '7cc7d6ccada17d628eb3d25efe7bc4cb12a64345'
+    secrets:
+      SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+      SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+      SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+      BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
