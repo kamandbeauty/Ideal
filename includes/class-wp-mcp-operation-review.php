@@ -22,6 +22,7 @@ final class WP_MCP_Operation_Review {
             case 'site_settings':case 'menu_layout':case 'menu_add':case 'menu_remove':case 'menu_rename':case 'menu_assignment':case 'cache_purge':return WP_MCP_Site_Settings::review_operation($kind,$args,$write);
             case 'content_checkpoint_restore':return WP_MCP_Content_Recovery::review_operation($kind,$args,$write);
             case 'package_restore':case 'package_checkpoint_delete':return WP_MCP_Package_Recovery::review_operation($kind,$args,$write);
+            case 'theme_install':case 'theme_update':case 'theme_switch':return WP_MCP_Theme_Packages::review_operation($kind,$args,$write);
             default:throw new Exception('Unknown operation.');
         }
     }
