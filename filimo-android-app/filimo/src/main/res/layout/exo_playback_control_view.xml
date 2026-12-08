@@ -31,12 +31,12 @@
 
         <abak.tr.com.boxedverticalseekbar.BoxedVertical
             android:id="@+id/brightness"
-            android:layout_width="15dp"
+            android:layout_width="24dp"
             android:layout_height="110dp"
             android:layout_alignParentStart="true"
             android:layout_gravity="center"
             app:backgroundColor="@color/color_background"
-            app:cornerRadius="10dp"
+            app:libCornerRadius="10"
             app:defaultValue="0"
             app:imageEnabled="false"
             app:layout_constraintBottom_toBottomOf="parent"
@@ -73,18 +73,18 @@
 
         <abak.tr.com.boxedverticalseekbar.BoxedVertical
             android:id="@+id/volume"
-            android:layout_width="15dp"
+            android:layout_width="24dp"
             android:layout_height="110dp"
             android:layout_alignParentStart="true"
             android:layout_gravity="center"
             app:backgroundColor="@color/color_background"
-            app:cornerRadius="10dp"
+            app:libCornerRadius="10"
             app:imageEnabled="false"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:min="1"
+            app:min="0"
             app:progressColor="@color/color_progress"
             app:textEnabled="false"
             app:touchDisabled="false" />
@@ -134,7 +134,7 @@
         <TextView
             android:visibility="gone"
             android:id="@+id/text_view_exo_player_loading_subtitles"
-            android:textSize="5pt"
+            android:textSize="12sp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
             android:textStyle="bold"
@@ -165,6 +165,20 @@
             app:srcCompat="@drawable/ic_subtitles"
             android:layout_width="40dp"
             android:layout_height="40dp" />
+
+        <TextView
+            android:id="@+id/player_speed"
+            android:layout_width="56dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:contentDescription="سرعت پخش"
+            android:text="1×"
+            android:textColor="@color/white"
+            android:textSize="14sp"
+            android:textStyle="bold" />
 
         <androidx.mediarouter.app.MediaRouteButton
             android:id="@+id/media_route_button"
@@ -220,12 +234,12 @@
             android:includeFontPadding="false"
             />
         <com.google.android.exoplayer2.ui.DefaultTimeBar
-            app:played_color="@color/yellow"
+            app:played_color="@color/colorAccent"
             app:ad_marker_color="#4fd90f"
             app:unplayed_color="#fdfdfd"
             app:buffered_color="@color/yellow2"
             app:played_ad_marker_color="@color/yellow2"
-            app:scrubber_color="@color/orange"
+            app:scrubber_color="@color/colorAccent"
             android:id="@id/exo_progress"
             android:layout_width="0dp"
             android:layout_weight="1"
