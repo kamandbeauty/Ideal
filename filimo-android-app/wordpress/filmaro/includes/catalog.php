@@ -83,7 +83,8 @@ function filmaro_save_catalog_meta($post_id, $post) {
     }
     $expected = array('filmaro_season'=>'filmaro_series', 'filmaro_episode'=>'filmaro_season');
     if (isset($expected[$post->post_type], $data['parent_id']) && is_scalar($data['parent_id'])) {
-        $parent = get_post(absint($data['parent_id']));
+        $parent_id = absint($data['parent_id']);
+        $parent = $parent_id > 0 ? get_post($parent_id) : null;
         if ($parent && $parent->post_type === $expected[$post->post_type] && current_user_can('edit_post', $parent->ID)) {
             update_post_meta($post_id, '_filmaro_parent_id', $parent->ID);
         } else {
@@ -96,7 +97,9 @@ function filmaro_is_public_title($post) {
     if (!$post || $post->post_status !== 'publish' || $post->post_password !== '' || !isset(filmaro_catalog_types()[$post->post_type])) return false;
     $expected = array('filmaro_season'=>'filmaro_series', 'filmaro_episode'=>'filmaro_season');
     if (!isset($expected[$post->post_type])) return true;
-    $parent = get_post((int) get_post_meta($post->ID, '_filmaro_parent_id', true));
+    $parent_id = (int) get_post_meta($post->ID, '_filmaro_parent_id', true);
+    if ($parent_id <= 0) return false;
+    $parent = get_post($parent_id);
     return $parent && $parent->post_type === $expected[$post->post_type] && filmaro_is_public_title($parent);
 }
 
