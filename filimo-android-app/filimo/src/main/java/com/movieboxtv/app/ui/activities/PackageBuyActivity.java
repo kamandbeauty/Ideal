@@ -36,9 +36,6 @@ import com.movieboxtv.app.entity.Package;
 import com.movieboxtv.app.services.ToastMsg;
 import com.movieboxtv.app.ui.Adapters.PackageAdapter;
 import com.movieboxtv.app.ui.views.RecyclerItemClickListener;
-import com.zarinpal.ewallets.purchase.OnCallbackRequestPaymentListener;
-import com.zarinpal.ewallets.purchase.PaymentRequest;
-import com.zarinpal.ewallets.purchase.ZarinPal;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -323,71 +320,8 @@ public class PackageBuyActivity extends AppCompatActivity {
                                 } else {
                                     purchaseByPay(packageArrayList.get(position).getPrice());
                                 }
-                            } else if (prf.getString("PAYMENT_GATEWAY").equals("zarinpal")) {
-                                ProgressDialog operating_progress = new ProgressDialog(PackageBuyActivity.this);
-                                operating_progress.setMessage("لطفا صبر کنید...");
-                                operating_progress.setCancelable(false);
-                                operating_progress.show();
-                                PaymentRequest payment = ZarinPal.getPaymentRequest();
-                                payment.setMerchantID(Config.MERCHANT_CODE);
-                                if (!packageArrayList.get(position).getPriceOff().equals("0")) {
-                                    payment.setAmount(Long.parseLong(packageArrayList.get(position).getPriceOff()));
-                                } else {
-                                    payment.setAmount(Long.parseLong(packageArrayList.get(position).getPrice()));
-                                }
-                                payment.setDescription(Config.PAYMENT_DESCRIPTION);
-                                payment.setCallbackURL("flix://zarinpal");
-                                payment.setMobile(prf.getString("USERN_USER"));
-                                // payment.setEmail("imannamix@gmail.com");
-                                //payment.isZarinGateEnable(false);
-
-                                ZarinPal.getPurchase(getApplicationContext()).startPayment(payment, new OnCallbackRequestPaymentListener() {
-                                    @Override
-                                    public void onCallbackResultPaymentRequest(int status, String authority, Uri paymentGatewayUri, Intent intent) {
-                                        if (status == 100) {
-                                            startActivity(intent);
-                                            prf.setString("SUBSCRIBED_DAYS_PURCHASE", String.valueOf(packageArrayList.get(position).getDays()));
-                                            operating_progress.dismiss();
-                                        } else {
-                                            new ToastMsg(getApplicationContext()).toastIconError("خطا در ایجاد درخواست پرداخت");
-                                            operating_progress.dismiss();
-                                        }
-
-                                    }
-                                });
                             } else {
-                                ProgressDialog operating_progress = new ProgressDialog(PackageBuyActivity.this);
-                                operating_progress.setMessage("لطفا صبر کنید...");
-                                operating_progress.setCancelable(false);
-                                operating_progress.show();
-                                PaymentRequest payment = ZarinPal.getPaymentRequest();
-                                payment.setMerchantID(Config.MERCHANT_CODE);
-                                if (!packageArrayList.get(position).getPriceOff().equals("0")) {
-                                    payment.setAmount(Long.parseLong(packageArrayList.get(position).getPriceOff()));
-                                } else {
-                                    payment.setAmount(Long.parseLong(packageArrayList.get(position).getPrice()));
-                                }
-                                payment.setDescription(Config.PAYMENT_DESCRIPTION);
-                                payment.setCallbackURL("flix://zarinpal");
-                                payment.setMobile(prf.getString("USERN_USER"));
-                                // payment.setEmail("imannamix@gmail.com");
-                                //payment.isZarinGateEnable(false);
-
-
-                                ZarinPal.getPurchase(getApplicationContext()).startPayment(payment, new OnCallbackRequestPaymentListener() {
-                                    @Override
-                                    public void onCallbackResultPaymentRequest(int status, String authority, Uri paymentGatewayUri, Intent intent) {
-                                        if (status == 100) {
-                                            startActivity(intent);
-                                            prf.setString("SUBSCRIBED_DAYS_PURCHASE", String.valueOf(packageArrayList.get(position).getDays()));
-                                            operating_progress.dismiss();
-                                        } else {
-                                            new ToastMsg(getApplicationContext()).toastIconError("خطا در ایجاد درخواست پرداخت");
-                                            operating_progress.dismiss();
-                                        }
-
-                                    }
-                                });
+                                new ToastMsg(getApplicationContext()).toastIconError("درگاه زرین‌پال موقتاً غیرفعال است؛ پرداخت باید از طریق سرور تأیید شود.");
                             }
 
                         }
