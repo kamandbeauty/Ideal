@@ -314,7 +314,6 @@
                             android:paddingBottom="0dp"
                             android:textColor="@color/white"
                             android:textSize="15sp"
-                            android:lineSpacingExtra="4dp"
                             app:colorClickableText="@color/yellow"
                             app:trimMode="trimModeLine" />
 
