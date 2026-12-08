@@ -133,6 +133,8 @@ final class WordPress_MCP_Bridge {
         }
     }
 
+    /** Names and schemas for advisory skill compatibility; registration is not authorization. */
+    public static function registered_tools(){return self::tools();}
     private static function tools() {
         $object = array('type' => 'object');
         $tools = array(
@@ -165,7 +167,7 @@ final class WordPress_MCP_Bridge {
     private static function tool($name, $description, $schema) {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
-        $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill'),true);
+        $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill','wp_check_skill'),true);
         $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Fleet::find($name) ?: WP_MCP_Block_Theme::find($name) ?: WP_MCP_Elementor_Editor::find($name);
         if ($extra) $read_only = $extra[3];
         $annotations = array(
@@ -223,7 +225,7 @@ final class WordPress_MCP_Bridge {
         if (WP_MCP_Builders::find($name)) return WP_MCP_Builders::dispatch($name,$a);
         if (WP_MCP_Yoast::find($name)) return WP_MCP_Yoast::dispatch($name,$a);
         if (WP_MCP_Editorial::find($name)) return WP_MCP_Editorial::dispatch($name,$a);
-        if (in_array($name,array('wp_list_skills','wp_get_skill'),true)) return WP_MCP_Skills::dispatch($name,$a);
+        if (in_array($name,array('wp_list_skills','wp_get_skill','wp_check_skill'),true)) return WP_MCP_Skills::dispatch($name,$a);
         if (WP_MCP_Store_Tools::supports($name)) return WP_MCP_Store_Tools::dispatch($name,$a);
         $type = isset($a['type']) && in_array($a['type'], array('post', 'page'), true) ? $a['type'] : 'post';
         switch ($name) {

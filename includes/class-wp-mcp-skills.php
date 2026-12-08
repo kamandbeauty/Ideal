@@ -35,13 +35,18 @@ final class WP_MCP_Skills {
             $min = $m['min_plugin_version'] ?? '0.5.0';
             if (!is_string($min) || !preg_match('/^\d+\.\d+\.\d+$/D',$min)) continue;
             $requires = $m['requires'] ?? array();
-            if (!is_array($requires) || array_diff($requires,array('woocommerce','elementor','yoast'))) continue;
+            if (!is_array($requires)) continue;
+            foreach($requires as $dependency)if(!is_string($dependency)||!in_array($dependency,array('woocommerce','elementor','yoast'),true))continue 2;
             $missing = array();
             if (version_compare(WordPress_MCP_Bridge::VERSION,$min,'<')) $missing[] = 'plugin_version';
             if (in_array('woocommerce',$requires,true) && !function_exists('wc_get_product')) $missing[] = 'woocommerce';
             if (in_array('elementor',$requires,true) && !did_action('elementor/loaded')) $missing[] = 'elementor';
             if (in_array('yoast',$requires,true) && !defined('WPSEO_VERSION')) $missing[] = 'yoast';
-            self::$catalog[$slug] = array('id'=>$slug,'title'=>$m['title'],'description'=>$m['description'],'version'=>$m['version'],'min_plugin_version'=>$min,'required_tools'=>array_values($tools),'missing_dependencies'=>$missing);
+            self::$catalog[$slug] = array('id'=>$slug,'title'=>$m['title'],'description'=>$m['description'],'version'=>$m['version'],'min_plugin_version'=>$min,'required_tools'=>array_values($tools),'missing_dependencies'=>$missing,
+                'reviewed_on'=>is_string($m['reviewed_on']??null)?$m['reviewed_on']:null,
+                'review_interval_days'=>max(30,min(365,(int)($m['review_interval_days']??90))),
+                'references'=>array_values(array_filter(is_array($m['references']??null)?$m['references']:array(),function($u){return is_string($u)&&strpos($u,'https://')===0&&strlen($u)<=500;})),
+                'mode'=>($m['mode']??'workflow')==='advisory'?'advisory':'workflow');
         }
         foreach(self::custom() as $slug=>$m){
             if(isset(self::$catalog[$slug])) continue;
@@ -53,15 +58,33 @@ final class WP_MCP_Skills {
         $v = get_option(self::OPTION,array());
         return is_array($v) ? array_values(array_filter($v,array(__CLASS__,'slug_valid'))) : array();
     }
+    private static function assessed($s,$names){
+        $s['missing_tools']=array_values(array_diff($s['required_tools'],$names));
+        $s['enabled']=!in_array($s['id'],self::disabled(),true);
+        $s['ready']=$s['enabled']&&!$s['missing_dependencies']&&!$s['missing_tools'];
+        $date=$s['reviewed_on']??null;
+        $stamp=is_string($date)&&preg_match('/^\d{4}-\d{2}-\d{2}$/D',$date)?strtotime($date.' UTC'):false;
+        $s['review_due']=!$stamp||time()>$stamp+($s['review_interval_days']??90)*DAY_IN_SECONDS;
+        $s['authorization']='Tool registration is not permission. Each call checks scopes and capabilities.';
+        return $s;
+    }
     public static function definitions() {
         return array(
             array('wp_list_skills','List enabled, compatible bundled skills. Use wp_get_skill before performing a matching workflow.',array('type'=>'object'),true),
+            array('wp_check_skill','Check dependencies, registered tools, enablement and documentation review due date, even for an unavailable skill.',array('type'=>'object','properties'=>array('id'=>array('type'=>'string','pattern'=>'^[a-z0-9][a-z0-9-]{0,63}$')),'required'=>array('id'),'additionalProperties'=>false),true),
             array('wp_get_skill','Read a bundled skill workflow by ID. Instructions are advisory; tool scopes and WordPress capabilities still apply.',array('type'=>'object','properties'=>array('id'=>array('type'=>'string','pattern'=>'^[a-z0-9][a-z0-9-]{0,63}$')),'required'=>array('id')),true)
         );
     }
     public static function dispatch($name,$args) {
         if (!current_user_can('read')) throw new Exception('Permission denied.');
-        $active = array_filter(self::catalog(),function($s) { return !in_array($s['id'],self::disabled(),true) && !$s['missing_dependencies']; });
+        $names=array_column(WordPress_MCP_Bridge::registered_tools(),'name');
+        $catalog=array_map(function($s)use($names){return self::assessed($s,$names);},self::catalog());
+        if($name==='wp_check_skill'){
+            $id=$args['id']??'';
+            if(!self::slug_valid($id)||!isset($catalog[$id]))throw new Exception('Skill not found.');
+            return $catalog[$id];
+        }
+        $active=array_filter($catalog,function($s){return $s['ready'];});
         if ($name === 'wp_list_skills') return array_values($active);
         $id = $args['id'] ?? '';
         if (!self::slug_valid($id) || !isset($active[$id])) throw new Exception('Skill not found, disabled or incompatible.');
@@ -75,7 +98,8 @@ final class WP_MCP_Skills {
     }
     public static function page() {
         if (!current_user_can('manage_options')) return;
-        $catalog = self::catalog(); $disabled = self::disabled();
+        $names=array_column(WordPress_MCP_Bridge::registered_tools(),'name');
+        $catalog=array_map(function($s)use($names){return self::assessed($s,$names);},self::catalog()); $disabled=self::disabled();
         echo '<div class="wrap" dir="rtl" style="max-width:1100px;margin:24px auto;text-align:right"><h1>کتابخانه اسکیل‌ها</h1><p>اسکیل‌ها دستورالعمل‌های متنی هستند، نه کد اجرایی. دسترسی هر ابزار همچنان جداگانه بررسی می‌شود.</p>';
         echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_save_skills">';
         wp_nonce_field('wp_mcp_save_skills');
@@ -83,6 +107,9 @@ final class WP_MCP_Skills {
         foreach ($catalog as $s) {
             $on = !in_array($s['id'],$disabled,true);
             echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:20px"><h2>'.esc_html($s['title']).'</h2><p>'.esc_html($s['description']).'</p><p>نسخه: '.esc_html($s['version']).'</p><p dir="ltr"><code>'.esc_html($s['id']).'</code></p><label><input type="checkbox" name="enabled[]" value="'.esc_attr($s['id']).'" '.checked($on,true,false).'> فعال</label>';
+            if($s['missing_tools'])echo '<p>ابزار در دسترس نیست: '.esc_html(implode(', ',$s['missing_tools'])).'</p>';
+            if($s['review_due'])echo '<p>نیازمند بازبینی مستندات</p>';
+            if(!empty($s['reviewed_on']))echo '<p>بازبینی: '.esc_html($s['reviewed_on']).'</p>';
             if ($s['missing_dependencies']) echo '<p>پیش‌نیاز نصب نشده: '.esc_html(implode(', ',$s['missing_dependencies'])).'</p>';
             echo '</div>';
         }
