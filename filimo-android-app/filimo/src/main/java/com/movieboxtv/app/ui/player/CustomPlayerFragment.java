@@ -189,7 +189,8 @@ public class CustomPlayerFragment extends Fragment {
         volume1.setOnBoxedPointsChangeListener(new BoxedVertical.OnValuesChangeListener() {
             @Override
             public void onPointsChanged(BoxedVertical boxedPoints, final int value) {
-                int s = Math.round(value/10);
+                if (mAudioManager == null) return;
+                int s = Math.max(0, Math.min(mAudioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC), Math.round(value / 10f)));
                 mAudioManager.setStreamVolume(AudioManager.STREAM_MUSIC, s, 0);
             }
 
@@ -505,6 +506,31 @@ public class CustomPlayerFragment extends Fragment {
     }
     @SuppressLint("SourceLockedOrientationActivity")
     private void initAction(){
+        TextView speedButton = view.findViewById(R.id.player_speed);
+        if (speedButton != null) {
+            speedButton.setVisibility(getArguments() != null && getArguments().getBoolean("isLive") ? View.GONE : View.VISIBLE);
+            speedButton.setOnClickListener(v -> {
+                if (!isAdded() || mCustomPlayerViewModel == null || mCustomPlayerViewModel.getExoPlayer() == null) return;
+                float[] speeds = {0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f};
+                String[] labels = {"0.5×", "0.75×", "1×", "1.25×", "1.5×", "2×"};
+                int selected = 2;
+                float current = mCustomPlayerViewModel.getExoPlayer().getPlaybackParameters().speed;
+                for (int i = 0; i < speeds.length; i++) {
+                    if (Math.abs(current - speeds[i]) < 0.01f) selected = i;
+                }
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle("سرعت پخش")
+                        .setSingleChoiceItems(labels, selected, (dialog, which) -> {
+                            if (mCustomPlayerViewModel != null && mCustomPlayerViewModel.getExoPlayer() != null) {
+                                mCustomPlayerViewModel.getExoPlayer().setPlaybackParameters(
+                                        new com.google.android.exoplayer2.PlaybackParameters(speeds[which], 1f));
+                                speedButton.setText(labels[which]);
+                            }
+                            dialog.dismiss();
+                        })
+                        .setNegativeButton("بستن", null).show();
+            });
+        }
         this.image_view_exo_player_back.setOnClickListener(new View.OnClickListener() {
             @Override
             public void onClick(View v) {
