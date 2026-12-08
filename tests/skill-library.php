@@ -9,7 +9,7 @@ $checks=0;$skipped=0;
 foreach(glob($root.'/*/skill.json') as $path){
     $m=json_decode(file_get_contents($path),true,512,JSON_THROW_ON_ERROR);
     $id=basename(dirname($path));$body=file_get_contents(dirname($path).'/SKILL.md');
-    skill_assert($m['id']===$id&&$m['version']==='2.0.0'&&isset($catalog[$id]),'Invalid manifest '.$id);
+    skill_assert($m['id']===$id&&preg_match('/^2\.\d+\.\d+$/D',$m['version'])===1&&isset($catalog[$id]),'Invalid manifest '.$id);
     foreach(array('محدوده و سازگاری','پیش‌نیاز و ورودی','مراحل عملیاتی','نمونه فراخوانی ابزار','خطاها و مسیر جایگزین','معیار پذیرش و کنترل کیفیت','امنیت و گزارش نهایی','منابع رسمی برای بازبینی دوره‌ای') as $heading)skill_assert(strpos($body,'## '.$heading)!==false,'Missing section '.$id.' '.$heading);
     $state=WP_MCP_Skills::dispatch('wp_check_skill',array('id'=>$id));
     $missing=array_values(array_diff($m['required_tools'],array_keys($names)));

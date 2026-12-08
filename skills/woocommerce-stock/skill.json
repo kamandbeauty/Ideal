@@ -2,7 +2,7 @@
   "id": "woocommerce-stock",
   "title": "موجودی ووکامرس",
   "description": "گردش کار تخصصی موجودی ووکامرس",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "woocommerce"
@@ -11,7 +11,13 @@
     "wp_site_info",
     "wc_list_products",
     "wc_get_product",
-    "wc_update_product_stock"
+    "wc_update_product_stock",
+    "wc_list_attributes",
+    "wc_list_attribute_terms",
+    "wc_create_attribute_term",
+    "wc_get_variable_options",
+    "wc_extend_variable_options",
+    "wc_create_variations"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

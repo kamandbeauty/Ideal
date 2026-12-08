@@ -61,6 +61,10 @@ $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
 wc_mcp_assert($approved['state']==='applied'&&$approved['result']['money_transferred']===false&&(float)wc_get_order($o->get_id())->get_total_refunded()===20.0,'Manual refund record; no gateway transfer');
 $blocked=false;try{$review->invoke(null,$proposal['proposal_id'],'approve');}catch(Exception $e){$blocked=true;}
 wc_mcp_assert($blocked,'Refund proposal replay rejected');
+// Real payment provider APIs are never contacted by this test.
+$state=commerce_tool('wc_refund_status',array('id'=>$o->get_id()));$blocked=false;
+try{commerce_tool('wc_request_gateway_refund',array('id'=>$o->get_id(),'amount'=>'1','expected_sha256'=>$state['sha256'],'reason'=>'Test','confirm_not_refunded_externally'=>true));}catch(Exception $e){$blocked=true;}
+wc_mcp_assert($blocked,'Gateway refund disabled by default');
 $today=wp_date('Y-m-d');$report=commerce_tool('wc_sales_report',array('from'=>$today,'to'=>$today));
 $g=$report['currencies'][get_woocommerce_currency()];
 wc_mcp_assert((float)$g['order_total']>=100&&(float)$g['refund_total']>=20,'Sales and recorded refunds report');
