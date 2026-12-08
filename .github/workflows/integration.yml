@@ -138,6 +138,9 @@ jobs:
       - name: Validate skill readiness and example schemas
         run: wp eval-file "$GITHUB_WORKSPACE/tests/skill-library.php" --path=/tmp/mcp-wp
 
+      - name: Test WooCommerce sales ranking and stock reports
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/store-reports.php" --path=/tmp/mcp-wp
+
       - name: Test variable products and commerce approvals
         run: wp eval-file "$GITHUB_WORKSPACE/tests/woocommerce-admin.php" --path=/tmp/mcp-wp
 
