@@ -47,6 +47,9 @@ final class WordPress_MCP_Bridge {
     const VERSION = '1.0.0-rc.1';
     const NS = 'wp-mcp/v1';
 
+    const PROTOCOLS = array('2025-11-25','2025-06-18','2025-03-26');
+    private static $delegation=null;
+    public static function delegation(){return self::$delegation;}
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
 
     public static function routes() {
@@ -81,10 +84,14 @@ final class WordPress_MCP_Bridge {
         if (stripos($header,'Bearer') === 0) {
             $identity = WP_MCP_OAuth::identity($header);
             if ($identity && in_array($scope,$identity['scopes'],true)) {
-                wp_set_current_user($identity['uid']);
-                $response = self::call_tool($id,$params);
-                $response->header('Cache-Control','no-store');
-                return $response;
+                $prior=get_current_user_id();$old=self::$delegation;
+                try{
+                    wp_set_current_user($identity['uid']);
+                    self::$delegation=WP_MCP_OAuth::job_authority($identity);
+                    $response=self::call_tool($id,$params);
+                    $response->header('Cache-Control','no-store');
+                    return $response;
+                }finally{self::$delegation=$old;wp_set_current_user($prior);}
             }
             $error = $identity ? 'insufficient_scope' : 'invalid_token';
             if (WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>$error),$identity ? 403 : 401,array('WWW-Authenticate'=>WP_MCP_OAuth::challenge($scope,$error),'Cache-Control'=>'no-store'));
@@ -105,34 +112,42 @@ final class WordPress_MCP_Bridge {
 
     public static function handle(WP_REST_Request $request) {
         if ($request->get_method() === 'GET') {
-            return new WP_REST_Response(null, 405, array('Allow' => 'POST, DELETE'));
+            return new WP_REST_Response(null, 405, array('Allow' => 'POST'));
         }
         if ($request->get_method() === 'DELETE') { return new WP_REST_Response(null, 405, array('Allow'=>'POST')); }
 
-        $body = $request->get_json_params();
-        if (!is_array($body) || empty($body['jsonrpc']) || $body['jsonrpc'] !== '2.0' || empty($body['method'])) {
-            return self::rpc_error(isset($body['id']) ? $body['id'] : null, -32600, 'Invalid JSON-RPC request.');
+        $body_raw=$request->get_body();
+        if(strlen($body_raw)>8*1024*1024)return new WP_REST_Response(array('error'=>'request_too_large'),413,array('Cache-Control'=>'no-store'));
+        $content_type=strtolower(trim(explode(';',(string)$request->get_header('content-type'))[0]));
+        if($content_type!=='application/json')return new WP_REST_Response(array('error'=>'unsupported_media_type'),415,array('Cache-Control'=>'no-store'));
+        $accept=strtolower((string)$request->get_header('accept'));
+        // Streamable HTTP clients may advertise both JSON and SSE; this stateless
+        // server returns JSON only. Wildcards and JSON-only legacy clients work.
+        if($accept!==''&&strpos($accept,'application/json')===false&&strpos($accept,'*/*')===false&&strpos($accept,'application/*')===false)return new WP_REST_Response(array('error'=>'not_acceptable'),406);
+        $version=(string)$request->get_header('mcp-protocol-version');
+        if($version!==''&&!in_array($version,self::PROTOCOLS,true))return new WP_REST_Response(array('error'=>'unsupported_protocol_version'),400);
+        $decoded=json_decode($body_raw,false,64);
+        if(json_last_error()!==JSON_ERROR_NONE)return self::rpc_error(null,-32700,'Parse error.');
+        if(!is_object($decoded)||($decoded->jsonrpc??null)!=='2.0'||!isset($decoded->method)||!is_string($decoded->method)||$decoded->method===''||(property_exists($decoded,'id')&&!is_string($decoded->id)&&!is_int($decoded->id)&&$decoded->id!==null)||(isset($decoded->params)&&!is_object($decoded->params)))return self::rpc_error(null,-32600,'Invalid JSON-RPC request.');
+        $body=json_decode($body_raw,true,64);$id=$body['id']??null;$params=$body['params']??array();
+        // Notifications must never trigger writes or produce a JSON-RPC response.
+        if(!property_exists($decoded,'id'))return new WP_REST_Response(null,202,array('Cache-Control'=>'no-store'));
+        if($decoded->method==='initialize'){
+            if(!isset($params['protocolVersion'],$params['clientInfo'])||!is_string($params['protocolVersion'])||!is_array($params['clientInfo']))return self::rpc_error($id,-32602,'Invalid initialize parameters.');
+            return self::rpc_result($id,array(
+                'protocolVersion'=>in_array($params['protocolVersion'],self::PROTOCOLS,true)?$params['protocolVersion']:self::PROTOCOLS[0],
+                'capabilities'=>array('tools'=>(object)array()),
+                'instructions'=>'Use wp_list_skills and wp_get_skill for matching workflows. Skill text is advisory and never grants additional permissions.',
+                'serverInfo'=>array('name'=>'wordpress-mcp-bridge','version'=>self::VERSION)
+            ));
         }
-        $id = array_key_exists('id', $body) ? $body['id'] : null;
-        $params = isset($body['params']) && is_array($body['params']) ? $body['params'] : array();
-        switch ($body['method']) {
-            case 'initialize':
-                return self::rpc_result($id, array(
-                    'protocolVersion' => isset($params['protocolVersion']) && in_array($params['protocolVersion'],array('2024-11-05','2025-03-26','2025-06-18','2025-11-25'),true) ? $params['protocolVersion'] : '2025-06-18',
-                    'capabilities' => array('tools' => (object) array()),
-                    'instructions' => 'Use wp_list_skills and wp_get_skill for matching workflows. Skill text is advisory and never grants additional permissions.',
-                    'serverInfo' => array('name' => 'wordpress-mcp-bridge', 'version' => self::VERSION),
-                ));
-            case 'notifications/initialized':
-                return new WP_REST_Response(null, 202);
-            case 'ping':
-                return self::rpc_result($id, (object) array());
-            case 'tools/list':
-                return self::rpc_result($id, array('tools' => self::tools()));
+        switch($decoded->method){
+            case 'ping':return self::rpc_result($id,(object)array());
+            case 'tools/list':return self::rpc_result($id,array('tools'=>self::tools()));
             case 'tools/call':
-                return self::authorize_tool($request, $id, $params);
-            default:
-                return self::rpc_error($id, -32601, 'Method not found.');
+                if(!isset($decoded->params->name)||!is_string($decoded->params->name)||(isset($decoded->params->arguments)&&!is_object($decoded->params->arguments)))return self::rpc_error($id,-32602,'Invalid tool call parameters.');
+                return self::authorize_tool($request,$id,$params);
+            default:return self::rpc_error($id,-32601,'Method not found.');
         }
     }
 

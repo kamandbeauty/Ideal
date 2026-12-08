@@ -36,7 +36,11 @@ final class WP_MCP_Batch {
         if($n==='wp_queue_article_schedule'){if(!current_user_can('publish_posts'))throw new Exception('Permission denied.');}
         elseif(!current_user_can('edit_products'))throw new Exception('Permission denied.');
         $seen=array();foreach($a['items'] as $i){if(isset($seen[$i['id']]))throw new Exception('Duplicate item ID.');$seen[$i['id']]=true;if(!current_user_can('edit_post',$i['id']))throw new Exception('Permission denied for item.');}
-        $id=bin2hex(random_bytes(16));$j=array('id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
+        $authority=WordPress_MCP_Bridge::delegation();
+        // Non-OAuth credentials cannot be safely revalidated in a cron request.
+        // Require an explicit browser approval in a future independent pathway.
+        if(!$authority||!WP_MCP_OAuth::job_active($authority,get_current_user_id()))throw new Exception('Queued writes require an active OAuth write grant; use synchronous tools with Application Passwords.');
+        $id=bin2hex(random_bytes(16));$j=array('authority'=>$authority,'id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
         if(!add_option(self::key($id),$j,'',false))throw new Exception('Could not persist job.');
         $ok=self::schedule($id);
         if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j);throw new Exception('Unable to schedule job.');}
@@ -69,13 +73,17 @@ final class WP_MCP_Batch {
         try{
             $j=self::get($id);if(!is_array($j)||!in_array($j['state'],array('queued','running'),true))return;
             if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j);return;}
+            if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
+            if(isset($j['inflight'])){$j['state']='needs_review';self::save($j);return;}
             wp_set_current_user($j['uid']);$j['state']='running';self::save($j);
             $end=min(count($j['items']),$j['next']+3);
             while($j['next']<$end){
+                if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
                 $a=$j['items'][$j['next']];
+                $j['inflight']=$j['next'];self::save($j);
                 try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
                 catch(Throwable $e){$j['results'][]=array('id'=>$a['id'],'ok'=>false,'error'=>$e->getMessage());}
-                $j['next']++;self::save($j);
+                $j['next']++;unset($j['inflight']);self::save($j);
             }
             if($j['next']>=count($j['items']))$j['state']='completed';
             else{$ok=self::schedule($id);if(is_wp_error($ok)||!$ok)$j['state']='failed';}

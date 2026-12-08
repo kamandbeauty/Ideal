@@ -239,6 +239,19 @@ final class WP_MCP_OAuth {
         $d = self::lookup('access',$m[1]);
         return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
     }
+    /** Persist only a one-way family identifier, never the bearer or refresh token. */
+    public static function job_authority($d){
+        if(!self::family_active($d)||!in_array(self::WRITE,$d['scopes'],true))return null;
+        return array('family_hash'=>hash('sha256',$d['family']),'binding'=>self::binding(),'uid'=>(int)$d['uid'],'expires'=>(int)$d['family_exp']);
+    }
+    public static function job_active($a,$uid){
+        if(!self::enabled()||!is_array($a)||($a['uid']??0)!==(int)$uid||($a['expires']??0)<=time()||!is_string($a['binding']??null)||!hash_equals(self::binding(),$a['binding'])||!preg_match('/^[a-f0-9]{64}$/D',$a['family_hash']??''))return false;
+        global $wpdb;
+        $row=$wpdb->get_row($wpdb->prepare('SELECT user_id,payload FROM '.self::table().' WHERE token_hash=%s AND kind=%s AND expires>%d',$a['family_hash'],'family',time()),ARRAY_A);
+        if(!$row||(int)$row['user_id']!==(int)$uid||!user_can($uid,'read'))return false;
+        $p=json_decode($row['payload'],true);
+        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time();
+    }
     public static function challenge($scope,$error='invalid_token') {
         return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';
     }
