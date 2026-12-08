@@ -1,0 +1,20 @@
+{
+  "id": "internal-linking-smart",
+  "title": "لینک‌سازی داخلی هوشمند",
+  "description": "Inspect, preview and request reviewed render-only internal linking using Tavoosi's deterministic keyword groups.",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_get_internal_linking",
+    "wp_preview_internal_links",
+    "wp_request_internal_linking",
+    "wp_get_operation_review"
+  ],
+  "reviewed_on": "2026-12-09",
+  "review_interval_days": 30,
+  "references": [
+    "https://mohsentavoosi.com/en/p-en/automate-internal-links-en/"
+  ],
+  "mode": "workflow"
+}

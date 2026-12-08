@@ -94,6 +94,9 @@ jobs:
       - name: Test real non-destructive WebP optimization
         run: wp eval-file "$GITHUB_WORKSPACE/tests/image-optimization.php" --path=/tmp/mcp-wp
 
+      - name: Test Tavoosi internal-link engine and administrator configuration
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
+
       - name: Test safe internal link auditing
         run: wp eval-file "$GITHUB_WORKSPACE/tests/link-audit.php" --path=/tmp/mcp-wp
 

@@ -8,7 +8,7 @@ final class WP_MCP_Internal_Link_Engine {
     const MAX_BYTES=524288;
     const MAX_MATCHES=12000;
     private static function invalid($message){throw new WP_MCP_Public_Error($message);}
-    private static function boolean($a,$k,$default){if(!array_key_exists($k,$a))return $default;if(!is_bool($a[$k]))self::invalid('Invalid linking boolean: '.$k);return $a[$k];}
+    private static function boolean($a,$k,$default){if(!array_key_exists($k,$a))return $default;if(!is_bool($a[$k]))self::invalid('Invalid linking boolean.');return $a[$k];}
     private static function integer($v,$min,$max){if(!is_int($v)||$v<$min||$v>$max)self::invalid('Invalid linking limit.');return $v;}
     private static function list_value($v,$max){if(!is_array($v)||array_values($v)!==$v||count($v)>$max)self::invalid('Invalid linking list.');return $v;}
     private static function keys($a,$allowed){if(!is_array($a)||array_diff(array_keys($a),$allowed))self::invalid('Unknown linking setting.');}
@@ -31,7 +31,7 @@ final class WP_MCP_Internal_Link_Engine {
     }
     /** Normalized comparison key, including relative href resolution. No network. */
     public static function url_key($url,$base){
-        if(!is_string($url)||$url===''||preg_match('/[\x00-\x20\x7f\\\\]/',$url))return null;
+        if(!is_string($url)||$url===''||preg_match('/[\x00-\x20\x7f\\\x5c]/',$url))return null;
         $b=wp_parse_url($base);$u=wp_parse_url($url);
         if(!is_array($b)||!is_array($u)||isset($u['user'])||isset($u['pass']))return null;
         $scheme=strtolower($u['scheme']??($b['scheme']??''));
@@ -46,7 +46,7 @@ final class WP_MCP_Internal_Link_Engine {
         return $host.($port?':'.$port:'').self::path($path).($query!==''?'?'.rawurldecode($query):'');
     }
     private static function target($url){
-        if(!is_string($url)||strlen($url)>2000||!preg_match('~^https?://~i',$url)||preg_match('/[\x00-\x20\x7f<>"\x27\\\\]/',$url))self::invalid('Link target must be an absolute HTTP(S) URL.');
+        if(!is_string($url)||strlen($url)>2000||!preg_match('~^https?://~i',$url)||preg_match('/[\x00-\x20\x7f<>"\x27\\\x5c]/',$url))self::invalid('Link target must be an absolute HTTP(S) URL.');
         $parts=wp_parse_url($url);$home=wp_parse_url(home_url('/'));
         if(!is_array($parts)||empty($parts['host'])||isset($parts['user'])||isset($parts['pass'])||strcasecmp($parts['host'],$home['host']??'')!==0||($parts['port']??null)!==($home['port']??null)||self::url_key($url,home_url('/'))===null)self::invalid('Link target must belong to this site.');
         $safe=esc_url_raw($url,array('http','https'));
