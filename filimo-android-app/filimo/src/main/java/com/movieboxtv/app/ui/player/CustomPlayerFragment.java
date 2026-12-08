@@ -506,6 +506,28 @@ public class CustomPlayerFragment extends Fragment {
     }
     @SuppressLint("SourceLockedOrientationActivity")
     private void initAction(){
+        TextView qualityButton = view.findViewById(R.id.player_quality);
+        if (qualityButton != null) {
+            qualityButton.setOnClickListener(v -> {
+                if (!isAdded() || mCustomPlayerViewModel == null || mCustomPlayerViewModel.getExoPlayer() == null) return;
+                int[] limits = {0, 360, 480, 720, 1080, 2160};
+                String[] choices = {"خودکار", "تا 360p", "تا 480p", "تا 720p", "تا 1080p", "تا 2160p"};
+                int selected = 0;
+                for (int i = 0; i < limits.length; i++) {
+                    if (limits[i] == mCustomPlayerViewModel.getQualityLimit()) selected = i;
+                }
+                new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                        .setTitle("حداکثر کیفیت پخش")
+                        .setSingleChoiceItems(choices, selected, (dialog, which) -> {
+                            if (mCustomPlayerViewModel != null && mCustomPlayerViewModel.getExoPlayer() != null) {
+                                mCustomPlayerViewModel.setQualityLimit(limits[which]);
+                                qualityButton.setText(which == 0 ? choices[0] : limits[which] + "p");
+                            }
+                            dialog.dismiss();
+                        })
+                        .setNegativeButton("بستن", null).show();
+            });
+        }
         TextView speedButton = view.findViewById(R.id.player_speed);
         if (speedButton != null) {
             speedButton.setVisibility(getArguments() != null && getArguments().getBoolean("isLive") ? View.GONE : View.VISIBLE);
