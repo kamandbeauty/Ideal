@@ -82,7 +82,7 @@ final class WP_MCP_OAuth {
      */
     public static function valid_chatgpt_metadata($doc){
         if(!is_array($doc)||($doc['client_id']??null)!==self::CHATGPT_CLIENT||!is_array($doc['redirect_uris']??null)||!in_array(self::CHATGPT_REDIRECT,$doc['redirect_uris'],true))return false;
-        $methods=$doc['token_endpoint_auth_methods_supported']??array($doc['token_endpoint_auth_method']??'none');
+        $methods=$doc['token_endpoint_auth_methods_supported']??array($doc['token_endpoint_auth_method']??'client_secret_basic');
         return is_array($methods)&&in_array('none',$methods,true);
     }
     private static function client_metadata_ready(){

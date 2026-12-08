@@ -60,6 +60,13 @@ jobs:
       - name: Run actual WordPress smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
 
+      - name: Test CIMD connection security and native integration policies
+        run: |
+          mkdir -p /tmp/mcp-wp/wp-content/mu-plugins
+          cp tests/fixtures/mcp-integration-fixture.php /tmp/mcp-wp/wp-content/mu-plugins/
+          wp eval-file "$GITHUB_WORKSPACE/tests/connections.php" --path=/tmp/mcp-wp
+          rm /tmp/mcp-wp/wp-content/mu-plugins/mcp-integration-fixture.php
+
       - name: Test encrypted backup round trip on disposable site
         run: |
           sudo apt-get update -qq

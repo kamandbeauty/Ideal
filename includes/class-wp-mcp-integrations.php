@@ -45,7 +45,7 @@ final class WP_MCP_Integrations {
         if(!in_array($name,self::abilities(),true)||!function_exists('wp_get_ability')||!($a=wp_get_ability($name)))throw new Exception('Ability not installed or not explicitly allowlisted.');
         // Require native read-only annotation as well as operator review.
         $meta=$a->get_meta();
-        if(($meta['annotations']['readonly']??null)!==true)throw new Exception('Ability lacks a native read-only annotation.');
+        if(($meta['show_in_rest']??false)!==true||($meta['annotations']['readonly']??null)!==true)throw new Exception('Ability lacks a native read-only annotation.');
         return $a;
     }
     public static function dispatch($n,$a){
