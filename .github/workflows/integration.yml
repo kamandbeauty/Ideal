@@ -84,6 +84,12 @@ jobs:
       - name: Test content recovery, site settings and security review
         run: wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
 
+      - name: Test fail-closed trash-disabled configuration
+        run: |
+          wp config set EMPTY_TRASH_DAYS 0 --raw --path=/tmp/mcp-wp
+          trap 'wp config delete EMPTY_TRASH_DAYS --path=/tmp/mcp-wp' EXIT
+          wp eval-file "$GITHUB_WORKSPACE/tests/trash-disabled.php" --path=/tmp/mcp-wp
+
       - name: Test reviewed native plugin package operations
         run: wp eval-file "$GITHUB_WORKSPACE/tests/plugin-packages.php" --path=/tmp/mcp-wp
 

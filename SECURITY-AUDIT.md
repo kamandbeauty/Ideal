@@ -1,0 +1,39 @@
+# Targeted security source review — 2026-12-09
+
+## Scope and evidence
+
+Baseline: `9bf4f0ae1fea2d688eb404036498ca7ab773b934`. This is a separate manual static review of selected source paths, not an external firm's audit, penetration test, CVE scan or security certification. Reviewed core MCP request handling, OAuth grant exchange and revocation, multipart image intake, file transfer, integration allowlists, browser approval queue, package/content recovery, and security configuration reporting. No customer site, credentials, actual ChatGPT OAuth flow, commercial extension or live payment provider was tested.
+
+## Findings and remediation
+
+| ID | Severity | Finding | Source | Status |
+| --- | --- | --- | --- | --- |
+| MCP-S01 | High (data loss) | WordPress core may permanently delete content through wp_trash_post when EMPTY_TRASH_DAYS is zero. | wordpress-mcp.php, wp_delete_content | Guard against disabled trash, verify stored trash state; dedicated disposable WP test added, pending CI. |
+| MCP-S02 | Medium (request identity isolation) | Multipart permission callback changes global WordPress user and does not restore it after callback. Impact depends on other callbacks in the same request; no demonstrated cross-request escalation. | includes/class-wp-mcp-image-receiver.php | Nonmutating permission check, reauthorize at execution, try/finally identity restoration; test missing file and authorization. Pending CI. |
+| MCP-S03 | Medium (resource exhaustion) | Independent authenticated multipart upload path had no plugin rate limit. | includes/class-wp-mcp-image-receiver.php | Database-backed 30 requests per minute per user bucket, bounded read; server request/body/time limits still required. Pending CI. |
+| MCP-S04 | Medium (potential disclosure) | General tool exception handling may return native exception details, including provider-specific messages; no concrete secret disclosure demonstrated. | wordpress-mcp.php, call_tool | Multipart errors now generic; general error handling and third-party error review remain open. |
+| MCP-S05 | Medium (operational storage) | Proposal cleanup selects up to 500 options, and intentionally retains executing/needs_review; sustained activity or abandoned records may cause retention/storage issues. | includes/class-wp-mcp-operation-review.php | Open: bounded, fair cleanup and administrator reconciliation, without replay or deleting uncertain operations. |
+| MCP-S06 | Low (read-only semantics) | Package recovery readiness invokes root(), which can create a private site directory even for a read-only tool. | includes/class-wp-mcp-package-recovery.php | Open: separate pure validation from storage creation. |
+
+Severities are provisional qualitative impact ratings, not CVSS scores. No exploitation against a live site was performed. No critical finding identified within this limited review does not imply none exists.
+
+## Positive controls observed
+
+- HTTPS and Origin checking, scope-based tool authorization and native role/capability checks.
+- Exact OAuth redirect configuration, PKCE S256, expiring hashed tokens, refresh rotation/replay handling and family revocation.
+- JSON-RPC envelope/size validation and no-write notifications.
+- Exact owner-managed integration allowlists and separate nonce-protected review for sensitive operations.
+- Image type/dimension caps, restricted HTTPS downloads without redirects, private package checkpoints, manifest verification and no arbitrary archive extraction.
+
+These are design/code observations, not proof of correct behavior for every configuration.
+
+## Required before release
+
+1. Confirm all CI jobs for this remediation commit, including the dedicated trash-disabled test.
+2. Independently test authentication and authorization on an isolated staging instance: every write tool with read token, subscriber/author/editor/admin roles, expired/revoked/malformed grants, concurrent refresh, nested REST dispatch, actual consent and application passwords.
+3. Review all tool dispatchers and provider callbacks, static dependencies and WordPress/plugin vulnerability advisories for the actual installed versions; resolve open findings.
+4. Test SSRF with a controlled staging DNS environment, upload/parser resource limits, CSRF, stored/reflected XSS, concurrent review and package rollback with host-level backup.
+5. Verify real TLS/proxy configuration, server upload limits/rate controls, permissions on private backup/log storage, and disaster recovery. Do not use production for destructive tests.
+6. Obtain an independent human security review before a public stable release.
+
+The current review does not authorize or certify production deployment.

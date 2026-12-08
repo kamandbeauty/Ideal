@@ -318,8 +318,12 @@ final class WordPress_MCP_Bridge {
             case 'wp_delete_content':
                 $p = self::get_content($a); $pt = get_post_type($p);
                 if (!current_user_can($pt === 'page' ? 'delete_page' : 'delete_post', $p->ID)) self::deny();
+                // Core wp_trash_post permanently deletes when EMPTY_TRASH_DAYS is zero.
+                if (!defined('EMPTY_TRASH_DAYS') || (int) EMPTY_TRASH_DAYS < 1) throw new Exception('Trash is disabled; permanent deletion is not permitted by MCP.');
                 $checkpoint=WP_MCP_Content_Recovery::capture_supported($p->ID,'before_trash');
-                $r = wp_trash_post($p->ID); if (!$r) throw new Exception('Could not move content to trash.'); return array('id' => $p->ID, 'trashed' => true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
+                $r = wp_trash_post($p->ID);
+                if (!$r || get_post_status($p->ID) !== 'trash') throw new Exception('Trash result not verified; inspect native content state before retrying.');
+                return array('id' => $p->ID, 'trashed' => true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
             case 'wp_list_categories':
                 $tax = isset($a['taxonomy']) && $a['taxonomy'] === 'post_tag' ? 'post_tag' : 'category';
                 $terms = get_terms(array('taxonomy' => $tax, 'hide_empty' => false, 'number' => 100));

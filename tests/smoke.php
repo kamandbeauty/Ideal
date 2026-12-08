@@ -106,6 +106,10 @@ $draft=wp_insert_post(array('post_title'=>'MCP queue revocation fixture','post_t
 if(is_wp_error($draft))throw new RuntimeException($draft->get_error_message());
 $utc=gmdate('Y-m-d\TH:i:s\Z',time()+7200);
 wp_set_current_user(0);
+$upload_req->set_header('Authorization','Bearer '.$write_tokens['access_token']);
+mcp_assert(WP_MCP_Image_Receiver::authorize($upload_req)===true&&get_current_user_id()===0,'Multipart permission check preserves prior identity');
+$missing_image=WP_MCP_Image_Receiver::receive($upload_req);
+mcp_assert(is_wp_error($missing_image)&&$missing_image->get_error_code()==='mcp_image'&&get_current_user_id()===0,'Multipart validation failure restores prior identity');
 $read=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>(object)array())),$write_tokens['access_token']);
 mcp_assert($read->get_status()===200&&!$read->get_data()['result']['isError']&&get_current_user_id()===0,'Bearer tool call restores request user');
 $queued=mcp_http(mcp_request('tools/call',array('name'=>'wp_queue_article_schedule','arguments'=>array('items'=>array(array('id'=>$draft,'utc'=>$utc))))),$write_tokens['access_token']);
@@ -123,6 +127,8 @@ $denied=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','argument
 mcp_assert($denied->get_status()===401,'Revoked bearer rejected by actual REST route');
 $limited=true;for($i=0;$i<4;$i++)$limited=WP_MCP_OAuth::throttle('register','CI unique test identity',3);
 mcp_assert(!$limited,'Atomic rate limiter rejects fourth request');
+$upload_limit=true;for($i=0;$i<4;$i++)$upload_limit=WP_MCP_OAuth::throttle('image','CI unique upload identity',3);
+mcp_assert(!$upload_limit,'Independent image rate limiter rejects excess requests');
 wp_set_current_user($sub);
 
 
