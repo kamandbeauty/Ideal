@@ -30,7 +30,7 @@ final class WordPress_MCP_Bridge {
     }
 
     public static function authorized(WP_REST_Request $request) {
-        $origin = $request->get_header('origin');
+        $origin = (string) $request->get_header('origin');
         if ($origin !== '' && $origin !== WP_MCP_OAuth::issuer()) {
             return new WP_Error('invalid_origin', 'Origin not allowed.', array('status'=>403));
         }
@@ -48,14 +48,17 @@ final class WordPress_MCP_Bridge {
             }
         }
         if ($scope === null) return self::rpc_error($id,-32602,'Unknown tool.');
-        $header = $request->get_header('authorization');
+        $header = (string) $request->get_header('authorization');
         if (stripos($header,'Bearer') === 0) {
             $identity = WP_MCP_OAuth::identity($header);
             if ($identity && in_array($scope,$identity['scopes'],true)) {
                 wp_set_current_user($identity['uid']);
-                return self::call_tool($id,$params);
+                $response = self::call_tool($id,$params);
+                $response->header('Cache-Control','no-store');
+                return $response;
             }
             $error = $identity ? 'insufficient_scope' : 'invalid_token';
+            if (WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>$error),$identity ? 403 : 401,array('WWW-Authenticate'=>WP_MCP_OAuth::challenge($scope,$error),'Cache-Control'=>'no-store'));
         } elseif (is_user_logged_in()) {
             return self::call_tool($id,$params);
         } else {
