@@ -86,7 +86,8 @@ final class WP_MCP_Elementor_Editor {
         }
         $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
         if(!$widget)throw new Exception('Widget not installed: '.$type);
-        $controls=$widget->get_controls();
+        // Elementor 4 separates style controls from the general control collection.
+        // Request each exact registered key rather than assuming it is in get_controls().
         $style=$i['style']??array();
         $map=array('heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
         $m=$map[$type]??array();
@@ -95,13 +96,13 @@ final class WP_MCP_Elementor_Editor {
             elseif(in_array($k,array('font_size','font_size_tablet','font_size_mobile'),true)){
                 if(empty($m['typography']))throw new Exception('Typography is not supported on '.$type);
                 $prefix=$m['typography'];$group=$prefix.'_typography';$key=$prefix.'_'.$k;$val=self::slider($v);
-                if(!isset($controls[$group]))throw new Exception('Typography control unavailable.');
+                if(!$widget->get_controls($group))throw new Exception('Typography control unavailable.');
                 $s[$group]='custom';
             }else{
                 $key=$m[$k]??null;if(!$key)throw new Exception('Style '.$k.' is not supported on '.$type);
                 $val=$k==='radius'?self::dimensions($v):$v;
             }
-            if(!isset($controls[$key]))throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
+            if(!$widget->get_controls($key))throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
             $s[$key]=$val;
         }
         return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
