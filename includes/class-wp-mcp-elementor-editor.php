@@ -15,7 +15,7 @@ final class WP_MCP_Elementor_Editor {
             'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
             'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'product_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'category_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'layout'=>array('type'=>'string','enum'=>array('grid','carousel')),'button_text'=>array('type'=>'string','maxLength'=>120),'accent'=>$color,'style'=>$style),array('kind'));
         $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
-        $patch=self::schema(array('text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),'style'=>$style));
+        $patch=self::schema(array('text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),'product_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'category_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>2,'maximum'=>6),'layout'=>array('type'=>'string','enum'=>array('grid','carousel')),'button_text'=>array('type'=>'string','maxLength'=>120),'accent'=>$color,'style'=>$style));
         $edit=array('id'=>$id,'expected_sha256'=>$hash,'widget_id'=>$eid,'operation'=>array('type'=>'string','enum'=>array('update','move','duplicate','delete')),'patch'=>$patch,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after')),'anchor_id'=>$eid);
         $column=self::schema(array('widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>10),'width'=>array('type'=>'integer','minimum'=>10,'maximum'=>100)),array('widgets'));
         $section=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('root_start','root_end','inside_start','inside_end','before','after')),'anchor_id'=>$eid,'columns'=>array('type'=>'array','items'=>$column,'minItems'=>1,'maxItems'=>4),'gap'=>array('type'=>'integer','minimum'=>0,'maximum'=>80),'background'=>$color,'padding'=>$size);
@@ -274,14 +274,23 @@ final class WP_MCP_Elementor_Editor {
         $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
         if(!$widget)throw new Exception('Widget unavailable.');
         $s=$n['settings']??array();if(!is_array($s))throw new Exception('Unsupported settings.');
-        $map=array('heading'=>array('text'=>'title','level'=>'header_size'),'text-editor'=>array('text'=>'editor'),'button'=>array('text'=>'text','target_id'=>'link'),'image'=>array('image_id'=>'image'),'image-box'=>array('title'=>'title_text','text'=>'description_text','image_id'=>'image','target_id'=>'link'),'icon-box'=>array('title'=>'title_text','text'=>'description_text','target_id'=>'link'),'progress'=>array('title'=>'title','text'=>'inner_text'),'spacer'=>array('height'=>'space'));
+        $map=array('heading'=>array('text'=>'title','level'=>'header_size'),'text-editor'=>array('text'=>'editor'),'button'=>array('text'=>'text','target_id'=>'link'),'image'=>array('image_id'=>'image'),'image-box'=>array('title'=>'title_text','text'=>'description_text','image_id'=>'image','target_id'=>'link'),'icon-box'=>array('title'=>'title_text','text'=>'description_text','target_id'=>'link'),'progress'=>array('title'=>'title','text'=>'inner_text'),'spacer'=>array('height'=>'space'),'mcp-shop-banner'=>array('title'=>'title','text'=>'description','image_id'=>'image','target_id'=>'target_id','button_text'=>'button_text','accent'=>'accent'),'mcp-shop-products'=>array('product_ids'=>'product_ids','columns'=>'columns','layout'=>'layout'),'mcp-shop-categories'=>array('category_ids'=>'category_ids','columns'=>'columns'));
         $changes=array();
         foreach($patch as $k=>$v){
             if($k==='style')continue;
             $key=$map[$type][$k]??null;
             if(!$key||!$widget->get_controls($key))throw new Exception('Unsupported setting '.$k.' for '.$type);
-            if($k==='image_id')$value=self::image(array('image_id'=>$v));
-            elseif($k==='target_id')$value=self::link(array('target_id'=>$v));
+            if($k==='product_ids'||$k==='category_ids'){
+                $ids=$k==='product_ids'?WP_MCP_Elementor_Shop::product_ids($v):WP_MCP_Elementor_Shop::category_ids($v);
+                if(!$ids||count($ids)!==count($v))throw new Exception('Invalid catalog selection.');
+                $value=implode(',',$ids);
+            }
+            elseif($k==='columns')$value=(string)$v;
+            elseif($k==='image_id'){
+                $value=self::image(array('image_id'=>$v));
+                if($type==='mcp-shop-banner'&&!WP_MCP_Elementor_Shop::media($v))throw new Exception('Banner image must be public with descriptive ALT.');
+            }
+            elseif($k==='target_id'){$value=self::link(array('target_id'=>$v));if($type==='mcp-shop-banner')$value=$v;}
             elseif($k==='level')$value='h'.(int)$v;
             elseif($k==='height')$value=self::slider((int)$v);
             elseif($key==='editor')$value='<p>'.nl2br(self::literal($v),false).'</p>';
@@ -313,7 +322,7 @@ final class WP_MCP_Elementor_Editor {
             }else{
                 // Copy only allowlisted leaf widgets. Reject arbitrary custom code,
                 // external plugins and nested/dynamic content on duplication.
-                $allowed=array('heading','text-editor','image','button','spacer','divider','image-box','icon-list','image-gallery','image-carousel','icon-box','progress');
+                $allowed=array('heading','text-editor','image','button','spacer','divider','image-box','icon-list','image-gallery','image-carousel','icon-box','progress','mcp-shop-banner','mcp-shop-products','mcp-shop-categories');
                 if(!in_array($node['widgetType']??'',$allowed,true)||!empty($node['settings']['__dynamic__'])||!empty($node['settings']['custom_css'])||!empty($node['settings']['_element_id']))throw new Exception('Widget not eligible for safe duplication.');
                 $node['id']=self::uid($seen);$new_ids[]=$node['id'];$changed=array();
                 // Repeater row IDs are local to the widget, but regenerate them for clean duplication.

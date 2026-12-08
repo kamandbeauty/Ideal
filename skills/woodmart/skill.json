@@ -2,13 +2,16 @@
   "id": "woodmart",
   "title": "وودمارت",
   "description": "طراحی سازگار با WoodMart",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "woocommerce"
   ],
   "required_tools": [
-    "wp_system_health",
-    "wc_search_products"
+    "wp_elementor_shop_status",
+    "wp_elementor_insert_widgets",
+    "wp_elementor_edit_widget",
+    "wc_search_products",
+    "wc_list_product_categories"
   ]
 }
