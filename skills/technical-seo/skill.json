@@ -2,13 +2,14 @@
   "id": "technical-seo",
   "title": "سئوی تکنیکال",
   "description": "گردش کار تخصصی سئوی تکنیکال",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_system_health",
     "wp_get_public_html",
-    "wp_article_seo_audit"
+    "wp_article_seo_audit",
+    "wp_audit_internal_links"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

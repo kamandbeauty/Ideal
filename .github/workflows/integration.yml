@@ -72,6 +72,9 @@ jobs:
       - name: Test real non-destructive WebP optimization
         run: wp eval-file "$GITHUB_WORKSPACE/tests/image-optimization.php" --path=/tmp/mcp-wp
 
+      - name: Test safe internal link auditing
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/link-audit.php" --path=/tmp/mcp-wp
+
       - name: Test Persian SEO output and Schema graph inspection
         run: wp eval-file "$GITHUB_WORKSPACE/tests/seo-audit.php" --path=/tmp/mcp-wp
 

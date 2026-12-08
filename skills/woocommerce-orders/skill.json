@@ -2,7 +2,7 @@
   "id": "woocommerce-orders",
   "title": "مدیریت سفارش ووکامرس",
   "description": "گردش کار تخصصی مدیریت سفارش ووکامرس",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "woocommerce"
@@ -19,7 +19,8 @@
     "wc_request_item_refund",
     "wc_request_expense_record",
     "wc_list_expenses",
-    "wc_financial_overview"
+    "wc_financial_overview",
+    "wc_product_sales_ranking"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

@@ -2,14 +2,15 @@
   "id": "image-performance",
   "title": "بهینه‌سازی تصاویر",
   "description": "گردش کار تخصصی بهینه‌سازی تصاویر",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_list_media",
     "wp_get_media",
     "wp_upload_image",
-    "wp_update_image"
+    "wp_update_image",
+    "wp_create_webp_copies"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
