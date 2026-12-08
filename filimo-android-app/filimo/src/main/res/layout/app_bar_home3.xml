@@ -9,7 +9,8 @@
     <androidx.viewpager.widget.ViewPager
         android:id="@+id/vp_horizontal_ntb"
         android:layout_width="match_parent"
-        android:layout_height="match_parent" />
+        android:layout_height="match_parent"
+        android:layout_marginBottom="85dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -47,13 +48,15 @@
             android:layout_marginBottom="10dp"
             android:layout_marginRight="10dp"
             android:layout_marginLeft="10dp"
-            app:cardCornerRadius="20dp">
+            app:cardCornerRadius="22dp"
+            app:cardBackgroundColor="#171522"
+            app:cardElevation="4dp">
             <nl.joery.animatedbottombar.AnimatedBottomBar
                 android:id="@+id/animatedBottomBar"
                 android:layout_width="match_parent"
                 android:layout_height="75dp"
                 android:layout_alignParentBottom="true"
-                android:background="@drawable/bottom_radius"
+                android:background="#171522"
                 android:elevation="2dp"
                 android:layoutDirection="ltr"
                 app:abb_animationDuration="600"
@@ -67,7 +70,7 @@
                 app:abb_selectedTabType="text"
                 app:abb_tabAnimation="slide"
                 app:abb_tabAnimationSelected="fade"
-                app:abb_tabColor="#FFF"
+                app:abb_tabColor="#B8B4C7"
                 app:abb_tabColorSelected="@color/colorPrimary"
                 app:abb_tabs="@menu/tabs"
                 app:abb_textAppearance="@style/CustomText" />
@@ -78,7 +81,7 @@
             android:id="@+id/top_navigation_constraint"
             android:layout_width="match_parent"
             android:layout_height="0dp"
-            android:background="#0C1327"
+            android:background="#171522"
             android:elevation="0dp"
             android:layoutDirection="ltr"
             android:paddingLeft="10dp"
@@ -95,8 +98,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingEnd="5dp"
-                app:bt_colorActive="@color/orange"
-                app:bt_colorInactive="@color/orange"
+                app:bt_colorActive="@color/colorAccent"
+                app:bt_colorInactive="@color/white_text"
                 app:bt_icon="@drawable/ic_file_download"
                 app:bt_iconHeight="20dp"
                 app:bt_iconWidth="20dp"
@@ -108,8 +111,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingEnd="5dp"
-                app:bt_colorActive="@color/pruple"
-                app:bt_colorInactive="@color/pruple"
+                app:bt_colorActive="@color/colorAccent"
+                app:bt_colorInactive="@color/white_text"
                 app:bt_icon="@drawable/ic_television_box"
                 app:bt_iconHeight="20dp"
                 app:bt_iconWidth="20dp"
@@ -121,8 +124,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingEnd="5dp"
-                app:bt_colorActive="@color/green"
-                app:bt_colorInactive="@color/green"
+                app:bt_colorActive="@color/colorAccent"
+                app:bt_colorInactive="@color/white_text"
                 app:bt_icon="@drawable/ic_tv_show"
                 app:bt_iconHeight="20dp"
                 app:bt_iconWidth="20dp"
@@ -135,8 +138,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingStart="5dp"
-                app:bt_colorActive="@color/red"
-                app:bt_colorInactive="@color/red"
+                app:bt_colorActive="@color/colorAccent"
+                app:bt_colorInactive="@color/white_text"
                 app:bt_icon="@drawable/ic_movie"
                 app:bt_iconHeight="20dp"
                 app:bt_iconWidth="20dp"
@@ -148,8 +151,8 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:paddingStart="5dp"
-                app:bt_colorActive="@color/yellow"
-                app:bt_colorInactive="@color/yellow"
+                app:bt_colorActive="@color/colorAccent"
+                app:bt_colorInactive="@color/white_text"
                 app:bt_icon="@drawable/ic_home"
                 app:bt_iconHeight="20dp"
                 app:bt_iconWidth="20dp"
@@ -215,7 +218,7 @@
                         android:textDirection="rtl"
 
 
-                        android:textSize="7pt" />
+                        android:textSize="14sp" />
 
                     <RelativeLayout
                         android:id="@+id/relative_layout_clear"
