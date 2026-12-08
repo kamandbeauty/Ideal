@@ -74,6 +74,9 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     private String mUrl;
     private DefaultTrackSelector qualitySelector;
     private int qualityLimit = 0;
+    private Subtitle currentExternalSubtitle;
+    private long subtitleOffsetMs;
+    private boolean subtitlesEnabled;
     private android.content.SharedPreferences resumePreferences;
     private String resumeKey;
     private boolean loadingComplete = false;
@@ -225,7 +228,86 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         return qualityLimit;
     }
 
+    public long getSubtitleOffsetMs() { return subtitleOffsetMs; }
+    public boolean hasExternalSubtitle() { return currentExternalSubtitle != null; }
+
+    public void setSubtitleEnabled(boolean enabled) {
+        subtitlesEnabled = enabled;
+        applyTextSelection(null, -1, -1, -1);
+    }
+
+    private void applyTextSelection(TrackGroupArray chosen, int renderer, int group, int track) {
+        if (qualitySelector == null) return;
+        DefaultTrackSelector.ParametersBuilder parameters = qualitySelector.buildUponParameters();
+        for (int i = 0; mExoPlayer != null && i < mExoPlayer.getRendererCount(); i++) {
+            if (mExoPlayer.getRendererType(i) == C.TRACK_TYPE_TEXT) {
+                parameters.clearSelectionOverrides(i).setRendererDisabled(i, !subtitlesEnabled);
+            }
+        }
+        if (chosen != null) parameters.setSelectionOverride(renderer, chosen,
+                new DefaultTrackSelector.SelectionOverride(group, track));
+        qualitySelector.setParameters(parameters);
+    }
+
+    public void selectExternalSubtitle(Subtitle subtitle) {
+        if (mExoPlayer == null || subtitle == null) return;
+        subtitleOffsetMs = 0;
+        subtitlesEnabled = true;
+        applyTextSelection(null, -1, -1, -1);
+        preparePlayer(subtitle, mExoPlayer.getCurrentPosition());
+    }
+
+    public void setSubtitleOffsetMs(long offsetMs) {
+        if (mExoPlayer == null || currentExternalSubtitle == null) return;
+        subtitleOffsetMs = Math.max(-30000L, Math.min(30000L, offsetMs));
+        preparePlayer(currentExternalSubtitle, mExoPlayer.getCurrentPosition());
+    }
+
+    public void showTextTracks(Runnable onEnabled) {
+        if (qualitySelector == null || mExoPlayer == null || mActivity.isFinishing()) return;
+        com.google.android.exoplayer2.trackselection.MappingTrackSelector.MappedTrackInfo info =
+                qualitySelector.getCurrentMappedTrackInfo();
+        if (info == null) {
+            android.widget.Toast.makeText(mActivity, "ابتدا منتظر بارگذاری ویدئو بمانید", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        for (int renderer = 0; renderer < info.getRendererCount(); renderer++) {
+            if (info.getRendererType(renderer) != C.TRACK_TYPE_TEXT) continue;
+            final int textRenderer = renderer;
+            final TrackGroupArray groups = info.getTrackGroups(renderer);
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<int[]> indices = new ArrayList<>();
+            for (int g = 0; g < groups.length; g++) {
+                com.google.android.exoplayer2.source.TrackGroup group = groups.get(g);
+                for (int t = 0; t < group.length; t++) {
+                    if (info.getTrackSupport(renderer, g, t) != com.google.android.exoplayer2.RendererCapabilities.FORMAT_HANDLED) continue;
+                    Format format = group.getFormat(t);
+                    String lang = format.language;
+                    String label = lang == null || lang.isEmpty() || "und".equals(lang) ? "زیرنویس" :
+                            new java.util.Locale(lang).getDisplayLanguage(new java.util.Locale("fa"));
+                    names.add(label + " • " + (names.size() + 1));
+                    indices.add(new int[]{g,t});
+                }
+            }
+            if (names.isEmpty()) continue;
+            new androidx.appcompat.app.AlertDialog.Builder(mActivity)
+                    .setTitle("زیرنویس‌های جریان پخش")
+                    .setItems(names.toArray(new String[0]), (dialog, which) -> {
+                        if (mExoPlayer == null || qualitySelector.getCurrentMappedTrackInfo() != info) return;
+                        int[] index = indices.get(which);
+                        subtitlesEnabled = true;
+                        applyTextSelection(groups, textRenderer, index[0], index[1]);
+                        if (onEnabled != null) onEnabled.run();
+                    }).setNegativeButton("بستن", null).show();
+            return;
+        }
+        android.widget.Toast.makeText(mActivity, "ترک زیرنویس قابل پخش پیدا نشد", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
     public void preparePlayer(Subtitle subtitle,long seekTo) {
+        if (mExoPlayer == null) return;
+        boolean autoPlay = mExoPlayer.getPlaybackState() == Player.STATE_IDLE || mExoPlayer.getPlayWhenReady();
+        currentExternalSubtitle = subtitle;
 
 
 
@@ -276,20 +358,20 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
             sourceSize++;
         }
         SingleSampleMediaSource subtitleSource = null;
-        if (subtitle != null && subtitle.getUrl() != null && !subtitle.getUrl().trim().isEmpty()){
-            if ("srt".equals(subtitle.getType())) {
-                Format textFormat = Format.createTextSampleFormat(null, MimeTypes.APPLICATION_SUBRIP,
-                        null, Format.NO_VALUE, Format.NO_VALUE, "ar", null, Format.OFFSET_SAMPLE_RELATIVE);
+        if (subtitle != null && subtitle.getUrl() != null && !subtitle.getUrl().trim().isEmpty()) {
+            String type = subtitle.getType() == null ? "" : subtitle.getType().toLowerCase(java.util.Locale.ROOT);
+            String mime = "srt".equals(type) ? MimeTypes.APPLICATION_SUBRIP :
+                    "vtt".equals(type) ? MimeTypes.TEXT_VTT :
+                    ("ass".equals(type) || "ssa".equals(type)) ? MimeTypes.TEXT_SSA : null;
+            if (mime != null) {
+                Format textFormat = Format.createTextSampleFormat("filmaro-external", mime, C.SELECTION_FLAG_DEFAULT,
+                        subtitle.getLanguage(), null).copyWithSubsampleOffsetUs(subtitleOffsetMs * 1000L);
                 subtitleSource = new SingleSampleMediaSource.Factory(dataSourceFactory)
+                        .setTreatLoadErrorsAsEndOfStream(true)
                         .createMediaSource(Uri.parse(subtitle.getUrl()), textFormat, C.TIME_UNSET);
-            }else if ("vtt".equals(subtitle.getType())){
-                subtitleSource = new SingleSampleMediaSource(Uri.parse(subtitle.getUrl()), dataSourceFactory, Format.createTextSampleFormat(null, MimeTypes.TEXT_VTT, Format.NO_VALUE, "en", null), C.TIME_UNSET);
-            }else if ("ass".equals(subtitle.getType())){
-                subtitleSource = new SingleSampleMediaSource(Uri.parse(subtitle.getUrl()), dataSourceFactory, Format.createTextSampleFormat(null, MimeTypes.TEXT_SSA, Format.NO_VALUE, "en", null), C.TIME_UNSET);
+                sourceSize++;
             }
-            if (subtitleSource != null) sourceSize++;
         }
-
 
         MediaSource[] mediaSources = new MediaSource[sourceSize]; //The Size must change depending on the Uris
         mediaSources[0]=mediaSource1;
@@ -307,7 +389,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         mExoPlayer.seekTo(Math.max(0L, seekTo));
         mExoPlayer.removeListener(this);
         mExoPlayer.addListener(this);
-        mExoPlayer.setPlayWhenReady(SHOULD_AUTO_PLAY);
+        mExoPlayer.setPlayWhenReady(autoPlay);
        // mExoPlayer.setPlayWhenReady(true);
 
     }
