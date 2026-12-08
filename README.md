@@ -131,3 +131,7 @@ The remote account needs read for identity and the relevant plugin/theme/admin c
 ### OAuth replay protection and media tests
 
 Rotated refresh tokens remain as hashed spent records until expiry. Reuse invalidates the entire token family, including its access tokens. Existing grants issued before this change require reconnection. Integration CI exercises PKCE token exchange with a seeded authorization code, scope escalation rejection, replay invalidation, real PNG sideload, featured image and article ALT inspection. Browser consent and native ChatGPT transport are not covered.
+
+### Safe existing draft builder edits
+
+wp_append_gutenberg_blocks and wp_append_elementor_widgets append native elements to an existing draft using the SHA-256 returned by wp_get_page_builder. The MCP request lock and hash reduce stale overwrites, but cannot serialize simultaneous editor saves; avoid editing in parallel. Elementor's document API must be verified on a staging installation with Elementor. Published pages and unsupported builder data are intentionally rejected.

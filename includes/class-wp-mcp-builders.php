@@ -15,8 +15,11 @@ final class WP_MCP_Builders {
             array('wp_create_gutenberg_page','Create draft editable Gutenberg page with native core blocks.',array('type'=>'object','properties'=>$props,'required'=>array('title','items')),false),
             array('wp_get_page_builder','Inspect a page builder type and bounded native layout information.',array('type'=>'object','properties'=>array('id'=>$id),'required'=>array('id')),true)
         );
+        $edit=array('id'=>$id,'expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'items'=>$props['items']);
+        $out[]=array('wp_append_gutenberg_blocks','Append native blocks to an existing Gutenberg draft after matching its content hash. Never replace existing blocks.',array('type'=>'object','properties'=>$edit,'required'=>array('id','expected_sha256','items'),'additionalProperties'=>false),false);
         if(did_action('elementor/loaded')&&class_exists('\Elementor\Plugin')){
             $out[]=array('wp_create_elementor_page','Create draft Elementor page using native editable widgets, not HTML widget.',array('type'=>'object','properties'=>$props,'required'=>array('title','items')),false);
+            $out[]=array('wp_append_elementor_widgets','Append native classic Elementor sections to an existing Elementor draft after matching its layout hash. Existing elements remain intact.',array('type'=>'object','properties'=>$edit,'required'=>array('id','expected_sha256','items'),'additionalProperties'=>false),false);
             $out[]=array('wp_list_elementor_widgets','List registered Elementor widget names and titles.',array('type'=>'object'),true);
         }
         if(defined('ELEMENTOR_PRO_VERSION')&&class_exists('\Elementor\Plugin')&&did_action('elementor/loaded')){
@@ -122,16 +125,55 @@ final class WP_MCP_Builders {
         }catch(Throwable $e){if($id&&current_user_can('delete_post',$id)&&get_post_status($id)==='draft')wp_trash_post($id);throw $e;}
         return array('id'=>$id,'status'=>'draft','part'=>$a['part'],'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'),'assigned'=>false,'display_conditions'=>'Configure manually in Elementor Pro after review.');
     }
+    private static function append_draft($n,$a){
+        $p=self::page($a['id']);
+        if($p->post_status!=='draft')throw new Exception('Only draft pages may be appended; never edit a live builder page.');
+        $id=(int)$p->ID;$lock='wp_mcp_builder_lock_'.$id;
+        if(!add_option($lock,time(),'',false))throw new Exception('Another MCP builder edit is active.');
+        try{
+            $p=self::page($id);
+            if($p->post_status!=='draft')throw new Exception('Page status changed.');
+            if($n==='wp_append_gutenberg_blocks'){
+                if(get_post_meta($id,'_elementor_data',true)||!has_blocks($p)||has_shortcode($p->post_content,'vc_row')||get_post_meta($id,'_bricks_page_content_2',true)||get_post_meta($id,'_et_pb_use_builder',true)==='on')throw new Exception('Native Gutenberg draft required.');
+                $old=$p->post_content;if(!hash_equals(hash('sha256',$old),$a['expected_sha256']))throw new Exception('Content changed. Read the draft again.');
+                $new=$old."\n\n".self::gutenberg($a['items']);
+                if(strlen($new)>300000)throw new Exception('Layout exceeds supported size.');
+                $saved=wp_update_post(wp_slash(array('ID'=>$id,'post_content'=>$new)),true);
+                if(is_wp_error($saved))throw new Exception($saved->get_error_message());
+                $actual=get_post($id);
+                if($actual->post_status!=='draft'||$actual->post_content!==$new)throw new Exception('Saved content differs; inspect draft.');
+                return array('id'=>$id,'status'=>'draft','builder'=>'gutenberg','content_sha256'=>hash('sha256',$actual->post_content),'edit_url'=>get_edit_post_link($id,'raw'));
+            }
+            $raw=get_post_meta($id,'_elementor_data',true);
+            if(!is_string($raw)||!$raw||strlen($raw)>150000||!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Layout unavailable, oversized or changed.');
+            $existing=json_decode($raw,true);
+            if(!is_array($existing)||array_values($existing)!==$existing||!$existing)throw new Exception('Unsupported Elementor layout.');
+            foreach($existing as $node)if(!is_array($node)||!in_array($node['elType']??'',array('section','container'),true))throw new Exception('Unsupported Elementor layout type.');
+            $doc=\Elementor\Plugin::$instance->documents->get($id);
+            if(!$doc||!is_callable(array($doc,'save')))throw new Exception('Unsupported Elementor document API.');
+            $new=array_merge($existing,self::elementor($a['items']));
+            if(strlen(wp_json_encode($new))>300000)throw new Exception('Layout too large.');
+            // Verify against the last-read version before save. The lock protects
+            // against other MCP requests, not simultaneous edits in the WP editor.
+            if(!hash_equals(hash('sha256',(string)get_post_meta($id,'_elementor_data',true)),$a['expected_sha256']))throw new Exception('Layout changed.');
+            if(!$doc->save(array('elements'=>$new)))throw new Exception('Elementor save failed.');
+            $actual=get_post_meta($id,'_elementor_data',true);$decoded=json_decode($actual,true);
+            if(get_post_status($id)!=='draft'||!is_array($decoded)||count($decoded)!==count($new))throw new Exception('Saved layout differs; inspect draft.');
+            foreach($existing as $i=>$node)if(($decoded[$i]['id']??null)!==($node['id']??null))throw new Exception('Existing element IDs differ; inspect draft.');
+            return array('id'=>$id,'status'=>'draft','builder'=>'elementor','layout_sha256'=>hash('sha256',$actual),'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'));
+        }finally{delete_option($lock);}
+    }
     public static function dispatch($n,$a){
         self::cap('edit_pages');
         if($n==='wp_builder_status')return array('gutenberg'=>function_exists('serialize_blocks'),'elementor'=>defined('ELEMENTOR_VERSION')?ELEMENTOR_VERSION:null,'elementor_pro'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'theme'=>wp_get_theme()->get('Name'),'supported_writes'=>array('native_gutenberg_draft','native_elementor_draft_when_available'),'wpbakery'=>defined('WPB_VC_VERSION')?WPB_VC_VERSION:null,'divi_detected'=>defined('ET_BUILDER_VERSION'),'bricks_detected'=>defined('BRICKS_VERSION'),'other_builders'=>'WPBakery basic draft when available; other native write adapters pending');
         if($n==='wp_list_elementor_widgets'){
             $rows=array();foreach(\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $k=>$w)$rows[]=array('name'=>$k,'title'=>$w->get_title());return $rows;
         }
+        if(in_array($n,array('wp_append_gutenberg_blocks','wp_append_elementor_widgets'),true))return self::append_draft($n,$a);
         if($n==='wp_get_page_builder'){
             $p=self::page($a['id']);$raw=get_post_meta($p->ID,'_elementor_data',true);
             if(is_string($raw)&&$raw!=='')return array('id'=>$p->ID,'builder'=>'elementor','layout_bytes'=>strlen($raw),'layout_sha256'=>hash('sha256',$raw),'elements'=>strlen($raw)<=150000?json_decode($raw,true):null);
-            return array('id'=>$p->ID,'builder'=>has_blocks($p)?'gutenberg':'classic_or_other','blocks'=>strlen($p->post_content)<=150000?parse_blocks($p->post_content):null);
+            return array('id'=>$p->ID,'builder'=>has_blocks($p)?'gutenberg':'classic_or_other','content_sha256'=>hash('sha256',$p->post_content),'blocks'=>strlen($p->post_content)<=150000?parse_blocks($p->post_content):null);
         }
         if($n==='wp_create_elementor_theme_part')return self::theme_part($a);
         $title=sanitize_text_field($a['title']);if(!$title)throw new Exception('Title required.');
