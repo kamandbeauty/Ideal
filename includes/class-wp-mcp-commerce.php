@@ -22,6 +22,9 @@ final class WP_MCP_Commerce {
             array('wc_sales_report','Report bounded paid-order cohort totals by currency, refunds and recorded merchandise costs when available. Not net accounting profit.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
             array('wc_list_shipping_zones','Read shipping zones and method instances, enabled state and simple flat-rate cost; no credentials.',self::schema(array()),true),
             array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup','free_shipping')),'title'=>$txt,'cost'=>$money,'free_shipping_minimum'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
+            array('wc_get_gateway_public_settings','Read allowlisted customer-facing payment title and description. Never returns credentials or arbitrary settings.',self::schema(array('gateway_id'=>$txt),array('gateway_id')),true),
+            array('wc_request_gateway_public_settings','Stage title and description changes on an installed payment gateway, with separate browser approval.',self::schema(array('gateway_id'=>$txt,'expected_sha256'=>$hash,'title'=>$txt,'description'=>array('type'=>'string','maxLength'=>1000)),array('gateway_id','expected_sha256')),false),
+            array('wc_request_existing_shipping_toggle','Stage enabling or disabling an existing registered shipping method, including third-party carriers. No carrier credentials or rates changed.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','instance_id','enabled','expected_sha256')),false),
             array('wc_list_payment_gateways','List payment gateway IDs, enablement and declared refund capability; never expose keys.',self::schema(array()),true),
             array('wc_request_gateway_toggle','Stage enabling or disabling an already-installed payment gateway, without changing credentials or gateway-specific settings.',self::schema(array('gateway_id'=>$txt,'enabled'=>$bool,'expected_sha256'=>$hash),array('gateway_id','enabled','expected_sha256')),false),
             array('wc_refund_status','Read paid-order totals and remaining recorded refundable amount.',self::schema(array('id'=>$id),array('id')),true),
@@ -106,6 +109,19 @@ final class WP_MCP_Commerce {
     private static function gateway_data($g){
         $r=array('id'=>$g->id,'title'=>wp_strip_all_tags($g->get_title()),'enabled'=>$g->enabled==='yes','supports_refunds'=>$g->supports('refunds'));
         $r['sha256']=self::hash($r);return $r;
+    }
+    private static function public_gateway($id){
+        $gs=self::gateways();$g=$gs[$id]??null;
+        if(!$g||!is_callable(array($g,'get_form_fields')))throw new Exception('Gateway unavailable.');
+        $fields=$g->get_form_fields();$allowed=array();
+        foreach(array('title','description') as $key){
+            $field=$fields[$key]??null;
+            if(is_array($field)&&in_array($field['type']??'text',array('text','textarea'),true))$allowed[$key]=sanitize_textarea_field((string)$g->get_option($key,''));
+        }
+        $r=array('id'=>$g->id,'enabled'=>$g->enabled==='yes','fields'=>$allowed);
+        // Include the option fingerprint without exposing secret values.
+        $r['sha256']=self::hash(array($r,get_option($g->get_option_key(),array())));
+        return array($g,$r);
     }
     private static function order($id){
         self::cap('edit_shop_orders');self::cap('edit_others_shop_orders');
@@ -258,6 +274,33 @@ final class WP_MCP_Commerce {
             if(isset($a['free_shipping_minimum'])&&((float)$result['minimum']!==(float)self::money($a['free_shipping_minimum'])||$result['requires']!==((float)self::money($a['free_shipping_minimum'])>0?'min_amount':'')))throw new Exception('Free shipping readback differs.');
             return $result;
         }
+        if($n==='wc_request_gateway_public_settings'){
+            list($g,$old)=self::public_gateway($a['gateway_id']);
+            if(!hash_equals($old['sha256'],$a['expected_sha256']))throw new Exception('Gateway settings changed.');
+            $patch=array();foreach(array('title','description') as $key)if(isset($a[$key])){
+                if(!array_key_exists($key,$old['fields']))throw new Exception('Gateway field unavailable.');
+                $patch[$key]=$key==='title'?trim(sanitize_text_field($a[$key])):sanitize_textarea_field($a[$key]);
+                if($key==='title'&&$patch[$key]==='')throw new Exception('Title must not be empty.');
+            }
+            if(!$patch)throw new Exception('No changes requested.');
+            if(!$write)return;
+            foreach($patch as $key=>$value)if(!$g->update_option($key,$value)&&$g->get_option($key)!==$value)throw new Exception('Gateway setting update failed.');
+            list($g,$result)=self::public_gateway($a['gateway_id']);
+            foreach($patch as $key=>$value)if(($result['fields'][$key]??null)!==$value)throw new Exception('Gateway readback differs.');
+            return $result;
+        }
+        if($n==='wc_request_existing_shipping_toggle'){
+            $z=self::zone($a['zone_id']);$m=self::method($z,$a['instance_id']);$old=self::method_data($m);
+            if(!hash_equals($old['sha256'],$a['expected_sha256']))throw new Exception('Shipping method changed.');
+            if(!$write)return;
+            $req=new WP_REST_Request('PUT','/wc/v3/shipping/zones/'.(int)$a['zone_id'].'/methods/'.(int)$m->instance_id);
+            $req->set_body_params(array('enabled'=>$a['enabled']));$res=rest_do_request($req);
+            if($res->is_error())throw new Exception($res->as_error()->get_error_message());
+            WC_Cache_Helper::get_transient_version('shipping',true);
+            $result=self::method_data(self::method(self::zone($a['zone_id']),$m->instance_id));
+            if($result['enabled']!==$a['enabled'])throw new Exception('Shipping readback differs.');
+            return $result;
+        }
         if($n==='wc_request_gateway_toggle'){
             $gs=self::gateways();$g=$gs[$a['gateway_id']]??null;
             if(!$g||!hash_equals(self::gateway_data($g)['sha256'],$a['expected_sha256']))throw new Exception('Gateway changed.');
@@ -297,6 +340,7 @@ final class WP_MCP_Commerce {
             case 'wc_get_product_cost':return self::cost_data(self::cost_product($a['id']));
             case 'wc_sales_report':return self::report($a);
             case 'wc_list_shipping_zones':return self::zones();
+            case 'wc_get_gateway_public_settings':return self::public_gateway($a['gateway_id'])[1];
             case 'wc_list_payment_gateways':return array_values(array_map(array(__CLASS__,'gateway_data'),self::gateways()));
             case 'wc_refund_status':return self::refund_data(self::order($a['id']));
             case 'wc_get_commerce_proposal':return self::summary(self::load($a['proposal_id']));
