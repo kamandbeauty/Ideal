@@ -1,5 +1,5 @@
-import {printDocument} from './printDocument';
-import {useEffect,useState} from 'react';
+import PrintSheet from './PrintSheet';
+import {useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
 import type {ChargeLine} from './billingLabels';
 import {categories,responsibilities} from './billingLabels';
@@ -14,7 +14,7 @@ const status:Record<string,string>={draft:'پیش‌نویس',issued:'صادر �
 export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:SupabaseClient;invoice:PrintableInvoice;buildingName:string;unitNumber:string}){
  const [rentCredits,setRentCredits]=useState<{kind:string;amount:number;applied:number}[]>([]);
  const [lines,setLines]=useState<ChargeLine[]>([]);const [printing,setPrinting]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
- useEffect(()=>{if(!printing)return;const timer=window.setTimeout(()=>void printDocument("صورتحساب "+invoice.invoice_number).catch(()=>{setPrinting(false);setError("چاپ در این دستگاه ممکن نشد.")}),120);const after=()=>setPrinting(false);window.addEventListener('afterprint',after);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',after)}},[printing]);
+
  async function print(){
   setBusy(true);setError('');
   try{
@@ -27,9 +27,9 @@ export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:Su
  }
  const remaining=Math.max(0,Number(invoice.principal)-Number(invoice.discount)+Number(invoice.penalty)-Number(invoice.paid_amount));
  return <>
-  <button type="button" className="outline invoice-print-button" disabled={busy} onClick={()=>void print()}>{busy?'آماده‌سازی...':'چاپ / ذخیره PDF'}</button>
+  <button type="button" className="outline invoice-print-button" disabled={busy||printing} onClick={()=>void print()}>{busy?'آماده‌سازی...':'چاپ / ذخیره PDF'}</button>
   {error&&<small className="invoice-print-error" role="alert">{error}</small>}
-  {printing&&<article className="invoice-print-sheet" dir="rtl" aria-label="صورتحساب قابل چاپ">
+  {printing&&<PrintSheet title={"صورتحساب "+invoice.invoice_number} onDone={()=>setPrinting(false)} onError={()=>{setPrinting(false);setError("چاپ در این دستگاه ممکن نشد.")}}><article className="invoice-print-sheet" dir="rtl" aria-label="صورتحساب قابل چاپ">
    <header className="invoice-print-header"><div className="invoice-print-brand"><span>آ</span><div><b>آپارتمان‌یار</b><small>صورتحساب ساختمان</small></div></div><div className="invoice-print-title"><h1>صورتحساب شارژ</h1><b>{invoice.invoice_number}</b></div></header>
    <section className="invoice-print-meta"><div><small>ساختمان</small><b>{buildingName||'—'}</b></div><div><small>واحد</small><b>{unitNumber||'—'}</b></div><div><small>حساب</small><b>{invoice.responsibility==='owner'?'مالک':'ساکن'}</b></div><div><small>دوره</small><b>{invoice.period_title}</b></div><div><small>تاریخ صدور</small><b>{day(invoice.issued_on)}</b></div><div><small>سررسید</small><b>{day(invoice.due_on)}</b></div></section>
    <section className="invoice-print-total"><div><small>مانده این صورتحساب</small><strong>{amount(remaining)}</strong></div><span>{status[invoice.status]||invoice.status}</span></section>
@@ -42,6 +42,6 @@ export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:Su
    </tbody></table>
    {lines.length>0&&<section className="invoice-print-lines"><h2>ریز اقلام و سهم واحد</h2><table className="invoice-print-table"><thead><tr><th>عنوان</th><th>نوع هزینه</th><th>مسئولیت</th><th>سهم این واحد</th></tr></thead><tbody>{lines.map((line,index)=><tr key={index}><td>{line.title}{line.note&&<small className="invoice-print-note">{line.note}</small>}</td><td>{categories[line.category]||line.category}</td><td>{responsibilities[line.responsibility]||line.responsibility}</td><td>{amount(Number(line.amount))}</td></tr>)}</tbody></table></section>}
    {rentCredits.length>0&&<section><h2>اعتبار اجاره واگذارکننده</h2><table className="invoice-print-table"><thead><tr><th>نوع اجاره</th><th>کل اعتبار</th><th>کسر از این فاکتور</th></tr></thead><tbody>{rentCredits.map((r,i)=><tr key={i}><td>{r.kind==='parking'?'پارکینگ':'انباری'}</td><td>{amount(Number(r.amount))}</td><td>{amount(Number(r.applied))}</td></tr>)}</tbody></table><p>اعتبار کسرشده در پرداخت و اعتبار تخصیص‌یافته منظور شده و دوباره کسر نمی‌شود؛ مازاد اعتبار در حساب مالک حفظ می‌شود.</p></section>}<footer className="invoice-print-footer"><span>این صورتحساب توسط سامانهٔ آپارتمان‌یار صادر شده است.</span><span>مبالغ به تومان</span></footer>
-  </article>}
+  </article></PrintSheet>}
  </>;
 }
