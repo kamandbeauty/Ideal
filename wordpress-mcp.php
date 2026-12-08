@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.2.0
+ * Version: 0.3.0
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -10,8 +10,13 @@
 
 if (!defined('ABSPATH')) { exit; }
 
+require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
+WP_MCP_OAuth::boot();
+register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
+register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
+
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.2.0';
+    const VERSION = '0.3.0';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
@@ -24,17 +29,51 @@ final class WordPress_MCP_Bridge {
         ));
     }
 
-    public static function authorized() {
-        // WordPress REST authentication (Application Passwords, cookie + nonce, or a trusted auth plugin)
-        // must establish a logged-in user. Never expose this endpoint anonymously.
-        return is_user_logged_in() ? true : new WP_Error('rest_not_logged_in', 'Authentication required.', array('status' => 401));
+    public static function authorized(WP_REST_Request $request) {
+        $origin = $request->get_header('origin');
+        if ($origin !== '' && $origin !== WP_MCP_OAuth::issuer()) {
+            return new WP_Error('invalid_origin', 'Origin not allowed.', array('status'=>403));
+        }
+        // Discovery may be public when OAuth is enabled; all actual calls are checked below.
+        return WP_MCP_OAuth::enabled() || is_user_logged_in() ? true : new WP_Error('rest_not_logged_in', 'Authentication required.', array('status' => 401));
+    }
+
+    private static function authorize_tool(WP_REST_Request $request, $id, $params) {
+        $name = isset($params['name']) && is_string($params['name']) ? $params['name'] : '';
+        $scope = null;
+        foreach (self::tools() as $tool) {
+            if ($tool['name'] === $name) {
+                $scope = $tool['annotations']['readOnlyHint'] ? WP_MCP_OAuth::READ : WP_MCP_OAuth::WRITE;
+                break;
+            }
+        }
+        if ($scope === null) return self::rpc_error($id,-32602,'Unknown tool.');
+        $header = $request->get_header('authorization');
+        if (stripos($header,'Bearer') === 0) {
+            $identity = WP_MCP_OAuth::identity($header);
+            if ($identity && in_array($scope,$identity['scopes'],true)) {
+                wp_set_current_user($identity['uid']);
+                return self::call_tool($id,$params);
+            }
+            $error = $identity ? 'insufficient_scope' : 'invalid_token';
+        } elseif (is_user_logged_in()) {
+            return self::call_tool($id,$params);
+        } else {
+            $error = 'invalid_token';
+        }
+        if (!WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>'unauthorized'),401);
+        $challenge = WP_MCP_OAuth::challenge($scope,$error);
+        $response = self::rpc_result($id,array('isError'=>true,'content'=>array(array('type'=>'text','text'=>'Authorization required.')),'_meta'=>array('mcp/www_authenticate'=>array($challenge))));
+        $response->header('WWW-Authenticate',$challenge);
+        $response->header('Cache-Control','no-store');
+        return $response;
     }
 
     public static function handle(WP_REST_Request $request) {
         if ($request->get_method() === 'GET') {
             return new WP_REST_Response(null, 405, array('Allow' => 'POST, DELETE'));
         }
-        if ($request->get_method() === 'DELETE') { return new WP_REST_Response(null, 200); }
+        if ($request->get_method() === 'DELETE') { return new WP_REST_Response(null, 405, array('Allow'=>'POST')); }
 
         $body = $request->get_json_params();
         if (!is_array($body) || empty($body['jsonrpc']) || $body['jsonrpc'] !== '2.0' || empty($body['method'])) {
@@ -45,7 +84,7 @@ final class WordPress_MCP_Bridge {
         switch ($body['method']) {
             case 'initialize':
                 return self::rpc_result($id, array(
-                    'protocolVersion' => isset($params['protocolVersion']) ? $params['protocolVersion'] : '2024-11-05',
+                    'protocolVersion' => isset($params['protocolVersion']) && in_array($params['protocolVersion'],array('2024-11-05','2025-03-26','2025-06-18','2025-11-25'),true) ? $params['protocolVersion'] : '2025-06-18',
                     'capabilities' => array('tools' => array()),
                     'serverInfo' => array('name' => 'wordpress-mcp-bridge', 'version' => self::VERSION),
                 ));
@@ -56,7 +95,7 @@ final class WordPress_MCP_Bridge {
             case 'tools/list':
                 return self::rpc_result($id, array('tools' => self::tools()));
             case 'tools/call':
-                return self::call_tool($id, $params);
+                return self::authorize_tool($request, $id, $params);
             default:
                 return self::rpc_error($id, -32601, 'Method not found.');
         }
@@ -98,11 +137,17 @@ final class WordPress_MCP_Bridge {
             'openWorldHint' => false,
         );
         if (empty($schema['properties'])) unset($schema['properties']);
-        return array('name' => $name, 'description' => $description, 'inputSchema' => $schema, 'annotations' => $annotations);
+        $tool = array('name' => $name, 'description' => $description, 'inputSchema' => $schema, 'annotations' => $annotations);
+        if (WP_MCP_OAuth::enabled()) {
+            $schemes = array(array('type'=>'oauth2','scopes'=>array($read_only ? WP_MCP_OAuth::READ : WP_MCP_OAuth::WRITE)));
+            $tool['securitySchemes'] = $schemes;
+            $tool['_meta'] = array('securitySchemes'=>$schemes);
+        }
+        return $tool;
     }
 
     private static function call_tool($id, $params) {
-        $name = isset($params['name']) ? sanitize_key($params['name']) : '';
+        $name = isset($params['name']) && is_string($params['name']) ? $params['name'] : '';
         $args = isset($params['arguments']) && is_array($params['arguments']) ? $params['arguments'] : array();
         try {
             $schema = null;
@@ -225,7 +270,7 @@ final class WordPress_MCP_Bridge {
             $p->set_price($p->is_on_sale('edit') ? $sale : $regular);
         } elseif ($name === 'wc_update_product_stock') {
             if (!isset($a['quantity']) && !isset($a['status'])) throw new Exception('Provide quantity or status.');
-            if ($p->get_manage_stock() === 'parent') throw new Exception('Variation stock is managed by its parent.');
+            if ($p->get_manage_stock() === 'parent' || (method_exists($p,'get_stock_managed_by_id') && $p->get_stock_managed_by_id() !== $p->get_id())) throw new Exception('Variation stock is managed by its parent.');
             if (isset($a['quantity'])) {
                 if (!$p->managing_stock()) throw new Exception('Stock quantity tracking is not enabled for this product.');
                 if (isset($a['status'])) throw new Exception('Set quantity alone for tracked inventory.');
