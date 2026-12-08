@@ -11,7 +11,7 @@
         android:id="@+id/vp_horizontal_ntb"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginBottom="55dp" />
+        android:layout_marginBottom="64dp" />
 
     <LinearLayout
         android:layout_width="match_parent"
@@ -48,7 +48,7 @@
                 android:id="@+id/top_navigation_constraint"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:background="#0C1327"
+                android:background="#171522"
                 android:layoutDirection="ltr"
                 android:elevation="0dp"
                 android:paddingTop="5dp"
@@ -65,9 +65,9 @@
                     android:layout_height="wrap_content"
                     app:bt_iconHeight="20dp"
                     app:bt_iconWidth="20dp"
-                    app:bt_colorInactive="@color/orange"
+                    app:bt_colorInactive="@color/white_text"
                     android:paddingEnd="5dp"
-                    app:bt_colorActive="@color/orange"
+                    app:bt_colorActive="@color/colorAccent"
                     app:bt_shape="@drawable/bg_bn"
                     app:bt_icon="@drawable/ic_file_download"
                     app:bt_title="دانلود " />
@@ -79,8 +79,8 @@
                     app:bt_iconHeight="20dp"
                     android:paddingEnd="5dp"
                     app:bt_iconWidth="20dp"
-                    app:bt_colorInactive="@color/pruple"
-                    app:bt_colorActive="@color/pruple"
+                    app:bt_colorInactive="@color/white_text"
+                    app:bt_colorActive="@color/colorAccent"
                     app:bt_shape="@drawable/bg_bn"
                     app:bt_icon="@drawable/ic_television_box"
                     app:bt_title="کانال " />
@@ -92,8 +92,8 @@
                     app:bt_iconHeight="20dp"
                     android:paddingEnd="5dp"
                     app:bt_iconWidth="20dp"
-                    app:bt_colorInactive="@color/green"
-                    app:bt_colorActive="@color/green"
+                    app:bt_colorInactive="@color/white_text"
+                    app:bt_colorActive="@color/colorAccent"
                     app:bt_shape="@drawable/bg_bn"
                     app:bt_icon="@drawable/ic_tv_show"
                     app:bt_title="سریال " />
@@ -106,8 +106,8 @@
                     app:bt_iconHeight="20dp"
                     android:paddingStart="5dp"
                     app:bt_iconWidth="20dp"
-                    app:bt_colorActive="@color/red"
-                    app:bt_colorInactive="@color/red"
+                    app:bt_colorActive="@color/colorAccent"
+                    app:bt_colorInactive="@color/white_text"
                     app:bt_shape="@drawable/bg_bn"
                     app:bt_icon="@drawable/ic_movie"
                     app:bt_title="فیلم " />
@@ -120,8 +120,8 @@
                     app:bt_iconHeight="20dp"
                     android:paddingStart="5dp"
                     app:bt_iconWidth="20dp"
-                    app:bt_colorInactive="@color/yellow"
-                    app:bt_colorActive="@color/yellow"
+                    app:bt_colorInactive="@color/white_text"
+                    app:bt_colorActive="@color/colorAccent"
                     app:bt_shape="@drawable/bg_bn"
                     app:bt_title="خانه " />
 
@@ -185,7 +185,7 @@
                         android:paddingEnd="15dp"
 
 
-                        android:textSize="7pt" />
+                        android:textSize="14sp" />
 
                     <RelativeLayout
                         android:id="@+id/relative_layout_clear"
