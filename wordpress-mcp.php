@@ -33,6 +33,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-block-theme.php';
 WP_MCP_Block_Theme::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-elementor-editor.php';
 WP_MCP_Elementor_Editor::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-elementor-shop.php';
+WP_MCP_Elementor_Shop::boot();
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));

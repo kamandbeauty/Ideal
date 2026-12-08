@@ -11,9 +11,9 @@ final class WP_MCP_Elementor_Editor {
         $txt=array('type'=>'string','maxLength'=>12000);$color=array('type'=>'string','pattern'=>'^#[0-9a-fA-F]{6}$');
         $size=array('type'=>'integer','minimum'=>0,'maximum'=>120);
         $style=self::schema(array('color'=>$color,'background'=>$color,'align'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'font_size'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_tablet'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_mobile'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'padding'=>$size,'margin'=>$size,'radius'=>$size));
-        $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list','gallery','image_carousel','icon_box','progress')),
+        $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list','gallery','image_carousel','icon_box','progress','shop_banner','shop_products','shop_categories')),
             'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
-            'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'style'=>$style),array('kind'));
+            'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'product_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'category_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'layout'=>array('type'=>'string','enum'=>array('grid','carousel')),'button_text'=>array('type'=>'string','maxLength'=>120),'accent'=>$color,'style'=>$style),array('kind'));
         $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
         $patch=self::schema(array('text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),'style'=>$style));
         $edit=array('id'=>$id,'expected_sha256'=>$hash,'widget_id'=>$eid,'operation'=>array('type'=>'string','enum'=>array('update','move','duplicate','delete')),'patch'=>$patch,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after')),'anchor_id'=>$eid);
@@ -23,6 +23,7 @@ final class WP_MCP_Elementor_Editor {
             array('wp_elementor_insert_columns','Insert a native responsive flexbox row with one to four child containers and native widgets. Mobile columns stack; published pages require review.',self::schema($section,array('id','expected_sha256','position','columns')),false),
             array('wp_elementor_edit_widget','Update selected native widget settings, move, duplicate or delete a leaf widget. Published pages require separate browser approval.',self::schema($edit,array('id','expected_sha256','widget_id','operation')),false),
             array('wp_elementor_get_widget','Read a single native widget and its editable settings.',self::schema(array('id'=>$id,'widget_id'=>$eid),array('id','widget_id')),true),
+            array('wp_elementor_shop_status','Discover active WoodMart theme and registered proprietary widgets without writing unvalidated settings.',self::schema(array()),true),
             array('wp_elementor_widget_options','Inspect available supported widgets and their style control names for this Elementor version.',self::schema(array()),true),
             array('wp_elementor_outline','Read the actual Elementor tree, nested container/column IDs, widget types, document hash and edit status. Paginated outline.',self::schema(array('id'=>$id,'offset'=>array('type'=>'integer','minimum'=>0),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>200)),array('id')),true),
             array('wp_elementor_insert_widgets','Insert native widgets at an exact anchor. Drafts are edited directly; published pages get a private preview draft and separate browser approval. Existing elements and page settings must be preserved.',self::schema($insert,array('id','expected_sha256','position','widgets')),false),
@@ -84,7 +85,7 @@ final class WP_MCP_Elementor_Editor {
     }
     private static function widget_options(){
         if(!current_user_can('edit_pages'))throw new Exception('Permission denied.');
-        $map=array('heading'=>'heading','paragraph'=>'text-editor','image'=>'image','button'=>'button','spacer'=>'spacer','divider'=>'divider','image_box'=>'image-box','icon_list'=>'icon-list','gallery'=>'image-gallery','image_carousel'=>'image-carousel','icon_box'=>'icon-box','progress'=>'progress');
+        $map=array('heading'=>'heading','paragraph'=>'text-editor','image'=>'image','button'=>'button','spacer'=>'spacer','divider'=>'divider','image_box'=>'image-box','icon_list'=>'icon-list','gallery'=>'image-gallery','image_carousel'=>'image-carousel','icon_box'=>'icon-box','progress'=>'progress','shop_banner'=>'mcp-shop-banner','shop_products'=>'mcp-shop-products','shop_categories'=>'mcp-shop-categories');
         $rows=array();
         foreach($map as $kind=>$type){
             $w=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
@@ -125,6 +126,24 @@ final class WP_MCP_Elementor_Editor {
             case 'progress':
                 if(!isset($i['percent']))throw new Exception('Specify the real progress percentage.');
                 $type='progress';$s=array('title'=>self::text($i['title']??''),'percent'=>array('unit'=>'%','size'=>(int)$i['percent'],'sizes'=>array()),'inner_text'=>$t);break;
+            case 'shop_banner':
+                $type='mcp-shop-banner';$s=array('title'=>self::text($i['title']??''),'description'=>$t);
+                if(isset($i['image_id'])){
+                    $m=self::image($i);
+                    if(!WP_MCP_Elementor_Shop::media($m['id']))throw new Exception('Banner image must be public with descriptive ALT.');
+                    $s['image']=$m;
+                }
+                if(isset($i['target_id'])){self::link($i);$s['target_id']=$i['target_id'];$s['button_text']=self::text($i['button_text']??'');}
+                if(isset($i['accent']))$s['accent']=$i['accent'];
+                break;
+            case 'shop_products':
+                $type='mcp-shop-products';$ids=WP_MCP_Elementor_Shop::product_ids($i['product_ids']??array());
+                if(!$ids||count($ids)!==count($i['product_ids']??array()))throw new Exception('Select visible published products only.');
+                $s=array('product_ids'=>implode(',',$ids),'columns'=>(string)max(2,(int)($i['columns']??4)),'layout'=>$i['layout']??'grid');break;
+            case 'shop_categories':
+                $type='mcp-shop-categories';$ids=WP_MCP_Elementor_Shop::category_ids($i['category_ids']??array());
+                if(!$ids||count($ids)!==count($i['category_ids']??array()))throw new Exception('Select real product categories.');
+                $s=array('category_ids'=>implode(',',$ids),'columns'=>(string)max(2,(int)($i['columns']??4)));break;
             default:throw new Exception('Unsupported widget type.');
         }
         $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
@@ -136,7 +155,7 @@ final class WP_MCP_Elementor_Editor {
     private static function style_settings($type,$widget,$s,$style){
         // Elementor 4 separates style controls from the general control collection.
         // Request each exact registered key rather than assuming it is in get_controls().
-        $map=array('heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
+        $map=array('mcp-shop-banner'=>array('color'=>'text_color','background'=>'background'),'heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
         $m=$map[$type]??array();
         foreach($style as $k=>$v){
             if(in_array($k,array('padding','margin'),true)){$key='_'.$k;$val=self::dimensions($v);}
@@ -378,6 +397,7 @@ final class WP_MCP_Elementor_Editor {
         }catch(Throwable $e){wp_trash_post($draft);throw $e;}
     }
     public static function dispatch($n,$a){
+        if($n==='wp_elementor_shop_status')return WP_MCP_Elementor_Shop::theme_status();
         if($n==='wp_elementor_widget_options')return self::widget_options();
         if($n==='wp_elementor_get_proposal')return self::summary(self::load($a['proposal_id']));
         $p=self::page($a['id']);$id=(int)$p->ID;$raw=self::raw($id);$tree=self::tree($raw);
