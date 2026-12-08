@@ -562,6 +562,7 @@ public class CustomPlayerFragment extends Fragment {
                             languages.add(response.body().get(i));
                             for (int l = 0; l < languages.get(languages.size()-1).getSubtitles().size(); l++) {
                                 Subtitle subtitletocast =  languages.get(languages.size()-1).getSubtitles().get(l);
+                                if (subtitletocast == null) continue;
                                 subtitletocast.setLanguage(languages.get(languages.size()-1).getLanguage());
                                 subtitlesForCast.add(subtitletocast);
                             }
@@ -591,7 +592,7 @@ public class CustomPlayerFragment extends Fragment {
                         }
                         if (subtitles.isEmpty() && !languages.isEmpty()) {
                             languages.get(0).setSelected(true);
-                            selectedLanguage = languages.get(0).getId();
+                            selectedLanguage = languages.get(0).getId() == null ? -1 : languages.get(0).getId();
                             subtitles.addAll(languages.get(0).getSubtitles());
                             subtitleAdapter.notifyDataSetChanged();
                         }
@@ -963,7 +964,7 @@ public class CustomPlayerFragment extends Fragment {
             }
             /*if ( selectedLanguage == languages.get(position).getId()){
                 for (int i = 0; i <languages.size(); i++) {
-                    languages.get(languages.size()-1).setSelected(false);
+                    languages.get(i).setSelected(false);
                 }
                 languages.get(position).setSelected(true);
                 subtitles.clear();
@@ -982,7 +983,7 @@ public class CustomPlayerFragment extends Fragment {
             }
             holder.linear_layout_item_language.setOnClickListener(v->{
                 for (int i = 0; i <languages.size(); i++) {
-                    languages.get(languages.size()-1).setSelected(false);
+                    languages.get(i).setSelected(false);
                 }
                 languages.get(position).setSelected(true);
                 notifyDataSetChanged();
@@ -1023,7 +1024,7 @@ public class CustomPlayerFragment extends Fragment {
         }
         @Override
         public void onBindViewHolder(SubtitleHolder holder, final int position) {
-            holder.text_view_item_subtitle.setText("زیرنویس ("+(position+1)+")");
+            holder.text_view_item_subtitle.setText("زیرنویس " + (position + 1) + " • " + String.valueOf(subtitles.get(position).getType()).toUpperCase(java.util.Locale.ROOT));
             if (subtitles.get(position).getSelected()==null){
                 subtitles.get(position).setSelected(false);
             }
