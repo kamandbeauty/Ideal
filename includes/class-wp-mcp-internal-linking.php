@@ -6,12 +6,14 @@ final class WP_MCP_Internal_Linking {
     private static $request=null;
     private static $mark=0;
     private static $aborted=false;
+    private static $areas=array();
     public static function boot(){
         add_action('admin_menu',array(__CLASS__,'menu'));
         add_action('admin_post_wp_mcp_internal_linking_save',array(__CLASS__,'save'));
         add_action('admin_post_wp_mcp_internal_linking_export',array(__CLASS__,'export'));
         add_action('template_redirect',array(__CLASS__,'begin'),1);
         add_filter('the_content',array(__CLASS__,'editor'),PHP_INT_MAX);
+        add_filter('elementor/frontend/the_content',array(__CLASS__,'elementor_content'),PHP_INT_MAX);
         add_filter('woocommerce_short_description',array(__CLASS__,'short_description'),PHP_INT_MAX);
         add_filter('get_the_archive_description',array(__CLASS__,'archive'),PHP_INT_MAX);
         add_filter('term_description',array(__CLASS__,'term_description'),PHP_INT_MAX,3);
@@ -124,7 +126,8 @@ final class WP_MCP_Internal_Linking {
         try{$c=self::config();}catch(Throwable $e){return;}
         if(!$c['enabled']||!$c['groups']||!class_exists('DOMDocument')||!function_exists('mb_strtolower'))return;
         $id=(int)get_queried_object_id();$home=is_front_page()||is_home();
-        if(($home&&!$c['link_on_home'])||in_array($id,$c['excluded_pages'],true))return;
+        if($home&&!$c['link_on_home'])return;
+        if(is_singular()&&in_array($id,$c['excluded_pages'],true))return;
         if(is_singular()){
             $p=get_post($id);
             if(!$p||$p->post_status!=='publish'||$p->post_password!==''||!in_array($p->post_type,$c['post_types'],true))return;
@@ -132,31 +135,63 @@ final class WP_MCP_Internal_Linking {
         }elseif(is_category()||is_tax('product_cat')){
             if(!in_array('category',$c['content_areas'],true))return;
             $url=get_term_link(get_queried_object());if(is_wp_error($url))return;$kind='archive';
+        }elseif(is_home()||is_archive()){
+            $url=home_url('/');$kind='listing';
         }else return;
         self::$request=array('config'=>$c,'id'=>$id,'url'=>$url,'kind'=>$kind,'home'=>$home,'nonce'=>bin2hex(random_bytes(12)));
-        self::$mark=0;self::$aborted=false;
+        self::$mark=0;self::$aborted=false;self::$areas=array();
         ob_start(array(__CLASS__,'finish'));
     }
-    private static function marked($html,$kind){
+    private static function marked($html,$kind,$post_id=0){
         if(!self::$request||self::$aborted||!is_string($html)||$html===''||strlen($html)>WP_MCP_Internal_Link_Engine::MAX_BYTES||!in_array($kind,self::$request['config']['content_areas'],true)||self::$mark>=30)return $html;
         if(!did_action('wp_head')||doing_action('wp_head')||doing_action('wp_footer'))return $html;
         $prefix='mcpil-'.self::$request['nonce'].'-';
         // Inner the_content invocations are folded into the enclosing content area.
         $html=preg_replace('~<!--'.preg_quote($prefix,'~').'[0-9]+-[se]-->~','',$html);
-        $id=++self::$mark;return '<!--'.$prefix.$id.'-s-->'.$html.'<!--'.$prefix.$id.'-e-->';
+        $id=++self::$mark;
+        self::$areas[$id]=(int)$post_id;
+        return '<!--'.$prefix.$id.'-s-->'.$html.'<!--'.$prefix.$id.'-e-->';
     }
     public static function editor($html){
-        if(!self::$request||self::$request['kind']!=='singular'||(int)get_the_ID()!==self::$request['id']||(!(in_the_loop()&&is_main_query())&&!doing_action('woocommerce_after_single_product_summary')))return $html;
-        return self::marked($html,'editor');
+        if(!self::$request)return $html;
+        $id=(int)get_the_ID();$p=get_post($id);
+        if(!$p||$p->post_status!=='publish'||$p->post_password!==''||!in_array($p->post_type,self::$request['config']['post_types'],true)||in_array($id,self::$request['config']['excluded_pages'],true))return $html;
+        if(self::$request['kind']==='singular'){
+            if($id!==self::$request['id']||(!(in_the_loop()&&is_main_query())&&!doing_action('woocommerce_after_single_product_summary')))return $html;
+        }elseif(!in_the_loop()||!is_main_query())return $html;
+        return self::marked($html,'editor',$id);
+    }
+    public static function elementor_content($html){
+        // Native Elementor document output is accepted only through the same
+        // main-content eligibility checks. Theme-builder header/footer and
+        // unrelated template documents must not expand the public scope.
+        return self::editor($html);
     }
     public static function short_description($html){
         if(!self::$request||self::$request['kind']!=='singular'||!is_singular('product')||(int)get_the_ID()!==self::$request['id']||!doing_action('woocommerce_single_product_summary'))return $html;
-        return self::marked($html,'product_short');
+        return self::marked($html,'product_short',self::$request['id']);
     }
     public static function archive($html){return self::$request&&self::$request['kind']==='archive'?self::marked($html,'category'):$html;}
     public static function term_description($html,$id,$taxonomy){
         if(!self::$request||self::$request['kind']!=='archive'||(int)$id!==self::$request['id']||$taxonomy!=='product_cat'||!doing_action('woocommerce_archive_description'))return $html;
         return self::marked($html,'category');
+    }
+    private static function render_groups($areas,$groups,$request){
+        // Separate listing entries; one shared budget across all fragments
+        // belonging to the same singular document or archive description.
+        foreach($groups as $id=>$positions){
+            $url=$request['url'];$page_id=$request['id'];
+            if($id){
+                $p=get_post($id);if(!$p||$p->post_status!=='publish'||$p->post_password!=='')continue;
+                $url=get_permalink($p);$page_id=(int)$id;
+            }
+            $fragments=array();foreach($positions as $i)$fragments[]=$areas[$i];
+            try{$result=WP_MCP_Internal_Link_Engine::render($fragments,$request['config'],$url,$page_id,$request['home']);}
+            catch(Throwable $e){continue;}
+            if($result['status']!=='ok')continue;
+            foreach($positions as $i=>$index)$areas[$index]=$result['areas'][$i];
+        }
+        return $areas;
     }
     public static function finish($html,$phase){
         if(!self::$request)return $html;
@@ -179,7 +214,7 @@ final class WP_MCP_Internal_Linking {
             if(strpos($comment->data,$prefix)!==0)continue;
             $found[$comment->data][]=$comment;
         }
-        $areas=array();$ids=array();
+        $areas=array();$ids=array();$groups=array();
         foreach($matches as $m){
             $id=$m[1][0];if(isset($ids[$id]))return $strip($html);$ids[$id]=true;
             $start=$found[$prefix.$id.'-s']??array();$end=$found[$prefix.$id.'-e']??array();
@@ -187,12 +222,11 @@ final class WP_MCP_Internal_Linking {
             for($p=$start[0]->parentNode;$p instanceof DOMElement;$p=$p->parentNode){
                 if(in_array(strtolower($p->tagName),array('head','script','style','textarea','header','footer','nav','aside','template','svg','pre','code','a','button'),true)||$p->hasAttribute('hidden')||$p->getAttribute('aria-hidden')==='true'||preg_match('/\b(?:sidebar|widget-area|elementor-location-header|elementor-location-footer)\b/i',$p->getAttribute('class')))return $strip($html);
             }
-            $areas[]=$m[2][0];
+            if(!array_key_exists((int)$id,self::$areas))return $strip($html);
+            $group=self::$areas[(int)$id];$groups[$group][]=count($areas);$areas[]=$m[2][0];
         }
-        try{$result=WP_MCP_Internal_Link_Engine::render($areas,self::$request['config'],self::$request['url'],self::$request['id'],self::$request['home']);}
-        catch(Throwable $e){return $strip($html);}
-        if($result['status']!=='ok')return $strip($html);
-        for($i=count($matches)-1;$i>=0;$i--)$html=substr_replace($html,$result['areas'][$i],$matches[$i][0][1],strlen($matches[$i][0][0]));
+        $areas=self::render_groups($areas,$groups,self::$request);
+        for($i=count($matches)-1;$i>=0;$i--)$html=substr_replace($html,$areas[$i],$matches[$i][0][1],strlen($matches[$i][0][0]));
         return $strip($html);
     }
 }

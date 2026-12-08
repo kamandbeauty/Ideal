@@ -81,6 +81,13 @@ try{
     $id=wp_insert_post(array('post_title'=>'Internal linking CI fixture','post_content'=>'<p>book</p>','post_type'=>'post','post_status'=>'publish'),true);
     if(is_wp_error($id))throw new RuntimeException($id->get_error_message());
     $config=il_config(array($g));
+    $other=wp_insert_post(array('post_title'=>'Second internal linking CI fixture','post_content'=>'<p>book</p>','post_type'=>'post','post_status'=>'publish'),true);
+    if(is_wp_error($other))throw new RuntimeException($other->get_error_message());
+    try{
+        $group_render=new ReflectionMethod('WP_MCP_Internal_Linking','render_groups');$group_render->setAccessible(true);
+        $areas=$group_render->invoke(null,array('<p>book</p>','<p>book</p>','<p>book</p>'),array($id=>array(0,1),$other=>array(2)),array('url'=>home_url('/'),'id'=>0,'home'=>false,'config'=>$config));
+        il_assert(substr_count(implode('',$areas),'<a href=')===2&&strpos($areas[1],'<a href=')===false,'Listing fragments share one cap per post, not per listing');
+    }finally{wp_delete_post($other,true);}
     $p=WP_MCP_Internal_Linking::dispatch('wp_preview_internal_links',array('id'=>$id,'config_json'=>wp_json_encode($config)));
     il_assert($p['inserted']===1&&get_post($id)->post_content==='<p>book</p>','Read-only preview leaves stored content intact');
     $args=array('expected_sha256'=>$before['sha256'],'config_json'=>wp_json_encode($config));
