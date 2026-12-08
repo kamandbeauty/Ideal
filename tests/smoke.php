@@ -22,7 +22,16 @@ $r=WP_MCP_Editorial::dispatch('wp_article_seo_audit',array('id'=>$a['id']));
 mcp_assert($r['headings']['h2']===1,'SEO headings audit');
 $sub=wp_insert_user(array('user_login'=>'mcp-test-subscriber','user_pass'=>wp_generate_password(),'role'=>'subscriber'));
 if(is_wp_error($sub))throw new RuntimeException($sub->get_error_message());
+$css=WP_MCP_Theme_Preview::dispatch('wp_create_css_preview',array('css'=>'.mcp-smoke{color:#123456;}','mode'=>'replace'));
+mcp_assert($css['state']==='pending'&&$css['scope']==='additional_css_only','private CSS preview staged');
+mcp_assert(WP_MCP_Theme_Preview::dispatch('wp_get_theme_css',array())['css']!=='.mcp-smoke{color:#123456;}','CSS stage does not publish');
+$blocked=false;try{WP_MCP_Theme_Preview::dispatch('wp_create_css_preview',array('css'=>'@import "https://example.test/x.css";','mode'=>'replace'));}catch(Exception $e){$blocked=true;}
+mcp_assert($blocked,'CSS external import blocked');
+mcp_assert(WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array())['mode']==='configured_read_only','fleet default read only');
 wp_set_current_user($sub);
+$blocked=false;try{WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array());}catch(Exception $e){$blocked=true;}
+mcp_assert($blocked,'subscriber cannot access fleet');
+
 $denied=false;try{WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'Denied','items'=>array(array('kind'=>'paragraph','text'=>'x'))));}catch(Exception $e){$denied=true;}
 mcp_assert($denied,'subscriber cannot create page');
 $denied=false;try{WP_MCP_Admin_Tools::dispatch('wp_system_health',array());}catch(Exception $e){$denied=true;}

@@ -96,3 +96,27 @@ A client with access to actual image bytes may call wp_upload_image with filenam
 - GitHub Actions creates installable ZIP and attempts WordPress 6.9 smoke tests. Passing smoke tests are not a production security audit.
 
 Do not deploy to a production site until plugin, WooCommerce, Elementor, OAuth and restoration tests have been completed in a disposable/staging installation. See Actions for actual test results. Never enable arbitrary shell, PHP or raw SQL execution on a public MCP endpoint.
+
+
+### Additional CSS review and rollback
+
+Use wp_get_theme_css, wp_create_css_preview (append/replace), wp_get_css_preview and wp_request_css_rollback. Preview requires the same logged-in administrator, expires after 30 minutes and must bypass any CDN or page cache. Publication is a separate nonce-protected WordPress browser action using core Additional CSS, not an edit of theme files. A proposal verifies the original CSS hash before publication; restoration requires the current CSS to match the published proposal. External URLs, CSS imports, escapes and markup are intentionally rejected. Complete theme cloning, PHP editing and block-template editing are not implemented.
+
+### PageSpeed Insights
+
+Set WP_MCP_PAGESPEED_KEY to a Google PageSpeed API key in wp-config.php. wp_pagespeed_audit accepts a public published post ID, mobile/desktop strategy and one Lighthouse category. It sends the public permalink to Google and returns real scores if the external API succeeds. No guessed scores. Google quotas and network timeouts apply. Test with your own key.
+
+### Read-only fleet of independent sites
+
+On the designated hub only, configure WP_MCP_FLEET_SITES as an array in wp-config.php. Each remote site must have this plugin installed, HTTPS, and a dedicated WordPress user with its own revocable Application Password. Example (replace placeholders locally; never commit secrets):
+
+    define('WP_MCP_FLEET_SITES', array(
+        'shop-one' => array(
+            'label' => 'Shop one',
+            'endpoint' => 'https://shop.example/wp-json/wp-mcp/v1/mcp',
+            'username' => 'mcp-reader',
+            'application_password' => getenv('MCP_SHOP_ONE_PASSWORD')
+        )
+    ));
+
+The remote account needs read for identity and the relevant plugin/theme/admin capabilities for inventory and diagnostics. Limit privileges; do not reuse passwords. wp_fleet_list_sites shows configured entries; wp_fleet_check_sites checks up to five per call; wp_fleet_inventory checks one remote site. Requests are restricted to configured public HTTPS endpoints and a small read-only tool allowlist, with no redirects. Fleet writes and a centralized interactive dashboard remain unimplemented.
