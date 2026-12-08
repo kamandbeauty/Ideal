@@ -104,7 +104,7 @@ dependencies {
     implementation 'com.duolingo.open:rtl-viewpager:2.0.0'
     implementation 'io.github.inflationx:calligraphy3:3.1.1'
     implementation 'io.github.inflationx:viewpump:2.0.3'
-    implementation 'com.chaos.view:pinview:1.4.3'
+    implementation 'io.github.chaosleung:pinview:1.4.4'
     implementation 'com.github.ybq:Android-SpinKit:1.4.0'
     implementation 'com.pushpole.android:pushsdk:1.7.2'
     implementation 'com.zarinpal:purchase:0.0.8-beta'
