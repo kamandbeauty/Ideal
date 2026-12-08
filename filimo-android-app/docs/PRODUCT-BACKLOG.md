@@ -22,11 +22,13 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [ ] Family profiles, kids profile and parental limits
 
 ## WordPress backend / commercial
-- [ ] Versioned REST API, authentication, user roles and audit trail
+- [x] Initial versioned public metadata REST API and authenticated follow endpoints (WordPress smoke CI pending)
+- [ ] Mobile authentication, custom user roles and audit trail
 - [ ] Email/OTP login options; provider settings and rate limits
-- [ ] Catalog: movies, series, seasons, episodes, genres, collections, cast, age rating
+- [x] Initial WordPress catalog admin and API: movies, series, seasons, episodes, genres, collections, cast, age rating (source implementation)
 - [ ] Metadata imports using authorized TMDB/IMDb/Opra data sources and applicable terms; no unauthorized scraping
-- [ ] Follow content, notifications for new episodes/seasons, update labels and publication scheduling
+- [x] Per-user follow/unfollow database and REST API (source implementation)
+- [ ] Android follow UI/API migration, notifications for new episodes/seasons, update labels and publication scheduling
 - [ ] Server-side subscription and transaction verification; idempotent callbacks; market payments
 - [ ] Licensed title purchase/rental, rights windows and territorial availability
 - [ ] First-party pre-roll ad scheduler, frequency caps, reporting and consent
@@ -41,7 +43,8 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 ## Release gates
 - [x] Debug assembly and automated tests/lint passed for commit f927cc25aef0b406b4268445dc77efe37d052702, run 48016315294
 - [x] Debug assembly, unit tests and lint passed for search and next-episode implementation, run 48019052055
-- [ ] Rebuild and verify latest autoplay and audio track changes
+- [x] Debug assembly, unit tests and lint passed for autoplay and audio track changes, run 48019949164
+- [ ] WordPress smoke integration CI verification; native client migration
 - [ ] Physical device and emulator smoke tests (minimum and modern Android)
 - [ ] Configure own HTTPS API; never use another operator's service credentials
 - [ ] Remove inherited push/analytics identifiers; verify privacy settings
