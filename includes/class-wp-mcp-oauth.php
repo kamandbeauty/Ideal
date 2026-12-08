@@ -45,6 +45,24 @@ final class WP_MCP_OAuth {
         $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE expires <= %d', time()));
     }
     public static function deactivate() { wp_clear_scheduled_hook('wp_mcp_oauth_cleanup'); }
+    /** Database-backed, fixed-window counters. Only trusted REMOTE_ADDR is used.
+     * Fixed hashed buckets bound storage; collisions may conservatively throttle.
+     */
+    public static function throttle($kind,$identity,$limit,$window=60){
+        global $wpdb;
+        if(!in_array($kind,array('mcp','token','register','consent'),true))return false;
+        $window=max(60,min(3600,(int)$window));$epoch=(int)floor(time()/$window);
+        $bucket=hexdec(substr(hash_hmac('sha256',(string)$identity,wp_salt('auth')),0,3))%256;
+        $key='wp_mcp_rate_'.$kind.'_'.$bucket;
+        $prefix=$epoch.':';
+        // All counters live in the non-autoloaded options table. Atomic increment
+        // under the unique option_name index; no proxy headers are trusted.
+        $sql=$wpdb->prepare("INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no') ON DUPLICATE KEY UPDATE option_value=IF(SUBSTRING_INDEX(option_value,':',1)=%s,CONCAT(%s,LEAST(100000,CAST(SUBSTRING_INDEX(option_value,':',-1) AS UNSIGNED)+1)),%s)",$key,$prefix.'1',(string)$epoch,$prefix,$prefix.'1');
+        if($wpdb->query($sql)===false)return false;
+        $value=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
+        return is_string($value)&&strpos($value,$prefix)===0&&(int)substr($value,strlen($prefix))<=$limit;
+    }
+    public static function remote_address(){return isset($_SERVER['REMOTE_ADDR'])&&filter_var($_SERVER['REMOTE_ADDR'],FILTER_VALIDATE_IP)?$_SERVER['REMOTE_ADDR']:'unknown';}
     private static function cfg() {
         return array(
             'client_id' => defined('WP_MCP_OAUTH_CLIENT_ID') ? (string) WP_MCP_OAUTH_CLIENT_ID : '',
@@ -153,6 +171,7 @@ final class WP_MCP_OAuth {
         if (!self::enabled() || !is_ssl()) wp_die('OAuth unavailable.', '', array('response'=>503));
         $post = $_SERVER['REQUEST_METHOD'] === 'POST';
         if (!$post && $_SERVER['REQUEST_METHOD'] !== 'GET') wp_die('Method not allowed.', '', array('response'=>405));
+        if(!self::throttle('consent',self::remote_address(),60))wp_die('Too many requests. Try again later.', '', array('response'=>429));
         $input = wp_unslash($post ? $_POST : $_GET); $c = self::cfg();
         $p = array();
         foreach (array('client_id','redirect_uri','response_type','state','scope','resource','code_challenge','code_challenge_method') as $key) $p[$key] = self::str($input,$key);
@@ -190,6 +209,8 @@ final class WP_MCP_OAuth {
     private static function response($body,$status=200) { return new WP_REST_Response($body,$status,array('Cache-Control'=>'no-store','Pragma'=>'no-cache')); }
     public static function token(WP_REST_Request $r) {
         if (!self::enabled() || !is_ssl()) return self::response(array('error'=>'temporarily_unavailable'),503);
+        if(strlen($r->get_body())>16384)return self::response(array('error'=>'invalid_request'),400);
+        if(!self::throttle('token',self::remote_address(),60))return new WP_REST_Response(array('error'=>'temporarily_unavailable'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
         $p = $r->get_body_params(); $c = self::cfg();
         $grant=self::str($p,'grant_type');
         if (!in_array($grant,array('authorization_code','refresh_token'),true)) return self::response(array('error'=>'unsupported_grant_type'),400);

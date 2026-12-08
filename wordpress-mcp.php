@@ -116,6 +116,8 @@ final class WordPress_MCP_Bridge {
         }
         if ($request->get_method() === 'DELETE') { return new WP_REST_Response(null, 405, array('Allow'=>'POST')); }
 
+        $principal=get_current_user_id()?'user:'.get_current_user_id():'ip:'.WP_MCP_OAuth::remote_address();
+        if(!WP_MCP_OAuth::throttle('mcp',$principal,180))return new WP_REST_Response(array('error'=>'rate_limit'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
         $body_raw=$request->get_body();
         if(strlen($body_raw)>8*1024*1024)return new WP_REST_Response(array('error'=>'request_too_large'),413,array('Cache-Control'=>'no-store'));
         $content_type=strtolower(trim(explode(';',(string)$request->get_header('content-type'))[0]));

@@ -17,7 +17,7 @@ final class WP_MCP_Batch {
         return $out;
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
-    public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);}
+    public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
     private static function key($id){return 'wp_mcp_job_'.$id;}
     private static function get($id){return get_option(self::key($id));}
     private static function save($j){update_option(self::key($j['id']),$j,false);}
@@ -45,6 +45,19 @@ final class WP_MCP_Batch {
         $ok=self::schedule($id);
         if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j);throw new Exception('Unable to schedule job.');}
         return self::summary($j);
+    }
+    public static function cleanup(){
+        global $wpdb;
+        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 1000",$wpdb->esc_like('wp_mcp_job_').'%'));
+        foreach($rows as $name){
+            if(!preg_match('/^wp_mcp_job_([a-f0-9]{32})$/D',$name,$m))continue;
+            $j=self::get($m[1]);if(!is_array($j)||($j['created']??0)>time()-7*DAY_IN_SECONDS)continue;
+            // Do not automatically replay uncertain effects; retain in-flight
+            // records for administrator reconciliation rather than deleting them.
+            if(isset($j['inflight'])||$j['state']==='needs_review')continue;
+            if(!self::lock($m[1]))continue;
+            try{wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);}finally{self::unlock($m[1]);}
+        }
     }
     private static function summary($j){return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'results'=>$j['results'],'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');}
     private static function process($kind,$a){
