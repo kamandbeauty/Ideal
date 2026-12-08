@@ -72,6 +72,8 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
 
     private Activity mActivity;
     private String mUrl;
+    private DefaultTrackSelector qualitySelector;
+    private int qualityLimit = 0;
     private android.content.SharedPreferences resumePreferences;
     private String resumeKey;
     private boolean loadingComplete = false;
@@ -133,7 +135,8 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         Handler mainHandler = new Handler();
         BandwidthMeter bandwidthMeter = new DefaultBandwidthMeter();
         TrackSelection.Factory videoTrackSelectionFactory = new AdaptiveTrackSelection.Factory(bandwidthMeter);
-        TrackSelector trackSelector = new DefaultTrackSelector(videoTrackSelectionFactory);
+        qualitySelector = new DefaultTrackSelector(videoTrackSelectionFactory);
+        TrackSelector trackSelector = qualitySelector;
 
         // 2. Create a default LoadControl
         LoadControl loadControl = new DefaultLoadControl();
@@ -141,6 +144,25 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         // 3. Create the player
         mExoPlayer = ExoPlayerFactory.newSimpleInstance(mActivity,
                 trackSelector, loadControl);
+    }
+
+    /** Adaptive quality ceiling, not a forced resolution. Single-quality sources can fall back. */
+    public void setQualityLimit(int height) {
+        if (qualitySelector == null) return;
+        if (height != 0 && height != 360 && height != 480 && height != 720 && height != 1080 && height != 2160) return;
+        DefaultTrackSelector.ParametersBuilder parameters = qualitySelector.buildUponParameters();
+        if (height == 0) {
+            parameters.clearVideoSizeConstraints();
+        } else {
+            parameters.setMaxVideoSize(Integer.MAX_VALUE, height);
+        }
+        parameters.setExceedVideoConstraintsIfNecessary(true);
+        qualitySelector.setParameters(parameters);
+        qualityLimit = height;
+    }
+
+    public int getQualityLimit() {
+        return qualityLimit;
     }
 
     public void preparePlayer(Subtitle subtitle,long seekTo) {
