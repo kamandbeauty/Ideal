@@ -15,8 +15,9 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_margin="@dimen/_5sdp"
-        app:cardCornerRadius="@dimen/_5sdp"
-        app:cardElevation="@dimen/_5sdp"
+        app:cardCornerRadius="12dp"
+        app:cardBackgroundColor="#211F2D"
+        app:cardElevation="0dp"
         app:cardPreventCornerOverlap="false">
 
         <ImageView
@@ -56,7 +57,7 @@
             android:layout_marginStart="@dimen/_5sdp"
             android:gravity="bottom"
             android:id="@+id/polie"
-            android:backgroundTint="@color/red">
+            android:backgroundTint="@color/colorAccent">
 
             <ImageView
                 android:id="@+id/lockfilm"
@@ -93,10 +94,12 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:ellipsize="end"
-        android:gravity="top|right|center_vertical|center_horizontal|center"
+        android:gravity="center"
         android:maxLines="1"
         android:padding="@dimen/_3sdp"
-        android:textSize="@dimen/_8ssp" />
+        android:textColor="@color/white"
+        android:textSize="13sp"
+        android:textStyle="bold" />
 
     <TextView
         android:id="@+id/item_poster_text_creator"
@@ -104,12 +107,13 @@
         android:layout_height="wrap_content"
         android:alpha="0.7"
         android:ellipsize="end"
-        android:gravity="top|right|center_vertical|center_horizontal|center"
+        android:gravity="center"
         android:maxLines="1"
         android:paddingLeft="@dimen/_1sdp"
         android:paddingTop="@dimen/_1sdp"
         android:paddingRight="@dimen/_4sdp"
         android:paddingBottom="@dimen/_1sdp"
-        android:textSize="@dimen/_7ssp" />
+        android:textColor="#B8B4C7"
+        android:textSize="11sp" />
 
 </LinearLayout>
