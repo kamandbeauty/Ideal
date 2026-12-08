@@ -161,19 +161,19 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         MediaSource mediaSource1;
         int sourceSize = 0;
 
-        if (videoType.equals("mp4")){
+        if ("mp4".equals(videoType)){
             ExtractorsFactory extractorsFactory = new DefaultExtractorsFactory();
             //  mediaSource1 = new ExtractorMediaSource(videoUri, dataSourceFactory, extractorsFactory, null, null);
             mediaSource1 =  new ProgressiveMediaSource.Factory(dataSourceFactory)
                     .setExtractorsFactory(extractorsFactory)
                     .createMediaSource(videoUri);
             sourceSize++;
-        }else if (videoType.equals("dash")){
+        }else if ("dash".equals(videoType)){
            // mediaSource1 = new DashMediaSource(videoUri,dataSourceFactory, new DefaultDashChunkSource.Factory(dataSourceFactory),null,null);
             mediaSource1=  new DashMediaSource.Factory(dataSourceFactory)
                     .createMediaSource(videoUri);
             sourceSize++;
-        }else if (videoType.equals("m3u8")){
+        }else if ("m3u8".equals(videoType)){
 
             mediaSource1 = new HlsMediaSource.Factory(dataSourceFactory)
                      .createMediaSource(videoUri);
@@ -188,18 +188,18 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
             sourceSize++;
         }
         SingleSampleMediaSource subtitleSource = null;
-        if (subtitle!=null){
-            if (subtitle.getType().equals("srt")) {
+        if (subtitle != null && subtitle.getUrl() != null && !subtitle.getUrl().trim().isEmpty()){
+            if ("srt".equals(subtitle.getType())) {
                 Format textFormat = Format.createTextSampleFormat(null, MimeTypes.APPLICATION_SUBRIP,
                         null, Format.NO_VALUE, Format.NO_VALUE, "ar", null, Format.OFFSET_SAMPLE_RELATIVE);
                 subtitleSource = new SingleSampleMediaSource.Factory(dataSourceFactory)
                         .createMediaSource(Uri.parse(subtitle.getUrl()), textFormat, C.TIME_UNSET);
-            }else if (subtitle.getType().equals("vtt")){
+            }else if ("vtt".equals(subtitle.getType())){
                 subtitleSource = new SingleSampleMediaSource(Uri.parse(subtitle.getUrl()), dataSourceFactory, Format.createTextSampleFormat(null, MimeTypes.TEXT_VTT, Format.NO_VALUE, "en", null), C.TIME_UNSET);
-            }else if (subtitle.getType().equals("ass")){
+            }else if ("ass".equals(subtitle.getType())){
                 subtitleSource = new SingleSampleMediaSource(Uri.parse(subtitle.getUrl()), dataSourceFactory, Format.createTextSampleFormat(null, MimeTypes.TEXT_SSA, Format.NO_VALUE, "en", null), C.TIME_UNSET);
             }
-            sourceSize++;
+            if (subtitleSource != null) sourceSize++;
         }
 
 
@@ -217,6 +217,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         // Prepare the player with the source.
         mExoPlayer.prepare(mediaSource,false,false);
         mExoPlayer.seekTo(seekTo);
+        mExoPlayer.removeListener(this);
         mExoPlayer.addListener(this);
         mExoPlayer.setPlayWhenReady(SHOULD_AUTO_PLAY);
        // mExoPlayer.setPlayWhenReady(true);
@@ -284,11 +285,11 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
                 Log.d("MYAPP","onStatusUpdated");
                 if (remoteMediaClient.getMediaStatus() != null) {
                     if (remoteMediaClient.getMediaStatus().getPlayerState() == MediaStatus.PLAYER_STATE_PLAYING || remoteMediaClient.getMediaStatus().getPlayerState() == MediaStatus.PLAYER_STATE_BUFFERING) {
-                        mSimpleExoPlayerView.setUseController(false);
+                        if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setUseController(false);
                     } else {
-                        mSimpleExoPlayerView.setUseController(true);
+                        if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setUseController(true);
                     }
-                    if (remoteMediaClient.getMediaStatus().getIdleReason() == MediaStatus.IDLE_REASON_FINISHED) {
+                    if (mExoPlayer != null && remoteMediaClient.getMediaStatus().getIdleReason() == MediaStatus.IDLE_REASON_FINISHED) {
                         mExoPlayer.seekToDefaultPosition();
                         mExoPlayer.setPlayWhenReady(false);
                     }
@@ -348,7 +349,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     public void loadMedia(int position, boolean autoPlay) {
         updateCastSessionAndSessionManager();
 
-        if (mCastSession == null) {
+        if (mCastSession == null && mSessionManager != null) {
             mCastSession = mSessionManager.getCurrentCastSession();
         }
         if (mCastSession != null) {
@@ -378,7 +379,6 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
                 .setMetadata(movieMetadata)
                 .setMediaTracks(tracks)
                 .build();
-        Log.v("URLVIDEO",mUrl);
         return mediaInfo;
     }
 
@@ -517,7 +517,19 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
 
     @Override
     public void onPlayerError(ExoPlaybackException error) {
+        isLoadingNow = false;
+        notifyPropertyChanged(BR.loaidingNow);
+        android.widget.Toast.makeText(mActivity, "پخش ویدئو ناموفق بود. اتصال و منبع پخش را بررسی کنید.", android.widget.Toast.LENGTH_LONG).show();
+    }
 
+    public void release() {
+        if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
+        if (mExoPlayer != null) {
+            mExoPlayer.removeListener(this);
+            mExoPlayer.release();
+            mExoPlayer = null;
+        }
+        mSimpleExoPlayerView = null;
     }
 
     @Override
