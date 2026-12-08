@@ -100,6 +100,7 @@ public class CustomPlayerFragment extends Fragment {
         com.movieboxtv.app.ui.activities.PlayerActivity host =
                 (com.movieboxtv.app.ui.activities.PlayerActivity) getActivity();
         if (!host.hasNextEpisode() || nextEpisodeDialog != null || host.isFinishing()) return;
+        if (!host.getSharedPreferences("vod_player_settings", android.content.Context.MODE_PRIVATE).getBoolean("autoplay_next", true)) return;
         nextEpisodeDialog = new androidx.appcompat.app.AlertDialog.Builder(host)
                 .setTitle("قسمت بعد")
                 .setMessage("پخش قسمت بعد تا ۱۰ ثانیه دیگر")
@@ -554,6 +555,19 @@ public class CustomPlayerFragment extends Fragment {
             nextEpisode.setVisibility(host.hasNextEpisode() ? View.VISIBLE : View.GONE);
             nextEpisode.setOnClickListener(v -> host.requestNextEpisode());
         }
+        View playerOptions = view.findViewById(R.id.player_options);
+        if (playerOptions != null) playerOptions.setOnClickListener(v -> {
+            if (!isAdded()) return;
+            android.content.SharedPreferences prefs = requireContext().getSharedPreferences(
+                    "vod_player_settings", android.content.Context.MODE_PRIVATE);
+            boolean[] autoplay = {prefs.getBoolean("autoplay_next", true)};
+            new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                    .setTitle("تنظیمات پخش")
+                    .setMultiChoiceItems(new String[]{"پخش خودکار قسمت بعد"}, autoplay,
+                            (dialog, index, enabled) -> autoplay[index] = enabled)
+                    .setPositiveButton("ذخیره", (dialog, index) -> prefs.edit().putBoolean("autoplay_next", autoplay[0]).apply())
+                    .setNegativeButton("لغو", null).show();
+        });
         TextView audioButton = view.findViewById(R.id.player_audio);
         if (audioButton != null) audioButton.setOnClickListener(v -> {
             if (isAdded() && mCustomPlayerViewModel != null) mCustomPlayerViewModel.showAudioTracks();
