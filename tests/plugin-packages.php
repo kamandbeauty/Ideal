@@ -69,6 +69,52 @@ $protected=false;try{WP_MCP_Package_Recovery::dispatch('wp_create_package_checkp
 pkg_assert($protected,'MCP executable self-restore blocked');
 require_once ABSPATH.'wp-admin/includes/file.php';
 WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete($theme_path,true);wp_clean_themes_cache(true);
+// Native theme package install and update through the real Upgrader.
+$official_theme='mcp-ci-official-theme';$theme_version='1.0.0';$theme_fetches=0;
+$theme_api=function($pre,$action,$args)use($official_theme,&$theme_version){
+    if($action!=='theme_information'||($args->slug??null)!==$official_theme)return $pre;
+    return (object)array('slug'=>$official_theme,'name'=>'MCP Official Theme Fixture','version'=>$theme_version,'requires'=>'6.2','requires_php'=>'7.4','download_link'=>'https://downloads.wordpress.org/theme/'.$official_theme.'.'.$theme_version.'.zip');
+};
+$theme_download=function($reply,$package)use($official_theme,&$theme_version,&$theme_fetches){
+    if($package!=='https://downloads.wordpress.org/theme/'.$official_theme.'.'.$theme_version.'.zip')return $reply;
+    $theme_fetches++;$tmp=wp_tempnam($official_theme.'.zip');$zip=new ZipArchive();
+    if(!$tmp||$zip->open($tmp,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true)throw new RuntimeException('Theme fixture ZIP failed.');
+    $zip->addFromString($official_theme.'/style.css',"/*\nTheme Name: MCP Official Theme Fixture\nVersion: ".$theme_version."\n*/\n");
+    $zip->addFromString($official_theme.'/index.php',"<?php /* fixture theme */");
+    $zip->close();return $tmp;
+};
+add_filter('themes_api',$theme_api,10,3);add_filter('upgrader_pre_download',$theme_download,10,2);
+$initial=WP_MCP_Theme_Packages::dispatch('wp_get_active_theme_state',array());
+$p=WP_MCP_Theme_Packages::dispatch('wp_request_theme_install',array('slug'=>$official_theme,'expected_version'=>$theme_version));
+pkg_assert(!wp_get_theme($official_theme)->exists()&&$theme_fetches===0,'Theme install proposal has no file effect');
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_themes_cache(true);
+pkg_assert($r['state']==='applied'&&wp_get_theme($official_theme)->get('Version')==='1.0.0'&&get_stylesheet()===$initial['stylesheet']&&$theme_fetches===1,'Native approved theme install without activation: '.wp_json_encode($r));
+$theme_version='1.1.0';
+set_site_transient('update_themes',(object)array('last_checked'=>time(),'checked'=>array($official_theme=>'1.0.0'),'response'=>array($official_theme=>array('theme'=>$official_theme,'new_version'=>$theme_version,'url'=>'https://wordpress.org/themes/'.$official_theme.'/','package'=>'https://downloads.wordpress.org/theme/'.$official_theme.'.'.$theme_version.'.zip')),'no_update'=>array()));
+$p=WP_MCP_Theme_Packages::dispatch('wp_request_theme_update',array('slug'=>$official_theme,'installed_version'=>'1.0.0','target_version'=>$theme_version));
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_themes_cache(true);
+pkg_assert($r['state']==='applied'&&wp_get_theme($official_theme)->get('Version')==='1.1.0'&&!empty($r['result']['undo_checkpoint'])&&$theme_fetches===2,'Native theme update with mandatory checkpoint: '.wp_json_encode($r));
+$theme_checkpoint=$r['result']['undo_checkpoint'];
+$state=WP_MCP_Theme_Packages::dispatch('wp_get_active_theme_state',array());
+$p=WP_MCP_Theme_Packages::dispatch('wp_request_theme_switch',array('slug'=>$official_theme,'expected_sha256'=>$state['sha256'],'expected_version'=>'1.1.0'));
+pkg_assert(get_stylesheet()===$initial['stylesheet'],'Theme switch remains pending until approved');
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+pkg_assert($r['state']==='applied'&&get_stylesheet()===$official_theme&&$r['result']['switch_back_slug']===$initial['stylesheet'],'Theme switched and previous theme preserved');
+$fingerprint=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'theme','slug'=>$official_theme));
+$denied=false;try{WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$theme_checkpoint,'expected_sha256'=>$fingerprint['sha256']));}catch(Exception $e){$denied=true;}
+pkg_assert($denied,'Active theme file restoration denied');
+$state=WP_MCP_Theme_Packages::dispatch('wp_get_active_theme_state',array());
+$p=WP_MCP_Theme_Packages::dispatch('wp_request_theme_switch',array('slug'=>$initial['stylesheet'],'expected_sha256'=>$state['sha256'],'expected_version'=>$initial['version']));
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+pkg_assert($r['state']==='applied'&&get_stylesheet()===$initial['stylesheet'],'Approved switch back to previous theme');
+$p=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$theme_checkpoint,'expected_sha256'=>$fingerprint['sha256']));
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_themes_cache(true);
+pkg_assert($r['state']==='applied'&&wp_get_theme($official_theme)->get('Version')==='1.0.0','Updated theme rolled back to exact prior version');
+remove_filter('themes_api',$theme_api,10);remove_filter('upgrader_pre_download',$theme_download,10);
+$wp_filesystem->delete(get_theme_root().'/'.$official_theme,true);wp_clean_themes_cache(true);
 remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
 require_once ABSPATH.'wp-admin/includes/file.php';
 WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete(WP_PLUGIN_DIR.'/'.$slug,true);

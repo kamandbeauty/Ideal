@@ -78,6 +78,14 @@ check_mcp_elementor($applied['state']==='applied'&&get_post_status($live)==='pub
 check_mcp_elementor($live_tree[0]['elements'][0]['elements'][0]['id']==='abc12347','Original element retained after live apply');
 $rolled=$review->invoke(null,$res['proposal_id'],'rollback');
 check_mcp_elementor($rolled['state']==='rolled_back'&&json_decode(get_post_meta($live,'_elementor_data',true),true)===json_decode($raw,true),'Original layout restored');
+$checkpoint=WP_MCP_Content_Recovery::dispatch('wp_create_content_checkpoint',array('id'=>$live));
+$edit=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$live,'expected_sha256'=>hash('sha256',get_post_meta($live,'_elementor_data',true)),'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'paragraph','text'=>'Independent recovery fixture'))));
+$review->invoke(null,$edit['proposal_id'],'apply');
+$state=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$live));
+$recovery=WP_MCP_Content_Recovery::dispatch('wp_request_content_checkpoint_restore',array('id'=>$live,'checkpoint_id'=>$checkpoint['checkpoint_id'],'expected_sha256'=>$state['sha256']));
+$confirm=new ReflectionMethod('WP_MCP_Operation_Review','decide');$confirm->setAccessible(true);
+$restored=$confirm->invoke(null,$recovery['proposal_id'],'approve');
+check_mcp_elementor($restored['state']==='applied'&&json_decode(get_post_meta($live,'_elementor_data',true),true)===json_decode($raw,true),'Independent content checkpoint restores native Elementor layout: '.wp_json_encode($restored));
 $second=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$live,'expected_sha256'=>hash('sha256',get_post_meta($live,'_elementor_data',true)),'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'paragraph','text'=>'New proposal'))));
 wp_update_post(array('ID'=>$live,'post_title'=>'Changed outside MCP'));
 $blocked=false;try{$review->invoke(null,$second['proposal_id'],'apply');}catch(Exception $e){$blocked=true;}

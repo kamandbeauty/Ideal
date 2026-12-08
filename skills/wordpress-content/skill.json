@@ -2,7 +2,7 @@
   "id": "wordpress-content",
   "title": "مدیریت محتوای وردپرس",
   "description": "گردش کار تخصصی مدیریت محتوای وردپرس",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
@@ -10,7 +10,11 @@
     "wp_get_content",
     "wp_create_content",
     "wp_update_content",
-    "wp_content_snapshot"
+    "wp_content_snapshot",
+    "wp_get_content_checkpoint_state",
+    "wp_create_content_checkpoint",
+    "wp_list_content_checkpoints",
+    "wp_request_content_checkpoint_restore"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

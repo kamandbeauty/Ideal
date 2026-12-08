@@ -312,10 +312,10 @@ final class WordPress_MCP_Bridge {
             case 'wp_list_media':
                 if (!current_user_can('upload_files')) self::deny();
                 $items = get_posts(array('post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => self::limit($a), 's' => isset($a['search']) ? sanitize_text_field($a['search']) : ''));
-                return array_values(array_map(array(__CLASS__, 'media_data'),array_filter($items,function($m){return current_user_can('read_post',$m->ID)&&(!$m->post_parent||current_user_can('read_post',$m->post_parent));})));
+                return array_values(array_map(array(__CLASS__, 'media_data'),array_filter($items,function($m){return self::can_read_content($m)&&(!$m->post_parent||(($parent=get_post($m->post_parent))&&self::can_read_content($parent)));})));
             case 'wp_get_media':
                 if (!current_user_can('upload_files')) self::deny();
-                $m = get_post(absint(isset($a['id']) ? $a['id'] : 0)); if (!$m || $m->post_type !== 'attachment'||!current_user_can('read_post',$m->ID)||($m->post_parent&&!current_user_can('read_post',$m->post_parent))) throw new Exception('Media item not found or inaccessible.'); return self::media_data($m);
+                $m = get_post(absint(isset($a['id']) ? $a['id'] : 0)); if (!$m || $m->post_type !== 'attachment'||!self::can_read_content($m)||($m->post_parent&&(!($parent=get_post($m->post_parent))||!self::can_read_content($parent)))) throw new Exception('Media item not found or inaccessible.'); return self::media_data($m);
             case 'wp_list_users':
                 if (!current_user_can('list_users')) self::deny();
                 $users = get_users(array('number' => self::limit($a), 'search' => isset($a['search']) ? '*' . esc_attr($a['search']) . '*' : '', 'fields' => 'all'));

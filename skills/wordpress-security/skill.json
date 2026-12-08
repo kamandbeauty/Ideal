@@ -2,7 +2,7 @@
   "id": "wordpress-security",
   "title": "امنیت وردپرس",
   "description": "گردش کار تخصصی امنیت وردپرس",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
@@ -10,7 +10,12 @@
     "wp_list_installed_plugins",
     "wp_get_activity_log",
     "wp_list_allowed_integrations",
-    "wp_get_operation_review"
+    "wp_get_operation_review",
+    "wp_security_review",
+    "wp_package_recovery_status",
+    "wp_get_package_fingerprint",
+    "wp_create_package_checkpoint",
+    "wp_request_package_restore"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
