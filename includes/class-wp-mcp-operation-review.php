@@ -23,6 +23,7 @@ final class WP_MCP_Operation_Review {
             case 'content_checkpoint_restore':return WP_MCP_Content_Recovery::review_operation($kind,$args,$write);
             case 'package_restore':case 'package_checkpoint_delete':return WP_MCP_Package_Recovery::review_operation($kind,$args,$write);
             case 'theme_install':case 'theme_update':case 'theme_switch':return WP_MCP_Theme_Packages::review_operation($kind,$args,$write);
+            case 'elementor_global_styles':return WP_MCP_Elementor_Kit::review_operation($kind,$args,$write);
             default:throw new Exception('Unknown operation.');
         }
     }
