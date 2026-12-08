@@ -10,6 +10,7 @@ final class WP_MCP_Commerce {
         $date=array('type'=>'string','pattern'=>'^\d{4}-\d{2}-\d{2}$');$bool=array('type'=>'boolean');$ids=array('type'=>'array','items'=>$id,'maxItems'=>50,'uniqueItems'=>true);
         $location=self::schema(array('type'=>array('type'=>'string','enum'=>array('country','state','postcode')),'code'=>array('type'=>'string','minLength'=>1,'maxLength'=>40)),array('type','code'));
         $coupon=array('code'=>array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,60}$'),'discount_type'=>array('type'=>'string','enum'=>array('percent','fixed_cart','fixed_product')),'amount'=>$money,'usage_limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>1000000),'individual_use'=>$bool,'minimum_amount'=>$money,'product_ids'=>$ids,'exclude_sale_items'=>$bool,'expires_on'=>$date,'maximum_amount'=>$money,'usage_limit_per_user'=>array('type'=>'integer','minimum'=>0,'maximum'=>100000),'product_categories'=>$ids,'excluded_product_categories'=>$ids,'excluded_product_ids'=>$ids,'free_shipping'=>$bool);
+        $return_items=array('type'=>'array','items'=>self::schema(array('item_id'=>$id,'quantity'=>array('type'=>'integer','minimum'=>1,'maximum'=>10000)),array('item_id','quantity')),'minItems'=>1,'maxItems'=>30);
         return array(
             array('wc_list_coupons','List coupons without customer email restrictions or personal usage data.',self::schema(array('page'=>$id)),true),
             array('wc_get_coupon','Read a coupon and its current fingerprint.',self::schema(array('id'=>$id),array('id')),true),
@@ -31,6 +32,8 @@ final class WP_MCP_Commerce {
             array('wc_request_existing_shipping_toggle','Stage enabling or disabling an existing registered shipping method, including third-party carriers. No carrier credentials or rates changed.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','instance_id','enabled','expected_sha256')),false),
             array('wc_list_payment_gateways','List payment gateway IDs, enablement and declared refund capability; never expose keys.',self::schema(array()),true),
             array('wc_request_gateway_toggle','Stage enabling or disabling an already-installed payment gateway, without changing credentials or gateway-specific settings.',self::schema(array('gateway_id'=>$txt,'enabled'=>$bool,'expected_sha256'=>$hash),array('gateway_id','enabled','expected_sha256')),false),
+            array('wc_quote_item_refund','Quote a merchandise return using original order line values and taxes, not current product prices. Read-only.',self::schema(array('id'=>$id,'items'=>$return_items,'restock'=>$bool),array('id','items','restock')),true),
+            array('wc_request_item_refund','Stage quoted merchandise refund; manual means already paid externally, gateway means not refunded externally and site opt-in. Restock only physically returned goods. Requires manager approval.',self::schema(array('id'=>$id,'items'=>$return_items,'restock'=>$bool,'items_physically_returned'=>$bool,'mode'=>array('type'=>'string','enum'=>array('manual','gateway')),'confirmed'=>array('type'=>'boolean','enum'=>array(true)),'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt),array('id','items','restock','items_physically_returned','mode','confirmed','amount','expected_sha256','reason')),false),
             array('wc_refund_status','Read paid-order totals and remaining recorded refundable amount.',self::schema(array('id'=>$id),array('id')),true),
             array('wc_request_manual_refund','Stage recording a manual refund already paid externally. Does NOT transfer money or call a gateway, does not restock.',self::schema(array('id'=>$id,'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt,'external_refund_confirmed'=>array('type'=>'boolean','enum'=>array(true))),array('id','amount','expected_sha256','reason','external_refund_confirmed')),false),
             array('wc_request_gateway_refund','Stage a real gateway refund; requires site opt-in, a supported gateway and separate browser approval. No automatic retry or restocking.',self::schema(array('id'=>$id,'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt,'confirm_not_refunded_externally'=>array('type'=>'boolean','enum'=>array(true))),array('id','amount','expected_sha256','reason','confirm_not_refunded_externally')),false),
@@ -134,6 +137,48 @@ final class WP_MCP_Commerce {
     private static function refund_data($o){
         $r=array('id'=>$o->get_id(),'currency'=>$o->get_currency(),'status'=>$o->get_status(),'paid'=>$o->get_date_paid()!==null,'payment_method'=>$o->get_payment_method(),'total'=>$o->get_total(),'refunded'=>$o->get_total_refunded(),'remaining'=>$o->get_remaining_refund_amount());
         $r['sha256']=self::hash(array($r,$o->get_transaction_id()));return $r;
+    }
+    private static function item_quote($a){
+        $o=self::order($a['id']);$state=self::refund_data($o);
+        if(!$state['paid']||!in_array($state['status'],array('processing','completed','on-hold'),true))throw new Exception('Paid eligible order required.');
+        // Prior amount-only refunds cannot be safely allocated to line items.
+        foreach($o->get_refunds() as $refund){
+            $allocated=0.0;
+            foreach($refund->get_items(array('line_item','shipping','fee')) as $item)$allocated+=abs((float)$item->get_total())+abs((float)$item->get_total_tax());
+            if(self::money($allocated)!==self::money($refund->get_amount()))throw new Exception('Previous unallocated refund requires manual reconciliation.');
+        }
+        $items=$o->get_items('line_item');$seen=array();$lines=array();$before=array();$total=0.0;
+        foreach($a['items'] as $selection){
+            $id=(int)$selection['item_id'];$qty=(int)$selection['quantity'];$item=$items[$id]??null;
+            if(!$item||isset($seen[$id])||$qty<1)throw new Exception('Invalid or duplicate order item.');$seen[$id]=true;
+            $original=(float)$item->get_quantity();
+            $remaining=$original+(float)$o->get_qty_refunded_for_item($id);
+            if($original!==floor($original)||$remaining!==floor($remaining)||$qty>$remaining||$remaining<=0)throw new Exception('Invalid return quantity.');
+            $amount_left=max(0,(float)$item->get_total()-(float)$o->get_total_refunded_for_item($id));
+            $ratio=$qty/$remaining;$line_amount=self::money($amount_left*$ratio);$taxes=array();
+            $t=$item->get_taxes();
+            foreach($t['total']??array() as $rate=>$value){
+                $left=max(0,(float)$value-(float)$o->get_tax_refunded_for_item($id,(int)$rate));
+                $taxes[$rate]=self::money($left*$ratio);
+            }
+            $product=$item->get_product();$reduced=(float)$item->get_meta('_reduced_stock',true);
+            if($a['restock']&&(!$product||!$product->managing_stock()||$reduced<$qty||$product->is_virtual()||$product->is_downloadable()))throw new Exception('Selected item is not eligible for physical restock.');
+            $before[$id]=array('reduced'=>$reduced,'restocked'=>(float)$item->get_meta('_restock_refunded_items',true),'product_id'=>$product?$product->get_id():null);
+            $lines[$id]=array('qty'=>$qty,'refund_total'=>$line_amount,'refund_tax'=>$taxes);
+            $total+=(float)$line_amount+array_sum(array_map('floatval',$taxes));
+        }
+        ksort($lines);ksort($before);$amount=self::money($total);
+        if((float)$amount<=0||(float)$amount>(float)$state['remaining'])throw new Exception('Quoted refund exceeds balance or is zero.');
+        return array('id'=>$o->get_id(),'currency'=>$state['currency'],'amount'=>$amount,'line_items'=>$lines,'restock'=>$a['restock'],'sha256'=>self::hash(array($state,$lines,$before,$a['restock'])),'order_sha256'=>$state['sha256'],'stock_before'=>$before);
+    }
+    private static function item_refund_plan($a){
+        $q=self::item_quote($a);
+        if(!hash_equals($q['sha256'],$a['expected_sha256'])||$q['amount']!==self::money($a['amount']))throw new Exception('Refund quote changed; quote again.');
+        if(($a['confirmed']??false)!==true||($a['restock']&&!$a['items_physically_returned']))throw new Exception('Refund confirmation and physical return confirmation required.');
+        $gateway=$a['mode']==='gateway';
+        $base=array_merge($a,array('expected_sha256'=>$q['order_sha256'],'external_refund_confirmed'=>!$gateway,'confirm_not_refunded_externally'=>$gateway));
+        self::validate_refund($base,$gateway);
+        return $q;
     }
     private static function validate_refund($a,$gateway=false){
         $o=self::order($a['id']);$r=self::refund_data($o);
@@ -378,21 +423,32 @@ final class WP_MCP_Commerce {
             $actual=$g->get_option('enabled')==='yes';if($actual!==$a['enabled'])throw new Exception('Gateway update verification failed.');
             return array('id'=>$g->id,'enabled'=>$actual,'note'=>'Credentials not changed; checkout must be tested separately.');
         }
-        if(in_array($n,array('wc_request_manual_refund','wc_request_gateway_refund'),true)){
-            $gateway=$n==='wc_request_gateway_refund';
+        if(in_array($n,array('wc_request_manual_refund','wc_request_gateway_refund','wc_request_item_refund'),true)){
+            $itemized=$n==='wc_request_item_refund';$gateway=$n==='wc_request_gateway_refund'||($itemized&&$a['mode']==='gateway');
             $guard='wp_mcp_refund_order_'.$a['id'];
-            if(!$write){if(get_option($guard,false)!==false)throw new Exception('Previous refund requires reconciliation; review in WooCommerce.');self::validate_refund($a,$gateway);return;}
+            if(!$write){if(get_option($guard,false)!==false)throw new Exception('Previous refund requires reconciliation; review in WooCommerce.');if($itemized)self::item_refund_plan($a);else self::validate_refund($a,$gateway);return;}
             if(!add_option($guard,time(),'',false))throw new Exception('Another refund is executing or needs reconciliation.');
             $attempted=false;$success=false;
             try{
-                list($o,$amount)=self::validate_refund($a,$gateway);
+                $quote=$itemized?self::item_refund_plan($a):null;
+                if($itemized){$o=self::order($a['id']);$amount=$quote['amount'];}
+                else list($o,$amount)=self::validate_refund($a,$gateway);
                 $attempted=true;
-                $refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field($a['reason']),'refund_payment'=>$gateway,'restock_items'=>false));
+                $refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field($a['reason']),'refund_payment'=>$gateway,'restock_items'=>$itemized&&$a['restock'],'line_items'=>$itemized?$quote['line_items']:array()));
                 if(is_wp_error($refund))throw new Exception($refund->get_error_message());
                 if(!$refund||!$refund->get_id())throw new Exception('Refund record missing.');
                 if($gateway&&!$refund->get_refunded_payment())throw new Exception('Gateway refund not confirmed.');
+                $restock_verified=null;
+                if($itemized&&$a['restock']){
+                    $fresh=wc_get_order($o->get_id());$fresh_items=$fresh->get_items('line_item');$restock_verified=true;
+                    foreach($quote['line_items'] as $id=>$line){
+                        $item=$fresh_items[$id]??null;
+                        if(!$item||(float)$item->get_meta('_restock_refunded_items',true)!==$quote['stock_before'][$id]['restocked']+(float)$line['qty'])$restock_verified=false;
+                    }
+                    if(!$restock_verified)throw new Exception('Refund recorded but stock restoration could not be verified; reconcile manually.');
+                }
                 $success=true;
-                return array('refund_id'=>$refund->get_id(),'recorded_amount'=>$refund->get_amount(),'money_transferred'=>$gateway,'stock_changed_by_refund_request'=>false,'order'=>self::refund_data(wc_get_order($o->get_id())),'note'=>$gateway?'Gateway reported success; verify processor settlement separately.':'Recorded external refund only.');
+                return array('refund_id'=>$refund->get_id(),'recorded_amount'=>$refund->get_amount(),'money_transferred'=>$gateway,'stock_changed_by_refund_request'=>$restock_verified===true,'restock_verified'=>$restock_verified,'order'=>self::refund_data(wc_get_order($o->get_id())),'note'=>$gateway?'Gateway reported success; verify processor settlement separately.':'Recorded external refund only.');
             }finally{
                 // Keep guard on uncertain failure. No automated retry; reconcile
                 // gateway and WooCommerce records before a human clears the guard.
@@ -413,6 +469,7 @@ final class WP_MCP_Commerce {
             case 'wc_list_shipping_zones':return self::zones();
             case 'wc_get_gateway_public_settings':return self::public_gateway($a['gateway_id'])[1];
             case 'wc_list_payment_gateways':return array_values(array_map(array(__CLASS__,'gateway_data'),self::gateways()));
+            case 'wc_quote_item_refund':return self::item_quote($a);
             case 'wc_refund_status':return self::refund_data(self::order($a['id']));
             case 'wc_get_commerce_proposal':return self::summary(self::load($a['proposal_id']));
             default:if(strpos($n,'wc_request_')===0)return self::stage($n,$a);throw new Exception('Unknown operation.');
@@ -423,6 +480,7 @@ final class WP_MCP_Commerce {
         try{$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');$s=self::summary($r);}catch(Throwable $e){echo '<div class="wrap">Open the proposal review link.</div>';return;}
         echo '<div class="wrap" dir="rtl"><h1>تأیید عملیات فروشگاه</h1><p>وضعیت: '.esc_html($s['state']).'</p><pre dir="ltr">'.esc_html(wp_json_encode(array('operation'=>$r['kind'],'arguments'=>$r['args']),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if($r['kind']==='wc_request_manual_refund')echo '<p>این عملیات فقط ثبت بازپرداختی است که قبلاً خارج از ووکامرس انجام شده. هیچ مبلغی انتقال داده نمی‌شود.</p>';
+        if($r['kind']==='wc_request_item_refund')echo '<p>مرجوعی اقلام: مبلغ محاسبه‌شده، وضعیت بازپرداخت قبلی و تحویل فیزیکی کالا را بررسی کنید. حالت gateway درخواست واقعی به درگاه می‌فرستد؛ حالت manual فقط ثبت مبلغی است که قبلاً برگشته است.</p>';
         if($r['kind']==='wc_request_gateway_refund')echo '<p>توجه: این عملیات درخواست واقعی بازپرداخت وجه به درگاه پرداخت ارسال می‌کند. ابتدا مبلغ، تراکنش و بازپرداخت‌های قبلی را بررسی کنید. در صورت خطای نامشخص تکرار نکنید.</p>';
         if($s['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_commerce_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_commerce_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید</button> <button class="button" name="decision" value="deny">رد</button></form>';}
         echo '</div>';
