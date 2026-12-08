@@ -85,6 +85,17 @@ wc_mcp_assert($cod!==null,'Native COD gateway discovered');
 $proposal=commerce_tool('wc_request_gateway_toggle',array('gateway_id'=>'cod','enabled'=>!$cod['enabled'],'expected_sha256'=>$cod['sha256']));
 $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
 wc_mcp_assert($approved['state']==='applied'&&$approved['result']['enabled']!==$cod['enabled'],'Gateway toggle approved');
+$settings=commerce_tool('wc_get_gateway_public_settings',array('gateway_id'=>'cod'));
+$proposal=commerce_tool('wc_request_gateway_public_settings',array('gateway_id'=>'cod','expected_sha256'=>$settings['sha256'],'title'=>'MCP payment title','description'=>'Payment at delivery'));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['fields']['title']==='MCP payment title','Gateway public settings approved: '.wp_json_encode($approved['result']));
+$zones=commerce_tool('wc_list_shipping_zones');$method=null;
+foreach($zones as $z)if($z['id']===$zone->get_id())foreach($z['methods'] as $m)if($m['method']==='flat_rate')$method=$m;
+wc_mcp_assert($method!==null,'Existing method discovered');
+$proposal=commerce_tool('wc_request_existing_shipping_toggle',array('zone_id'=>$zone->get_id(),'instance_id'=>$method['instance_id'],'expected_sha256'=>$method['sha256'],'enabled'=>true));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['enabled'],'Existing carrier toggle verified');
+
 $o=wc_create_order();$o->set_currency(get_woocommerce_currency());$o->set_total('100');$o->set_date_paid(time());$o->set_status('processing');$o->save();
 $state=commerce_tool('wc_refund_status',array('id'=>$o->get_id()));
 $proposal=commerce_tool('wc_request_manual_refund',array('id'=>$o->get_id(),'amount'=>'20','expected_sha256'=>$state['sha256'],'reason'=>'Disposable test record','external_refund_confirmed'=>true));
@@ -100,6 +111,42 @@ wc_mcp_assert($blocked,'Gateway refund disabled by default');
 $today=wp_date('Y-m-d');$report=commerce_tool('wc_sales_report',array('from'=>$today,'to'=>$today));
 $g=$report['currencies'][get_woocommerce_currency()];
 wc_mcp_assert((float)$g['order_total']>=100&&(float)$g['refund_total']>=20,'Sales and recorded refunds report');
+$expense=array('date'=>$today,'currency'=>get_woocommerce_currency(),'amount'=>'12.50','category'=>'packaging','label'=>'Test packaging','reference'=>'MCP-EXP-001');
+$proposal=commerce_tool('wc_request_expense_record',$expense);
+$ledger=commerce_tool('wc_list_expenses',array('from'=>$today,'to'=>$today));
+wc_mcp_assert(count($ledger['entries'])===0,'Expense not recorded before approval');
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['state']==='recorded','Expense record approved');
+$entry=$approved['result'];
+$ledger=commerce_tool('wc_list_expenses',array('from'=>$today,'to'=>$today));
+wc_mcp_assert((float)$ledger['active_totals'][get_woocommerce_currency()]===12.5,'Expense total readback');
+$report=commerce_tool('wc_financial_overview',array('from'=>$today,'to'=>$today,'expenses_complete'=>true));
+wc_mcp_assert($report['currencies'][get_woocommerce_currency()]['cohort_operating_result_estimate']===null,'Incomplete costs or refund prevents misleading profit');
+$proposal=commerce_tool('wc_request_expense_void',array('date'=>$today,'expense_id'=>$entry['id'],'expected_sha256'=>$entry['sha256'],'reason'=>'Test correction'));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+$ledger=commerce_tool('wc_list_expenses',array('from'=>$today,'to'=>$today));
+wc_mcp_assert($approved['state']==='applied'&&count($ledger['entries'])===1&&$ledger['entries'][0]['state']==='voided'&&empty($ledger['active_totals']),'Expense correction preserves original record');
+// Refund fixture: manually reduced stock and a historical order price, no gateway calls.
+$product=new WC_Product_Simple();$product->set_name('MCP refund fixture');$product->set_status('publish');$product->set_regular_price('99');$product->set_manage_stock(true);$product->set_stock_quantity(8);$product->save();
+$return_order=wc_create_order();
+$line_id=$return_order->add_product($product,2,array('subtotal'=>60,'total'=>60));
+$return_order->calculate_totals();$return_order->set_date_paid(time());$return_order->set_status('processing');$return_order->save();
+// Normalize fixture to exactly 8 in stock and record the actual reduction of 2.
+$product=wc_get_product($product->get_id());$product->set_stock_quantity(8);$product->save();
+$item=wc_get_order($return_order->get_id())->get_item($line_id);$item->update_meta_data('_reduced_stock',2);$item->save();
+$selection=array(array('item_id'=>$line_id,'quantity'=>1));
+$quote=commerce_tool('wc_quote_item_refund',array('id'=>$return_order->get_id(),'items'=>$selection,'restock'=>true));
+wc_mcp_assert((float)$quote['amount']===30.0,'Item refund uses original order price, not current product price');
+$args=array('id'=>$return_order->get_id(),'items'=>$selection,'restock'=>true,'items_physically_returned'=>true,'mode'=>'manual','confirmed'=>true,'amount'=>$quote['amount'],'expected_sha256'=>$quote['sha256'],'reason'=>'Disposable return fixture');
+$proposal=commerce_tool('wc_request_item_refund',$args);
+wc_mcp_assert((float)wc_get_order($return_order->get_id())->get_total_refunded()===0.0&&(int)wc_get_product($product->get_id())->get_stock_quantity()===8,'Return does not refund or restock before approval');
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['restock_verified']===true&&(int)wc_get_product($product->get_id())->get_stock_quantity()===9,'Item refund and physical restock verified: '.wp_json_encode($approved['result']));
+$quote2=commerce_tool('wc_quote_item_refund',array('id'=>$return_order->get_id(),'items'=>$selection,'restock'=>true));
+wc_mcp_assert((float)$quote2['amount']===30.0,'Remaining partial quantity quoted correctly');
+$blocked=false;try{commerce_tool('wc_request_item_refund',$args);}catch(Exception $e){$blocked=true;}
+wc_mcp_assert($blocked,'Stale item refund quote rejected');
+
 // Turn on the native cost feature only in this disposable install.
 update_option('woocommerce_feature_cost_of_goods_sold_enabled','yes');
 $controller='\Automattic\WooCommerce\Internal\CostOfGoodsSold\CostOfGoodsSoldController';
