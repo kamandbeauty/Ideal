@@ -1,0 +1,215 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Bounded commerce administration; financial and checkout changes require browser approval. */
+final class WP_MCP_Commerce {
+    private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
+    public static function definitions(){
+        if(!function_exists('wc_get_order'))return array();
+        $id=array('type'=>'integer','minimum'=>1);$txt=array('type'=>'string','maxLength'=>180);
+        $money=array('type'=>'string','pattern'=>'^[0-9]{1,14}(\.[0-9]{1,6})?$');$hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');
+        $date=array('type'=>'string','pattern'=>'^\d{4}-\d{2}-\d{2}$');$bool=array('type'=>'boolean');$ids=array('type'=>'array','items'=>$id,'maxItems'=>50,'uniqueItems'=>true);
+        $coupon=array('code'=>array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,60}$'),'discount_type'=>array('type'=>'string','enum'=>array('percent','fixed_cart','fixed_product')),'amount'=>$money,'usage_limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>1000000),'individual_use'=>$bool,'minimum_amount'=>$money,'product_ids'=>$ids,'exclude_sale_items'=>$bool,'expires_on'=>$date);
+        return array(
+            array('wc_list_coupons','List coupons without customer email restrictions or personal usage data.',self::schema(array('page'=>$id)),true),
+            array('wc_get_coupon','Read a coupon and its current fingerprint.',self::schema(array('id'=>$id),array('id')),true),
+            array('wc_request_coupon_create','Stage a new coupon for manager approval; coupon is not created until approval.',self::schema($coupon,array('code','discount_type','amount','usage_limit')),false),
+            array('wc_request_coupon_update','Stage selected changes to a coupon for approval.',self::schema(array_merge(array('id'=>$id,'expected_sha256'=>$hash),array_diff_key($coupon,array('code'=>true))),array('id','expected_sha256')),false),
+            array('wc_sales_report','Report bounded paid-order cohort totals by currency, refunds and recorded merchandise costs when available. Not net accounting profit.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
+            array('wc_list_shipping_zones','Read shipping zones and method instances, enabled state and simple flat-rate cost; no credentials.',self::schema(array()),true),
+            array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup')),'title'=>$txt,'cost'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
+            array('wc_list_payment_gateways','List payment gateway IDs, enablement and declared refund capability; never expose keys.',self::schema(array()),true),
+            array('wc_request_gateway_toggle','Stage enabling or disabling an already-installed payment gateway, without changing credentials or gateway-specific settings.',self::schema(array('gateway_id'=>$txt,'enabled'=>$bool,'expected_sha256'=>$hash),array('gateway_id','enabled','expected_sha256')),false),
+            array('wc_refund_status','Read paid-order totals and remaining recorded refundable amount.',self::schema(array('id'=>$id),array('id')),true),
+            array('wc_request_manual_refund','Stage recording a manual refund already paid externally. Does NOT transfer money or call a gateway, does not restock.',self::schema(array('id'=>$id,'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt,'external_refund_confirmed'=>array('type'=>'boolean','enum'=>array(true))),array('id','amount','expected_sha256','reason','external_refund_confirmed')),false),
+            array('wc_get_commerce_proposal','Read your commerce proposal and browser approval link.',self::schema(array('proposal_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$')),array('proposal_id')),true)
+        );
+    }
+    public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
+    public static function boot(){add_action('admin_menu',array(__CLASS__,'menu'));add_action('admin_post_wp_mcp_commerce_review',array(__CLASS__,'review'));add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
+    private static function cap($c){if(!current_user_can($c))throw new Exception('Permission denied.');}
+    private static function hash($data){return hash('sha256',wp_json_encode($data));}
+    private static function money($v){return wc_format_decimal($v,wc_get_price_decimals());}
+    private static function date($v){$d=DateTimeImmutable::createFromFormat('!Y-m-d',$v,wp_timezone());if(!$d||$d->format('Y-m-d')!==$v)throw new Exception('Invalid date.');return $d;}
+    private static function coupon($id){
+        $c=new WC_Coupon($id);if(!$c->get_id()||get_post_status($id)==='trash')throw new Exception('Coupon not found.');return $c;
+    }
+    private static function coupon_data($c){
+        $e=$c->get_date_expires();
+        $r=array('id'=>$c->get_id(),'code'=>$c->get_code(),'discount_type'=>$c->get_discount_type(),'amount'=>$c->get_amount(),'usage_limit'=>$c->get_usage_limit(),'usage_count'=>$c->get_usage_count(),'individual_use'=>$c->get_individual_use(),'minimum_amount'=>$c->get_minimum_amount(),'product_ids'=>$c->get_product_ids(),'exclude_sale_items'=>$c->get_exclude_sale_items(),'expires_on'=>$e?$e->date('Y-m-d'):null);
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function coupon_patch($c,$a){
+        foreach(array('discount_type','individual_use','exclude_sale_items','usage_limit') as $k)if(array_key_exists($k,$a))$c->{'set_'.$k}($a[$k]);
+        foreach(array('amount','minimum_amount') as $k)if(isset($a[$k]))$c->{'set_'.$k}(self::money($a[$k]));
+        if(isset($a['product_ids'])){foreach($a['product_ids'] as $id){$p=wc_get_product($id);if(!$p||$p->get_status()!=='publish')throw new Exception('Coupon product must be published.');}$c->set_product_ids($a['product_ids']);}
+        if(isset($a['expires_on'])){$d=self::date($a['expires_on'])->setTime(23,59,59);if($d->getTimestamp()<=time())throw new Exception('Expiry must be future.');$c->set_date_expires($d->getTimestamp());}
+        if((float)$c->get_amount()<=0||($c->get_discount_type()==='percent'&&(float)$c->get_amount()>100))throw new Exception('Invalid discount amount.');
+        if($c->get_usage_limit()&&$c->get_usage_limit()<$c->get_usage_count())throw new Exception('Usage limit below recorded usage.');
+        return $c;
+    }
+    private static function zones(){
+        $out=array();$zones=WC_Shipping_Zones::get_zones();$zones[]=array('zone_id'=>0);
+        foreach($zones as $z){
+            $zone=new WC_Shipping_Zone((int)$z['zone_id']);$methods=array();
+            foreach($zone->get_shipping_methods(false) as $m)$methods[]=self::method_data($m);
+            $out[]=array('id'=>$zone->get_id(),'name'=>$zone->get_zone_name(),'methods'=>$methods);
+        }return $out;
+    }
+    private static function method_data($m){
+        $r=array('instance_id'=>(int)$m->instance_id,'method'=>$m->id,'title'=>wp_strip_all_tags($m->get_title()),'enabled'=>$m->enabled==='yes');
+        if(in_array($m->id,array('flat_rate','local_pickup'),true))$r['cost']=$m->get_option('cost','');
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function zone($id){$z=new WC_Shipping_Zone($id);if((int)$z->get_id()!==(int)$id)throw new Exception('Shipping zone not found.');return $z;}
+    private static function method($z,$id){foreach($z->get_shipping_methods(false) as $m)if((int)$m->instance_id===(int)$id)return $m;throw new Exception('Shipping method not found in zone.');}
+    private static function gateways(){return WC()->payment_gateways()->payment_gateways();}
+    private static function gateway_data($g){
+        $r=array('id'=>$g->id,'title'=>wp_strip_all_tags($g->get_title()),'enabled'=>$g->enabled==='yes','supports_refunds'=>$g->supports('refunds'));
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function order($id){
+        self::cap('edit_shop_orders');self::cap('edit_others_shop_orders');
+        $o=wc_get_order($id);if(!$o||$o->get_type()!=='shop_order')throw new Exception('Order unavailable.');return $o;
+    }
+    private static function refund_data($o){
+        $r=array('id'=>$o->get_id(),'currency'=>$o->get_currency(),'status'=>$o->get_status(),'paid'=>$o->get_date_paid()!==null,'total'=>$o->get_total(),'refunded'=>$o->get_total_refunded(),'remaining'=>$o->get_remaining_refund_amount());
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function validate_refund($a){
+        $o=self::order($a['id']);$r=self::refund_data($o);
+        if(!hash_equals($r['sha256'],$a['expected_sha256'])||!$r['paid']||!in_array($r['status'],array('processing','completed','on-hold'),true))throw new Exception('Order changed or not eligible for refund.');
+        if(($a['external_refund_confirmed']??false)!==true)throw new Exception('Confirm money was already returned outside WooCommerce.');
+        $amount=self::money($a['amount']);if((float)$amount<=0||(float)$amount>(float)$r['remaining'])throw new Exception('Refund exceeds remaining amount.');
+        return array($o,$amount);
+    }
+    private static function report($a){
+        self::cap('view_woocommerce_reports');
+        $from=self::date($a['from']);$to=self::date($a['to']);
+        if($to<$from||$from->diff($to)->days>30)throw new Exception('Report range maximum 31 calendar days.');
+        // Created-in-range paid-order cohort. Refunds recorded through today,
+        // not cashflow by refund date. Never mix currencies.
+        $q=array('type'=>'shop_order','date_created'=>$from->getTimestamp().'...'.$to->setTime(23,59,59)->getTimestamp(),'limit'=>100,'page'=>1,'paginate'=>true,'status'=>array_keys(wc_get_order_statuses()));
+        $first=wc_get_orders($q);if($first->total>2000)throw new Exception('More than 2000 orders; use shorter ranges.');
+        $groups=array();$unpaid=0;
+        for($page=1;$page<=max(1,$first->max_num_pages);$page++){
+            $q['page']=$page;$set=$page===1?$first:wc_get_orders($q);
+            foreach($set->orders as $o){
+                if(!$o->get_date_paid()){$unpaid++;continue;}
+                $cur=$o->get_currency();
+                if(!isset($groups[$cur]))$groups[$cur]=array('paid_orders'=>0,'order_total'=>0.0,'refund_total'=>0.0,'merchandise_after_discount'=>0.0,'shipping'=>0.0,'tax'=>0.0,'cogs_covered_orders'=>0,'covered_merchandise'=>0.0,'recorded_cogs'=>0.0);
+                $g=&$groups[$cur];$g['paid_orders']++;$g['order_total']+=(float)$o->get_total();$g['refund_total']+=(float)$o->get_total_refunded();$g['shipping']+=(float)$o->get_shipping_total();$g['tax']+=(float)$o->get_total_tax();
+                $merch=0.0;foreach($o->get_items('line_item') as $item)$merch+=(float)$item->get_total();$g['merchandise_after_discount']+=$merch;
+                // Conservative coverage: only positive stored native COGS and
+                // no recorded refund. Do not recalculate with today's product costs.
+                if(is_callable(array($o,'get_cogs_total_value'))&&(float)$o->get_total_refunded()===0.0&&($cost=(float)$o->get_cogs_total_value())>0){$g['cogs_covered_orders']++;$g['covered_merchandise']+=$merch;$g['recorded_cogs']+=$cost;}
+                unset($g);
+            }
+        }
+        foreach($groups as &$g){
+            $g['net_order_total_after_refunds']=$g['order_total']-$g['refund_total'];
+            $g['covered_merchandise_margin']=$g['cogs_covered_orders']?$g['covered_merchandise']-$g['recorded_cogs']:null;
+            foreach($g as $k=>$v)if(is_float($v))$g[$k]=number_format($v,6,'.','');
+        }unset($g);
+        return array('from'=>$a['from'],'to'=>$a['to'],'timezone'=>wp_timezone_string(),'basis'=>'paid orders created in range; all recorded refunds as of report time; per currency','unpaid_excluded'=>$unpaid,'currencies'=>$groups,'profit_limit'=>'Partial merchandise margin only for orders with positive recorded native COGS and no refunds; incomplete cost data, taxes, fees, shipping, overhead and payouts are not net profit.');
+    }
+    private static function key($id){return 'wp_mcp_commerce_'.$id;}
+    private static function load($id){
+        if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal.');
+        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');return $r;
+    }
+    private static function summary($r){return array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$r['id']),'result'=>$r['result']??null);}
+    private static function stage($n,$a){
+        self::cap('manage_options');
+        // Validate on staging and again at approval; never perform a write here.
+        self::apply($n,$a,false);
+        $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'args'=>$a,'expires'=>time()+1800,'state'=>'pending');
+        if(!add_option(self::key($id),$r,'',false))throw new Exception('Cannot save proposal.');return self::summary($r);
+    }
+    private static function apply($n,$a,$write){
+        self::cap('manage_woocommerce');self::cap('manage_options');
+        if(in_array($n,array('wc_request_coupon_create','wc_request_coupon_update'),true)){
+            self::cap('edit_shop_coupons');self::cap('publish_shop_coupons');
+            if($n==='wc_request_coupon_create'){
+                if(wc_get_coupon_id_by_code($a['code']))throw new Exception('Coupon code already exists.');$c=new WC_Coupon();$c->set_code($a['code']);
+            }else{
+                $c=self::coupon($a['id']);if(!current_user_can('edit_post',$c->get_id())||!hash_equals(self::coupon_data($c)['sha256'],$a['expected_sha256']))throw new Exception('Coupon changed or access denied.');
+            }
+            self::coupon_patch($c,$a);if(!$write)return;
+            $id=$c->save();return self::coupon_data(self::coupon($id));
+        }
+        if($n==='wc_request_shipping_method'){
+            $z=self::zone($a['zone_id']);$m=null;
+            if(isset($a['instance_id'])){
+                $m=self::method($z,$a['instance_id']);if($m->id!==$a['method']||empty($a['expected_sha256'])||!hash_equals(self::method_data($m)['sha256'],$a['expected_sha256']))throw new Exception('Shipping method changed.');
+            }elseif(!isset($a['cost'],$a['title']))throw new Exception('New method requires cost and title.');
+            if(!$write)return;
+            $new=!$m;
+            if($new){$iid=$z->add_shipping_method($a['method']);if(!$iid)throw new Exception('Could not create method.');$m=self::method(self::zone($a['zone_id']),$iid);}
+            $option=$m->get_instance_option_key();$settings=get_option($option,array());if(!is_array($settings))throw new Exception('Unsupported method settings.');
+            if(isset($a['cost']))$settings['cost']=self::money($a['cost']);if(isset($a['title']))$settings['title']=sanitize_text_field($a['title']);
+            update_option($option,$settings);
+            // Zone enablement is stored in the native zone data store.
+            $store=WC_Data_Store::load('shipping-zone');$store->update_shipping_method((int)$m->instance_id,'is_enabled',$a['enabled']?1:0);
+            WC_Cache_Helper::get_transient_version('shipping',true);
+            return self::method_data(self::method(self::zone($a['zone_id']),$m->instance_id));
+        }
+        if($n==='wc_request_gateway_toggle'){
+            $gs=self::gateways();$g=$gs[$a['gateway_id']]??null;
+            if(!$g||!hash_equals(self::gateway_data($g)['sha256'],$a['expected_sha256']))throw new Exception('Gateway changed.');
+            if(!$write)return;
+            $g->update_option('enabled',$a['enabled']?'yes':'no');
+            $actual=$g->get_option('enabled')==='yes';if($actual!==$a['enabled'])throw new Exception('Gateway update verification failed.');
+            return array('id'=>$g->id,'enabled'=>$actual,'note'=>'Credentials not changed; checkout must be tested separately.');
+        }
+        if($n==='wc_request_manual_refund'){
+            list($o,$amount)=self::validate_refund($a);if(!$write)return;
+            $refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field($a['reason']),'refund_payment'=>false,'restock_items'=>false));
+            if(is_wp_error($refund))throw new Exception($refund->get_error_message());
+            return array('refund_id'=>$refund->get_id(),'recorded_amount'=>$refund->get_amount(),'money_transferred'=>false,'stock_changed_by_refund_request'=>false,'order'=>self::refund_data(wc_get_order($o->get_id())));
+        }
+        throw new Exception('Unknown commerce proposal.');
+    }
+    public static function dispatch($n,$a){
+        self::cap('manage_woocommerce');
+        switch($n){
+            case 'wc_list_coupons':self::cap('edit_shop_coupons');$q=get_posts(array('post_type'=>'shop_coupon','post_status'=>array('publish','draft','pending','private'),'posts_per_page'=>50,'paged'=>min(10000,$a['page']??1),'fields'=>'ids'));$out=array();foreach($q as $id)if(current_user_can('edit_post',$id))$out[]=self::coupon_data(self::coupon($id));return $out;
+            case 'wc_get_coupon':self::cap('edit_shop_coupons');if(!current_user_can('edit_post',$a['id']))throw new Exception('Permission denied.');return self::coupon_data(self::coupon($a['id']));
+            case 'wc_sales_report':return self::report($a);
+            case 'wc_list_shipping_zones':return self::zones();
+            case 'wc_list_payment_gateways':return array_values(array_map(array(__CLASS__,'gateway_data'),self::gateways()));
+            case 'wc_refund_status':return self::refund_data(self::order($a['id']));
+            case 'wc_get_commerce_proposal':return self::summary(self::load($a['proposal_id']));
+            default:if(strpos($n,'wc_request_')===0)return self::stage($n,$a);throw new Exception('Unknown operation.');
+        }
+    }
+    public static function menu(){add_options_page('MCP Commerce','MCP عملیات فروشگاه','manage_options','wp-mcp-commerce',array(__CLASS__,'page'));}
+    public static function page(){
+        try{$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');$s=self::summary($r);}catch(Throwable $e){echo '<div class="wrap">Open the proposal review link.</div>';return;}
+        echo '<div class="wrap" dir="rtl"><h1>تأیید عملیات فروشگاه</h1><p>وضعیت: '.esc_html($s['state']).'</p><pre dir="ltr">'.esc_html(wp_json_encode(array('operation'=>$r['kind'],'arguments'=>$r['args']),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
+        if($r['kind']==='wc_request_manual_refund')echo '<p>این عملیات فقط ثبت بازپرداختی است که قبلاً خارج از ووکامرس انجام شده. هیچ مبلغی انتقال داده نمی‌شود.</p>';
+        if($s['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_commerce_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_commerce_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید</button> <button class="button" name="decision" value="deny">رد</button></form>';}
+        echo '</div>';
+    }
+    private static function decide($id,$decision){
+        self::cap('manage_options');self::cap('manage_woocommerce');$r=self::load($id);
+        $lock=self::key($id).'_lock';if(!add_option($lock,time(),'',false))throw new Exception('Proposal busy or already attempted.');
+        try{
+            $r=self::load($id);if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
+            if($decision==='deny'){$r['state']='denied';update_option(self::key($id),$r,false);return self::summary($r);}
+            if($decision!=='approve')throw new Exception('Invalid decision.');
+            // Persist executing before effects. No automatic replay after crash.
+            $r['state']='executing';if(!update_option(self::key($id),$r,false))throw new Exception('Could not lock proposal state.');
+            try{$r['result']=self::apply($r['kind'],$r['args'],true);$r['state']='applied';}
+            catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>$e->getMessage(),'note'=>'An effect may have occurred; inspect before retry.');}
+            update_option(self::key($id),$r,false);return self::summary($r);
+        }finally{delete_option($lock);}
+    }
+    public static function review(){
+        try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_commerce_'.$id);self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$id));exit;}
+        catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+    }
+    public static function cleanup(){
+        global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
+        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&($r['state']??'')!=='executing')delete_option($k);}
+    }
+}
