@@ -19,6 +19,7 @@ final class WP_MCP_Operation_Review {
         switch($kind){
             case 'rest_write':case 'ability_write':return WP_MCP_Integrations::review_operation($kind,$args,$write);
             case 'plugin_install':case 'plugin_update':return WP_MCP_Plugin_Packages::review_operation($kind,$args,$write);
+            case 'site_settings':case 'menu_layout':case 'menu_add':case 'menu_remove':case 'menu_rename':case 'menu_assignment':case 'cache_purge':return WP_MCP_Site_Settings::review_operation($kind,$args,$write);
             default:throw new Exception('Unknown operation.');
         }
     }

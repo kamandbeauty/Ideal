@@ -84,10 +84,14 @@ final class WP_MCP_Admin_Tools {
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time())wp_die('Approval unavailable.');
         // Use an atomic unique option lock to prevent duplicate execution.
         $lock=$key.'_lock';if(!add_option($lock,time(),'',false))wp_die('Already processing.');
+        // Re-read under the lock: a prior reviewer might have completed
+        // between the initial read and acquisition of the lock.
+        $r=get_option($key);
+        if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time()){delete_option($lock);wp_die('Approval unavailable.');}
         $r['state']='denied';
         try{
             if(($_POST['decision']??'')==='approve'){
-                $r['state']='executing';update_option($key,$r,false);
+                $r['state']='executing';if(!update_option($key,$r,false))throw new Exception('Could not persist execution state.');
                 $a=$r['args'];
                 if($r['type']==='restore'){
                     self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');

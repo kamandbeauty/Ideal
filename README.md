@@ -110,7 +110,6 @@ Set WP_MCP_PAGESPEED_KEY to a Google PageSpeed API key in wp-config.php. wp_page
 
 - wp_generate_block_theme creates a native WordPress block-theme ZIP proposal from validated design tokens. Includes theme.json, index, single, page, header and footer. Administrator downloads and installs manually on staging. No arbitrary PHP generation or automatic activation.
 - wp_create_elementor_theme_part creates a draft header/footer using the registered Elementor Pro document type, when compatible; display conditions are assigned manually. wp_create_wpbakery_page generates native rows/columns and supported elements when WPBakery is active. Both require live integration tests with the respective commercial plugins. Divi/Bricks and other builder write adapters are not implemented.
-- Set allow_approval_requests=true on an explicitly configured fleet site to submit up to five remote plugin-action requests. Each request must be approved by the same remote WordPress administrator account in that site's browser; no direct remote plugin writes. Individual results are returned.
 - Host-operated encrypted backup and integrity-check scripts are in ops/ (see ops/README.md). These are not remote MCP tools, and restoration is manual on staging. No actual backup of a user site was performed.
 
 ### OAuth replay protection and media tests
@@ -180,3 +179,7 @@ Private theme workspaces now support literal source search (up to 100 matches), 
 ### Read-only deployment preflight and tested packages
 
 After installation on an authorized HTTPS staging site, enable the restricted CIMD mode and run `python3 ops/check-mcp.py https://YOUR-DOMAIN/wp-json/wp-mcp/v1/mcp`. Add `--bearer` only if you already have a valid short-lived OAuth access token; the token is entered privately, not passed on the command line. The script checks real HTTPS metadata and MCP discovery, no redirects and optional `wp_site_info`. It never writes to the site, performs OAuth consent or imports a real ChatGPT file. CI tests the script with synthetic responses. The integration workflow uploads the installation ZIP and SHA-256 file only after all steps in the corresponding WordPress version job succeed. Check both jobs before choosing a package. Stable publication still requires a genuine authorized ChatGPT connection test and staging review.
+
+### Site settings, classic menus and cache
+
+New reviewed site-setting changes include title, tagline, static homepage and posts-page selection and posts per page; the old page is never deleted. Classic menu tools support complete reorder and hierarchy changes, item labels, public page/product/term or explicit HTTP(S) links, leaf removal, menu rename, and location assignment. The manager must confirm each proposal; state hashes and MCP locks prevent stale sequential edits, not simultaneous external WordPress edits. Block-navigation and proprietary header builders are not modified. Cache adapters support WordPress post-cache invalidation, WP Rocket domain cache, LiteSpeed purge hook and Elementor generated-files cache when installed. Cache invocation is not proof of CDN/browser eviction. No global persistent object-cache flush.
