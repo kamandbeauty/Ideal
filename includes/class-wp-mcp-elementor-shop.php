@@ -59,6 +59,11 @@ final class WP_MCP_Elementor_Shop {
             if(preg_match('/woodmart|^wd[_-]/i',$key))$found[]=array('name'=>$key,'title'=>wp_strip_all_tags($w->get_title()));
             if(count($found)>=100)break;
         }
-        return array('active_theme'=>$theme->get('Name'),'woodmart_detected'=>$woodmart,'woodmart_widgets'=>$found,'write_mode'=>'MCP native widgets; proprietary widget settings read-only until a version-specific adapter is validated.');
+        $widgets=array();
+        foreach(\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $key=>$w){
+            if(count($widgets)>=300)break;
+            $widgets[]=array('name'=>$key,'title'=>wp_strip_all_tags($w->get_title()),'provider'=>strpos($key,'mcp-')===0?'mcp':'registered_elementor');
+        }
+        return array('active_theme'=>$theme->get('Name'),'stylesheet'=>get_stylesheet(),'template'=>get_template(),'theme_version'=>$theme->get('Version'),'parent_theme'=>$parent?$parent->get('Name'):null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'woocommerce_theme_support'=>current_theme_supports('woocommerce'),'elementor_version'=>ELEMENTOR_VERSION,'elementor_pro_version'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'rtl'=>is_rtl(),'registered_widgets'=>$widgets,'woodmart_detected'=>$woodmart,'woodmart_widgets'=>$found,'write_mode'=>'Theme-independent native MCP and supported Elementor widgets; third-party controls require validated adapters. Discovery is not proof of visual compatibility.');
     }
 }

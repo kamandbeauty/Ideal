@@ -7,6 +7,14 @@ permissions:
 jobs:
   wordpress:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wordpress: '6.9'
+            woocommerce: '10.5.0'
+          - wordpress: '7.0'
+            woocommerce: 'latest'
     services:
       mysql:
         image: mysql:8.0
@@ -37,12 +45,12 @@ jobs:
           zip -qr "${GITHUB_WORKSPACE}/wordpress-mcp.zip" wordpress-mcp
       - uses: actions/upload-artifact@v4
         with:
-          name: wordpress-mcp-installable
+          name: wordpress-mcp-installable-wp-${{ matrix.wordpress }}
           path: wordpress-mcp.zip
       - name: Install disposable WordPress
         run: |
           mkdir -p /tmp/mcp-wp
-          wp core download --path=/tmp/mcp-wp --version=6.9
+          wp core download --path=/tmp/mcp-wp --version=${{ matrix.wordpress }}
           wp config create --path=/tmp/mcp-wp --dbname=wordpress --dbuser=root --dbpass=testpass --dbhost=127.0.0.1:3306
           wp config set WP_ENVIRONMENT_TYPE local --path=/tmp/mcp-wp
           wp core install --path=/tmp/mcp-wp --url=https://example.test --title=MCPTest --admin_user=mcp-test-admin --admin_password='test-only-password-123' --admin_email=test@example.test --skip-email
@@ -71,5 +79,16 @@ jobs:
 
       - name: Install WooCommerce and test shop widgets
         run: |
-          wp plugin install woocommerce --activate --path=/tmp/mcp-wp
+          if [ '${{ matrix.woocommerce }}' = 'latest' ]; then
+            wp plugin install woocommerce --activate --path=/tmp/mcp-wp
+          else
+            wp plugin install woocommerce --version=${{ matrix.woocommerce }} --activate --path=/tmp/mcp-wp
+          fi
           wp eval-file "$GITHUB_WORKSPACE/tests/elementor-shop.php" --path=/tmp/mcp-wp
+
+      - name: Check portability across public themes
+        run: |
+          for theme in astra hello-elementor generatepress blocksy; do
+            wp theme install "$theme" --activate --path=/tmp/mcp-wp
+            wp eval-file "$GITHUB_WORKSPACE/tests/theme-portability.php" --path=/tmp/mcp-wp
+          done
