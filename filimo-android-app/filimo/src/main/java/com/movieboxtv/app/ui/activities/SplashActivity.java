@@ -79,28 +79,7 @@ public class SplashActivity extends AppCompatActivity {
                     SplashActivity.this.runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (Config.SECURITY_QUESTION == true){
-                                if ( !prf.getshowDialogSecurity()){
-                                    showDialogSecurityQuestion();
-                                } else {
-                                    if (CHECK_VPN){
-                                        if (vpnStatus){
-                                            vpneror();
-                                        }else{
-                                            checkAccount();
-                                        }
-                                    }else{
-                                        checkAccount();
-                                    }
-                                }
-                            }else{
-                                if (CHECK_VPN){
-                                    if (vpnStatus){
-                                        vpneror();
-                                    }else{
-                                        checkAccount();
-                                    }
-                                }else{
+                            checkStartupRegion();else{
                                     checkAccount();
                                 }
                             }
@@ -186,28 +165,7 @@ public class SplashActivity extends AppCompatActivity {
                     SplashActivity.this.runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            if (Config.SECURITY_QUESTION == true){
-                                if ( !prf.getshowDialogSecurity()){
-                                    showDialogSecurityQuestion();
-                                } else {
-                                    if (CHECK_VPN){
-                                        if (vpnStatus){
-                                            vpneror();
-                                        }else{
-                                            checkAccount();
-                                        }
-                                    }else{
-                                        checkAccount();
-                                    }
-                                }
-                            }else{
-                                if (CHECK_VPN){
-                                    if (vpnStatus){
-                                        vpneror();
-                                    }else{
-                                        checkAccount();
-                                    }
-                                }else{
+                            checkStartupRegion();else{
                                     checkAccount();
                                 }
                             }
@@ -240,6 +198,14 @@ public class SplashActivity extends AppCompatActivity {
 
             initBuy();
         }
+    }
+
+    private void checkStartupRegion() {
+        if (isFinishing() || isDestroyed()) return;
+        com.movieboxtv.app.security.PlaybackRegion.atStartup(this, () -> {
+            if (Config.SECURITY_QUESTION && !prf.getshowDialogSecurity()) showDialogSecurityQuestion();
+            else checkAccount();
+        });
     }
 
     private void showDialogSecurityQuestion(){
