@@ -183,6 +183,7 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
     private List<Source> playableList =  new ArrayList<>();
     private List<Season> seasonArrayList =  new ArrayList<>();
     private Episode selectedEpisode = null;
+    private static final int REQUEST_EPISODE_PLAYER = 4081;
     private LinearLayout linear_layout_serie_activity_share;
     private String from;
     private AppCompatSpinner spinner_activity_serie_season_list;
@@ -501,6 +502,10 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
     }
 
     private void setPlayableList(Episode episode) {
+        if (episode == null || episode.getSources() == null || episode.getSources().isEmpty()) {
+            Toast.makeText(this, "منبع پخش این قسمت در دسترس نیست", Toast.LENGTH_SHORT).show();
+            return;
+        }
         selectedEpisode = episode;
         playableList.clear();
         for (int i = 0; i < episode.getSources().size(); i++) {
@@ -734,7 +739,8 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
             @Override
             public void onItemSelected(AdapterView<?> parent, View view, int position, long id) {
                 linearLayoutManagerEpisodes = new LinearLayoutManager(getApplicationContext(), RecyclerView.VERTICAL, false);
-                episodeAdapter = new EpisodeAdapter(seasonArrayList.get((int) id).getEpisodes());
+                if (position < 0 || position >= seasonArrayList.size() || seasonArrayList.get(position).getEpisodes() == null) return;
+                episodeAdapter = new EpisodeAdapter(seasonArrayList.get(position).getEpisodes());
                 recycle_view_activity_activity_serie_episodes.setHasFixedSize(true);
                 recycle_view_activity_activity_serie_episodes.setAdapter(episodeAdapter);
                 recycle_view_activity_activity_serie_episodes.setLayoutManager(linearLayoutManagerEpisodes);
@@ -771,6 +777,7 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
                             if (seasonArrayList.get(0).getEpisodes()!=null){
                                 if (seasonArrayList.get(0).getEpisodes().size()>0) {
                                     setPlayableList(seasonArrayList.get(0).getEpisodes().get(0));
+                                    return;
                                 }
                             }
                         }
@@ -876,10 +883,13 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
             intent.putExtra("url",playableList.get(position).getUrl());
             intent.putExtra("type",playableList.get(position).getType());
             intent.putExtra("kind","episode");
+            intent.putExtra("hasNextEpisode", findNextEpisode(selectedEpisode.getId(), false) != null);
             intent.putExtra("image",poster.getImage());
             intent.putExtra("title",poster.getTitle());
-            intent.putExtra("subtitle",seasonArrayList.get(spinner_activity_serie_season_list.getSelectedItemPosition()).getTitle()+" : "+selectedEpisode.getTitle());
-            startActivity(intent);
+            int seasonIndex = spinner_activity_serie_season_list.getSelectedItemPosition();
+            String seasonTitle = seasonIndex >= 0 && seasonIndex < seasonArrayList.size() ? seasonArrayList.get(seasonIndex).getTitle() : "";
+            intent.putExtra("subtitle", seasonTitle + " : " + selectedEpisode.getTitle());
+            startActivityForResult(intent, REQUEST_EPISODE_PLAYER);
         }
 
     }
@@ -2648,9 +2658,35 @@ public class SerieActivity extends AppCompatActivity implements PlaylistDownload
 
 
 
+    private Episode findNextEpisode(int currentId, boolean selectSeason) {
+        boolean found = false;
+        for (int s = 0; s < seasonArrayList.size(); s++) {
+            List<Episode> episodes = seasonArrayList.get(s).getEpisodes();
+            if (episodes == null) continue;
+            for (Episode episode : episodes) {
+                if (episode == null || episode.getId() == null) continue;
+                if (found) {
+                    if (selectSeason) spinner_activity_serie_season_list.setSelection(s);
+                    return episode;
+                }
+                if (episode.getId() == currentId) found = true;
+            }
+        }
+        return null;
+    }
+
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-            super.onActivityResult(requestCode, resultCode, data);
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_EPISODE_PLAYER || resultCode != RESULT_OK || data == null
+                || !data.getBooleanExtra("nextEpisodeRequested", false)) return;
+        int currentId = data.getIntExtra("currentEpisodeId", -1);
+        if (selectedEpisode == null || selectedEpisode.getId() == null || selectedEpisode.getId() != currentId) return;
+        Episode next = findNextEpisode(currentId, true);
+        if (next != null) {
+            // Use existing entitlement, ad and source-selection flow, never a direct URL.
+            setPlayableList(next);
+        }
     }
 
     @Override
