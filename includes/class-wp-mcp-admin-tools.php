@@ -122,10 +122,8 @@ final class WP_MCP_Admin_Tools {
         if(!isset(get_plugins()[$a['plugin']])||strpos($a['plugin'],'wordpress-mcp.php')!==false)throw new Exception('Invalid or protected plugin.');
     }
     public static function log($name,$success){
-        // Bounded metadata only; no arguments, errors, HTML or secrets.
-        $rows=get_option('wp_mcp_activity_log',array());if(!is_array($rows))$rows=array();
-        array_unshift($rows,array('time'=>gmdate('c'),'user_id'=>get_current_user_id(),'tool'=>$name,'success'=>(bool)$success));
-        update_option('wp_mcp_activity_log',array_slice($rows,0,200),false);
+        // No payloads, errors, HTML or credentials.
+        WP_MCP_Audit_Log::append($name,(bool)$success);
     }
     public static function cleanup(){
         global $wpdb;$prefix=$wpdb->esc_like('wp_mcp_approval_').'%';
@@ -186,7 +184,7 @@ final class WP_MCP_Admin_Tools {
             case 'wp_request_plugin_action':self::plugin_allowed($a);$a['was_active']=is_plugin_active($a['plugin']);if($a['was_active']===($a['action']==='activate'))throw new Exception('Plugin is already in the requested state.');return self::request('plugin',$a);
             case 'wp_get_approval_status':
                 self::admin();$r=get_option(self::approval_key($a['approval_id']));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Approval not found.');return array('state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'id'=>$r['id'],'error'=>$r['error']??null,'result'=>$r['result']??null);
-            case 'wp_get_activity_log':self::admin();return get_option('wp_mcp_activity_log',array());
+            case 'wp_get_activity_log':self::admin();return WP_MCP_Audit_Log::recent();
             case 'wp_stage_theme_css':
                 self::cap('edit_theme_options');$css=$a['css'];if(preg_match('/<|@import|url\s*\(/i',$css))throw new Exception('External URLs/imports and markup are not permitted in CSS proposals.');$id=wp_insert_post(wp_slash(array('post_type'=>'post','post_status'=>'draft','post_title'=>'MCP CSS proposal — '.get_stylesheet(),'post_content'=>'<pre>'.esc_html($css).'</pre>','post_author'=>get_current_user_id())),true);if(is_wp_error($id))throw new Exception($id->get_error_message());return array('id'=>$id,'status'=>'draft_proposal_only','edit_url'=>get_edit_post_link($id,'raw'));
         }

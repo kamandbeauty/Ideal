@@ -14,6 +14,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
 require_once __DIR__ . '/includes/class-wp-mcp-lock.php';
 require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-step-up.php';
+require_once __DIR__ . '/includes/class-wp-mcp-audit-log.php';
+WP_MCP_Audit_Log::boot();
 WP_MCP_Security_Policy::boot();
 
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
@@ -64,6 +66,7 @@ require_once __DIR__ . '/includes/class-wp-mcp-elementor-kit.php';
 require_once __DIR__ . '/includes/class-wp-mcp-widget-layout.php';
 require_once __DIR__ . '/includes/class-wp-mcp-php-log-summary.php';
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
+register_activation_hook(__FILE__,array('WP_MCP_Audit_Log','install'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));

@@ -187,4 +187,14 @@ try{
     mcp_assert(!$verify->invoke(null,$admin->ID,'000000',59),'Incorrect TOTP rejected');
     mcp_assert(!$verify->invoke(null,(int)$sub,'287082',59),'Unconfigured account denied TOTP');
 }finally{delete_option($otp_key);}
+WP_MCP_Audit_Log::install();
+mcp_assert(WP_MCP_Audit_Log::append('ci_audit_fixture',true),'Dedicated audit table append succeeds');
+$rows=WP_MCP_Audit_Log::recent();$row=$rows[0];
+mcp_assert($row['tool']==='ci_audit_fixture'&&$row['integrity_verified']===true,'Audit event authenticates');
+global $wpdb;
+$audit_table=$wpdb->prefix.'mcp_audit_events';
+$wpdb->update($audit_table,array('tool'=>'ci_audit_modified'),array('event_id'=>$row['event_id']));
+$rows=WP_MCP_Audit_Log::recent();
+mcp_assert($rows[0]['integrity_verified']===false,'Changed audit record detected');
+$wpdb->delete($audit_table,array('event_id'=>$row['event_id']));
 echo "Smoke test completed.\n";

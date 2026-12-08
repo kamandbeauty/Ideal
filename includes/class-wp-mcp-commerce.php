@@ -500,7 +500,7 @@ final class WP_MCP_Commerce {
             $r['state']='executing';if(!update_option(self::key($id),$r,false))throw new Exception('Could not lock proposal state.');
             try{$r['result']=self::apply($r['kind'],$r['args'],true);$r['state']='applied';}
             catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>WP_MCP_Public_Error::message($e),'note'=>'An effect may have occurred; inspect before retry.');}
-            update_option(self::key($id),$r,false);return self::summary($r);
+            update_option(self::key($id),$r,false);WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');return self::summary($r);
         }finally{WP_MCP_Lock::release($lock);}
     }
     public static function review(){

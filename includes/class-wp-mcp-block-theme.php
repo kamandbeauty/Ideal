@@ -63,7 +63,7 @@ final class WP_MCP_Block_Theme {
         echo '</ul><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="mcp_download_theme"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('mcp_download_theme_'.$id);WP_MCP_Step_Up::field();submit_button('دانلود ZIP قالب');echo '</form></div>';
     }
     public static function download(){
-        try{self::cap();$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_download_theme_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();$r=self::load($id);if(!class_exists('ZipArchive'))throw new Exception('ZipArchive required.');
+        try{self::cap();$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_download_theme_'.$id);WP_MCP_Step_Up::require_code();$r=self::load($id);if(!class_exists('ZipArchive'))throw new Exception('ZipArchive required.');
             $tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file failed.');
             try{$zip=new ZipArchive();if($zip->open($tmp,ZipArchive::OVERWRITE)!==true)throw new Exception('ZIP creation failed.');
                 foreach($r['files'] as $path=>$body)if(!$zip->addFromString($r['slug'].'/'.$path,$body))throw new Exception('ZIP entry failed.');

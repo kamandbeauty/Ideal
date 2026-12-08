@@ -60,3 +60,7 @@ New browser-only Settings → MCP Security emergency switch, plus a hard wp-conf
 ## Optional browser step-up
 
 Added opt-in authenticator TOTP for reviewed operation approval/reconciliation, Elementor/CSS publication and rollback, private ZIP export and security resume. Browser CSRF nonce remains required. Per-user secrets are host-configured and never accepted via MCP; verification is rate-limited with an atomic monotonic counter to reject reuse. RFC vector and replay regression added. Not full account MFA or a second factor for every direct MCP write; deployment requires owner enrollment and actual browser testing. No claims of phishing resistance or independent cryptographic audit.
+
+## Dedicated signed event log
+
+Replaced the shared read/modify/write activity option with independently inserted event rows and per-record HMAC. Added fixture verification and tampered-record detection, a 90-day bounded cleanup, and a host-side export hook for externally anchored storage. ZIP export second-factor checks cannot be skipped by supplying an unrelated decision field. Local storage is not immutable; deletion, key compromise, missing events, legacy history, and reliable external delivery still require operational controls. Tests have been added but current CI is pending.
