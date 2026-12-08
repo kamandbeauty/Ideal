@@ -15,7 +15,11 @@ final class WP_MCP_Elementor_Editor {
             'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
             'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'style'=>$style),array('kind'));
         $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
+        $patch=self::schema(array('text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),'style'=>$style));
+        $edit=array('id'=>$id,'expected_sha256'=>$hash,'widget_id'=>$eid,'operation'=>array('type'=>'string','enum'=>array('update','move','duplicate','delete')),'patch'=>$patch,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after')),'anchor_id'=>$eid);
         return array(
+            array('wp_elementor_edit_widget','Update selected native widget settings, move, duplicate or delete a leaf widget. Published pages require separate browser approval.',self::schema($edit,array('id','expected_sha256','widget_id','operation')),false),
+            array('wp_elementor_get_widget','Read a single native widget and its editable settings.',self::schema(array('id'=>$id,'widget_id'=>$eid),array('id','widget_id')),true),
             array('wp_elementor_widget_options','Inspect available supported widgets and their style control names for this Elementor version.',self::schema(array()),true),
             array('wp_elementor_outline','Read the actual Elementor tree, nested container/column IDs, widget types, document hash and edit status. Paginated outline.',self::schema(array('id'=>$id,'offset'=>array('type'=>'integer','minimum'=>0),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>200)),array('id')),true),
             array('wp_elementor_insert_widgets','Insert native widgets at an exact anchor. Drafts are edited directly; published pages get a private preview draft and separate browser approval. Existing elements and page settings must be preserved.',self::schema($insert,array('id','expected_sha256','position','widgets')),false),
@@ -123,9 +127,12 @@ final class WP_MCP_Elementor_Editor {
         $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
         if(!$widget)throw new Exception('Widget not installed: '.$type);
         foreach($s as $key=>$value)if(!$widget->get_controls($key))throw new Exception('Native control '.$key.' unavailable on '.$type.'.');
+        $s=self::style_settings($type,$widget,$s,$i['style']??array());
+        return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
+    }
+    private static function style_settings($type,$widget,$s,$style){
         // Elementor 4 separates style controls from the general control collection.
         // Request each exact registered key rather than assuming it is in get_controls().
-        $style=$i['style']??array();
         $map=array('heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
         $m=$map[$type]??array();
         foreach($style as $k=>$v){
@@ -154,7 +161,7 @@ final class WP_MCP_Elementor_Editor {
             if(!$registered)throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
             $s[$key]=$val;
         }
-        return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
+        return $s;
     }
     private static function wrap($widgets,$layout,&$seen){
         if($layout==='container'){
@@ -195,6 +202,76 @@ final class WP_MCP_Elementor_Editor {
         $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
         return array('tree'=>$tree,'new_ids'=>array_keys(array_diff_key($seen,$old_ids)),'widget_ids'=>array_column($widgets,'id'));
     }
+    private static function find_node($nodes,$id){
+        foreach($nodes as $n){if($n['id']===$id)return $n;$found=self::find_node($n['elements']??array(),$id);if($found)return $found;}return null;
+    }
+    private static function replace_node(&$nodes,$id,$node){
+        foreach($nodes as $i=>&$n){if($n['id']===$id){if($node===null)array_splice($nodes,$i,1);else $nodes[$i]=$node;unset($n);return true;}
+            if(!empty($n['elements'])&&self::replace_node($n['elements'],$id,$node)){unset($n);return true;}}
+        unset($n);return false;
+    }
+    private static function editable_widget($tree,$id){
+        $n=self::find_node($tree,$id);
+        if(!$n||$n['elType']!=='widget'||!empty($n['elements']))throw new Exception('A leaf widget is required.');
+        return $n;
+    }
+    private static function patch_widget($n,$patch){
+        $type=$n['widgetType']??'';
+        $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
+        if(!$widget)throw new Exception('Widget unavailable.');
+        $s=$n['settings']??array();if(!is_array($s))throw new Exception('Unsupported settings.');
+        $map=array('heading'=>array('text'=>'title','level'=>'header_size'),'text-editor'=>array('text'=>'editor'),'button'=>array('text'=>'text','target_id'=>'link'),'image'=>array('image_id'=>'image'),'image-box'=>array('title'=>'title_text','text'=>'description_text','image_id'=>'image','target_id'=>'link'),'icon-box'=>array('title'=>'title_text','text'=>'description_text','target_id'=>'link'),'progress'=>array('title'=>'title','text'=>'inner_text'),'spacer'=>array('height'=>'space'));
+        $changes=array();
+        foreach($patch as $k=>$v){
+            if($k==='style')continue;
+            $key=$map[$type][$k]??null;
+            if(!$key||!$widget->get_controls($key))throw new Exception('Unsupported setting '.$k.' for '.$type);
+            if($k==='image_id')$value=self::image(array('image_id'=>$v));
+            elseif($k==='target_id')$value=self::link(array('target_id'=>$v));
+            elseif($k==='level')$value='h'.(int)$v;
+            elseif($k==='height')$value=self::slider((int)$v);
+            elseif($key==='editor')$value='<p>'.nl2br(self::literal($v),false).'</p>';
+            else $value=self::text($v);
+            $changes[$key]=$value;
+        }
+        $changes=self::style_settings($type,$widget,$changes,$patch['style']??array());
+        if(!$changes)throw new Exception('Provide at least one supported change.');
+        foreach($changes as $k=>$v){
+            $s[$k]=$v;
+            // Literal updates supersede dynamic/global bindings only for the selected control.
+            foreach(array('__dynamic__','__globals__') as $group)if(isset($s[$group])&&is_array($s[$group])){unset($s[$group][$k]);if(!$s[$group])unset($s[$group]);}
+        }
+        $n['settings']=$s;return $n;
+    }
+    private static function edit_plan($tree,$a){
+        $seen=array();self::walk($tree,$seen,0);$id=$a['widget_id'];$node=self::editable_widget($tree,$id);$op=$a['operation'];$new_ids=array();$changed=array($id);
+        if($op==='update'){
+            if(empty($a['patch']))throw new Exception('Patch required.');
+            $node=self::patch_widget($node,$a['patch']);self::replace_node($tree,$id,$node);
+        }elseif($op==='delete'){
+            self::replace_node($tree,$id,null);
+        }elseif(in_array($op,array('move','duplicate'),true)){
+            $anchor=$a['anchor_id']??'';$pos=$a['position']??'';
+            if(!$anchor||!in_array($pos,array('inside_start','inside_end','before','after'),true))throw new Exception('Destination and position required.');
+            if($op==='move'){
+                if($anchor===$id)throw new Exception('Cannot move relative to itself.');
+                self::replace_node($tree,$id,null);
+            }else{
+                // Copy only allowlisted leaf widgets. Reject arbitrary custom code,
+                // external plugins and nested/dynamic content on duplication.
+                $allowed=array('heading','text-editor','image','button','spacer','divider','image-box','icon-list','image-gallery','image-carousel','icon-box','progress');
+                if(!in_array($node['widgetType']??'',$allowed,true)||!empty($node['settings']['__dynamic__'])||!empty($node['settings']['custom_css'])||!empty($node['settings']['_element_id']))throw new Exception('Widget not eligible for safe duplication.');
+                $node['id']=self::uid($seen);$new_ids[]=$node['id'];$changed=array();
+                // Repeater row IDs are local to the widget, but regenerate them for clean duplication.
+                foreach($node['settings'] as &$value)if(is_array($value)&&array_values($value)===$value)foreach($value as &$row)if(is_array($row)&&isset($row['_id']))$row['_id']=self::uid($seen);
+                unset($value,$row);
+            }
+            if(!self::insert($tree,$anchor,$pos,array($node),null,$seen))throw new Exception('Destination not found.');
+        }else throw new Exception('Unknown operation.');
+        $check=array();self::walk($tree,$check,0);
+        $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
+        return array('tree'=>$tree,'new_ids'=>$new_ids,'widget_ids'=>$op==='delete'?array():array($node['id']),'changed_ids'=>$changed,'operation'=>$op);
+    }
     private static function document($id){
         $doc=\Elementor\Plugin::$instance->documents->get($id);
         if(!$doc||!is_callable(array($doc,'save'))||!$doc->is_editable_by_current_user())throw new Exception('Elementor document is not editable.');
@@ -220,7 +297,13 @@ final class WP_MCP_Elementor_Editor {
     private static function verified_save($id,$before,$plan,$status){
         $old=self::tree($before);$actual=self::save($id,$plan['tree']);$saved=self::tree($actual);
         $reduced=self::without($saved,array_fill_keys($plan['new_ids'],true));
-        if(get_post_status($id)!==$status||self::topology($saved)!==self::topology($plan['tree'])||self::normalize($reduced)!==self::normalize($old))throw new Exception('Elementor normalized or changed existing layout; verification failed.');
+        $valid=self::topology($saved)===self::topology($plan['tree']);
+        if(isset($plan['operation'])&&$plan['operation']!=='insert'){
+            // Compare the entire expected tree, including changed settings and order.
+            // Normalize object-vs-array serialization, but do not ignore other edits.
+            $valid=$valid&&self::normalize($saved)===self::normalize($plan['tree']);
+        }else $valid=$valid&&self::normalize($reduced)===self::normalize($old);
+        if(get_post_status($id)!==$status||!$valid)throw new Exception('Elementor normalized or changed layout; verification failed.');
         return $actual;
     }
     private static function locked($id,$callback){
@@ -238,7 +321,7 @@ final class WP_MCP_Elementor_Editor {
         self::page($r['page']);return $r;
     }
     private static function summary($r){
-        return array('proposal_id'=>$r['id'],'page_id'=>$r['page'],'draft_id'=>$r['draft'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'widget_ids'=>$r['widget_ids'],'review_url'=>admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']),'edit_url'=>admin_url('post.php?post='.$r['draft'].'&action=elementor'),'preview_url'=>get_preview_post_link($r['draft']),'live_changed'=>$r['state']==='applied');
+        return array('proposal_id'=>$r['id'],'page_id'=>$r['page'],'draft_id'=>$r['draft'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'widget_ids'=>$r['widget_ids'],'operation'=>$r['operation']??'insert','review_url'=>admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']),'edit_url'=>admin_url('post.php?post='.$r['draft'].'&action=elementor'),'preview_url'=>get_preview_post_link($r['draft']),'live_changed'=>$r['state']==='applied');
     }
     private static function fingerprint($id){
         $p=get_post($id);
@@ -254,7 +337,7 @@ final class WP_MCP_Elementor_Editor {
             foreach(array('_elementor_page_settings','_wp_page_template','_thumbnail_id') as $key){if(metadata_exists('post',$p->ID,$key))update_post_meta($draft,$key,wp_slash(get_post_meta($p->ID,$key,true)));}
             $doc=self::document($draft);$doc->set_is_built_with_elementor(true);
             $preview=self::verified_save($draft,$raw,$plan,'draft');
-            $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'page'=>(int)$p->ID,'draft'=>$draft,'before'=>$raw,'source_fingerprint'=>self::fingerprint($p->ID),'preview_fingerprint'=>self::fingerprint($draft),'preview_hash'=>hash('sha256',$preview),'after'=>$plan['tree'],'new_ids'=>$plan['new_ids'],'widget_ids'=>$plan['widget_ids'],'state'=>'pending','expires'=>time()+3600);
+            $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'page'=>(int)$p->ID,'draft'=>$draft,'before'=>$raw,'source_fingerprint'=>self::fingerprint($p->ID),'preview_fingerprint'=>self::fingerprint($draft),'preview_hash'=>hash('sha256',$preview),'after'=>$plan['tree'],'new_ids'=>$plan['new_ids'],'widget_ids'=>$plan['widget_ids'],'operation'=>$plan['operation']??'insert','state'=>'pending','expires'=>time()+3600);
             if(!add_option(self::key($id),$r,'',false))throw new Exception('Could not persist proposal.');
             return self::summary($r);
         }catch(Throwable $e){wp_trash_post($draft);throw $e;}
@@ -267,11 +350,16 @@ final class WP_MCP_Elementor_Editor {
             $rows=array();self::outline($tree,$rows);
             return array('id'=>$id,'status'=>$p->post_status,'layout_sha256'=>hash('sha256',$raw),'total'=>count($rows),'elements'=>array_slice($rows,$a['offset']??0,$a['limit']??100),'elementor_version'=>ELEMENTOR_VERSION);
         }
-        if($n!=='wp_elementor_insert_widgets')throw new Exception('Unknown Elementor tool.');
-        return self::locked($id,function()use($id,$a){
+        if($n==='wp_elementor_get_widget'){
+            $node=self::editable_widget($tree,$a['widget_id']);
+            if(strlen(wp_json_encode($node))>100000)throw new Exception('Widget settings too large.');
+            return array('id'=>$id,'layout_sha256'=>hash('sha256',$raw),'widget'=>$node);
+        }
+        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget'),true))throw new Exception('Unknown Elementor tool.');
+        return self::locked($id,function()use($id,$a,$n){
             $p=self::page($id);$raw=self::raw($id);
             if(!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Page layout changed. Read the outline again.');
-            $plan=self::plan(self::tree($raw),$a);
+            $plan=$n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a);
             if($p->post_status==='publish')return self::make_preview($p,$plan,$raw);
             try{$saved=self::verified_save($id,$raw,$plan,'draft');}
             catch(Throwable $e){
@@ -279,7 +367,7 @@ final class WP_MCP_Elementor_Editor {
                 try{self::save($id,self::tree($raw));}catch(Throwable $restore){throw new Exception('Draft save and restoration failed; inspect Elementor revisions.');}
                 throw new Exception('Draft save rejected; restoration attempted: '.$e->getMessage());
             }
-            return array('id'=>$id,'state'=>'draft_updated','widget_ids'=>$plan['widget_ids'],'layout_sha256'=>hash('sha256',$saved),'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'),'preview_url'=>get_preview_post_link($id));
+            return array('id'=>$id,'state'=>'draft_updated','operation'=>$plan['operation']??'insert','widget_ids'=>$plan['widget_ids'],'layout_sha256'=>hash('sha256',$saved),'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'),'preview_url'=>get_preview_post_link($id));
         });
     }
     public static function menu(){add_options_page('MCP Elementor Review','MCP بررسی المنتور','manage_options','wp-mcp-elementor-review',array(__CLASS__,'review_page'));}
@@ -312,7 +400,7 @@ final class WP_MCP_Elementor_Editor {
                     if($decision==='deny')$r['state']='denied';
                     elseif($decision==='apply'){
                         if(empty($r['source_fingerprint'])||empty($r['preview_fingerprint'])||!hash_equals($r['source_fingerprint'],self::fingerprint($id))||!hash_equals($r['preview_fingerprint'],self::fingerprint($r['draft']))||!hash_equals(hash('sha256',$r['before']),hash('sha256',$current))||get_post_status($r['draft'])!=='draft'||!hash_equals($r['preview_hash'],hash('sha256',self::raw($r['draft']))))throw new Exception('Source or preview changed; create a new proposal.');
-                        try{$saved=self::verified_save($id,$current,array('tree'=>$r['after'],'new_ids'=>$r['new_ids']),'publish');}
+                        try{$saved=self::verified_save($id,$current,array('tree'=>$r['after'],'new_ids'=>$r['new_ids'],'operation'=>$r['operation']??'insert'),'publish');}
                         catch(Throwable $e){try{self::save($id,self::tree($current));}catch(Throwable $restore){throw new Exception('Save and recovery failed; inspect Elementor revisions.');}throw new Exception('Save rejected; restoration attempted.');}
                         $r['applied_hash']=hash('sha256',$saved);$r['applied_fingerprint']=self::fingerprint($id);$r['state']='applied';$r['expires']=time()+30*DAY_IN_SECONDS;
                     }else throw new Exception('Invalid decision.');
