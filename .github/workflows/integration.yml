@@ -67,6 +67,9 @@ jobs:
       - name: Test private theme workspaces and ChatGPT image parameters
         run: wp eval-file "$GITHUB_WORKSPACE/tests/site-workspaces.php" --path=/tmp/mcp-wp
 
+      - name: Test content recovery, site settings and security review
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
+
       - name: Test reviewed native plugin package operations
         run: wp eval-file "$GITHUB_WORKSPACE/tests/plugin-packages.php" --path=/tmp/mcp-wp
 

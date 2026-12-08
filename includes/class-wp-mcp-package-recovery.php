@@ -85,7 +85,7 @@ final class WP_MCP_Package_Recovery {
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid checkpoint ID.');
         $r=self::index()[$id]??null;if(!is_array($r))throw new Exception('Checkpoint not found.');self::cap($r['kind']);return $r;
     }
-    private static function lock($fn){
+    public static function lock($fn){
         $key='wp_mcp_package_recovery_lock';if(!add_option($key,time(),'',false))throw new Exception('Package recovery busy.');
         try{return $fn();}finally{delete_option($key);}
     }
@@ -94,9 +94,9 @@ final class WP_MCP_Package_Recovery {
         if(count($index)>=20)throw new Exception('Maximum 20 recovery checkpoints; review and remove an older checkpoint.');
         $id=bin2hex(random_bytes(16));$file=$root.'/'.$id.'.zip';
         $z=new ZipArchive();if($z->open($file,ZipArchive::CREATE|ZipArchive::EXCL)!==true)throw new Exception('Cannot create checkpoint archive.');
-        chmod($file,0600);
         try{
             try{$manifest=self::scan($p['path'],$z);}finally{if(!$z->close())throw new Exception('Cannot finalize archive.');}
+            if(!chmod($file,0600))throw new Exception('Cannot secure archive permissions.');
             // Catch edits during archive creation, and verify each stored byte.
             if(self::scan($p['path'])['sha256']!==$manifest['sha256'])throw new Exception('Package changed during checkpoint.');
             self::verify_archive($file,$manifest['files']);
@@ -140,6 +140,7 @@ final class WP_MCP_Package_Recovery {
         foreach($it as $f){if($f->isLink()||!$f->isDir())unlink($f->getPathname());else rmdir($f->getPathname());}
         rmdir($path);
     }
+    public static function capture_under_lock($kind,$slug){return self::save($kind,$slug);}
     public static function capture($kind,$slug){self::cap($kind);return self::lock(function()use($kind,$slug){return self::save($kind,$slug);});}
     public static function dispatch($n,$a){
         self::cap();

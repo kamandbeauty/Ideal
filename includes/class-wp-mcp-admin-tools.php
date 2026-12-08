@@ -30,7 +30,7 @@ final class WP_MCP_Admin_Tools {
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
     private static function cap($c,$id=null){if(!($id===null?current_user_can($c):current_user_can($c,$id)))throw new Exception('Permission denied.');}
-    public static function boot(){add_action('admin_menu',array(__CLASS__,'menu'));add_action('admin_post_wp_mcp_approve',array(__CLASS__,'approve'));add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
+    public static function boot(){add_action('admin_init',array(__CLASS__,'activate'));add_action('admin_menu',array(__CLASS__,'menu'));add_action('admin_post_wp_mcp_approve',array(__CLASS__,'approve'));add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
     public static function activate(){if(!wp_next_scheduled('wp_mcp_maintenance'))wp_schedule_event(time()+300,'daily','wp_mcp_maintenance');}
     public static function deactivate(){wp_clear_scheduled_hook('wp_mcp_maintenance');}
     private static function admin(){self::cap('manage_options');}
@@ -94,7 +94,10 @@ final class WP_MCP_Admin_Tools {
                 $r['state']='executing';if(!update_option($key,$r,false))throw new Exception('Could not persist execution state.');
                 $a=$r['args'];
                 if($r['type']==='restore'){
-                    self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
+                    $p=self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
+                    $state=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$p->ID));
+                    if($state['builder']!=='native'||!isset($a['expected_sha256'])||!hash_equals($state['sha256'],$a['expected_sha256']))throw new Exception('Content changed or requires native builder checkpoint.');
+                    WP_MCP_Content_Recovery::capture($p->ID,'before_legacy_revision_restore');
                     if(!wp_restore_post_revision($rev->ID))throw new Exception('Restore failed.');
                 }elseif($r['type']==='plugin'){
                     self::plugin_allowed($a);
@@ -166,7 +169,10 @@ final class WP_MCP_Admin_Tools {
             case 'wp_list_content_snapshots':
                 $p=self::post($a['id']);return array_values(array_map(function($r){return array('id'=>$r->ID,'date'=>$r->post_date_gmt);},wp_get_post_revisions($p->ID,array('posts_per_page'=>30))));
             case 'wp_request_content_restore':
-                self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');return self::request('restore',$a);
+                self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
+                $state=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$a['id']));
+                if($state['builder']!=='native')throw new Exception('Use the native builder checkpoint restore.');
+                $a['expected_sha256']=$state['sha256'];return self::request('restore',$a);
             case 'wp_request_plugin_action':self::plugin_allowed($a);return self::request('plugin',$a);
             case 'wp_get_approval_status':
                 self::admin();$r=get_option(self::approval_key($a['approval_id']));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Approval not found.');return array('state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'id'=>$r['id'],'error'=>$r['error']??null);
