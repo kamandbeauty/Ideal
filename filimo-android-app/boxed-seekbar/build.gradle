@@ -1,0 +1,11 @@
+apply plugin: 'com.android.library'
+android {
+    namespace 'abak.tr.com.boxedverticalseekbar'
+    compileSdkVersion 35
+    defaultConfig { minSdkVersion 21 }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+}
+dependencies { implementation 'androidx.core:core:1.13.1' }
