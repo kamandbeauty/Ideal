@@ -25,6 +25,29 @@ $new=$after[0]['elements'][0]['elements'][1];
 check_mcp_elementor($new['settings']['title_color']==='#167d9a'&&(int)$new['settings']['typography_font_size_mobile']['size']===22,'Native responsive typography and color persisted');
 $blocked=false;try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',$args);}catch(Exception $e){$blocked=true;}
 check_mcp_elementor($blocked,'Stale layout rejected');
+function mcp_edit_fixture($id,$widget,$operation,$extra=array()){
+    $args=array_merge(array('id'=>$id,'expected_sha256'=>hash('sha256',get_post_meta($id,'_elementor_data',true)),'widget_id'=>$widget,'operation'=>$operation),$extra);
+    return WP_MCP_Elementor_Editor::dispatch('wp_elementor_edit_widget',$args);
+}
+$old_id=$new['id'];
+$read=WP_MCP_Elementor_Editor::dispatch('wp_elementor_get_widget',array('id'=>$id,'widget_id'=>$old_id));
+check_mcp_elementor($read['widget']['id']===$old_id,'Read individual widget');
+mcp_edit_fixture($id,$old_id,'update',array('patch'=>array('text'=>'Edited native heading','style'=>array('color'=>'#245678'))));
+$read=WP_MCP_Elementor_Editor::dispatch('wp_elementor_get_widget',array('id'=>$id,'widget_id'=>$old_id));
+check_mcp_elementor($read['widget']['settings']['title']==='Edited native heading'&&$read['widget']['settings']['title_color']==='#245678','Update existing widget without replacing ID');
+$dup=mcp_edit_fixture($id,$old_id,'duplicate',array('position'=>'after','anchor_id'=>$old_id));$copy=$dup['widget_ids'][0];
+check_mcp_elementor($copy!==$old_id,'Duplicate assigns unique ID');
+mcp_edit_fixture($id,$copy,'move',array('position'=>'inside_start','anchor_id'=>'abc12346'));
+$tree=json_decode(get_post_meta($id,'_elementor_data',true),true);
+check_mcp_elementor($tree[0]['elements'][0]['elements'][0]['id']===$copy,'Move widget to exact destination');
+mcp_edit_fixture($id,$copy,'delete');
+$tree=json_decode(get_post_meta($id,'_elementor_data',true),true);
+check_mcp_elementor(!in_array($copy,array_column($tree[0]['elements'][0]['elements'],'id'),true)&&$tree[0]['elements'][0]['elements'][0]['id']==='abc12347','Delete selected widget; preserve original');
+$layout=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_columns',array('id'=>$id,'expected_sha256'=>hash('sha256',get_post_meta($id,'_elementor_data',true)),'position'=>'root_end','columns'=>array(array('width'=>40,'widgets'=>array(array('kind'=>'heading','text'=>'Column one'))),array('width'=>60,'widgets'=>array(array('kind'=>'paragraph','text'=>'Column two')))),'gap'=>20));
+$tree=json_decode(get_post_meta($id,'_elementor_data',true),true);$row=end($tree);
+check_mcp_elementor($row['elType']==='container'&&count($row['elements'])===2,'Two native flex columns created');
+check_mcp_elementor($row['settings']['flex_direction_mobile']==='column'&&(int)$row['elements'][0]['settings']['width_mobile']['size']===100,'Mobile stack settings persisted');
+
 $options=WP_MCP_Elementor_Editor::dispatch('wp_elementor_widget_options',array());
 check_mcp_elementor(in_array('icon_box',array_column($options['widgets'],'kind'),true),'Native widget discovery');
 $outline=WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$id));

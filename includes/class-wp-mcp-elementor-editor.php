@@ -17,7 +17,10 @@ final class WP_MCP_Elementor_Editor {
         $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
         $patch=self::schema(array('text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),'style'=>$style));
         $edit=array('id'=>$id,'expected_sha256'=>$hash,'widget_id'=>$eid,'operation'=>array('type'=>'string','enum'=>array('update','move','duplicate','delete')),'patch'=>$patch,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after')),'anchor_id'=>$eid);
+        $column=self::schema(array('widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>10),'width'=>array('type'=>'integer','minimum'=>10,'maximum'=>100)),array('widgets'));
+        $section=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('root_start','root_end','inside_start','inside_end','before','after')),'anchor_id'=>$eid,'columns'=>array('type'=>'array','items'=>$column,'minItems'=>1,'maxItems'=>4),'gap'=>array('type'=>'integer','minimum'=>0,'maximum'=>80),'background'=>$color,'padding'=>$size);
         return array(
+            array('wp_elementor_insert_columns','Insert a native responsive flexbox row with one to four child containers and native widgets. Mobile columns stack; published pages require review.',self::schema($section,array('id','expected_sha256','position','columns')),false),
             array('wp_elementor_edit_widget','Update selected native widget settings, move, duplicate or delete a leaf widget. Published pages require separate browser approval.',self::schema($edit,array('id','expected_sha256','widget_id','operation')),false),
             array('wp_elementor_get_widget','Read a single native widget and its editable settings.',self::schema(array('id'=>$id,'widget_id'=>$eid),array('id','widget_id')),true),
             array('wp_elementor_widget_options','Inspect available supported widgets and their style control names for this Elementor version.',self::schema(array()),true),
@@ -202,6 +205,38 @@ final class WP_MCP_Elementor_Editor {
         $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
         return array('tree'=>$tree,'new_ids'=>array_keys(array_diff_key($seen,$old_ids)),'widget_ids'=>array_column($widgets,'id'));
     }
+    private static function columns_plan($tree,$a){
+        $manager=\Elementor\Plugin::$instance->elements_manager;
+        $container=$manager->get_element_types('container');
+        if(!$container)throw new Exception('Native flex containers are unavailable.');
+        $seen=array();self::walk($tree,$seen,0);$old_ids=$seen;$children=array();$widget_ids=array();$count=count($a['columns']);
+        $custom=0;$sum=0;foreach($a['columns'] as $c)if(isset($c['width'])){$custom++;$sum+=$c['width'];}
+        if($custom&&($custom!==$count||$sum!==100))throw new Exception('Specify all column widths totaling 100, or omit all widths.');
+        foreach($a['columns'] as $c){
+            $widgets=array();foreach($c['widgets'] as $i){$w=self::widget($i,$seen);$widgets[]=$w;$widget_ids[]=$w['id'];}
+            $width=$c['width']??round(100/$count,3);
+            // Use native Elementor flexbox controls. Width 100% on mobile.
+            $settings=array('content_width'=>'full','flex_direction'=>'column','width'=>array('unit'=>'%','size'=>$width,'sizes'=>array()),'width_mobile'=>array('unit'=>'%','size'=>100,'sizes'=>array()),'flex_shrink'=>1);
+            $children[]=array('id'=>self::uid($seen),'elType'=>'container','settings'=>$settings,'elements'=>$widgets,'isInner'=>true);
+        }
+        $gap=(int)($a['gap']??16);
+        $settings=array('content_width'=>'full','flex_direction'=>'row','flex_direction_mobile'=>'column','flex_gap'=>array('unit'=>'px','size'=>$gap,'column'=>(string)$gap,'row'=>(string)$gap,'isLinked'=>true));
+        if(isset($a['background'])){$settings['background_background']='classic';$settings['background_color']=$a['background'];}
+        if(isset($a['padding']))$settings['padding']=self::dimensions($a['padding']);
+        $row=array('id'=>self::uid($seen),'elType'=>'container','settings'=>$settings,'elements'=>$children,'isInner'=>!in_array($a['position'],array('root_start','root_end'),true));
+        if($a['position']==='root_start')array_unshift($tree,$row);
+        elseif($a['position']==='root_end')$tree[]=$row;
+        else{
+            // A container can be nested in a flex container, not in a legacy column.
+            $outline=array();self::outline($tree,$outline);
+            $byid=array_column($outline,null,'id');$target=$byid[$a['anchor_id']??'']??null;
+            $parent=$target&&$target['parent_id']?($byid[$target['parent_id']]??null):null;
+            if(!$target||((in_array($a['position'],array('inside_start','inside_end'),true)?$target['type']:($parent['type']??''))!=='container'))throw new Exception('For nested rows, choose a native flex container.');
+            if(!self::insert($tree,$a['anchor_id'],$a['position'],array($row),null,$seen))throw new Exception('Destination not found.');
+        }
+        $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
+        return array('tree'=>$tree,'new_ids'=>array_keys(array_diff_key($seen,$old_ids)),'widget_ids'=>$widget_ids,'operation'=>'insert');
+    }
     private static function find_node($nodes,$id){
         foreach($nodes as $n){if($n['id']===$id)return $n;$found=self::find_node($n['elements']??array(),$id);if($found)return $found;}return null;
     }
@@ -355,11 +390,11 @@ final class WP_MCP_Elementor_Editor {
             if(strlen(wp_json_encode($node))>100000)throw new Exception('Widget settings too large.');
             return array('id'=>$id,'layout_sha256'=>hash('sha256',$raw),'widget'=>$node);
         }
-        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget'),true))throw new Exception('Unknown Elementor tool.');
+        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget','wp_elementor_insert_columns'),true))throw new Exception('Unknown Elementor tool.');
         return self::locked($id,function()use($id,$a,$n){
             $p=self::page($id);$raw=self::raw($id);
             if(!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Page layout changed. Read the outline again.');
-            $plan=$n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a);
+            $plan=$n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):($n==='wp_elementor_insert_columns'?self::columns_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a));
             if($p->post_status==='publish')return self::make_preview($p,$plan,$raw);
             try{$saved=self::verified_save($id,$raw,$plan,'draft');}
             catch(Throwable $e){
