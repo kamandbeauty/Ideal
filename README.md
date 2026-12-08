@@ -25,6 +25,18 @@ To make it ChatGPT-ready, the next required piece is a standards-based OAuth aut
 
 Every operation runs as the authenticated WordPress user and checks relevant WordPress capabilities. Content is sanitized using WordPress APIs, result limits are capped at 50, destructive deletion is soft-delete only, and publishing requires publish capability. Start with read-only checks and a least-privilege account. Avoid exposing the endpoint to the public internet without additional network restrictions and monitoring.
 
+### WooCommerce (0.2.0)
+
+Available only when WooCommerce is active. The WordPress account must have product-editing capabilities, including permission to edit each affected product.
+
+- `wp_site_info`: site identity, locale, versions and store currency.
+- `wc_list_products`: paginated product listing (limit 1–50), optional SKU filter; use `parent_id` to list variations.
+- `wc_get_product`: read a product or variation by ID.
+- `wc_update_product_price`: update regular and/or sale price of a simple product or variation; prices are decimal strings in the configured store currency, and an empty sale price removes the discount.
+- `wc_update_product_stock`: set absolute quantity on an independently tracked simple product or variation, or set stock status on an untracked product. Parent-managed variations and unsupported product types are rejected for writes.
+
+Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. These tools do not yet provide bulk writes or order management. The OAuth connection described above remains unimplemented; live integration testing is required.
+
 ## Scope and compatibility
 
 The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. It currently does not implement media upload/edit, taxonomy mutation, user mutation, resources, prompts, or server-initiated notifications. Requires WordPress 6.2+ and PHP 7.4+.
