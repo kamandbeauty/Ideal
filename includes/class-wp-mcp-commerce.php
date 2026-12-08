@@ -19,6 +19,10 @@ final class WP_MCP_Commerce {
             array('wc_request_shipping_zone','Stage creation or update of a named shipping zone with explicit country/state/postcode locations. Existing zone requires fingerprint.',self::schema(array('id'=>$id,'expected_sha256'=>$hash,'name'=>$txt,'locations'=>array('type'=>'array','items'=>$location,'minItems'=>1,'maxItems'=>80)),array('name','locations')),false),
             array('wc_get_product_cost','Read native WooCommerce cost of goods for a product or variation; no cost estimate.',self::schema(array('id'=>$id),array('id')),true),
             array('wc_request_product_cost','Stage positive per-unit native WooCommerce cost for an existing product or variation. Requires native COGS feature and separate approval.',self::schema(array('id'=>$id,'cost'=>$money,'expected_sha256'=>$hash),array('id','cost','expected_sha256')),false),
+            array('wc_list_expenses','Read recorded operating expenses and voided history in a bounded date range. No customer data.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
+            array('wc_request_expense_record','Stage a manually documented operating expense; no actual payment or bank action.',self::schema(array('date'=>$date,'currency'=>array('type'=>'string','pattern'=>'^[A-Z]{3}$'),'amount'=>$money,'category'=>array('type'=>'string','enum'=>array('shipping','payment_fees','advertising','packaging','rent','salary','utilities','software','other')),'label'=>$txt,'reference'=>array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,60}$')),array('date','currency','amount','category','label','reference')),false),
+            array('wc_request_expense_void','Stage a non-destructive correction of a recorded expense, preserving its original record.',self::schema(array('date'=>$date,'expense_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$'),'expected_sha256'=>$hash,'reason'=>$txt),array('date','expense_id','expected_sha256','reason')),false),
+            array('wc_financial_overview','Combine recorded expenses and sales cohort; estimate operating result only with complete positive historical merchandise costs and no refunds. Not statutory accounts.',self::schema(array('from'=>$date,'to'=>$date,'expenses_complete'=>$bool),array('from','to','expenses_complete')),true),
             array('wc_sales_report','Report bounded paid-order cohort totals by currency, refunds and recorded merchandise costs when available. Not net accounting profit.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
             array('wc_list_shipping_zones','Read shipping zones and method instances, enabled state and simple flat-rate cost; no credentials.',self::schema(array()),true),
             array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup','free_shipping')),'title'=>$txt,'cost'=>$money,'free_shipping_minimum'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
@@ -155,6 +159,70 @@ final class WP_MCP_Commerce {
         $r=array('id'=>$p->get_id(),'type'=>$p->get_type(),'currency'=>get_woocommerce_currency(),'unit_cost'=>$p->get_cogs_value(),'effective_unit_cost'=>$p->get_cogs_effective_value());
         $r['sha256']=self::hash($r);return $r;
     }
+    private static function expense_key($date){return 'wp_mcp_expenses_'.self::date($date)->format('Ym');}
+    private static function expense_rows($key){
+        $r=get_option($key,array());if(!is_array($r)||count($r)>500)throw new Exception('Expense ledger requires manual review.');
+        return $r;
+    }
+    private static function expense_row($r){
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function expense_read($a){
+        self::cap('view_woocommerce_reports');$start=self::date($a['from']);$end=self::date($a['to']);
+        if($end<$start||$start->diff($end)->days>30)throw new Exception('Maximum report period is 31 calendar days.');
+        $month=$start->modify('first day of this month');$out=array();$totals=array();
+        while($month<=$end){
+            foreach(self::expense_rows('wp_mcp_expenses_'.$month->format('Ym')) as $r){
+                if($r['date']<$a['from']||$r['date']>$a['to'])continue;
+                $out[]=self::expense_row($r);
+                if($r['state']==='recorded'){
+                    $cur=$r['currency'];$totals[$cur]=($totals[$cur]??0)+(float)$r['amount'];
+                }
+            }
+            $month=$month->modify('first day of next month');
+        }
+        foreach($totals as &$v)$v=number_format($v,6,'.','');unset($v);
+        return array('from'=>$a['from'],'to'=>$a['to'],'entries'=>$out,'active_totals'=>$totals,'basis'=>'Manually entered operating expenses only; void entries retained; no bank or payment integration.');
+    }
+    private static function expense_change($n,$a,$write){
+        self::cap('view_woocommerce_reports');$key=self::expense_key($a['date']);$rows=self::expense_rows($key);
+        $lock=$key.'_lock';
+        if($write&&!add_option($lock,time(),'',false))throw new Exception('Expense ledger busy.');
+        try{
+            if($write)$rows=self::expense_rows($key);
+            if($n==='wc_request_expense_record'){
+                if(self::date($a['date'])>self::date(wp_date('Y-m-d')))throw new Exception('Expense date cannot be future.');
+                if(!array_key_exists($a['currency'],get_woocommerce_currencies()))throw new Exception('Unsupported currency.');
+                $amount=wc_format_decimal($a['amount'],6);if((float)$amount<=0)throw new Exception('Positive amount required.');
+                $label=trim(sanitize_text_field($a['label']));if(!$label)throw new Exception('Label required.');
+                foreach($rows as $r)if($r['state']==='recorded'&&$r['reference']===$a['reference'])throw new Exception('Duplicate active expense reference in this month.');
+                if(count($rows)>=500)throw new Exception('Monthly expense ledger capacity reached.');
+                if(!$write)return;
+                $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'date'=>$a['date'],'currency'=>$a['currency'],'amount'=>$amount,'category'=>$a['category'],'label'=>$label,'reference'=>$a['reference'],'state'=>'recorded','recorded_by'=>get_current_user_id(),'recorded_at'=>gmdate('c'));
+            }else{
+                $id=$a['expense_id'];$r=$rows[$id]??null;
+                if(!$r||$r['date']!==$a['date']||$r['state']!=='recorded'||!hash_equals(self::expense_row($r)['sha256'],$a['expected_sha256']))throw new Exception('Expense unavailable or changed.');
+                $reason=trim(sanitize_text_field($a['reason']));if(!$reason)throw new Exception('Correction reason required.');
+                if(!$write)return;
+                $r['state']='voided';$r['void_reason']=$reason;$r['voided_by']=get_current_user_id();$r['voided_at']=gmdate('c');
+            }
+            $rows[$id]=$r;
+            if(!update_option($key,$rows,false))throw new Exception('Expense write failed.');
+            $saved=self::expense_rows($key);if(!isset($saved[$id])||self::hash($saved[$id])!==self::hash($r))throw new Exception('Expense readback differs.');
+            return self::expense_row($saved[$id]);
+        }finally{if($write)delete_option($lock);}
+    }
+    private static function financial_overview($a){
+        $sales=self::report($a);$expenses=self::expense_read($a);$out=array();
+        $currencies=array_unique(array_merge(array_keys($sales['currencies']),array_keys($expenses['active_totals'])));
+        foreach($currencies as $cur){
+            $g=$sales['currencies'][$cur]??null;$expense=(float)($expenses['active_totals'][$cur]??0);
+            $complete=$a['expenses_complete']===true&&$g&&$g['paid_orders']>0&&$g['paid_orders']===$g['cogs_covered_orders']&&(float)$g['refund_total']===0.0;
+            $estimate=$complete?(float)$g['order_total']-(float)$g['tax']-(float)$g['recorded_cogs']-$expense:null;
+            $out[$cur]=array('recorded_operating_expenses'=>number_format($expense,6,'.',''),'paid_orders'=>$g['paid_orders']??0,'cost_covered_orders'=>$g['cogs_covered_orders']??0,'cohort_operating_result_estimate'=>$estimate===null?null:number_format($estimate,6,'.',''),'complete_input_declared'=>$a['expenses_complete'],'reason'=>$complete?'Estimate: order totals excluding tax, less historical merchandise costs and declared recorded expenses.':'Unavailable: complete expenses must be declared and every paid order must have complete historical costs and no refunds.');
+        }
+        return array('sales'=>$sales,'expense_totals'=>$expenses['active_totals'],'currencies'=>$out,'warning'=>'Not net accounting profit or cashflow. Uses paid orders created in range, expenses dated in range and no refund adjustments for the estimate. Excludes unrecorded costs and other income, assets, liabilities, taxes on profit and settlement timing. No currency conversion.');
+    }
     private static function report($a){
         self::cap('view_woocommerce_reports');
         $from=self::date($a['from']);$to=self::date($a['to']);
@@ -224,6 +292,7 @@ final class WP_MCP_Commerce {
             if(!$write)return;
             $c->set_date_expires(time()-DAY_IN_SECONDS);$c->save();return self::coupon_data(self::coupon($c->get_id()));
         }
+        if(in_array($n,array('wc_request_expense_record','wc_request_expense_void'),true))return self::expense_change($n,$a,$write);
         if($n==='wc_request_product_cost'){
             $p=self::cost_product($a['id']);$old=self::cost_data($p);
             if(!hash_equals($old['sha256'],$a['expected_sha256']))throw new Exception('Product cost or currency changed.');
@@ -338,6 +407,8 @@ final class WP_MCP_Commerce {
             case 'wc_list_coupons':self::cap('edit_shop_coupons');$q=get_posts(array('post_type'=>'shop_coupon','post_status'=>array('publish','draft','pending','private'),'posts_per_page'=>50,'paged'=>min(10000,$a['page']??1),'fields'=>'ids'));$out=array();foreach($q as $id)if(current_user_can('edit_post',$id))$out[]=self::coupon_data(self::coupon($id));return $out;
             case 'wc_get_coupon':self::cap('edit_shop_coupons');if(!current_user_can('edit_post',$a['id']))throw new Exception('Permission denied.');return self::coupon_data(self::coupon($a['id']));
             case 'wc_get_product_cost':return self::cost_data(self::cost_product($a['id']));
+            case 'wc_list_expenses':return self::expense_read($a);
+            case 'wc_financial_overview':return self::financial_overview($a);
             case 'wc_sales_report':return self::report($a);
             case 'wc_list_shipping_zones':return self::zones();
             case 'wc_get_gateway_public_settings':return self::public_gateway($a['gateway_id'])[1];
