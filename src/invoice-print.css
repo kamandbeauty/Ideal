@@ -80,3 +80,5 @@
  .print-thermal80 .print-manager-notes p,.print-thermal58 .print-manager-notes p{font-size:8pt}
  .print-thermal80 .invoice-print-footer,.print-thermal58 .invoice-print-footer{display:block;text-align:center;margin-top:5px;padding:3px;font-size:7pt}
 }
+
+.print-header-decoration img{width:100%;height:100%;object-fit:cover;clip-path:polygon(0 0,100% 0,0 100%)}.invoice-print-brand{position:relative;z-index:1}.print-header-decoration:has(img){width:34%;background:linear-gradient(145deg,transparent 47%,#b39450 47%,#b39450 51%,#174b36 51%,#174b36 54%,transparent 54%)}.invoice-print-header:has(.print-header-decoration img) .invoice-print-brand{max-width:65%}
