@@ -29,6 +29,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-theme-preview.php';
 require_once __DIR__ . '/includes/class-wp-mcp-pagespeed.php';
 WP_MCP_Theme_Preview::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-fleet.php';
+require_once __DIR__ . '/includes/class-wp-mcp-block-theme.php';
+WP_MCP_Block_Theme::boot();
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
@@ -152,7 +154,7 @@ final class WordPress_MCP_Bridge {
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
-        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Fleet::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Fleet::definitions(),WP_MCP_Block_Theme::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
@@ -160,7 +162,7 @@ final class WordPress_MCP_Bridge {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill'),true);
-        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Fleet::find($name);
+        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Fleet::find($name) ?: WP_MCP_Block_Theme::find($name);
         if ($extra) $read_only = $extra[3];
         $annotations = array(
             'title' => $description,
@@ -207,6 +209,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Block_Theme::find($name)) return WP_MCP_Block_Theme::dispatch($name,$a);
         if (WP_MCP_Fleet::find($name)) return WP_MCP_Fleet::dispatch($name,$a);
         if (WP_MCP_Theme_Preview::find($name)) return WP_MCP_Theme_Preview::dispatch($name,$a);
         if (WP_MCP_PageSpeed::find($name)) return WP_MCP_PageSpeed::dispatch($name,$a);
