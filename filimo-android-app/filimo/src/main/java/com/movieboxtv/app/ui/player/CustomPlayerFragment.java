@@ -81,6 +81,46 @@ public class CustomPlayerFragment extends Fragment {
     private RelativeLayout payer_pause_play;
     private View view;
     private Boolean done =  false;
+    private android.os.CountDownTimer nextEpisodeTimer;
+    private androidx.appcompat.app.AlertDialog nextEpisodeDialog;
+
+    private void cancelNextEpisodeCountdown() {
+        if (nextEpisodeTimer != null) {
+            nextEpisodeTimer.cancel();
+            nextEpisodeTimer = null;
+        }
+        if (nextEpisodeDialog != null) {
+            nextEpisodeDialog.dismiss();
+            nextEpisodeDialog = null;
+        }
+    }
+
+    private void showNextEpisodeCountdown() {
+        if (!isResumed() || !(getActivity() instanceof com.movieboxtv.app.ui.activities.PlayerActivity)) return;
+        com.movieboxtv.app.ui.activities.PlayerActivity host =
+                (com.movieboxtv.app.ui.activities.PlayerActivity) getActivity();
+        if (!host.hasNextEpisode() || nextEpisodeDialog != null || host.isFinishing()) return;
+        nextEpisodeDialog = new androidx.appcompat.app.AlertDialog.Builder(host)
+                .setTitle("قسمت بعد")
+                .setMessage("پخش قسمت بعد تا ۱۰ ثانیه دیگر")
+                .setPositiveButton("پخش اکنون", (dialog, which) -> {
+                    cancelNextEpisodeCountdown();
+                    host.requestNextEpisode();
+                })
+                .setNegativeButton("لغو", (dialog, which) -> cancelNextEpisodeCountdown())
+                .setOnCancelListener(dialog -> cancelNextEpisodeCountdown())
+                .create();
+        nextEpisodeDialog.show();
+        nextEpisodeTimer = new android.os.CountDownTimer(10000L, 1000L) {
+            @Override public void onTick(long remaining) {
+                if (nextEpisodeDialog != null) nextEpisodeDialog.setMessage("پخش قسمت بعد تا " + ((remaining + 999) / 1000) + " ثانیه دیگر");
+            }
+            @Override public void onFinish() {
+                cancelNextEpisodeCountdown();
+                if (isResumed() && !host.isFinishing()) host.requestNextEpisode();
+            }
+        }.start();
+    }
     private Boolean isLive =  false;
     private TextView text_view_exo_player_live;
     private TextView exo_duration;
@@ -136,6 +176,7 @@ public class CustomPlayerFragment extends Fragment {
 
     @Override
     public void onPause() {
+        cancelNextEpisodeCountdown();
         super.onPause();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.pause();
     }
@@ -513,6 +554,10 @@ public class CustomPlayerFragment extends Fragment {
             nextEpisode.setVisibility(host.hasNextEpisode() ? View.VISIBLE : View.GONE);
             nextEpisode.setOnClickListener(v -> host.requestNextEpisode());
         }
+        TextView audioButton = view.findViewById(R.id.player_audio);
+        if (audioButton != null) audioButton.setOnClickListener(v -> {
+            if (isAdded() && mCustomPlayerViewModel != null) mCustomPlayerViewModel.showAudioTracks();
+        });
         TextView qualityButton = view.findViewById(R.id.player_quality);
         if (qualityButton != null) {
             qualityButton.setOnClickListener(v -> {
@@ -728,6 +773,7 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onActivityCreated(@Nullable Bundle savedInstanceState) {
         super.onActivityCreated(savedInstanceState);
+        mCustomPlayerViewModel.setPlaybackEndedListener(this::showNextEpisodeCountdown);
         mCustomPlayerViewModel.onStart(mSimpleExoPlayerView, getUrlExtra());
         if (!done)
             setUpMediaRouteButton();
@@ -791,6 +837,7 @@ public class CustomPlayerFragment extends Fragment {
 
     @Override
     public void onDestroyView() {
+        cancelNextEpisodeCountdown();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.release();
         done = false;
         super.onDestroyView();
