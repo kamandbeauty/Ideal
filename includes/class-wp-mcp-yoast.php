@@ -43,6 +43,60 @@ final class WP_MCP_Yoast {
         }
         return $out;
     }
+    private static function term_fields(){
+        return array('seo_title'=>'wpseo_title','meta_description'=>'wpseo_desc','focus_keyphrase'=>'wpseo_focuskw','og_title'=>'wpseo_opengraph-title','og_description'=>'wpseo_opengraph-description','twitter_title'=>'wpseo_twitter-title','twitter_description'=>'wpseo_twitter-description');
+    }
+    private static function term_supported(){
+        return defined('WPSEO_VERSION')&&is_callable(array('WPSEO_Taxonomy_Meta','get_term_meta'))&&is_callable(array('WPSEO_Taxonomy_Meta','set_values'));
+    }
+    private static function term($a){
+        if(!self::term_supported())throw new Exception('Installed Yoast taxonomy metadata adapter unavailable.');
+        $tax=$a['taxonomy'];$obj=get_taxonomy($tax);$t=get_term((int)$a['term_id'],$tax);
+        if(!in_array($tax,array('category','post_tag','product_cat','product_tag'),true)||!$obj||!$obj->public||!$t||is_wp_error($t)||!current_user_can($obj->cap->edit_terms)||!current_user_can('edit_term',$t->term_id)||(!current_user_can('wpseo_edit_advanced_metadata')&&!current_user_can('manage_options')))throw new Exception('Editable public category or tag required.');
+        return $t;
+    }
+    private static function term_state($t){
+        $all=WPSEO_Taxonomy_Meta::get_term_meta((int)$t->term_id,$t->taxonomy);
+        if(!is_array($all))throw new Exception('Native taxonomy metadata unavailable.');
+        $url=get_term_link($t);$r=array('term_id'=>(int)$t->term_id,'taxonomy'=>$t->taxonomy,'name'=>$t->name,'url'=>is_wp_error($url)?null:$url,'fields'=>array(),'supported_fields'=>array());
+        foreach(self::term_fields() as $k=>$key){
+            $r['supported_fields'][$k]=array_key_exists($key,$all)&&is_string($all[$key]);
+            if($r['supported_fields'][$k])$r['fields'][$k]=$all[$key];
+        }
+        ksort($all);$r['sha256']=hash('sha256',wp_json_encode(array($t->term_id,$t->taxonomy,$t->name,$t->slug,$t->description,$t->parent,$all)));
+        return array($r,$all);
+    }
+    private static function term_apply($a){
+        // Yoast stores term metadata in a shared option. Serialize MCP term
+        // changes across all terms, not just across one term ID.
+        $lock='wp_mcp_yoast_taxonomy_lock';if(!add_option($lock,time(),'',false))throw new Exception('Another taxonomy SEO operation is running.');
+        try{
+            $t=self::term($a);list($before,$raw)=self::term_state($t);
+            if(!hash_equals($before['sha256'],$a['expected_sha256']))throw new Exception('Category or SEO data changed; read again.');
+            if(empty($a['fields'])||!is_array($a['fields']))throw new Exception('Provide ordinary SEO fields.');
+            $patch=$raw;$status=array();$expected=array();
+            foreach($a['fields'] as $k=>$v){
+                $key=self::term_fields()[$k]??null;
+                if(!$key||!is_string($v)||strlen($v)>2000)throw new Exception('Invalid term SEO field.');
+                if(empty($before['supported_fields'][$k])){$status[$k]='unsupported';continue;}
+                $expected[$k]=sanitize_text_field($v);$patch[$key]=$expected[$k];
+            }
+            // Native Yoast validation can reset omitted canonical values.
+            // Pass the complete prior native state with only allowlisted edits.
+            $error=false;
+            if($patch!==$raw)try{WPSEO_Taxonomy_Meta::set_values((int)$t->term_id,$t->taxonomy,$patch);}catch(Throwable $e){$error=true;}
+            list($after,$actual)=self::term_state(self::term($a));$undo=array();$unexpected=array();
+            foreach($expected as $k=>$v){
+                $status[$k]=$after['fields'][$k]===$v?($before['fields'][$k]===$v?'unchanged':'verified'):'readback_differs';
+                if($after['fields'][$k]!==$before['fields'][$k])$undo[$k]=$before['fields'][$k];
+            }
+            $changed_keys=array_map(function($k){return self::term_fields()[$k];},array_keys($expected));
+            foreach($raw as $k=>$v)if(!in_array($k,$changed_keys,true)&&($actual[$k]??null)!==$v)$unexpected[]=$k;
+            $out=array('stored'=>$after,'field_status'=>$status,'undo_fields'=>$undo,'undo_expected_sha256'=>$after['sha256'],'unexpected_native_field_changes'=>$unexpected,'native_error_or_uncertain'=>$error||!empty($unexpected),'audit'=>array('inspection'=>'not_requested'));
+            if(!empty($a['audit_published']))try{$out['audit']=WP_MCP_SEO_Audit::dispatch('wp_seo_term_output_audit',array('term_id'=>$t->term_id,'taxonomy'=>$t->taxonomy));}catch(Throwable $e){$out['audit']=array('inspection'=>'unavailable');}
+            return $out;
+        }finally{delete_option($lock);}
+    }
     public static function definitions(){
         if(!defined('WPSEO_VERSION'))return array();
         $p=array('id'=>array('type'=>'integer','minimum'=>1));
@@ -54,6 +108,12 @@ final class WP_MCP_Yoast {
         );
         $patch=array();foreach(self::fields() as $k=>$v)$patch[$k]=array('type'=>'string','maxLength'=>500);
         $out[]=array('yoast_apply_page_seo','Apply ordinary in-scope SEO and Schema metadata in one call using verified available Yoast REST or native abilities. Supply a fresh hash from yoast_get_basic_post_meta. Omitted fields and indexability stay unchanged. Returns per-field readback and optional published HTML audit.',array('type'=>'object','properties'=>array('id'=>$p['id'],'expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'fields'=>array('type'=>'object','properties'=>$patch,'additionalProperties'=>false),'audit_published'=>array('type'=>'boolean')),'required'=>array('id','expected_sha256','fields'),'additionalProperties'=>false),false);
+        if(self::term_supported()){
+            $tp=array('term_id'=>$p['id'],'taxonomy'=>array('type'=>'string','enum'=>array('category','post_tag','product_cat','product_tag')));
+            $tf=array();foreach(self::term_fields() as $k=>$v)$tf[$k]=array('type'=>'string','maxLength'=>500);
+            $out[]=array('yoast_get_term_meta','Read native Yoast SEO metadata, compatibility and hash for a public category/tag.',array('type'=>'object','properties'=>$tp,'required'=>array('term_id','taxonomy'),'additionalProperties'=>false),true);
+            $out[]=array('yoast_apply_term_seo','Apply ordinary category/tag SEO fields through the installed Yoast taxonomy adapter, preserving unrelated values and verifying stored results.',array('type'=>'object','properties'=>array_merge($tp,array('expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'fields'=>array('type'=>'object','properties'=>$tf,'additionalProperties'=>false),'audit_published'=>array('type'=>'boolean'))),'required'=>array('term_id','taxonomy','expected_sha256','fields'),'additionalProperties'=>false),false);
+        }
         foreach(self::abilities() as $name=>$a)$out[]=array($name,$a['ability']->get_description(),$a['schema'],$a['read']);
         return $out;
     }
@@ -149,6 +209,8 @@ final class WP_MCP_Yoast {
             if(!current_user_can('wpseo_manage_options')&&!current_user_can('manage_options'))throw new Exception('Permission denied.');
             return array('yoast_version'=>WPSEO_VERSION,'wordpress_version'=>get_bloginfo('version'),'public_indexing'=>(bool)get_option('blog_public'),'available_native_tools'=>array_keys(self::abilities()),'sitemap_candidate'=>home_url('/sitemap_index.xml'));
         }
+        if($name==='yoast_get_term_meta')return self::term_state(self::term($a))[0];
+        if($name==='yoast_apply_term_seo')return self::term_apply($a);
         if($name==='yoast_get_basic_post_meta')return self::meta_read(self::post($a['id']));
         if($name==='yoast_apply_page_seo')return self::apply(self::post($a['id']),$a);
         if($name==='yoast_update_basic_post_meta')return self::meta_write(self::post($a['id']),$a);

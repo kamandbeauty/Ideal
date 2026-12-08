@@ -27,4 +27,26 @@ $sub=get_user_by('login','mcp-test-subscriber');wp_set_current_user($sub->ID);$b
 try{ytool('yoast_get_basic_post_meta',array('id'=>$id));}catch(Exception $e){$blocked=true;}
 yoast_assert($blocked,'Subscriber denied editing SEO data');
 wp_set_current_user($admin->ID);wp_delete_post($id,true);
+foreach(array('category','product_cat') as $tax){
+    $created=wp_insert_term('دسته آزمایشی سئو '.$tax,$tax);if(is_wp_error($created))throw new RuntimeException($created->get_error_message());
+    $tid=(int)$created['term_id'];
+    WPSEO_Taxonomy_Meta::set_values($tid,$tax,array('wpseo_canonical'=>'https://example.test/intentional-canonical','wpseo_noindex'=>'noindex'));
+    $args=array('term_id'=>$tid,'taxonomy'=>$tax);$before=ytool('yoast_get_term_meta',$args);
+    $res=ytool('yoast_apply_term_seo',array_merge($args,array('expected_sha256'=>$before['sha256'],'fields'=>array('seo_title'=>'عنوان دسته فارسی','meta_description'=>'توضیح دسته بندی واقعی','focus_keyphrase'=>'دسته فارسی','og_title'=>'عنوان شبکه اجتماعی'))));
+    foreach(array('seo_title','meta_description','focus_keyphrase','og_title') as $k)yoast_assert($res['field_status'][$k]==='verified','Native '.$tax.' SEO '.$k.' verified');
+    $raw=WPSEO_Taxonomy_Meta::get_term_meta($tid,$tax);
+    yoast_assert($raw['wpseo_canonical']==='https://example.test/intentional-canonical'&&$raw['wpseo_noindex']==='noindex'&&!$res['native_error_or_uncertain'],'Existing canonical and noindex preserved');
+    $blocked=false;try{ytool('yoast_apply_term_seo',array_merge($args,array('expected_sha256'=>$before['sha256'],'fields'=>array('seo_title'=>'stale'))));}catch(Exception $e){$blocked=true;}
+    yoast_assert($blocked,'Stale taxonomy SEO edit rejected');
+    $html='<html><head><title>عنوان دسته فارسی</title><meta name="description" content="توضیح دسته بندی واقعی"><script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage"}</script></head><body><h1>دسته فارسی</h1></body></html>';
+    $mock=function($pre,$a,$url)use($html){return array('headers'=>array('content-type'=>'text/html; charset=UTF-8'),'body'=>$html,'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);};
+    add_filter('pre_http_request',$mock,10,3);$audit=WP_MCP_SEO_Audit::dispatch('wp_seo_term_output_audit',$args);remove_filter('pre_http_request',$mock,10);
+    yoast_assert($audit['inspection']==='complete_static_html'&&$audit['schema']['entity_types']['CollectionPage']===1,'Category archive audit with mocked HTML');
+    $undo=ytool('yoast_apply_term_seo',array_merge($args,array('expected_sha256'=>$res['undo_expected_sha256'],'fields'=>$res['undo_fields'])));
+    yoast_assert($undo['stored']['fields']===$before['fields'],'Term SEO values restored');
+    wp_set_current_user($sub->ID);$blocked=false;try{ytool('yoast_get_term_meta',$args);}catch(Exception $e){$blocked=true;}
+    yoast_assert($blocked,'Subscriber denied taxonomy SEO');
+    wp_set_current_user($admin->ID);wp_delete_term($tid,$tax);
+}
+
 echo "Real Yoast integration version ".WPSEO_VERSION." complete; Google indexing not tested.\n";

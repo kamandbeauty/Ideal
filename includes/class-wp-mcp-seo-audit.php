@@ -4,9 +4,10 @@ if (!defined('ABSPATH')) exit;
 final class WP_MCP_SEO_Audit {
     const LIMIT=1048576;
     public static function definitions(){
-        return array(array('wp_seo_output_audit','Inspect actual published page SEO tags, headings, image ALT and JSON-LD syntax/entities. Use by default after authorized content changes; not a Google indexing or Rich Results test.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1)),'required'=>array('id'),'additionalProperties'=>false),true));
+        return array(array('wp_seo_output_audit','Inspect actual published page SEO tags, headings, image ALT and JSON-LD syntax/entities. Use by default after authorized content changes; not a Google indexing or Rich Results test.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1)),'required'=>array('id'),'additionalProperties'=>false),true),
+            array('wp_seo_term_output_audit','Inspect actual public category/tag archive SEO and JSON-LD without changing it.',array('type'=>'object','properties'=>array('term_id'=>array('type'=>'integer','minimum'=>1),'taxonomy'=>array('type'=>'string','enum'=>array('category','post_tag','product_cat','product_tag'))),'required'=>array('term_id','taxonomy'),'additionalProperties'=>false),true));
     }
-    public static function find($name){return $name==='wp_seo_output_audit'?self::definitions()[0]:null;}
+    public static function find($name){foreach(self::definitions() as $d)if($d[0]===$name)return $d;return null;}
     private static function shorten($s){return wp_check_invalid_utf8(substr(trim((string)$s),0,1000),true);}
     private static function types($v){
         $v=is_array($v)?$v:array($v);$out=array();
@@ -72,14 +73,23 @@ final class WP_MCP_SEO_Audit {
     }
     public static function dispatch($name,$a){
         if(!current_user_can('read'))throw new Exception('Permission denied.');
+        if($name==='wp_seo_term_output_audit'){
+            $tax=$a['taxonomy'];$obj=get_taxonomy($tax);$t=get_term((int)$a['term_id'],$tax);
+            if(!in_array($tax,array('category','post_tag','product_cat','product_tag'),true)||!$obj||!$obj->public||!$t||is_wp_error($t)||!current_user_can($obj->cap->edit_terms)||!current_user_can('edit_term',$t->term_id))throw new Exception('Editable public category or tag required.');
+            $url=get_term_link($t);if(is_wp_error($url))throw new Exception('Term archive URL unavailable.');
+            return self::fetch($url,array('term_id'=>(int)$t->term_id,'taxonomy'=>$tax));
+        }
         $p=get_post($a['id']);
         if(!$p||!current_user_can('edit_post',$p->ID)||!is_post_publicly_viewable($p)||$p->post_status!=='publish'||$p->post_password!=='')throw new Exception('An editable, public, published post is required; audit drafts after publication.');
-        $url=get_permalink($p);$u=wp_parse_url($url);$home=wp_parse_url(home_url('/'));
+        return self::fetch(get_permalink($p),array('id'=>(int)$p->ID));
+    }
+    private static function fetch($url,$identity){
+        $u=wp_parse_url($url);$home=wp_parse_url(home_url('/'));
         if(!is_array($u)||!is_array($home)||($u['scheme']??'')!=='https'||strcasecmp($u['host']??'',$home['host']??'')!==0||($u['port']??443)!==($home['port']??443)||isset($u['user'])||isset($u['pass']))throw new Exception('Same-site HTTPS permalink required.');
         $r=wp_safe_remote_get($url,array('timeout'=>10,'redirection'=>0,'limit_response_size'=>self::LIMIT+1,'sslverify'=>true,'headers'=>array('Accept'=>'text/html')));
         if(is_wp_error($r))throw new Exception('Public HTML fetch failed.');
         $status=wp_remote_retrieve_response_code($r);$html=wp_remote_retrieve_body($r);$ctype=wp_remote_retrieve_header($r,'content-type');
-        $base=array('id'=>$p->ID,'url'=>$url,'http_status'=>$status,'bytes'=>strlen($html),'x_robots_tag'=>self::shorten(wp_remote_retrieve_header($r,'x-robots-tag')),'site_public_indexing'=>(bool)get_option('blog_public'),'possibly_truncated'=>strlen($html)>self::LIMIT,'google_index_verified'=>false,'browser_rendered'=>false);
+        $base=array_merge($identity,array('url'=>$url,'http_status'=>$status,'bytes'=>strlen($html),'x_robots_tag'=>self::shorten(wp_remote_retrieve_header($r,'x-robots-tag')),'site_public_indexing'=>(bool)get_option('blog_public'),'possibly_truncated'=>strlen($html)>self::LIMIT,'google_index_verified'=>false,'browser_rendered'=>false));
         if($status!==200||stripos((string)$ctype,'text/html')===false||strlen($html)>self::LIMIT)return array_merge($base,array('inspection'=>'incomplete','note'=>'Response not complete HTTP 200 HTML; do not infer missing tags or schema.'));
         return array_merge($base,array('inspection'=>'complete_static_html'),self::inspect($html));
     }

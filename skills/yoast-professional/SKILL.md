@@ -1,4 +1,4 @@
-# Yoast SEO — استاندارد خودکار سئو v3.1.0
+# Yoast SEO — استاندارد خودکار سئو v3.2.0
 
 ## محدوده و سازگاری
 این گردش کار پیش‌فرض تمام کارهای ایجاد، بازطراحی، ویرایش یا انتشار مقاله، برگه، محصول و دسته‌بندی مرتبط است؛ لازم نیست کاربر کلمه «سئو» را بگوید. فقط همان محتوای درخواستی و مجوز موجود را پوشش بده. wp_check_skill و wp_get_skill برای yoast-professional و schema-markup را بخوان. نبود Yoast یا ابزار نوشتن مانع تولید محتوای سئوشده نیست؛ تنظیمات افزونه را اعمال‌شده اعلام نکن. تغییرات عادی متادیتا در محدوده مجاز وظیفه نیازی به سؤال جداگانه ندارد؛ مجوز OAuth و تأییدهای الزامی سرور پابرجاست. روی نسخه واقعی نصب‌شده و schema ابزار تکیه کن، نه حدس. Abilities ممکن است به علت نسخه یا غیرفعال بودن indexables در staging موجود نباشد؛ REST متای رسمی Yoast از نسخه 29.0 مستند شده و در نسخه‌های قدیمی به صورت خودکار فرض نشود. بررسی منابع: 2026-12-08.
@@ -43,3 +43,6 @@
 - https://developers.google.com/search/docs/appearance/structured-data/article
 - https://developers.google.com/search/docs/appearance/structured-data/product/
 - https://developers.google.com/search/blog/2023/08/howto-faq-changes
+
+## سئوی خودکار دسته‌بندی و برچسب
+در ساخت یا ویرایش دسته‌بندی نوشته یا محصول و برچسب، به‌صورت پیش‌فرض yoast_get_term_meta را با term_id و taxonomy واقعی بخوان. هدف دسته و محصولات واقعی را بررسی کن؛ عنوان، متا، عبارت هدف و شبکه اجتماعی مرتبط را با yoast_apply_term_seo و هش تازه ذخیره کن. canonical و noindex قبلی حفظ شوند. نتیجه field_status و سپس wp_seo_term_output_audit بررسی شود؛ کش یا indexables ممکن است خروجی را به تأخیر بیندازد. در خطا یا تغییر ناخواسته native فیلدها عملیات متوقف و گزارش شود. این مسیر برای taxonomyهای category، post_tag، product_cat و product_tag است؛ داده‌های دیگر را حدس نزن.
