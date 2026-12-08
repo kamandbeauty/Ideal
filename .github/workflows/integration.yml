@@ -36,7 +36,7 @@ jobs:
         run: |
           bash -n ops/backup.sh && bash -n ops/verify-backup.sh
           python3 -m py_compile ops/send-image.py ops/check-mcp.py
-          python3 -m unittest discover -s tests -p test_preflight.py
+          python3 -m unittest discover -s tests -p 'test_*.py'
       - name: Validate bundled skill guides
         run: python3 ops/check-skills.py
       - name: Create installable ZIP
@@ -84,6 +84,19 @@ jobs:
           archive=$(find /tmp/mcp-test-backups -maxdepth 1 -name '*.tar.age' -print -quit)
           test -n "$archive"
           bash ops/verify-backup.sh "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify
+          python3 ops/prepare-restore.py "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify/restored
+          restored=/tmp/mcp-test-verify/restored
+          test ! -f "$restored/wordpress/wp-config.php"
+          test -s "$restored/private/database.sql"
+          # The service is disposable. Import into a new empty database using
+          # a separate user with rights restricted to that database.
+          MYSQL_PWD=testpass mysql -h127.0.0.1 -P3306 -uroot -e "CREATE DATABASE mcp_restore_ci; CREATE USER 'mcp_restore_ci'@'%' IDENTIFIED BY 'restore-ci-only'; GRANT ALL PRIVILEGES ON mcp_restore_ci.* TO 'mcp_restore_ci'@'%';"
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci mcp_restore_ci < "$restored/private/database.sql"
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT option_value FROM mcp_restore_ci.wp_options WHERE option_name='blogname'" | grep -Fx MCPTest
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_posts WHERE post_title='Recovery fixture'" | grep -Fx 1
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_mcp_oauth_grants" >/dev/null
+          cmp /tmp/mcp-wp/wp-content/plugins/wordpress-mcp/wordpress-mcp.php "$restored/wordpress/wp-content/plugins/wordpress-mcp/wordpress-mcp.php"
+          echo "OK: encrypted backup restored into separate private filesystem and isolated database; no archived PHP executed"
           rm -rf /tmp/mcp-test-backups /tmp/mcp-test-verify /tmp/mcp-test-identity
 
       - name: Install real Elementor and test widget insertion

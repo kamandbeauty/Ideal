@@ -23,3 +23,7 @@ python3 ops/send-image.py https://site.example/wp-json/wp-mcp/v1/images ./image.
 ```
 
 Enter the OAuth write token at the prompt. The example refuses redirects and does not print credentials. Native ChatGPT access to generated image bytes and end-to-end OAuth compatibility remain unverified. The plugin cannot retrieve images from a private chat by itself.
+
+## Prepare a complete isolated restoration
+
+`python3 ops/prepare-restore.py ARCHIVE.tar.age /private/age-identity /private/new-restore` decrypts and verifies checksums, then extracts trusted regular files into a **new private directory**, keeping the original configuration and SQL dump separate from the WordPress root. It rejects symlinks, hardlinks, traversal, special files and duplicate paths rather than following them. It does not execute PHP or import SQL. Use a parent directory with 0700 permissions and keep it outside public web roots. The original configuration is renamed `private/original-wp-config.php.txt`; do not install it as wp-config.php. Before booting staging, create a new isolated DB/user, new configuration and salts, review drop-ins and mu-plugins, disable outward network side effects and cron, invalidate copied OAuth tokens and application passwords, and verify recovery. CI separately imports a disposable SQL dump into a fresh restricted database and compares recovered plugin bytes; that is not a production failover drill. Full production recovery still requires owner review to avoid overwriting new orders and payments.
