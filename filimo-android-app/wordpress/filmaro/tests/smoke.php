@@ -26,6 +26,15 @@ $privateSeason = filmaro_test_post('filmaro_season','Draft season','draft',array
 $hiddenEpisode = filmaro_test_post('filmaro_episode','Hidden episode','publish',array('parent_id'=>$privateSeason,'number'=>1));
 
 wp_set_current_user(0);
+unset($_SERVER['FILMARO_COUNTRY_CODE']);
+$_SERVER['HTTP_CF_IPCOUNTRY'] = 'IR';
+$_SERVER['HTTP_X_COUNTRY_CODE'] = 'IR';
+filmaro_assert(filmaro_test_request('GET','/playback-region')->get_status()===503,'Untrusted country header accepted');
+$_SERVER['FILMARO_COUNTRY_CODE'] = 'NL';
+filmaro_assert(filmaro_test_request('GET','/playback-region')->get_status()===403,'Foreign IP allowed');
+$_SERVER['FILMARO_COUNTRY_CODE'] = 'IR';
+filmaro_assert(filmaro_test_request('GET','/playback-region')->get_status()===200,'Iran IP rejected');
+unset($_SERVER['FILMARO_COUNTRY_CODE'], $_SERVER['HTTP_CF_IPCOUNTRY'], $_SERVER['HTTP_X_COUNTRY_CODE']);
 $list = filmaro_test_request('GET','/catalog',array('type'=>'series'));
 filmaro_assert($list->get_status()===200,'Catalog failed');
 $detail = filmaro_test_request('GET','/catalog/'.$series);
