@@ -21,6 +21,7 @@ final class WP_MCP_OAuth {
     }
     private static function table() { global $wpdb; return $wpdb->prefix . 'mcp_oauth_grants'; }
     public static function install() {
+        if (!wp_next_scheduled('wp_mcp_oauth_cleanup')) wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'wp_mcp_oauth_cleanup');
         if (get_option('wp_mcp_oauth_db_version') === '1') return;
         global $wpdb;
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -38,7 +39,6 @@ final class WP_MCP_OAuth {
         if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table) {
             update_option('wp_mcp_oauth_db_version', '1', false);
         }
-        if (!wp_next_scheduled('wp_mcp_oauth_cleanup')) wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'wp_mcp_oauth_cleanup');
     }
     public static function cleanup() {
         global $wpdb;
@@ -58,7 +58,7 @@ final class WP_MCP_OAuth {
         $c = self::cfg(); $parts = wp_parse_url($c['redirect_uri']);
         return $c['client_id'] !== '' && strlen($c['client_id']) <= 256
             && is_array($parts) && isset($parts['scheme'], $parts['host']) && $parts['scheme'] === 'https'
-            && !isset($parts['fragment'], $parts['user']) && !isset($parts['pass'])
+            && !isset($parts['fragment']) && !isset($parts['user']) && !isset($parts['pass'])
             && wp_parse_url(self::issuer(), PHP_URL_SCHEME) === 'https'
             && in_array(wp_parse_url(self::issuer(), PHP_URL_PATH), array(null, '', '/'), true)
             && wp_parse_url(self::resource(), PHP_URL_SCHEME) === 'https'
