@@ -1,0 +1,13 @@
+{
+  "id": "wordpress-troubleshooting",
+  "title": "عیب‌یابی وردپرس",
+  "description": "تشخیص خطا با شواهد",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_system_health",
+    "wp_list_installed_plugins",
+    "wp_get_public_html"
+  ]
+}

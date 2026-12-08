@@ -1,0 +1,17 @@
+{
+  "id": "store-homepage",
+  "title": "صفحه اصلی فروشگاه",
+  "description": "چیدمان حرفه‌ای فروشگاه مستقل از قالب",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [
+    "woocommerce",
+    "elementor"
+  ],
+  "required_tools": [
+    "wp_elementor_shop_status",
+    "wp_elementor_insert_widgets",
+    "wp_elementor_insert_columns",
+    "wc_search_products"
+  ]
+}

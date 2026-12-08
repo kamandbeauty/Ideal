@@ -1,0 +1,14 @@
+{
+  "id": "design-system",
+  "title": "سیستم طراحی",
+  "description": "رنگ، تایپوگرافی و فاصله یکپارچه",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [
+    "elementor"
+  ],
+  "required_tools": [
+    "wp_elementor_widget_options",
+    "wp_elementor_edit_widget"
+  ]
+}

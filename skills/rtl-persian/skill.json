@@ -1,0 +1,11 @@
+{
+  "id": "rtl-persian",
+  "title": "طراحی فارسی و راست‌چین",
+  "description": "سازگاری RTL و خوانایی فارسی",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_system_health"
+  ]
+}

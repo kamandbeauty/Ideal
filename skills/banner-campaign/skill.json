@@ -1,0 +1,14 @@
+{
+  "id": "banner-campaign",
+  "title": "بنر و کمپین فروش",
+  "description": "طراحی بنر تبلیغاتی خوانا",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [
+    "elementor"
+  ],
+  "required_tools": [
+    "wp_elementor_insert_widgets",
+    "wp_elementor_edit_widget"
+  ]
+}

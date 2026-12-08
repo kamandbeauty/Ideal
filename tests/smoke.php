@@ -10,7 +10,7 @@ $ref=new ReflectionMethod('WordPress_MCP_Bridge','tools');$ref->setAccessible(tr
 $tools=$ref->invoke(null);$names=array_column($tools,'name');
 mcp_assert(count($names)===count(array_unique($names)),'tool names unique');
 mcp_assert(in_array('wp_create_gutenberg_page',$names,true)&&in_array('wp_create_styled_article',$names,true)&&in_array('wp_get_batch',$names,true),'new tools registered');
-mcp_assert(count(WP_MCP_Skills::catalog())>=35,'bundled skill catalog');
+mcp_assert(count(WP_MCP_Skills::catalog())>=45,'bundled skill catalog');
 $g=WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'MCP smoke page','items'=>array(array('kind'=>'heading','text'=>'Smoke heading'),array('kind'=>'paragraph','text'=>'Smoke body'))));
 mcp_assert($g['status']==='draft'&&has_blocks(get_post($g['id'])),'native Gutenberg draft');
 $old=get_post($g['id'])->post_content;$digest=hash('sha256',$old);
