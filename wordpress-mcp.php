@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.6.1
+ * Version: 1.0.0-rc.1
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -31,7 +31,7 @@ register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.6.1';
+    const VERSION = '1.0.0-rc.1';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
@@ -45,6 +45,7 @@ final class WordPress_MCP_Bridge {
     }
 
     public static function authorized(WP_REST_Request $request) {
+        if (!is_ssl()) return new WP_Error('mcp_https_required','HTTPS required.',array('status'=>403));
         $origin = (string) $request->get_header('origin');
         if ($origin !== '' && $origin !== WP_MCP_OAuth::issuer()) {
             return new WP_Error('invalid_origin', 'Origin not allowed.', array('status'=>403));
@@ -188,6 +189,10 @@ final class WordPress_MCP_Bridge {
             if (is_wp_error($valid)) throw new Exception($valid->get_error_message());
             $args = rest_sanitize_value_from_schema($args,$schema,'arguments');
             if (is_wp_error($args)) throw new Exception($args->get_error_message());
+            if (in_array($name,array('wp_update_content','wp_delete_content'),true) && !empty($args['id'])) {
+                $p=get_post($args['id']);
+                if ($p && $name==='wp_update_content' && isset($args['content']) && get_post_meta($p->ID,'_elementor_data',true)) throw new Exception('Use the native builder editor; generic content writes are blocked for Elementor pages.');
+            }
             $data = self::dispatch($name, $args);
             if (get_current_user_id()) WP_MCP_Admin_Tools::log($name,true);
             return self::rpc_result($id, array('content' => array(array('type' => 'text', 'text' => wp_json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))), 'structuredContent' => array('result' => $data), 'isError' => false));

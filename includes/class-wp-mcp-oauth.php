@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 
 /**
  * Self-hosted OAuth authorization-code/PKCE prototype for a preconfigured public client.
- * No dynamic registration or refresh tokens. Requires HTTPS and a root-domain WP install.
+ * Preconfigured client, rotating refresh tokens, HTTPS root-domain WP install.
  */
 final class WP_MCP_OAuth {
     const READ = 'wp:read';
@@ -93,7 +93,7 @@ final class WP_MCP_OAuth {
             'authorization_endpoint'=>admin_url('admin-post.php?action=wp_mcp_authorize','https'),
             'token_endpoint'=>rest_url('wp-mcp/v1/oauth-token'),
             'response_types_supported'=>array('code'),
-            'grant_types_supported'=>array('authorization_code'),
+            'grant_types_supported'=>array('authorization_code','refresh_token'),
             'code_challenge_methods_supported'=>array('S256'),
             'token_endpoint_auth_methods_supported'=>array('none'),
             'scopes_supported'=>array(self::READ,self::WRITE),
@@ -128,9 +128,9 @@ final class WP_MCP_OAuth {
         if (!get_user_by('id',$data['uid']) || !user_can($data['uid'],'read')) return false;
         return $data;
     }
-    private static function consume($value) {
+    private static function consume($value,$kind='code') {
         global $wpdb;
-        return $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',hash('sha256',$value),'code',time())) === 1;
+        return $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',hash('sha256',$value),$kind,time())) === 1;
     }
     public static function authorize() {
         nocache_headers();
@@ -177,8 +177,18 @@ final class WP_MCP_OAuth {
     public static function token(WP_REST_Request $r) {
         if (!self::enabled() || !is_ssl()) return self::response(array('error'=>'temporarily_unavailable'),503);
         $p = $r->get_body_params(); $c = self::cfg();
-        if (self::str($p,'grant_type') !== 'authorization_code') return self::response(array('error'=>'unsupported_grant_type'),400);
+        $grant=self::str($p,'grant_type');
+        if (!in_array($grant,array('authorization_code','refresh_token'),true)) return self::response(array('error'=>'unsupported_grant_type'),400);
         if (!hash_equals($c['client_id'],self::str($p,'client_id'))) return self::response(array('error'=>'invalid_client'),401);
+        if($grant==='refresh_token'){
+            $refresh=self::str($p,'refresh_token');$d=self::lookup('refresh',$refresh);
+            if(!$d||$d['client_id']!==$c['client_id']||($d['family_exp']??0)<=time())return self::response(array('error'=>'invalid_grant'),400);
+            $resource=self::str($p,'resource');if($resource!==''&&$resource!==$d['resource'])return self::response(array('error'=>'invalid_target'),400);
+            $requested=self::str($p,'scope');
+            if($requested!==''){$scopes=self::scopes($requested);if(!$scopes||array_diff($scopes,$d['scopes']))return self::response(array('error'=>'invalid_scope'),400);$d['scopes']=$scopes;}
+            if(!self::consume($refresh,'refresh'))return self::response(array('error'=>'invalid_grant'),400);
+            return self::issue_tokens($d);
+        }
         $code = self::str($p,'code'); $v = self::str($p,'code_verifier');
         $d = self::lookup('code',$code);
         if (!$d || !preg_match('/^[A-Za-z0-9._~-]{43,128}$/D',$v)
@@ -186,9 +196,18 @@ final class WP_MCP_OAuth {
             || $d['resource'] !== self::str($p,'resource')
             || !hash_equals($d['challenge'],rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='))) return self::response(array('error'=>'invalid_grant'),400);
         if (!self::consume($code)) return self::response(array('error'=>'invalid_grant'),400);
-        $token = self::store('access',$d['uid'],array('scopes'=>$d['scopes'],'resource'=>$d['resource']),3600);
-        if (!$token) return self::response(array('error'=>'server_error'),500);
-        return self::response(array('access_token'=>$token,'token_type'=>'Bearer','expires_in'=>3600,'scope'=>implode(' ',$d['scopes'])));
+        $d['family_exp']=time()+7*DAY_IN_SECONDS;
+        return self::issue_tokens($d);
+    }
+    private static function issue_tokens($d){
+        $ttl=min(3600,$d['family_exp']-time());
+        if($ttl<1)return self::response(array('error'=>'invalid_grant'),400);
+        $payload=array('scopes'=>$d['scopes'],'resource'=>$d['resource'],'client_id'=>$d['client_id'],'family_exp'=>$d['family_exp']);
+        $token=self::store('access',$d['uid'],$payload,$ttl);
+        if(!$token)return self::response(array('error'=>'server_error'),500);
+        $refresh=self::store('refresh',$d['uid'],$payload,$d['family_exp']-time());
+        if(!$refresh){global $wpdb;$wpdb->delete(self::table(),array('token_hash'=>hash('sha256',$token)));return self::response(array('error'=>'server_error'),500);}
+        return self::response(array('access_token'=>$token,'refresh_token'=>$refresh,'token_type'=>'Bearer','expires_in'=>$ttl,'scope'=>implode(' ',$d['scopes'])));
     }
     public static function identity($header) {
         if (!self::enabled() || !is_ssl() || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) return false;
@@ -212,7 +231,7 @@ final class WP_MCP_OAuth {
         echo '</div><div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>آدرس اتصال</h2><p>آدرس MCP را در تنظیمات برنامه متصل‌شونده وارد کنید.</p><input aria-label="MCP URL" readonly dir="ltr" style="width:100%;font-family:monospace" value="'.esc_attr(self::resource()).'" onclick="this.select()"><p>برای فعال کردن OAuth، مقادیر WP_MCP_OAUTH_CLIENT_ID و WP_MCP_OAUTH_REDIRECT_URI را مطابق مستندات در wp-config.php تنظیم کنید.</p><p>اتصال مستقیم ChatGPT هنوز نیازمند تست عملی است.</p></div>';
         global $wpdb;
         $count = get_option('wp_mcp_oauth_db_version') === '1' ? $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table().' WHERE kind = %s AND expires > %d','access',time())) : null;
-        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null?'نامشخص':$count).'</p><p>توکن‌ها پس از یک ساعت منقضی می‌شوند. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
+        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null?'نامشخص':$count).'</p><p>توکن دسترسی حداکثر یک ساعت اعتبار دارد. تمدید چرخشی حداکثر تا هفت روز پس از ورود اولیه ممکن است. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
         wp_nonce_field('wp_mcp_revoke'); submit_button('لغو تمام دسترسی‌های OAuth','delete'); echo '</form></div>';
         echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
     }

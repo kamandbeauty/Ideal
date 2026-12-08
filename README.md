@@ -11,7 +11,7 @@ A small WordPress plugin that exposes a permission-aware, stateless MCP endpoint
 
 ### ChatGPT OAuth setup (0.3.0 prototype)
 
-Opt-in authorization-code + PKCE S256 for a preconfigured public OAuth client (token auth method none). Dynamic registration, CIMD, refresh tokens and security audit are not implemented. Test on staging; prefer an established OAuth provider for high-risk deployments.
+Opt-in authorization-code + PKCE S256 for a preconfigured public OAuth client (token auth method none). Dynamic registration, CIMD and security audit are not implemented. Rotating refresh tokens are available from 1.0.0-rc.1. Test on staging; prefer an established OAuth provider for high-risk deployments.
 
 1. Install the entire plugin directory including includes/, visit WordPress admin to initialize the grants table and enable pretty permalinks.
 2. Require root-domain HTTPS WordPress, forwarding Authorization headers and routing /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource (including the MCP path suffix) to WordPress.
@@ -23,7 +23,7 @@ define('WP_MCP_OAUTH_REDIRECT_URI', 'YOUR_EXACT_HTTPS_CALLBACK_URI');
 ```
 
 4. Settings → WordPress MCP displays the endpoint and OAuth status. Authorize using a dedicated low-privilege WordPress user. Scope wp:read permits reads; wp:write permits writes within the user's WordPress capabilities.
-5. Tokens expire after one hour; reconnect when required. An administrator may revoke all authorization codes and access tokens in Settings → WordPress MCP.
+5. Access tokens expire within one hour; refresh tokens rotate up to seven days after initial login. An administrator may revoke all authorization codes and access tokens in Settings → WordPress MCP.
 6. Before production, test anonymous calls, invalid/expired/revoked tokens, wrong scopes, wrong PKCE verifier, code replay, and low-privilege accounts.
 
 ChatGPT account compatibility and the live OAuth flow remain unverified. Legacy Application Password authentication is still supported; anonymous discovery never authorizes tool execution.
@@ -83,3 +83,16 @@ A client with access to actual image bytes may call wp_upload_image with filenam
 
 ## Javid Studio article palettes (0.6.1)
 `javid` is the default palette for new styled articles. Its turquoise, blue and green rotating heading panels, quick-look badge, summary and FAQ use the color values and spacing of published Javid Studio articles. `javid-warm` follows the published orange/yellow/blue variant. Six previous palettes remain selectable. Existing articles are not rewritten.
+
+
+## 1.0.0-rc.1 — consolidated release candidate
+
+- Native editable draft pages: Gutenberg and selected classic Elementor widgets (heading, text, image, button, spacer, divider). Not a full builder replacement. Theme Builder, Elementor V4, Divi and other builder write integrations remain unsupported.
+- Site diagnostics, plugin/theme inventory, classic unassigned menus, bounded REST reads, Abilities discovery, public HTML fetch, restricted non-PHP theme source reads, CSS proposals, structured equivalents of four WP-CLI commands.
+- Private content revisions, explicit browser approval for revision restore and installed plugin activation/deactivation, bounded metadata-only activity log. No full-site backup or unrestricted file/code editing.
+- 35 bundled instructional skills plus up to 50 custom skills, administrator JSON import/edit/delete and manual JSON export by copying the editor. No execution of code in skills.
+- Bounded per-site queue for article scheduling and WooCommerce price and stock changes. Requires WP-Cron, stores per-item results, checks existing values, not transactionally atomic. No central multi-site control plane.
+- OAuth rotating refresh tokens, fixed seven-day maximum, single preconfigured public client. Dynamic registration, native ChatGPT image delivery and end-to-end authentication still require testing and further integration. HTTPS required for MCP.
+- GitHub Actions creates installable ZIP and attempts WordPress 6.9 smoke tests. Passing smoke tests are not a production security audit.
+
+Do not deploy to a production site until plugin, WooCommerce, Elementor, OAuth and restoration tests have been completed in a disposable/staging installation. See Actions for actual test results. Never enable arbitrary shell, PHP or raw SQL execution on a public MCP endpoint.

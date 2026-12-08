@@ -1,0 +1,47 @@
+name: WordPress integration and plugin package
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  wordpress:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testpass
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, dom, mbstring, gd
+          tools: wp-cli
+          coverage: none
+      - name: Create installable ZIP
+        run: |
+          mkdir -p /tmp/mcp-package/wordpress-mcp
+          cp wordpress-mcp.php README.md /tmp/mcp-package/wordpress-mcp/
+          cp -r includes assets skills /tmp/mcp-package/wordpress-mcp/
+          cd /tmp/mcp-package
+          zip -qr "${GITHUB_WORKSPACE}/wordpress-mcp.zip" wordpress-mcp
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wordpress-mcp-installable
+          path: wordpress-mcp.zip
+      - name: Install disposable WordPress
+        run: |
+          mkdir -p /tmp/mcp-wp
+          wp core download --path=/tmp/mcp-wp --version=6.9
+          wp config create --path=/tmp/mcp-wp --dbname=wordpress --dbuser=root --dbpass=testpass --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local --path=/tmp/mcp-wp
+          wp core install --path=/tmp/mcp-wp --url=https://example.test --title=MCPTest --admin_user=mcp-test-admin --admin_password='test-only-password-123' --admin_email=test@example.test --skip-email
+          wp plugin install "$GITHUB_WORKSPACE/wordpress-mcp.zip" --activate --path=/tmp/mcp-wp
+      - name: Run actual WordPress smoke tests
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
