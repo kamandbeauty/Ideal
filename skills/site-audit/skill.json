@@ -1,0 +1,13 @@
+{
+  "id": "site-audit",
+  "title": "بررسی اولیه سلامت سایت",
+  "description": "بررسی هویت و امکانات سایت بدون تغییر",
+  "version": "1.0.0",
+  "min_plugin_version": "0.5.0",
+  "requires": [],
+  "required_tools": [
+    "wp_site_info",
+    "wp_list_content",
+    "wp_list_media"
+  ]
+}

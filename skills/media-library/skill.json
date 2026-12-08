@@ -1,0 +1,15 @@
+{
+  "id": "media-library",
+  "title": "مدیریت تصاویر",
+  "description": "آپلود و استفاده از تصاویر مرتبط و بهینه",
+  "version": "1.0.0",
+  "min_plugin_version": "0.5.0",
+  "requires": [],
+  "required_tools": [
+    "wp_list_media",
+    "wp_get_media",
+    "wp_upload_image",
+    "wp_update_image",
+    "wp_set_featured_image"
+  ]
+}

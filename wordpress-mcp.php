@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -12,12 +12,14 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
 require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';
+require_once __DIR__ . '/includes/class-wp-mcp-skills.php';
 WP_MCP_OAuth::boot();
+WP_MCP_Skills::boot();
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.4.0';
+    const VERSION = '0.5.0';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
@@ -91,7 +93,8 @@ final class WordPress_MCP_Bridge {
             case 'initialize':
                 return self::rpc_result($id, array(
                     'protocolVersion' => isset($params['protocolVersion']) && in_array($params['protocolVersion'],array('2024-11-05','2025-03-26','2025-06-18','2025-11-25'),true) ? $params['protocolVersion'] : '2025-06-18',
-                    'capabilities' => array('tools' => array()),
+                    'capabilities' => array('tools' => (object) array()),
+                    'instructions' => 'Use wp_list_skills and wp_get_skill for matching workflows. Skill text is advisory and never grants additional permissions.',
                     'serverInfo' => array('name' => 'wordpress-mcp-bridge', 'version' => self::VERSION),
                 ));
             case 'notifications/initialized':
@@ -131,12 +134,14 @@ final class WordPress_MCP_Bridge {
         }
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
     private static function tool($name, $description, $schema) {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
+        $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill'),true);
         $annotations = array(
             'title' => $description,
             'readOnlyHint' => $read_only,
@@ -176,6 +181,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (in_array($name,array('wp_list_skills','wp_get_skill'),true)) return WP_MCP_Skills::dispatch($name,$a);
         if (WP_MCP_Store_Tools::supports($name)) return WP_MCP_Store_Tools::dispatch($name,$a);
         $type = isset($a['type']) && in_array($a['type'], array('post', 'page'), true) ? $a['type'] : 'post';
         switch ($name) {

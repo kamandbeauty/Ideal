@@ -1,0 +1,17 @@
+{
+  "id": "woocommerce-stock",
+  "title": "مدیریت موجودی فروشگاه",
+  "description": "موجود و ناموجود کردن کالاها با تطبیق دقیق تنوع",
+  "version": "1.0.0",
+  "min_plugin_version": "0.5.0",
+  "requires": [
+    "woocommerce"
+  ],
+  "required_tools": [
+    "wp_site_info",
+    "wc_search_products",
+    "wc_list_products",
+    "wc_get_product",
+    "wc_update_product_stock"
+  ]
+}

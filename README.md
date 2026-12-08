@@ -66,3 +66,14 @@ The Persian RTL dashboard shows OAuth configuration, HTTPS, WooCommerce availabi
 The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. It currently does not implement taxonomy mutation, user mutation, resources, prompts, or server-initiated notifications. Requires WordPress 6.2+ and PHP 7.4+.
 
 Application Password authentication requires HTTPS on production sites. The normal WordPress REST authentication stack must be enabled; security plugins or hosting firewalls may restrict REST API access. The endpoint path is `wp-json/wp-mcp/v1/mcp` (or the equivalent `?rest_route=/wp-mcp/v1/mcp` on sites without pretty permalinks).
+
+
+## Bundled skills (0.5.0)
+
+Each trusted release can add a folder under skills/<slug>/ containing skill.json and SKILL.md. The PHP catalog loads these files automatically. No arbitrary PHP, shell execution, remote downloads, or user-uploaded skills are supported. Skills are advisory workflows and cannot grant tools, capabilities or OAuth scopes. A client must explicitly discover/read the skills; automatic installation as native ChatGPT skills is not guaranteed.
+
+Use Settings → MCP Skills to enable or disable bundled skills. Disabled IDs persist across plugin upgrades. Dependencies are shown and incompatible skills are omitted from the MCP list.
+
+MCP tools: wp_list_skills and wp_get_skill. Both require read scope and an authenticated WordPress account. Eight initial workflows: content, pricing, stock, orders, media, SEO, site audit and Elementor planning. Elementor editing itself is not yet implemented.
+
+To create a new bundled skill, copy a skill folder, change its unique slug and manifest ID, set version/min_plugin_version, title, description, required_tools and optional requires (woocommerce or elementor). Write Markdown instructions in SKILL.md. Review instructions and referenced tool availability before packaging the next version. Never include secrets.
