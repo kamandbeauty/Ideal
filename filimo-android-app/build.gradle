@@ -22,8 +22,32 @@ allprojects {
             url "https://jitpack.io"
         }
         google()
-        // Temporary fallback for legacy dependencies; remove after dependency audit.
-        jcenter()
+        // Transitional archive for exact legacy artifacts only; remove after migration.
+        maven {
+            url 'https://repo.gradle.org/artifactory/jcenter-backup/'
+            content {
+                includeGroup 'com.google.android.exoplayer'
+                includeGroup 'com.duolingo.open'
+                includeGroup 'com.pushpole.android'
+                includeGroup 'com.zarinpal'
+                includeGroup 'com.borjabravo'
+                includeGroup 'com.gauravk.bubblenavigation'
+                includeGroup 'com.amitshekhar.android'
+                includeGroup 'com.github.alpbak'
+            }
+        }
+        maven {
+            url 'https://maven.aliyun.com/repository/jcenter'
+            content {
+                includeGroup 'com.google.android.exoplayer'
+                includeGroup 'com.duolingo.open'
+                includeGroup 'com.pushpole.android'
+                includeGroup 'com.zarinpal'
+                includeGroup 'com.borjabravo'
+                includeGroup 'com.gauravk.bubblenavigation'
+                includeGroup 'com.amitshekhar.android'
+            }
+        }
     }
 }
 
