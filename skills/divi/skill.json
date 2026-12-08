@@ -1,0 +1,11 @@
+{
+  "id": "divi",
+  "title": "دیوی",
+  "description": "طراحی سازگار با Divi",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_builder_status"
+  ]
+}

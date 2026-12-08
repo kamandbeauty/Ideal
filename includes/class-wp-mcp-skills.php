@@ -9,6 +9,7 @@ final class WP_MCP_Skills {
     public static function boot() {
         add_action('admin_menu', array(__CLASS__, 'menu'));
         add_action('admin_post_wp_mcp_save_skills', array(__CLASS__, 'save'));
+        add_action('admin_post_wp_mcp_custom_skill', array(__CLASS__, 'custom_action'));
     }
     private static function slug_valid($slug) {
         return is_string($slug) && preg_match('/^[a-z0-9][a-z0-9-]{0,63}$/D',$slug);
@@ -42,6 +43,10 @@ final class WP_MCP_Skills {
             if (in_array('yoast',$requires,true) && !defined('WPSEO_VERSION')) $missing[] = 'yoast';
             self::$catalog[$slug] = array('id'=>$slug,'title'=>$m['title'],'description'=>$m['description'],'version'=>$m['version'],'min_plugin_version'=>$min,'required_tools'=>array_values($tools),'missing_dependencies'=>$missing);
         }
+        foreach(self::custom() as $slug=>$m){
+            if(isset(self::$catalog[$slug])) continue;
+            self::$catalog[$slug]=array('id'=>$slug,'title'=>$m['title'],'description'=>$m['description'],'version'=>$m['version'],'min_plugin_version'=>'0.6.1','required_tools'=>array(),'missing_dependencies'=>array(),'source'=>'administrator');
+        }
         ksort(self::$catalog); return self::$catalog;
     }
     private static function disabled() {
@@ -60,8 +65,8 @@ final class WP_MCP_Skills {
         if ($name === 'wp_list_skills') return array_values($active);
         $id = $args['id'] ?? '';
         if (!self::slug_valid($id) || !isset($active[$id])) throw new Exception('Skill not found, disabled or incompatible.');
-        $path = dirname(__DIR__).'/skills/'.$id.'/SKILL.md';
-        $body = file_get_contents($path,false,null,0,65537);
+        if(($active[$id]['source']??'bundled')==='administrator') $body=self::custom()[$id]['instructions'];
+        else {$path=dirname(__DIR__).'/skills/'.$id.'/SKILL.md';$body=file_get_contents($path,false,null,0,65537);}
         if ($body === false || strlen($body)>65536) throw new Exception('Skill instructions unavailable.');
         return array_merge($active[$id],array('instructions'=>$body,'execution'=>'advisory_only'));
     }
@@ -81,7 +86,39 @@ final class WP_MCP_Skills {
             if ($s['missing_dependencies']) echo '<p>پیش‌نیاز نصب نشده: '.esc_html(implode(', ',$s['missing_dependencies'])).'</p>';
             echo '</div>';
         }
-        echo '</div>'; submit_button('ذخیره تنظیمات'); echo '</form></div>';
+        echo '</div>'; submit_button('ذخیره تنظیمات'); echo '</form>';
+        echo '<hr><h2>ساخت، ویرایش یا واردکردن اسکیل اختصاصی</h2><p>شناسه اسکیل اختصاصی باید با custom- شروع شود. متن اسکیل در دسترس کاربران مجاز MCP است؛ اطلاعات محرمانه وارد نکنید.</p>';
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_custom_skill">';
+        wp_nonce_field('wp_mcp_custom_skill');
+        echo '<p><textarea name="skill_json" dir="ltr" rows="12" style="width:100%" required placeholder="'.esc_attr(wp_json_encode(array('id'=>'custom-example','title'=>'My skill','description'=>'Workflow','version'=>'1.0.0','instructions'=>'# Steps'),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'"></textarea></p><button class="button button-primary" name="decision" value="save">ذخیره یا واردکردن JSON</button></form>';
+        foreach(self::custom() as $id=>$m){
+            echo '<details style="margin:15px 0"><summary>'.esc_html($m['title']).'</summary><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_custom_skill">';
+            wp_nonce_field('wp_mcp_custom_skill');
+            echo '<textarea name="skill_json" dir="ltr" rows="10" style="width:100%">'.esc_textarea(wp_json_encode(array_merge(array('id'=>$id),$m),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</textarea><p><button class="button" name="decision" value="save">ذخیره ویرایش</button> <button class="button" name="decision" value="delete">حذف</button></p></form></details>';
+        }
+        echo '</div>';
+    }
+    private static function custom(){
+        $v=get_option('wp_mcp_custom_skills',array());return is_array($v)?$v:array();
+    }
+    public static function custom_action(){
+        if(!current_user_can('manage_options'))wp_die('Permission denied.', '', array('response'=>403));
+        check_admin_referer('wp_mcp_custom_skill');
+        $raw=isset($_POST['skill_json'])&&is_string($_POST['skill_json'])?wp_unslash($_POST['skill_json']):'';
+        if(strlen($raw)>70000)wp_die('Skill too large.');
+        $m=json_decode($raw,true);
+        $id=is_array($m)?($m['id']??''):'';
+        if(!self::slug_valid($id)||strpos($id,'custom-')!==0)wp_die('Use a valid custom- skill ID.');
+        $all=self::custom();
+        if(($_POST['decision']??'')==='delete'){unset($all[$id]);}
+        else {
+            foreach(array('title','description','version','instructions') as $k)if(!isset($m[$k])||!is_string($m[$k])||trim($m[$k])==='')wp_die('All skill fields required.');
+            if(strlen($m['title'])>300||strlen($m['description'])>1500||strlen($m['instructions'])>50000||!preg_match('/^\d+\.\d+\.\d+$/D',$m['version']))wp_die('Invalid skill metadata.');
+            if(!isset($all[$id])&&count($all)>=50)wp_die('Maximum 50 custom skills.');
+            $all[$id]=array('title'=>sanitize_text_field($m['title']),'description'=>sanitize_text_field($m['description']),'version'=>$m['version'],'instructions'=>sanitize_textarea_field($m['instructions']));
+        }
+        update_option('wp_mcp_custom_skills',$all,false);
+        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-skills'));exit;
     }
     public static function save() {
         if (!current_user_can('manage_options')) wp_die('Permission denied.', '', array('response'=>403));

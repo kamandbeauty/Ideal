@@ -1,0 +1,12 @@
+{
+  "id": "cache-optimization",
+  "title": "کش وردپرس",
+  "description": "بررسی کش و جلوگیری از خرابی",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_list_installed_plugins",
+    "wp_get_public_html"
+  ]
+}

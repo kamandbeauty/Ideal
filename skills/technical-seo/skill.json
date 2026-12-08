@@ -1,0 +1,12 @@
+{
+  "id": "technical-seo",
+  "title": "سئو فنی",
+  "description": "پاسخ سرور، ساختار، robots و ایندکس",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_get_public_html",
+    "wp_article_seo_audit"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "multilingual",
+  "title": "سایت چندزبانه",
+  "description": "RTL، زبان و لینک ترجمه",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_list_installed_plugins"
+  ]
+}

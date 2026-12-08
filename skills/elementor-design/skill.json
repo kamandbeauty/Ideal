@@ -2,14 +2,14 @@
   "id": "elementor-design",
   "title": "طراحی صفحات المنتوری",
   "description": "نقشه طراحی قابل ویرایش با ویجت‌های واقعی",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "min_plugin_version": "0.5.0",
   "requires": [
     "elementor"
   ],
   "required_tools": [
-    "wp_list_content",
-    "wp_get_content",
-    "wp_create_content"
+    "wp_builder_status",
+    "wp_list_elementor_widgets",
+    "wp_create_elementor_page"
   ]
 }

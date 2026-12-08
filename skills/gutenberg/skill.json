@@ -1,0 +1,11 @@
+{
+  "id": "gutenberg",
+  "title": "گوتنبرگ",
+  "description": "بلوک‌های بومی و قابل ویرایش",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_create_gutenberg_page"
+  ]
+}

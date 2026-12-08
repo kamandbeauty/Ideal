@@ -1,0 +1,13 @@
+{
+  "id": "elementor-v4",
+  "title": "المنتور V4",
+  "description": "تطبیق نسخه و ساختار ویجت اتمیک",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [
+    "elementor"
+  ],
+  "required_tools": [
+    "wp_builder_status"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "id": "forms",
+  "title": "فرم‌سازها",
+  "description": "فرم‌های قابل استفاده و حریم خصوصی",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_list_installed_plugins"
+  ]
+}

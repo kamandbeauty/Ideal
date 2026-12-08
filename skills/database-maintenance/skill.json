@@ -1,0 +1,11 @@
+{
+  "id": "database-maintenance",
+  "title": "نگهداری دیتابیس",
+  "description": "پشتیبان و بررسی سلامت بدون SQL خطرناک",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_system_health"
+  ]
+}

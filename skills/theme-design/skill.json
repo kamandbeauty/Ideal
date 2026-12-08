@@ -1,0 +1,12 @@
+{
+  "id": "theme-design",
+  "title": "طراحی قالب",
+  "description": "بررسی ساختار و پیشنهاد CSS امن",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.1",
+  "requires": [],
+  "required_tools": [
+    "wp_inspect_theme_files",
+    "wp_stage_theme_css"
+  ]
+}
