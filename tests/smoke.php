@@ -79,6 +79,50 @@ $req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test
 $res=WP_MCP_OAuth::token($req);$next=$res->get_data();mcp_assert($res->get_status()===200&&$next['refresh_token']!==$tokens['refresh_token'],'refresh token rotates');
 mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh replay rejected');
 mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$next['access_token']),'refresh replay revokes token family');
+// Exercise the real registered REST route, not only direct tool dispatch.
+function mcp_http($payload,$token=null,$headers=array()){
+    $r=new WP_REST_Request('POST','/wp-mcp/v1/mcp');
+    $r->set_header('Content-Type','application/json');$r->set_header('Accept','application/json, text/event-stream');
+    foreach($headers as $key=>$value)$r->set_header($key,$value);
+    if($token)$r->set_header('Authorization','Bearer '.$token);
+    $r->set_body(is_string($payload)?$payload:wp_json_encode($payload));
+    return rest_do_request($r);
+}
+function mcp_request($method,$params=array(),$id=1){return array('jsonrpc'=>'2.0','id'=>$id,'method'=>$method,'params'=>(object)$params);}
+$init=mcp_http(mcp_request('initialize',array('protocolVersion'=>'2025-11-25','clientInfo'=>array('name'=>'CI','version'=>'1.0'),'capabilities'=>(object)array())));
+mcp_assert($init->get_status()===200&&$init->get_data()['result']['protocolVersion']==='2025-11-25','REST MCP initialize');
+$list=mcp_http(mcp_request('tools/list'));mcp_assert(count($list->get_data()['result']['tools'])>30,'REST MCP tool discovery');
+$bad=mcp_http(mcp_request('ping'),null,array('MCP-Protocol-Version'=>'1900-01-01'));mcp_assert($bad->get_status()===400,'Unknown MCP protocol header rejected');
+$bad=mcp_http(mcp_request('ping'),null,array('Content-Type'=>'text/plain'));mcp_assert($bad->get_status()===415,'Invalid content type rejected');
+$bad=mcp_http(mcp_request('ping'),null,array('Origin'=>'https://foreign.example.test'));mcp_assert($bad->get_status()===403,'Foreign origin rejected');
+$notification=array('jsonrpc'=>'2.0','method'=>'tools/call','params'=>array('name'=>'wp_create_content','arguments'=>array('type'=>'post','title'=>'MCP notification must not write','content'=>'x')));
+mcp_assert(mcp_http($notification)->get_status()===202&&!get_page_by_title('MCP notification must not write',OBJECT,'post'),'Notification cannot write');
+$bad=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>array('unexpected'=>true))));
+mcp_assert($bad->get_data()['result']['isError']===true,'Unknown tool arguments rejected');
+$code=$store->invoke(null,'code',$admin->ID,array('challenge'=>$challenge,'scopes'=>array('wp:read','wp:write'),'resource'=>WP_MCP_OAuth::resource(),'client_id'=>'mcp-test-client','redirect_uri'=>'https://client.example.test/callback'),300);
+$params['code']=$code;$req->set_body_params($params);$write_tokens=WP_MCP_OAuth::token($req)->get_data();
+mcp_assert(!empty($write_tokens['access_token']),'OAuth write grant issued');
+$draft=wp_insert_post(array('post_title'=>'MCP queue revocation fixture','post_type'=>'post','post_status'=>'draft','post_author'=>$admin->ID),true);
+if(is_wp_error($draft))throw new RuntimeException($draft->get_error_message());
+$utc=gmdate('Y-m-d\TH:i:s\Z',time()+7200);
+wp_set_current_user(0);
+$read=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>(object)array())),$write_tokens['access_token']);
+mcp_assert($read->get_status()===200&&!$read->get_data()['result']['isError']&&get_current_user_id()===0,'Bearer tool call restores request user');
+$queued=mcp_http(mcp_request('tools/call',array('name'=>'wp_queue_article_schedule','arguments'=>array('items'=>array(array('id'=>$draft,'utc'=>$utc))))),$write_tokens['access_token']);
+$result=$queued->get_data()['result'];
+mcp_assert(!$result['isError']&&$result['structuredContent']['result']['state']==='queued','OAuth bound queue submitted through REST');
+$job_id=$result['structuredContent']['result']['job_id'];
+$job=get_option('wp_mcp_job_'.$job_id);
+mcp_assert(isset($job['authority']['family_hash'])&&strpos(wp_json_encode($job),$write_tokens['access_token'])===false,'Queue stores no bearer credential');
+$revoker=new ReflectionMethod('WP_MCP_OAuth','revoke_family');$revoker->setAccessible(true);
+$revoker->invoke(null,WP_MCP_OAuth::identity('Bearer '.$write_tokens['access_token']));
+WP_MCP_Batch::tick($job_id);
+mcp_assert(get_option('wp_mcp_job_'.$job_id)['state']==='revoked'&&get_post_status($draft)==='draft','Revoked grant stops queued writes');
+wp_clear_scheduled_hook('wp_mcp_batch_tick',array($job_id));wp_delete_post($draft,true);
+$denied=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>(object)array())),$write_tokens['access_token']);
+mcp_assert($denied->get_status()===401,'Revoked bearer rejected by actual REST route');
+$limited=true;for($i=0;$i<4;$i++)$limited=WP_MCP_OAuth::throttle('register','CI unique test identity',3);
+mcp_assert(!$limited,'Atomic rate limiter rejects fourth request');
 wp_set_current_user($sub);
 $blocked=false;try{WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array());}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'subscriber cannot access fleet');
