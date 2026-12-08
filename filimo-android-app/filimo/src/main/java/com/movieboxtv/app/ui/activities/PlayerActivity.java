@@ -55,19 +55,19 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     public boolean onTouchEvent(MotionEvent motionEvent) {
-        mScaleGestureDetector.onTouchEvent(motionEvent);
-        return true;
+        return mScaleGestureDetector != null && mScaleGestureDetector.onTouchEvent(motionEvent)
+                || super.onTouchEvent(motionEvent);
     }
     private class ScaleListener extends ScaleGestureDetector.SimpleOnScaleGestureListener {
         @Override
         public boolean onScale(ScaleGestureDetector scaleGestureDetector){
             if (scaleGestureDetector.getScaleFactor()>1){
                 CustomPlayerFragment myFragment = (CustomPlayerFragment)getSupportFragmentManager().findFragmentByTag("CustomPlayerFragment");
-                myFragment.setFull();
+                if (myFragment != null && myFragment.isAdded()) myFragment.setFull();
             }
             if (scaleGestureDetector.getScaleFactor()<1){
                 CustomPlayerFragment myFragment = (CustomPlayerFragment)getSupportFragmentManager().findFragmentByTag("CustomPlayerFragment");
-                myFragment.setNormal();
+                if (myFragment != null && myFragment.isAdded()) myFragment.setNormal();
 
             }
             return true;
@@ -133,8 +133,6 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
-        mSessionManager = CastContext.getSharedInstance(this).getSessionManager();
-
         super.onCreate(savedInstanceState);
         requestWindowFeature(Window.FEATURE_NO_TITLE);
         getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
@@ -148,8 +146,18 @@ public class PlayerActivity extends AppCompatActivity {
                 | View.SYSTEM_UI_FLAG_FULLSCREEN
                 | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
         mScaleGestureDetector = new ScaleGestureDetector(this, new ScaleListener());
-        mCastContext = CastContext.getSharedInstance(this);
-        Bundle bundle = getIntent().getExtras() ;
+        Bundle bundle = getIntent().getExtras();
+        if (bundle == null || bundle.getString("url") == null || bundle.getString("url").trim().isEmpty()) {
+            android.widget.Toast.makeText(this, "آدرس پخش در دسترس نیست", android.widget.Toast.LENGTH_SHORT).show();
+            finish();
+            return;
+        }
+        try {
+            mCastContext = CastContext.getSharedInstance(this);
+            mSessionManager = mCastContext.getSessionManager();
+        } catch (RuntimeException e) {
+            Log.w("PlayerActivity", "Cast unavailable");
+        }
         vodeoId = bundle.getInt("id");
         videoUrl = bundle.getString("url");
         videoKind = bundle.getString("kind");
@@ -171,8 +179,10 @@ public class PlayerActivity extends AppCompatActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        mCastSession = mSessionManager.getCurrentCastSession();
-        mSessionManager.addSessionManagerListener(mSessionManagerListener);
+        if (mSessionManager != null) {
+            mCastSession = mSessionManager.getCurrentCastSession();
+            mSessionManager.addSessionManagerListener(mSessionManagerListener);
+        }
 
         View decorView = getWindow().getDecorView();
         decorView.setSystemUiVisibility(View.SYSTEM_UI_FLAG_LAYOUT_STABLE
@@ -186,7 +196,7 @@ public class PlayerActivity extends AppCompatActivity {
 
     @Override
     protected void onPause() {
-        mSessionManager.removeSessionManagerListener(mSessionManagerListener);
+        if (mSessionManager != null) mSessionManager.removeSessionManagerListener(mSessionManagerListener);
         mCastSession = null;
         super.onPause();
     }
@@ -195,9 +205,11 @@ public class PlayerActivity extends AppCompatActivity {
     public boolean onCreateOptionsMenu(Menu menu) {
         super.onCreateOptionsMenu(menu);
         getMenuInflater().inflate(R.menu.menu_cast, menu);
-        CastButtonFactory.setUpMediaRouteButton(getApplicationContext(),
-                                                menu,
-                                                R.id.media_route_menu_item);
+        if (mSessionManager != null) {
+            CastButtonFactory.setUpMediaRouteButton(getApplicationContext(), menu, R.id.media_route_menu_item);
+        } else if (menu.findItem(R.id.media_route_menu_item) != null) {
+            menu.findItem(R.id.media_route_menu_item).setVisible(false);
+        }
 
         return true;
     }
