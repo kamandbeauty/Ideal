@@ -8,6 +8,8 @@ if (!defined('ABSPATH')) exit;
 final class WP_MCP_OAuth {
     const READ = 'wp:read';
     const WRITE = 'wp:write';
+    const CHATGPT_CLIENT = 'https://chatgpt.com/oauth/client.json';
+    const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 
     public static function boot() {
         add_action('rest_api_init', array(__CLASS__, 'routes'));
@@ -17,6 +19,8 @@ final class WP_MCP_OAuth {
         add_action('admin_init', array(__CLASS__, 'install'));
         add_action('admin_menu', array(__CLASS__, 'menu'));
         add_action('admin_post_wp_mcp_revoke', array(__CLASS__, 'revoke'));
+        add_action('admin_post_wp_mcp_connection_settings',array(__CLASS__,'connection_settings'));
+        add_action('admin_post_wp_mcp_revoke_family',array(__CLASS__,'revoke_one'));
         add_action('wp_mcp_oauth_cleanup', array(__CLASS__, 'cleanup'));
     }
     private static function table() { global $wpdb; return $wpdb->prefix . 'mcp_oauth_grants'; }
@@ -63,11 +67,32 @@ final class WP_MCP_OAuth {
         return is_string($value)&&strpos($value,$prefix)===0&&(int)substr($value,strlen($prefix))<=$limit;
     }
     public static function remote_address(){return isset($_SERVER['REMOTE_ADDR'])&&filter_var($_SERVER['REMOTE_ADDR'],FILTER_VALIDATE_IP)?$_SERVER['REMOTE_ADDR']:'unknown';}
+    private static function chatgpt_mode(){
+        return !defined('WP_MCP_OAUTH_CLIENT_ID')&&!defined('WP_MCP_OAUTH_REDIRECT_URI')&&get_option('wp_mcp_chatgpt_cimd','no')==='yes';
+    }
     private static function cfg() {
+        if(self::chatgpt_mode())return array('client_id'=>self::CHATGPT_CLIENT,'redirect_uri'=>self::CHATGPT_REDIRECT);
         return array(
             'client_id' => defined('WP_MCP_OAUTH_CLIENT_ID') ? (string) WP_MCP_OAUTH_CLIENT_ID : '',
             'redirect_uri' => defined('WP_MCP_OAUTH_REDIRECT_URI') ? (string) WP_MCP_OAUTH_REDIRECT_URI : '',
         );
+    }
+    /** Restricted CIMD support: never fetch a caller-supplied URL.
+     * Public-client PKCE only; the fixed HTTPS origin is administrator opt-in.
+     */
+    public static function valid_chatgpt_metadata($doc){
+        if(!is_array($doc)||($doc['client_id']??null)!==self::CHATGPT_CLIENT||!is_array($doc['redirect_uris']??null)||!in_array(self::CHATGPT_REDIRECT,$doc['redirect_uris'],true))return false;
+        $methods=$doc['token_endpoint_auth_methods_supported']??array($doc['token_endpoint_auth_method']??'none');
+        return is_array($methods)&&in_array('none',$methods,true);
+    }
+    private static function client_metadata_ready(){
+        if(!self::chatgpt_mode())return true;
+        if(get_transient('wp_mcp_chatgpt_metadata_ok')==='yes')return true;
+        $r=wp_safe_remote_get(self::CHATGPT_CLIENT,array('timeout'=>8,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>32768,'headers'=>array('Accept'=>'application/json')));
+        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==200)return false;
+        $doc=json_decode(wp_remote_retrieve_body($r),true,16);
+        if(!self::valid_chatgpt_metadata($doc))return false;
+        set_transient('wp_mcp_chatgpt_metadata_ok','yes',300);return true;
     }
     public static function issuer() { return untrailingslashit(home_url('/')); }
     public static function resource() { return rest_url('wp-mcp/v1/mcp'); }
@@ -115,7 +140,8 @@ final class WP_MCP_OAuth {
             'code_challenge_methods_supported'=>array('S256'),
             'token_endpoint_auth_methods_supported'=>array('none'),
             'scopes_supported'=>array(self::READ,self::WRITE),
-            'authorization_response_iss_parameter_supported'=>true
+            'authorization_response_iss_parameter_supported'=>true,
+            'client_id_metadata_document_supported'=>self::chatgpt_mode()
         ));
     }
     private static function scopes($value) {
@@ -153,7 +179,7 @@ final class WP_MCP_OAuth {
     private static function family_active($d){
         if(!is_array($d)||empty($d['family'])||!is_string($d['family']))return false;
         $f=self::lookup('family',$d['family']);
-        return $f && $f['uid']===$d['uid'] && ($f['family_exp']??0)>time();
+        return $f && $f['uid']===$d['uid'] && ($f['family_exp']??0)>time() && (!isset($f['scopes'])||!array_diff($d['scopes']??array(),$f['scopes']));
     }
     private static function revoke_family($d){
         if(!is_array($d)||empty($d['family'])||!is_string($d['family']))return;
@@ -176,6 +202,7 @@ final class WP_MCP_OAuth {
         $p = array();
         foreach (array('client_id','redirect_uri','response_type','state','scope','resource','code_challenge','code_challenge_method') as $key) $p[$key] = self::str($input,$key);
         if (!hash_equals($c['client_id'],$p['client_id']) || !hash_equals($c['redirect_uri'],$p['redirect_uri'])) wp_die('Invalid OAuth client or redirect.', '', array('response'=>400));
+        if(!self::client_metadata_ready())wp_die('Client metadata verification unavailable.', '', array('response'=>503));
         $scopes = self::scopes($p['scope']);
         if ($p['response_type'] !== 'code' || $p['resource'] !== self::resource() || !$scopes || $p['code_challenge_method'] !== 'S256' || !preg_match('/^[A-Za-z0-9_-]{43}$/D',$p['code_challenge']) || $p['state'] === '' || strlen($p['state']) > 1024) wp_die('Invalid OAuth authorization request.', '', array('response'=>400));
         $self_url = add_query_arg(array_map('rawurlencode',$p),admin_url('admin-post.php?action=wp_mcp_authorize','https'));
@@ -214,7 +241,8 @@ final class WP_MCP_OAuth {
         $p = $r->get_body_params(); $c = self::cfg();
         $grant=self::str($p,'grant_type');
         if (!in_array($grant,array('authorization_code','refresh_token'),true)) return self::response(array('error'=>'unsupported_grant_type'),400);
-        if (!hash_equals($c['client_id'],self::str($p,'client_id'))) return self::response(array('error'=>'invalid_client'),401);
+        if (!hash_equals($c['client_id'],self::str($p,'client_id'))||isset($p['client_secret'])||isset($p['client_assertion'])) return self::response(array('error'=>'invalid_client'),401);
+        if(!self::client_metadata_ready())return self::response(array('error'=>'temporarily_unavailable'),503);
         if($grant==='refresh_token'){
             $refresh=self::str($p,'refresh_token');$d=self::lookup('refresh',$refresh);
             if(!$d){
@@ -231,6 +259,15 @@ final class WP_MCP_OAuth {
                 if($spent)self::revoke_family($spent);
                 return self::response(array('error'=>'invalid_grant'),400);
             }
+            // Persist scope reduction on the family so previous access tokens
+            // and queued writes cannot retain permissions removed on refresh.
+            $family=self::lookup('family',$d['family']);
+            if(!$family)return self::response(array('error'=>'invalid_grant'),400);
+            if(isset($family['scopes'])&&array_diff($d['scopes'],$family['scopes']))return self::response(array('error'=>'invalid_scope'),400);
+            if($requested!==''&&($family['scopes']??null)!==$d['scopes']){
+                global $wpdb;unset($family['uid']);$family['scopes']=$d['scopes'];
+                if($wpdb->update(self::table(),array('payload'=>wp_json_encode($family)),array('token_hash'=>hash('sha256',$d['family']),'kind'=>'family'))!==1){self::revoke_family($d);return self::response(array('error'=>'server_error'),500);}
+            }
             return self::issue_tokens($d);
         }
         $code = self::str($p,'code'); $v = self::str($p,'code_verifier');
@@ -241,7 +278,7 @@ final class WP_MCP_OAuth {
             || !hash_equals($d['challenge'],rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='))) return self::response(array('error'=>'invalid_grant'),400);
         if (!self::consume($code)) return self::response(array('error'=>'invalid_grant'),400);
         $d['family_exp']=time()+7*DAY_IN_SECONDS;
-        $d['family']=self::store('family',$d['uid'],array('family_exp'=>$d['family_exp']),7*DAY_IN_SECONDS);
+        $d['family']=self::store('family',$d['uid'],array('family_exp'=>$d['family_exp'],'client_id'=>$d['client_id'],'scopes'=>$d['scopes'],'created'=>time()),7*DAY_IN_SECONDS);
         if(!$d['family'])return self::response(array('error'=>'server_error'),500);
         return self::issue_tokens($d);
     }
@@ -271,7 +308,7 @@ final class WP_MCP_OAuth {
         $row=$wpdb->get_row($wpdb->prepare('SELECT user_id,payload FROM '.self::table().' WHERE token_hash=%s AND kind=%s AND expires>%d',$a['family_hash'],'family',time()),ARRAY_A);
         if(!$row||(int)$row['user_id']!==(int)$uid||!user_can($uid,'read'))return false;
         $p=json_decode($row['payload'],true);
-        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time();
+        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time()&&isset($p['scopes'])&&in_array(self::WRITE,$p['scopes'],true);
     }
     public static function challenge($scope,$error='invalid_token') {
         return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';
@@ -288,11 +325,54 @@ final class WP_MCP_OAuth {
             echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:20px"><p>'.esc_html($card[0]).'</p><h2 style="margin:0">'.esc_html($card[1]).'</h2></div>';
         }
         echo '</div><div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>آدرس اتصال</h2><p>آدرس MCP را در تنظیمات برنامه متصل‌شونده وارد کنید.</p><input aria-label="MCP URL" readonly dir="ltr" style="width:100%;font-family:monospace" value="'.esc_attr(self::resource()).'" onclick="this.select()"><p>برای فعال کردن OAuth، مقادیر WP_MCP_OAUTH_CLIENT_ID و WP_MCP_OAUTH_REDIRECT_URI را مطابق مستندات در wp-config.php تنظیم کنید.</p><p>اتصال مستقیم ChatGPT هنوز نیازمند تست عملی است.</p></div>';
+        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال ساده ChatGPT</h2>';
+        if(defined('WP_MCP_OAUTH_CLIENT_ID')||defined('WP_MCP_OAUTH_REDIRECT_URI'))echo '<p>تنظیمات wp-config.php اولویت دارند. برای استفاده از حالت خودکار ابتدا تنظیمات دستی را بررسی کنید.</p>';
+        else{
+            echo '<p>حالت محدود CIMD فقط سند رسمی ChatGPT و callback ثابت آن را می‌پذیرد. فعال‌سازی یا غیرفعال‌سازی حالت اتصال، مجوزهای قبلی OAuth را باطل می‌کند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_connection_settings">';
+            wp_nonce_field('wp_mcp_connection_settings');
+            echo '<label><input type="checkbox" name="chatgpt_cimd" value="yes" '.checked(self::chatgpt_mode(),true,false).'> فعال‌سازی اتصال ChatGPT</label>';
+            submit_button('ذخیره تنظیمات اتصال');echo '</form>';
+        }
+        echo '<p dir="ltr">'.esc_html(self::CHATGPT_CLIENT).'</p><p dir="ltr">'.esc_html(self::CHATGPT_REDIRECT).'</p></div>';
+        self::connection_list();
         global $wpdb;
         $count = get_option('wp_mcp_oauth_db_version') === '1' ? $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table().' WHERE kind = %s AND expires > %d','access',time())) : null;
         echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null?'نامشخص':$count).'</p><p>توکن دسترسی حداکثر یک ساعت اعتبار دارد. تمدید چرخشی حداکثر تا هفت روز پس از ورود اولیه ممکن است. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
         wp_nonce_field('wp_mcp_revoke'); submit_button('لغو تمام دسترسی‌های OAuth','delete'); echo '</form></div>';
         echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
+    }
+    public static function connection_settings(){
+        if(!current_user_can('manage_options'))wp_die('Access denied.','',array('response'=>403));
+        check_admin_referer('wp_mcp_connection_settings');
+        if(defined('WP_MCP_OAUTH_CLIENT_ID')||defined('WP_MCP_OAUTH_REDIRECT_URI'))wp_die('Manual configuration takes precedence.');
+        $mode=isset($_POST['chatgpt_cimd'])&&$_POST['chatgpt_cimd']==='yes'?'yes':'no';
+        if(get_option('wp_mcp_chatgpt_cimd','no')!==$mode){
+            global $wpdb;$wpdb->query('DELETE FROM '.self::table());
+            update_option('wp_mcp_chatgpt_cimd',$mode,false);delete_transient('wp_mcp_chatgpt_metadata_ok');
+        }
+        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));exit;
+    }
+    private static function connection_list(){
+        global $wpdb;
+        if(get_option('wp_mcp_oauth_db_version')!=='1')return;
+        $rows=$wpdb->get_results($wpdb->prepare('SELECT token_hash,user_id,expires,payload FROM '.self::table().' WHERE kind=%s AND expires>%d ORDER BY expires DESC LIMIT 100','family',time()),ARRAY_A);
+        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال‌های فعال (حداکثر ۱۰۰ مورد)</h2><table class="widefat striped"><thead><tr><th>حساب</th><th>کلاینت</th><th>مجوز</th><th>انقضا</th><th>عملیات</th></tr></thead><tbody>';
+        foreach($rows as $row){
+            $p=json_decode($row['payload'],true);
+            if(!is_array($p)||!hash_equals(self::binding(),$p['binding']??''))continue;
+            $u=get_user_by('id',(int)$row['user_id']);
+            echo '<tr><td>'.esc_html($u?$u->display_name:'حساب حذف‌شده').'</td><td dir="ltr">'.esc_html($p['client_id']??'legacy').'</td><td>'.esc_html(implode(', ',$p['scopes']??array())).'</td><td>'.esc_html(wp_date('Y-m-d H:i',(int)$row['expires'])).'</td><td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke_family"><input type="hidden" name="family_hash" value="'.esc_attr($row['token_hash']).'">';
+            wp_nonce_field('wp_mcp_revoke_family_'.$row['token_hash']);echo '<button class="button">لغو اتصال</button></form></td></tr>';
+        }
+        echo '</tbody></table></div>';
+    }
+    public static function revoke_one(){
+        if(!current_user_can('manage_options'))wp_die('Access denied.','',array('response'=>403));
+        $hash=isset($_POST['family_hash'])&&is_string($_POST['family_hash'])?wp_unslash($_POST['family_hash']):'';
+        if(!preg_match('/^[a-f0-9]{64}$/D',$hash))wp_die('Invalid connection.');
+        check_admin_referer('wp_mcp_revoke_family_'.$hash);
+        global $wpdb;$wpdb->delete(self::table(),array('token_hash'=>$hash,'kind'=>'family'));
+        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));exit;
     }
     public static function revoke() {
         if (!current_user_can('manage_options')) wp_die('Access denied.', '', array('response'=>403));
