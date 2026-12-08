@@ -52,6 +52,7 @@ require_once __DIR__ . '/includes/class-wp-mcp-theme-packages.php';
 require_once __DIR__ . '/includes/class-wp-mcp-seo-audit.php';
 require_once __DIR__ . '/includes/class-wp-mcp-image-optimization.php';
 require_once __DIR__ . '/includes/class-wp-mcp-store-reports.php';
+require_once __DIR__ . '/includes/class-wp-mcp-rank-math.php';
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
@@ -153,7 +154,7 @@ final class WordPress_MCP_Bridge {
             return self::rpc_result($id,array(
                 'protocolVersion'=>in_array($params['protocolVersion'],self::PROTOCOLS,true)?$params['protocolVersion']:self::PROTOCOLS[0],
                 'capabilities'=>array('tools'=>(object)array()),
-                'instructions'=>'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. Do not invent business facts or change site-wide settings without explicit authorization. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.',
+                'instructions'=>'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. If Rank Math is the sole active SEO provider instead of Yoast, use rank_math_status, rank_math_get_seo and rank_math_apply_seo for supported ordinary metadata, followed by public output audit. Do not write to two SEO providers or invent business facts or change site-wide settings without explicit authorization. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.',
                 'serverInfo'=>array('name'=>'wordpress-mcp-bridge','version'=>self::VERSION)
             ));
         }
@@ -194,7 +195,7 @@ final class WordPress_MCP_Bridge {
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
-        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Block_Theme::definitions(),WP_MCP_Elementor_Editor::definitions(),WP_MCP_Catalog::definitions(),WP_MCP_Commerce::definitions(),WP_MCP_Integrations::definitions(),WP_MCP_Operation_Review::definitions(),WP_MCP_Plugin_Packages::definitions(),WP_MCP_Theme_Workspace::definitions(),WP_MCP_File_Transfer::definitions(),WP_MCP_Site_Settings::definitions(),WP_MCP_Content_Recovery::definitions(),WP_MCP_Package_Recovery::definitions(),WP_MCP_Security_Review::definitions(),WP_MCP_Theme_Packages::definitions(),WP_MCP_SEO_Audit::definitions(),WP_MCP_Image_Optimization::definitions(),WP_MCP_Store_Reports::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Block_Theme::definitions(),WP_MCP_Elementor_Editor::definitions(),WP_MCP_Catalog::definitions(),WP_MCP_Commerce::definitions(),WP_MCP_Integrations::definitions(),WP_MCP_Operation_Review::definitions(),WP_MCP_Plugin_Packages::definitions(),WP_MCP_Theme_Workspace::definitions(),WP_MCP_File_Transfer::definitions(),WP_MCP_Site_Settings::definitions(),WP_MCP_Content_Recovery::definitions(),WP_MCP_Package_Recovery::definitions(),WP_MCP_Security_Review::definitions(),WP_MCP_Theme_Packages::definitions(),WP_MCP_SEO_Audit::definitions(),WP_MCP_Image_Optimization::definitions(),WP_MCP_Store_Reports::definitions(),WP_MCP_Rank_Math::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
@@ -202,7 +203,7 @@ final class WordPress_MCP_Bridge {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill','wp_check_skill'),true);
-        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Block_Theme::find($name) ?: WP_MCP_Elementor_Editor::find($name) ?: WP_MCP_Catalog::find($name) ?: WP_MCP_Commerce::find($name) ?: WP_MCP_Integrations::find($name) ?: WP_MCP_Operation_Review::find($name) ?: WP_MCP_Plugin_Packages::find($name) ?: WP_MCP_Theme_Workspace::find($name) ?: WP_MCP_File_Transfer::find($name) ?: WP_MCP_Site_Settings::find($name) ?: WP_MCP_Content_Recovery::find($name) ?: WP_MCP_Package_Recovery::find($name) ?: WP_MCP_Security_Review::find($name) ?: WP_MCP_Theme_Packages::find($name) ?: WP_MCP_SEO_Audit::find($name) ?: WP_MCP_Image_Optimization::find($name) ?: WP_MCP_Store_Reports::find($name);
+        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Block_Theme::find($name) ?: WP_MCP_Elementor_Editor::find($name) ?: WP_MCP_Catalog::find($name) ?: WP_MCP_Commerce::find($name) ?: WP_MCP_Integrations::find($name) ?: WP_MCP_Operation_Review::find($name) ?: WP_MCP_Plugin_Packages::find($name) ?: WP_MCP_Theme_Workspace::find($name) ?: WP_MCP_File_Transfer::find($name) ?: WP_MCP_Site_Settings::find($name) ?: WP_MCP_Content_Recovery::find($name) ?: WP_MCP_Package_Recovery::find($name) ?: WP_MCP_Security_Review::find($name) ?: WP_MCP_Theme_Packages::find($name) ?: WP_MCP_SEO_Audit::find($name) ?: WP_MCP_Image_Optimization::find($name) ?: WP_MCP_Store_Reports::find($name) ?: WP_MCP_Rank_Math::find($name);
         if ($extra) $read_only = $extra[3];
         $annotations = array(
             'title' => $description,
@@ -251,6 +252,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Rank_Math::find($name)) return WP_MCP_Rank_Math::dispatch($name,$a);
         if (WP_MCP_Store_Reports::find($name)) return WP_MCP_Store_Reports::dispatch($name,$a);
         if (WP_MCP_Image_Optimization::find($name)) return WP_MCP_Image_Optimization::dispatch($name,$a);
         if (WP_MCP_SEO_Audit::find($name)) return WP_MCP_SEO_Audit::dispatch($name,$a);

@@ -144,6 +144,13 @@ jobs:
       - name: Test variable products and commerce approvals
         run: wp eval-file "$GITHUB_WORKSPACE/tests/woocommerce-admin.php" --path=/tmp/mcp-wp
 
+      - name: Test real Rank Math native metadata adapter
+        run: |
+          wp plugin deactivate wordpress-seo --path=/tmp/mcp-wp
+          wp plugin install seo-by-rank-math --activate --path=/tmp/mcp-wp
+          wp plugin get seo-by-rank-math --field=version --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/rank-math.php" --path=/tmp/mcp-wp
+
       - name: Verify installable archive after all tests pass
         run: |
           unzip -tq wordpress-mcp.zip
