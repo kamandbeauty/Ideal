@@ -50,8 +50,19 @@ Available only when WooCommerce is active. The WordPress account must have produ
 
 Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. These tools do not yet provide bulk writes or order management. OAuth is now a preconfigured-client prototype; live integration testing is required.
 
+### Store and media tools (0.4.0)
+
+- wc_search_products, wc_list_product_categories
+- wc_create_simple_product (draft only), wc_update_product_details
+- wc_list_orders, wc_get_order, wc_update_order_status (expected_status required; status transitions may trigger stock changes and emails; no refunds)
+- wc_list_customers (ID and display name only)
+- wp_upload_image (base64 JPEG/PNG/WebP, 5 MiB, 16 MP maximum; no URL fetching)
+- wp_update_image, wp_set_featured_image
+
+The Persian RTL dashboard shows OAuth configuration, HTTPS, WooCommerce availability, endpoint URL and unexpired token count. All tools require authenticated access and appropriate WordPress capabilities. No end-to-end WordPress/WooCommerce test has been completed.
+
 ## Scope and compatibility
 
-The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. It currently does not implement media upload/edit, taxonomy mutation, user mutation, resources, prompts, or server-initiated notifications. Requires WordPress 6.2+ and PHP 7.4+.
+The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. It currently does not implement taxonomy mutation, user mutation, resources, prompts, or server-initiated notifications. Requires WordPress 6.2+ and PHP 7.4+.
 
 Application Password authentication requires HTTPS on production sites. The normal WordPress REST authentication stack must be enabled; security plugins or hosting firewalls may restrict REST API access. The endpoint path is `wp-json/wp-mcp/v1/mcp` (or the equivalent `?rest_route=/wp-mcp/v1/mcp` on sites without pretty permalinks).
