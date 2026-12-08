@@ -8,15 +8,18 @@ final class WP_MCP_Commerce {
         $id=array('type'=>'integer','minimum'=>1);$txt=array('type'=>'string','maxLength'=>180);
         $money=array('type'=>'string','pattern'=>'^[0-9]{1,14}(\.[0-9]{1,6})?$');$hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');
         $date=array('type'=>'string','pattern'=>'^\d{4}-\d{2}-\d{2}$');$bool=array('type'=>'boolean');$ids=array('type'=>'array','items'=>$id,'maxItems'=>50,'uniqueItems'=>true);
-        $coupon=array('code'=>array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,60}$'),'discount_type'=>array('type'=>'string','enum'=>array('percent','fixed_cart','fixed_product')),'amount'=>$money,'usage_limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>1000000),'individual_use'=>$bool,'minimum_amount'=>$money,'product_ids'=>$ids,'exclude_sale_items'=>$bool,'expires_on'=>$date);
+        $location=self::schema(array('type'=>array('type'=>'string','enum'=>array('country','state','postcode')),'code'=>array('type'=>'string','minLength'=>1,'maxLength'=>40)),array('type','code'));
+        $coupon=array('code'=>array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,60}$'),'discount_type'=>array('type'=>'string','enum'=>array('percent','fixed_cart','fixed_product')),'amount'=>$money,'usage_limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>1000000),'individual_use'=>$bool,'minimum_amount'=>$money,'product_ids'=>$ids,'exclude_sale_items'=>$bool,'expires_on'=>$date,'maximum_amount'=>$money,'usage_limit_per_user'=>array('type'=>'integer','minimum'=>0,'maximum'=>100000),'product_categories'=>$ids,'excluded_product_categories'=>$ids,'excluded_product_ids'=>$ids,'free_shipping'=>$bool);
         return array(
             array('wc_list_coupons','List coupons without customer email restrictions or personal usage data.',self::schema(array('page'=>$id)),true),
             array('wc_get_coupon','Read a coupon and its current fingerprint.',self::schema(array('id'=>$id),array('id')),true),
             array('wc_request_coupon_create','Stage a new coupon for manager approval; coupon is not created until approval.',self::schema($coupon,array('code','discount_type','amount','usage_limit')),false),
             array('wc_request_coupon_update','Stage selected changes to a coupon for approval.',self::schema(array_merge(array('id'=>$id,'expected_sha256'=>$hash),array_diff_key($coupon,array('code'=>true))),array('id','expected_sha256')),false),
+            array('wc_request_coupon_expire','Stage expiry of a published coupon without deleting its usage history.',self::schema(array('id'=>$id,'expected_sha256'=>$hash),array('id','expected_sha256')),false),
+            array('wc_request_shipping_zone','Stage creation or update of a named shipping zone with explicit country/state/postcode locations. Existing zone requires fingerprint.',self::schema(array('id'=>$id,'expected_sha256'=>$hash,'name'=>$txt,'locations'=>array('type'=>'array','items'=>$location,'minItems'=>1,'maxItems'=>80)),array('name','locations')),false),
             array('wc_sales_report','Report bounded paid-order cohort totals by currency, refunds and recorded merchandise costs when available. Not net accounting profit.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
             array('wc_list_shipping_zones','Read shipping zones and method instances, enabled state and simple flat-rate cost; no credentials.',self::schema(array()),true),
-            array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup')),'title'=>$txt,'cost'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
+            array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup','free_shipping')),'title'=>$txt,'cost'=>$money,'free_shipping_minimum'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
             array('wc_list_payment_gateways','List payment gateway IDs, enablement and declared refund capability; never expose keys.',self::schema(array()),true),
             array('wc_request_gateway_toggle','Stage enabling or disabling an already-installed payment gateway, without changing credentials or gateway-specific settings.',self::schema(array('gateway_id'=>$txt,'enabled'=>$bool,'expected_sha256'=>$hash),array('gateway_id','enabled','expected_sha256')),false),
             array('wc_refund_status','Read paid-order totals and remaining recorded refundable amount.',self::schema(array('id'=>$id),array('id')),true),
@@ -36,29 +39,63 @@ final class WP_MCP_Commerce {
     }
     private static function coupon_data($c){
         $e=$c->get_date_expires();
-        $r=array('id'=>$c->get_id(),'code'=>$c->get_code(),'discount_type'=>$c->get_discount_type(),'amount'=>$c->get_amount(),'usage_limit'=>$c->get_usage_limit(),'usage_count'=>$c->get_usage_count(),'individual_use'=>$c->get_individual_use(),'minimum_amount'=>$c->get_minimum_amount(),'product_ids'=>$c->get_product_ids(),'exclude_sale_items'=>$c->get_exclude_sale_items(),'expires_on'=>$e?$e->date('Y-m-d'):null);
+        $r=array('id'=>$c->get_id(),'code'=>$c->get_code(),'discount_type'=>$c->get_discount_type(),'amount'=>$c->get_amount(),'usage_limit'=>$c->get_usage_limit(),'usage_count'=>$c->get_usage_count(),'individual_use'=>$c->get_individual_use(),'minimum_amount'=>$c->get_minimum_amount(),'product_ids'=>$c->get_product_ids(),'exclude_sale_items'=>$c->get_exclude_sale_items(),'maximum_amount'=>$c->get_maximum_amount(),'usage_limit_per_user'=>$c->get_usage_limit_per_user(),'product_categories'=>$c->get_product_categories(),'excluded_product_categories'=>$c->get_excluded_product_categories(),'excluded_product_ids'=>$c->get_excluded_product_ids(),'free_shipping'=>$c->get_free_shipping(),'expires_on'=>$e?$e->date('Y-m-d'):null);
         $r['sha256']=self::hash($r);return $r;
     }
     private static function coupon_patch($c,$a){
-        foreach(array('discount_type','individual_use','exclude_sale_items','usage_limit') as $k)if(array_key_exists($k,$a))$c->{'set_'.$k}($a[$k]);
-        foreach(array('amount','minimum_amount') as $k)if(isset($a[$k]))$c->{'set_'.$k}(self::money($a[$k]));
+        foreach(array('discount_type','individual_use','exclude_sale_items','usage_limit','usage_limit_per_user','free_shipping') as $k)if(array_key_exists($k,$a))$c->{'set_'.$k}($a[$k]);
+        foreach(array('amount','minimum_amount','maximum_amount') as $k)if(isset($a[$k]))$c->{'set_'.$k}(self::money($a[$k]));
         if(isset($a['product_ids'])){foreach($a['product_ids'] as $id){$p=wc_get_product($id);if(!$p||$p->get_status()!=='publish')throw new Exception('Coupon product must be published.');}$c->set_product_ids($a['product_ids']);}
+        if(isset($a['excluded_product_ids'])){
+            foreach($a['excluded_product_ids'] as $id){if(!wc_get_product($id))throw new Exception('Excluded product does not exist.');}
+            $c->set_excluded_product_ids($a['excluded_product_ids']);
+        }
+        foreach(array('product_categories','excluded_product_categories') as $key)if(isset($a[$key])){
+            foreach($a[$key] as $id){if(!term_exists($id,'product_cat'))throw new Exception('Invalid coupon category.');}
+            $c->{'set_'.$key}($a[$key]);
+        }
+        if((float)$c->get_maximum_amount()>0&&(float)$c->get_maximum_amount()<(float)$c->get_minimum_amount())throw new Exception('Maximum spend below minimum.');
+        if(array_intersect($c->get_product_ids(),$c->get_excluded_product_ids())||array_intersect($c->get_product_categories(),$c->get_excluded_product_categories()))throw new Exception('Conflicting included and excluded products/categories.');
         if(isset($a['expires_on'])){$d=self::date($a['expires_on'])->setTime(23,59,59);if($d->getTimestamp()<=time())throw new Exception('Expiry must be future.');$c->set_date_expires($d->getTimestamp());}
         if((float)$c->get_amount()<=0||($c->get_discount_type()==='percent'&&(float)$c->get_amount()>100))throw new Exception('Invalid discount amount.');
         if($c->get_usage_limit()&&$c->get_usage_limit()<$c->get_usage_count())throw new Exception('Usage limit below recorded usage.');
         return $c;
+    }
+    private static function zone_data($zone){
+        $loc=array();foreach($zone->get_zone_locations() as $l)$loc[]=array('type'=>$l->type,'code'=>$l->code);
+        usort($loc,function($a,$b){return strcmp($a['type'].':'.$a['code'],$b['type'].':'.$b['code']);});
+        $r=array('id'=>$zone->get_id(),'name'=>$zone->get_zone_name(),'order'=>$zone->get_zone_order(),'locations'=>$loc);
+        $r['sha256']=self::hash($r);return $r;
+    }
+    private static function location_plan($locations){
+        $countries=WC()->countries->get_countries();$out=array();$has_area=false;
+        foreach($locations as $l){
+            $type=$l['type'];$code=strtoupper(trim($l['code']));
+            if($type==='country'){
+                if(!isset($countries[$code]))throw new Exception('Unknown country code.');$has_area=true;
+            }elseif($type==='state'){
+                $parts=explode(':',$code,2);if(count($parts)!==2||!isset($countries[$parts[0]]))throw new Exception('Use COUNTRY:STATE.');
+                $states=WC()->countries->get_states($parts[0]);if(!is_array($states)||!array_key_exists($parts[1],$states))throw new Exception('Unknown state code.');$has_area=true;
+            }elseif($type==='postcode'){
+                if(!preg_match('/^[A-Z0-9][A-Z0-9 *-]{0,39}$/D',$code))throw new Exception('Unsupported postcode pattern.');
+            }else throw new Exception('Unsupported location type.');
+            $out[$type.':'.$code]=array('type'=>$type,'code'=>$code);
+        }
+        if(!$has_area)throw new Exception('Specify at least a country or state; a postcode alone is ambiguous.');
+        return array_values($out);
     }
     private static function zones(){
         $out=array();$zones=WC_Shipping_Zones::get_zones();$zones[]=array('zone_id'=>0);
         foreach($zones as $z){
             $zone=new WC_Shipping_Zone((int)$z['zone_id']);$methods=array();
             foreach($zone->get_shipping_methods(false) as $m)$methods[]=self::method_data($m);
-            $out[]=array('id'=>$zone->get_id(),'name'=>$zone->get_zone_name(),'methods'=>$methods);
+            $out[]=array_merge(self::zone_data($zone),array('methods'=>$methods));
         }return $out;
     }
     private static function method_data($m){
         $r=array('instance_id'=>(int)$m->instance_id,'method'=>$m->id,'title'=>wp_strip_all_tags($m->get_title()),'enabled'=>$m->enabled==='yes');
         if(in_array($m->id,array('flat_rate','local_pickup'),true))$r['cost']=$m->get_option('cost','');
+        if($m->id==='free_shipping'){$r['requires']=$m->get_option('requires','');$r['minimum']=$m->get_option('min_amount','');}
         $r['sha256']=self::hash($r);return $r;
     }
     private static function zone($id){$z=new WC_Shipping_Zone($id);if((int)$z->get_id()!==(int)$id)throw new Exception('Shipping zone not found.');return $z;}
@@ -143,11 +180,36 @@ final class WP_MCP_Commerce {
             self::coupon_patch($c,$a);if(!$write)return;
             $id=$c->save();return self::coupon_data(self::coupon($id));
         }
+        if($n==='wc_request_coupon_expire'){
+            self::cap('edit_shop_coupons');self::cap('publish_shop_coupons');
+            $c=self::coupon($a['id']);
+            if(!current_user_can('edit_post',$c->get_id())||!hash_equals(self::coupon_data($c)['sha256'],$a['expected_sha256']))throw new Exception('Coupon changed or access denied.');
+            if(!$write)return;
+            $c->set_date_expires(time()-DAY_IN_SECONDS);$c->save();return self::coupon_data(self::coupon($c->get_id()));
+        }
+        if($n==='wc_request_shipping_zone'){
+            $locations=self::location_plan($a['locations']);$name=trim(sanitize_text_field($a['name']));if($name==='')throw new Exception('Zone name required.');
+            $z=isset($a['id'])?self::zone($a['id']):new WC_Shipping_Zone();
+            if(isset($a['id'])&&(!isset($a['expected_sha256'])||!hash_equals(self::zone_data($z)['sha256'],$a['expected_sha256'])))throw new Exception('Zone changed.');
+            if(!isset($a['id']))foreach(WC_Shipping_Zones::get_zones() as $row)if($row['zone_name']===$name)throw new Exception('Zone name already exists.');
+            if(!$write)return;
+            if(!isset($a['id'])){
+                $max=0;foreach(WC_Shipping_Zones::get_zones() as $row)$max=max($max,(int)$row['zone_order']);
+                $z->set_zone_order($max+1);
+            }
+            $z->set_zone_name($name);$z->clear_locations();
+            foreach($locations as $l)$z->add_location($l['code'],$l['type']);
+            $z->save();WC_Cache_Helper::get_transient_version('shipping',true);
+            return self::zone_data(self::zone($z->get_id()));
+        }
         if($n==='wc_request_shipping_method'){
             $z=self::zone($a['zone_id']);$m=null;
             if(isset($a['instance_id'])){
                 $m=self::method($z,$a['instance_id']);if($m->id!==$a['method']||empty($a['expected_sha256'])||!hash_equals(self::method_data($m)['sha256'],$a['expected_sha256']))throw new Exception('Shipping method changed.');
-            }elseif(!isset($a['cost'],$a['title']))throw new Exception('New method requires cost and title.');
+            }elseif(!isset($a['title'])||($a['method']!=='free_shipping'&&!isset($a['cost'])))throw new Exception('New method requires title and applicable cost.');
+            if($a['method']==='free_shipping'&&isset($a['cost']))throw new Exception('Free shipping has no flat cost.');
+            if($a['method']!=='free_shipping'&&isset($a['free_shipping_minimum']))throw new Exception('Minimum applies to free shipping only.');
+            if($a['method']==='free_shipping'&&!$m&&!isset($a['free_shipping_minimum']))throw new Exception('Specify a minimum amount for free shipping, including zero for unconditional free shipping.');
             if(!$write)return;
             // Use WooCommerce's own REST controller, scoped to this exact
             // shipping method and the two allowlisted settings.
@@ -155,6 +217,7 @@ final class WP_MCP_Commerce {
             $req=new WP_REST_Request($m?'PUT':'POST',$route);
             $body=array('enabled'=>$a['enabled']);if(!$m)$body['method_id']=$a['method'];
             $settings=array();if(isset($a['cost']))$settings['cost']=self::money($a['cost']);if(isset($a['title']))$settings['title']=sanitize_text_field($a['title']);
+            if(isset($a['free_shipping_minimum'])){$min=self::money($a['free_shipping_minimum']);$settings['requires']=(float)$min>0?'min_amount':'';$settings['min_amount']=$min;}
             if($settings)$body['settings']=$settings;
             $req->set_body_params($body);$res=rest_do_request($req);
             if($res->is_error())throw new Exception($res->as_error()->get_error_message());
@@ -162,6 +225,7 @@ final class WP_MCP_Commerce {
             WC_Cache_Helper::get_transient_version('shipping',true);
             $result=self::method_data(self::method(self::zone($a['zone_id']),$iid));
             if($result['enabled']!==$a['enabled']||(isset($a['cost'])&&(float)$result['cost']!==(float)self::money($a['cost']))||(isset($a['title'])&&$result['title']!==sanitize_text_field($a['title'])))throw new Exception('Shipping readback differs; inspect WooCommerce settings.');
+            if(isset($a['free_shipping_minimum'])&&((float)$result['minimum']!==(float)self::money($a['free_shipping_minimum'])||$result['requires']!==((float)$a['free_shipping_minimum']>0?'min_amount':'')))throw new Exception('Free shipping readback differs.');
             return $result;
         }
         if($n==='wc_request_gateway_toggle'){
