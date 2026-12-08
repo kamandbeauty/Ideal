@@ -17,6 +17,8 @@ final class WP_MCP_Commerce {
             array('wc_request_coupon_update','Stage selected changes to a coupon for approval.',self::schema(array_merge(array('id'=>$id,'expected_sha256'=>$hash),array_diff_key($coupon,array('code'=>true))),array('id','expected_sha256')),false),
             array('wc_request_coupon_expire','Stage expiry of a published coupon without deleting its usage history.',self::schema(array('id'=>$id,'expected_sha256'=>$hash),array('id','expected_sha256')),false),
             array('wc_request_shipping_zone','Stage creation or update of a named shipping zone with explicit country/state/postcode locations. Existing zone requires fingerprint.',self::schema(array('id'=>$id,'expected_sha256'=>$hash,'name'=>$txt,'locations'=>array('type'=>'array','items'=>$location,'minItems'=>1,'maxItems'=>80)),array('name','locations')),false),
+            array('wc_get_product_cost','Read native WooCommerce cost of goods for a product or variation; no cost estimate.',self::schema(array('id'=>$id),array('id')),true),
+            array('wc_request_product_cost','Stage positive per-unit native WooCommerce cost for an existing product or variation. Requires native COGS feature and separate approval.',self::schema(array('id'=>$id,'cost'=>$money,'expected_sha256'=>$hash),array('id','cost','expected_sha256')),false),
             array('wc_sales_report','Report bounded paid-order cohort totals by currency, refunds and recorded merchandise costs when available. Not net accounting profit.',self::schema(array('from'=>$date,'to'=>$date),array('from','to')),true),
             array('wc_list_shipping_zones','Read shipping zones and method instances, enabled state and simple flat-rate cost; no credentials.',self::schema(array()),true),
             array('wc_request_shipping_method','Stage addition of a built-in flat-rate or local-pickup method, or changes to a known method instance. No arbitrary extension settings.',self::schema(array('zone_id'=>array('type'=>'integer','minimum'=>0),'instance_id'=>$id,'method'=>array('type'=>'string','enum'=>array('flat_rate','local_pickup','free_shipping')),'title'=>$txt,'cost'=>$money,'free_shipping_minimum'=>$money,'enabled'=>$bool,'expected_sha256'=>$hash),array('zone_id','method','enabled')),false),
@@ -125,6 +127,18 @@ final class WP_MCP_Commerce {
         $amount=self::money($a['amount']);if((float)$amount<=0||(float)$amount>(float)$r['remaining'])throw new Exception('Refund exceeds remaining amount.');
         return array($o,$amount);
     }
+    private static function cost_product($id){
+        self::cap('edit_products');
+        $p=wc_get_product($id);
+        if(!$p||!in_array($p->get_type(),array('simple','variable','variation'),true)||!current_user_can('edit_post',$id)||($p->is_type('variation')&&!current_user_can('edit_post',$p->get_parent_id())))throw new Exception('Product unavailable.');
+        $controller='\Automattic\WooCommerce\Internal\CostOfGoodsSold\CostOfGoodsSoldController';
+        if(!class_exists($controller)||!function_exists('wc_get_container')||!wc_get_container()->get($controller)->feature_is_enabled()||!is_callable(array($p,'get_cogs_value'))||!is_callable(array($p,'set_cogs_value')))throw new Exception('Enable the native WooCommerce Cost of Goods Sold feature first.');
+        return $p;
+    }
+    private static function cost_data($p){
+        $r=array('id'=>$p->get_id(),'type'=>$p->get_type(),'currency'=>get_woocommerce_currency(),'unit_cost'=>$p->get_cogs_value(),'effective_unit_cost'=>$p->get_cogs_effective_value());
+        $r['sha256']=self::hash($r);return $r;
+    }
     private static function report($a){
         self::cap('view_woocommerce_reports');
         $from=self::date($a['from']);$to=self::date($a['to']);
@@ -141,10 +155,17 @@ final class WP_MCP_Commerce {
                 $cur=$o->get_currency();
                 if(!isset($groups[$cur]))$groups[$cur]=array('paid_orders'=>0,'order_total'=>0.0,'refund_total'=>0.0,'merchandise_after_discount'=>0.0,'shipping'=>0.0,'tax'=>0.0,'cogs_covered_orders'=>0,'covered_merchandise'=>0.0,'recorded_cogs'=>0.0);
                 $g=&$groups[$cur];$g['paid_orders']++;$g['order_total']+=(float)$o->get_total();$g['refund_total']+=(float)$o->get_total_refunded();$g['shipping']+=(float)$o->get_shipping_total();$g['tax']+=(float)$o->get_total_tax();
-                $merch=0.0;foreach($o->get_items('line_item') as $item)$merch+=(float)$item->get_total();$g['merchandise_after_discount']+=$merch;
-                // Conservative coverage: only positive stored native COGS and
-                // no recorded refund. Do not recalculate with today's product costs.
-                if(is_callable(array($o,'get_cogs_total_value'))&&(float)$o->get_total_refunded()===0.0&&($cost=(float)$o->get_cogs_total_value())>0){$g['cogs_covered_orders']++;$g['covered_merchandise']+=$merch;$g['recorded_cogs']+=$cost;}
+                $merch=0.0;$cost=0.0;$items=$o->get_items('line_item');$covered=count($items)>0&&(float)$o->get_total_refunded()===0.0;
+                foreach($items as $item){
+                    $merch+=(float)$item->get_total();
+                    $line_cost=is_callable(array($item,'get_cogs_value'))?(float)$item->get_cogs_value():0.0;
+                    if($line_cost<=0||$item->get_quantity()<=0)$covered=false;
+                    $cost+=$line_cost;
+                }
+                $g['merchandise_after_discount']+=$merch;
+                // Require positive historical cost on EVERY merchandise line.
+                // Do not assume missing or zero costs mean free inventory.
+                if($covered){$g['cogs_covered_orders']++;$g['covered_merchandise']+=$merch;$g['recorded_cogs']+=$cost;}
                 unset($g);
             }
         }
@@ -153,7 +174,7 @@ final class WP_MCP_Commerce {
             $g['covered_merchandise_margin']=$g['cogs_covered_orders']?$g['covered_merchandise']-$g['recorded_cogs']:null;
             foreach($g as $k=>$v)if(is_float($v))$g[$k]=number_format($v,6,'.','');
         }unset($g);
-        return array('from'=>$a['from'],'to'=>$a['to'],'timezone'=>wp_timezone_string(),'basis'=>'paid orders created in range; all recorded refunds as of report time; per currency','unpaid_excluded'=>$unpaid,'currencies'=>$groups,'profit_limit'=>'Partial merchandise margin only for orders with positive recorded native COGS and no refunds; incomplete cost data, taxes, fees, shipping, overhead and payouts are not net profit.');
+        return array('from'=>$a['from'],'to'=>$a['to'],'timezone'=>wp_timezone_string(),'basis'=>'paid orders created in range; all recorded refunds as of report time; per currency','unpaid_excluded'=>$unpaid,'currencies'=>$groups,'profit_limit'=>'Partial merchandise margin only for unrefunded orders with positive recorded native COGS on every merchandise line; zero or missing costs are excluded. Taxes, fees, shipping, overhead and payouts are not net profit.');
     }
     private static function key($id){return 'wp_mcp_commerce_'.$id;}
     private static function load($id){
@@ -186,6 +207,15 @@ final class WP_MCP_Commerce {
             if(!current_user_can('edit_post',$c->get_id())||!hash_equals(self::coupon_data($c)['sha256'],$a['expected_sha256']))throw new Exception('Coupon changed or access denied.');
             if(!$write)return;
             $c->set_date_expires(time()-DAY_IN_SECONDS);$c->save();return self::coupon_data(self::coupon($c->get_id()));
+        }
+        if($n==='wc_request_product_cost'){
+            $p=self::cost_product($a['id']);$old=self::cost_data($p);
+            if(!hash_equals($old['sha256'],$a['expected_sha256']))throw new Exception('Product cost or currency changed.');
+            $amount=self::money($a['cost']);if((float)$amount<=0)throw new Exception('Positive cost required; zero or unknown cost needs manual review.');
+            if(!$write)return;
+            $p->set_cogs_value((float)$amount);$p->save();$r=self::cost_data(self::cost_product($p->get_id()));
+            if((float)$r['unit_cost']!==(float)$amount)throw new Exception('Cost readback differs.');
+            return $r;
         }
         if($n==='wc_request_shipping_zone'){
             $locations=self::location_plan($a['locations']);$name=trim(sanitize_text_field($a['name']));if($name==='')throw new Exception('Zone name required.');
@@ -225,7 +255,7 @@ final class WP_MCP_Commerce {
             WC_Cache_Helper::get_transient_version('shipping',true);
             $result=self::method_data(self::method(self::zone($a['zone_id']),$iid));
             if($result['enabled']!==$a['enabled']||(isset($a['cost'])&&(float)$result['cost']!==(float)self::money($a['cost']))||(isset($a['title'])&&$result['title']!==sanitize_text_field($a['title'])))throw new Exception('Shipping readback differs; inspect WooCommerce settings.');
-            if(isset($a['free_shipping_minimum'])&&((float)$result['minimum']!==(float)self::money($a['free_shipping_minimum'])||$result['requires']!==((float)$a['free_shipping_minimum']>0?'min_amount':'')))throw new Exception('Free shipping readback differs.');
+            if(isset($a['free_shipping_minimum'])&&((float)$result['minimum']!==(float)self::money($a['free_shipping_minimum'])||$result['requires']!==((float)self::money($a['free_shipping_minimum'])>0?'min_amount':'')))throw new Exception('Free shipping readback differs.');
             return $result;
         }
         if($n==='wc_request_gateway_toggle'){
@@ -264,6 +294,7 @@ final class WP_MCP_Commerce {
         switch($n){
             case 'wc_list_coupons':self::cap('edit_shop_coupons');$q=get_posts(array('post_type'=>'shop_coupon','post_status'=>array('publish','draft','pending','private'),'posts_per_page'=>50,'paged'=>min(10000,$a['page']??1),'fields'=>'ids'));$out=array();foreach($q as $id)if(current_user_can('edit_post',$id))$out[]=self::coupon_data(self::coupon($id));return $out;
             case 'wc_get_coupon':self::cap('edit_shop_coupons');if(!current_user_can('edit_post',$a['id']))throw new Exception('Permission denied.');return self::coupon_data(self::coupon($a['id']));
+            case 'wc_get_product_cost':return self::cost_data(self::cost_product($a['id']));
             case 'wc_sales_report':return self::report($a);
             case 'wc_list_shipping_zones':return self::zones();
             case 'wc_list_payment_gateways':return array_values(array_map(array(__CLASS__,'gateway_data'),self::gateways()));
