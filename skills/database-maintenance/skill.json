@@ -1,11 +1,19 @@
 {
   "id": "database-maintenance",
   "title": "نگهداری دیتابیس",
-  "description": "پشتیبان و بررسی سلامت بدون SQL خطرناک",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی نگهداری دیتابیس",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_system_health"
-  ]
+    "wp_system_health",
+    "wp_list_installed_plugins"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developer.woocommerce.com/docs/features/orders/high-performance-order-storage/"
+  ],
+  "mode": "advisory"
 }

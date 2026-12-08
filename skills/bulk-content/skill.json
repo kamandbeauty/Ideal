@@ -1,13 +1,21 @@
 {
   "id": "bulk-content",
-  "title": "تولید محتوای گروهی",
-  "description": "تقویم محتوا و انتشار زمان‌بندی‌شده",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "تولید انبوه محتوا",
+  "description": "گردش کار تخصصی تولید انبوه محتوا",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_list_content",
     "wp_create_styled_article",
-    "wp_schedule_post"
-  ]
+    "wp_queue_article_schedule",
+    "wp_get_batch"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+  ],
+  "mode": "workflow"
 }

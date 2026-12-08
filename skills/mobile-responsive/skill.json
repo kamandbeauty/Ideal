@@ -1,14 +1,23 @@
 {
   "id": "mobile-responsive",
   "title": "طراحی موبایل",
-  "description": "بهینه‌سازی ریسپانسیو عناصر",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی طراحی موبایل",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
   ],
   "required_tools": [
-    "wp_elementor_insert_columns",
-    "wp_elementor_edit_widget"
-  ]
+    "wp_elementor_widget_options",
+    "wp_elementor_edit_widget",
+    "wp_elementor_insert_columns"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.elementor.com/docs/data-structure/responsive-data",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript"
+  ],
+  "mode": "workflow"
 }

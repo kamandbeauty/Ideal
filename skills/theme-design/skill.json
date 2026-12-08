@@ -1,12 +1,21 @@
 {
   "id": "theme-design",
   "title": "طراحی قالب",
-  "description": "بررسی ساختار و پیشنهاد CSS امن",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی طراحی قالب",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_inspect_theme_files",
-    "wp_stage_theme_css"
-  ]
+    "wp_generate_block_theme",
+    "wp_get_theme_css",
+    "wp_create_css_preview"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/themes/",
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/",
+    "https://developer.wordpress.org/themes/advanced-topics/security/"
+  ],
+  "mode": "workflow"
 }

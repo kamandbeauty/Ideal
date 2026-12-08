@@ -1,11 +1,19 @@
 {
   "id": "ui-ux",
   "title": "طراحی UI/UX",
-  "description": "تجربه کاربری، ریسپانسیو و دسترسی‌پذیری",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "description": "گردش کار تخصصی طراحی UI/UX",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_get_content"
-  ]
+    "wp_builder_status",
+    "wp_get_public_html"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design"
+  ],
+  "mode": "advisory"
 }

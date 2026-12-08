@@ -1,11 +1,20 @@
 {
   "id": "gutenberg",
   "title": "گوتنبرگ",
-  "description": "بلوک‌های بومی و قابل ویرایش",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی گوتنبرگ",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_create_gutenberg_page"
-  ]
+    "wp_create_gutenberg_page",
+    "wp_get_page_builder",
+    "wp_append_gutenberg_blocks"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/block-editor/",
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/"
+  ],
+  "mode": "workflow"
 }

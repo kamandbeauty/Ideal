@@ -1,11 +1,18 @@
 {
   "id": "schema-markup",
   "title": "اسکیما",
-  "description": "داده ساختاریافته مطابق محتوا",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی اسکیما",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_get_public_html"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data",
+    "https://developer.yoast.com/customization/apis/"
+  ],
+  "mode": "advisory"
 }

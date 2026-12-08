@@ -1,11 +1,19 @@
 {
   "id": "forms",
-  "title": "فرم‌سازها",
-  "description": "فرم‌های قابل استفاده و حریم خصوصی",
-  "version": "1.0.0",
+  "title": "فرم‌ها",
+  "description": "گردش کار تخصصی فرم‌ها",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_list_installed_plugins"
-  ]
+    "wp_list_installed_plugins",
+    "wp_get_public_html"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript"
+  ],
+  "mode": "advisory"
 }

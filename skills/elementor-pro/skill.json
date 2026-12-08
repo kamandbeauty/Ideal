@@ -1,8 +1,8 @@
 {
   "id": "elementor-pro",
-  "title": "المنتور پرو",
-  "description": "ویجت‌های پرو، Theme Builder و قالب‌های پویا",
-  "version": "1.0.0",
+  "title": "Elementor Pro",
+  "description": "گردش کار تخصصی Elementor Pro",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
@@ -10,5 +10,12 @@
   "required_tools": [
     "wp_builder_status",
     "wp_list_elementor_widgets"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developers.elementor.com/docs/data-structure/widget-element"
+  ],
+  "mode": "advisory"
 }

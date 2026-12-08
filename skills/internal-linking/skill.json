@@ -1,12 +1,19 @@
 {
   "id": "internal-linking",
-  "title": "لینک‌سازی داخلی",
-  "description": "لینک واقعی با انکرتکست طبیعی",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "لینک داخلی",
+  "description": "گردش کار تخصصی لینک داخلی",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_find_internal_links",
     "wp_get_content"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "https://developers.google.com/search/docs"
+  ],
+  "mode": "workflow"
 }

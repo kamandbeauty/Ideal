@@ -1,13 +1,21 @@
 {
   "id": "wordpress-troubleshooting",
   "title": "عیب‌یابی وردپرس",
-  "description": "تشخیص خطا با شواهد",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی عیب‌یابی وردپرس",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_system_health",
     "wp_list_installed_plugins",
     "wp_get_public_html"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developer.wordpress.org/rest-api/",
+    "https://developer.wordpress.org/themes/advanced-topics/security/"
+  ],
+  "mode": "advisory"
 }

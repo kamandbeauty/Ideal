@@ -1,8 +1,8 @@
 {
   "id": "theme-compatibility",
-  "title": "سازگاری عمومی قالب",
-  "description": "طراحی مستقل از نام قالب",
-  "version": "1.0.0",
+  "title": "سازگاری عمومی قالب‌ها",
+  "description": "گردش کار تخصصی سازگاری عمومی قالب‌ها",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
@@ -10,5 +10,13 @@
   "required_tools": [
     "wp_elementor_shop_status",
     "wp_elementor_outline"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/themes/",
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/"
+  ],
+  "mode": "workflow"
 }

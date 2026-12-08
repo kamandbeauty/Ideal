@@ -1,9 +1,9 @@
 {
   "id": "woocommerce-orders",
-  "title": "مدیریت سفارش‌ها",
-  "description": "بررسی سفارش و تغییر وضعیت با کنترل اثرات جانبی",
-  "version": "1.0.0",
-  "min_plugin_version": "0.5.0",
+  "title": "مدیریت سفارش ووکامرس",
+  "description": "گردش کار تخصصی مدیریت سفارش ووکامرس",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [
     "woocommerce"
   ],
@@ -11,5 +11,12 @@
     "wc_list_orders",
     "wc_get_order",
     "wc_update_order_status"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.woocommerce.com/docs/",
+    "https://developer.woocommerce.com/docs/features/orders/high-performance-order-storage/"
+  ],
+  "mode": "workflow"
 }

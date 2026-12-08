@@ -1,8 +1,8 @@
 {
   "id": "design-system",
   "title": "سیستم طراحی",
-  "description": "رنگ، تایپوگرافی و فاصله یکپارچه",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی سیستم طراحی",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
@@ -10,5 +10,13 @@
   "required_tools": [
     "wp_elementor_widget_options",
     "wp_elementor_edit_widget"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design",
+    "https://developers.elementor.com/docs/editor-controls/using-controls"
+  ],
+  "mode": "workflow"
 }

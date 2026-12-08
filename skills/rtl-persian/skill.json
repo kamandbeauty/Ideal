@@ -1,11 +1,19 @@
 {
   "id": "rtl-persian",
-  "title": "طراحی فارسی و راست‌چین",
-  "description": "سازگاری RTL و خوانایی فارسی",
-  "version": "1.0.0",
+  "title": "فارسی و راست‌چین",
+  "description": "گردش کار تخصصی فارسی و راست‌چین",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_system_health"
-  ]
+    "wp_builder_status"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript",
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/"
+  ],
+  "mode": "advisory"
 }

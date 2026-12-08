@@ -1,11 +1,21 @@
 {
   "id": "wordpress-security",
   "title": "امنیت وردپرس",
-  "description": "چک‌لیست امنیت، مجوز و به‌روزرسانی",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "description": "گردش کار تخصصی امنیت وردپرس",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_site_info"
-  ]
+    "wp_system_health",
+    "wp_list_installed_plugins",
+    "wp_get_activity_log"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/themes/advanced-topics/security/",
+    "https://developer.wordpress.org/",
+    "https://developer.wordpress.org/rest-api/"
+  ],
+  "mode": "advisory"
 }

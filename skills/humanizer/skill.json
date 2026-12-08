@@ -1,12 +1,17 @@
 {
   "id": "humanizer",
-  "title": "نگارش طبیعی",
-  "description": "نگارش حرفه‌ای فارسی و حذف کلیشه‌ها",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "نگارش طبیعی فارسی",
+  "description": "گردش کار تخصصی نگارش طبیعی فارسی",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_get_content",
-    "wp_update_content"
-  ]
+    "wp_get_content"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide"
+  ],
+  "mode": "workflow"
 }

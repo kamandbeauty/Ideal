@@ -1,12 +1,21 @@
 {
   "id": "service-pages",
   "title": "صفحات خدمات",
-  "description": "ساخت انبوه صفحات خدمات با کیفیت",
-  "version": "1.0.0",
+  "description": "گردش کار تخصصی صفحات خدمات",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
+    "wp_list_content",
     "wp_create_gutenberg_page",
     "wp_find_internal_links"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "https://developer.wordpress.org/block-editor/",
+    "https://developers.elementor.com/docs/editor-controls/using-controls"
+  ],
+  "mode": "workflow"
 }

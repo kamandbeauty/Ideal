@@ -1,11 +1,19 @@
 {
   "id": "site-performance",
-  "title": "افزایش سرعت سایت",
-  "description": "تصاویر، کش، Core Web Vitals",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "سرعت و عملکرد",
+  "description": "گردش کار تخصصی سرعت و عملکرد",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_site_info"
-  ]
+    "wp_system_health",
+    "wp_pagespeed_audit"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/speed/docs/insights/v5/about",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design"
+  ],
+  "mode": "workflow"
 }

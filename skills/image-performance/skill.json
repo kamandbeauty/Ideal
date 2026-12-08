@@ -1,13 +1,22 @@
 {
   "id": "image-performance",
-  "title": "بهینه‌سازی رسانه",
-  "description": "تصاویر سبک و سئو شده",
-  "version": "1.0.0",
+  "title": "بهینه‌سازی تصاویر",
+  "description": "گردش کار تخصصی بهینه‌سازی تصاویر",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
+    "wp_list_media",
+    "wp_get_media",
     "wp_upload_image",
-    "wp_update_image",
-    "wp_article_seo_audit"
-  ]
+    "wp_update_image"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design",
+    "https://developers.google.com/search/docs"
+  ],
+  "mode": "workflow"
 }

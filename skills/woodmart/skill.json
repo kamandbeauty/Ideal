@@ -1,10 +1,11 @@
 {
   "id": "woodmart",
-  "title": "وودمارت",
-  "description": "طراحی سازگار با WoodMart",
-  "version": "1.1.0",
+  "title": "WoodMart",
+  "description": "گردش کار تخصصی WoodMart",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
+    "elementor",
     "woocommerce"
   ],
   "required_tools": [
@@ -13,5 +14,13 @@
     "wp_elementor_edit_widget",
     "wc_search_products",
     "wc_list_product_categories"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/themes/",
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developer.woocommerce.com/docs/"
+  ],
+  "mode": "advisory"
 }

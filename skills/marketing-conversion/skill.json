@@ -1,11 +1,19 @@
 {
   "id": "marketing-conversion",
-  "title": "بازاریابی و افزایش فروش",
-  "description": "پیام برند و بهبود نرخ تبدیل",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "بهینه‌سازی نرخ تبدیل",
+  "description": "گردش کار تخصصی بهینه‌سازی نرخ تبدیل",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_get_content"
-  ]
+    "wp_get_public_html",
+    "wp_builder_status"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design"
+  ],
+  "mode": "advisory"
 }

@@ -1,13 +1,20 @@
 {
   "id": "professional-article-layout",
-  "title": "چیدمان حرفه‌ای مقالات",
-  "description": "رنگ‌بندی، باکس، تصویر، جدول و CTA",
-  "version": "1.1.0",
-  "min_plugin_version": "0.6.0",
+  "title": "چیدمان حرفه‌ای مقاله",
+  "description": "گردش کار تخصصی چیدمان حرفه‌ای مقاله",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_create_styled_article",
     "wp_find_internal_links",
-    "wp_upload_image"
-  ]
+    "wp_article_seo_audit"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript"
+  ],
+  "mode": "workflow"
 }

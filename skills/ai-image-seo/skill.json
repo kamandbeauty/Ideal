@@ -1,13 +1,20 @@
 {
   "id": "ai-image-seo",
-  "title": "تصاویر هوش مصنوعی و سئو",
-  "description": "دریافت تصویر واقعی و درج در مقاله",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "title": "سئوی تصاویر",
+  "description": "گردش کار تخصصی سئوی تصاویر",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_upload_image",
+    "wp_list_media",
     "wp_update_image",
-    "wp_create_styled_article"
-  ]
+    "wp_article_seo_audit"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs",
+    "https://developer.wordpress.org/"
+  ],
+  "mode": "workflow"
 }

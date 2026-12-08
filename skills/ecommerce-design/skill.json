@@ -1,14 +1,24 @@
 {
   "id": "ecommerce-design",
   "title": "طراحی فروشگاه",
-  "description": "چیدمان فروشگاه و مسیر خرید",
-  "version": "1.0.0",
-  "min_plugin_version": "0.6.0",
+  "description": "گردش کار تخصصی طراحی فروشگاه",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [
+    "elementor",
     "woocommerce"
   ],
   "required_tools": [
     "wc_search_products",
-    "wc_list_product_categories"
-  ]
+    "wc_list_product_categories",
+    "wp_elementor_insert_widgets"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.woocommerce.com/docs/",
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/Accessibility/CSS_and_JavaScript"
+  ],
+  "mode": "workflow"
 }

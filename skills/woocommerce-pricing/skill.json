@@ -1,9 +1,9 @@
 {
   "id": "woocommerce-pricing",
-  "title": "مدیریت قیمت فروشگاه",
-  "description": "قیمت‌گذاری کالاها و تنوع‌ها با کنترل واحد پول",
-  "version": "1.0.0",
-  "min_plugin_version": "0.5.0",
+  "title": "قیمت ووکامرس",
+  "description": "گردش کار تخصصی قیمت ووکامرس",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [
     "woocommerce"
   ],
@@ -13,5 +13,11 @@
     "wc_list_products",
     "wc_get_product",
     "wc_update_product_price"
-  ]
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.woocommerce.com/docs/"
+  ],
+  "mode": "workflow"
 }

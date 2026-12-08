@@ -1,13 +1,22 @@
 {
   "id": "elementor-v4",
-  "title": "المنتور V4",
-  "description": "تطبیق نسخه و ساختار ویجت اتمیک",
-  "version": "1.0.0",
+  "title": "Elementor V4",
+  "description": "گردش کار تخصصی Elementor V4",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
   ],
   "required_tools": [
-    "wp_builder_status"
-  ]
+    "wp_builder_status",
+    "wp_elementor_widget_options"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developers.elementor.com/docs/data-structure/widget-element",
+    "https://developers.elementor.com/docs/data-structure/responsive-data"
+  ],
+  "mode": "advisory"
 }

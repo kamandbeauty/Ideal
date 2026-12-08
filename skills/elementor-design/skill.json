@@ -1,9 +1,9 @@
 {
   "id": "elementor-design",
-  "title": "طراحی صفحات المنتوری",
-  "description": "نقشه طراحی قابل ویرایش با ویجت‌های واقعی",
-  "version": "1.4.0",
-  "min_plugin_version": "0.5.0",
+  "title": "طراحی حرفه‌ای المنتور",
+  "description": "گردش کار تخصصی طراحی حرفه‌ای المنتور",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
   ],
@@ -12,11 +12,19 @@
     "wp_list_elementor_widgets",
     "wp_create_elementor_page",
     "wp_elementor_outline",
-    "wp_elementor_insert_widgets",
-    "wp_elementor_get_proposal",
     "wp_elementor_widget_options",
+    "wp_elementor_insert_widgets",
     "wp_elementor_get_widget",
     "wp_elementor_edit_widget",
-    "wp_elementor_insert_columns"
-  ]
+    "wp_elementor_insert_columns",
+    "wp_elementor_get_proposal"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.elementor.com/docs/editor-controls/using-controls",
+    "https://developers.elementor.com/docs/data-structure/widget-element",
+    "https://developers.elementor.com/docs/data-structure/responsive-data"
+  ],
+  "mode": "workflow"
 }

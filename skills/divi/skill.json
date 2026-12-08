@@ -1,11 +1,19 @@
 {
   "id": "divi",
-  "title": "دیوی",
-  "description": "طراحی سازگار با Divi",
-  "version": "1.0.0",
+  "title": "Divi",
+  "description": "گردش کار تخصصی Divi",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_builder_status"
-  ]
+    "wp_builder_status",
+    "wp_get_page_builder"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/",
+    "https://developer.wordpress.org/themes/"
+  ],
+  "mode": "advisory"
 }

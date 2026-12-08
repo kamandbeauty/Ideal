@@ -1,13 +1,20 @@
 {
   "id": "seo-editor",
-  "title": "ویرایش محتوای سئو",
-  "description": "بررسی و بهینه‌سازی عنوان و ساختار محتوا",
-  "version": "1.0.0",
-  "min_plugin_version": "0.5.0",
+  "title": "ویرایش سئو محتوا",
+  "description": "گردش کار تخصصی ویرایش سئو محتوا",
+  "version": "2.0.0",
+  "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_list_content",
     "wp_get_content",
-    "wp_update_content"
-  ]
+    "wp_article_seo_audit",
+    "wp_find_internal_links"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developers.google.com/search/docs/fundamentals/seo-starter-guide",
+    "https://developers.google.com/search/docs"
+  ],
+  "mode": "workflow"
 }

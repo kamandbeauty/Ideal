@@ -1,11 +1,19 @@
 {
   "id": "astra",
-  "title": "آسترا",
-  "description": "طراحی و تنظیمات آسترا",
-  "version": "1.0.0",
+  "title": "قالب آسترا",
+  "description": "گردش کار تخصصی قالب آسترا",
+  "version": "2.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
-    "wp_list_installed_themes"
-  ]
+    "wp_list_installed_themes",
+    "wp_builder_status"
+  ],
+  "reviewed_on": "2026-12-08",
+  "review_interval_days": 90,
+  "references": [
+    "https://developer.wordpress.org/themes/",
+    "https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/"
+  ],
+  "mode": "advisory"
 }
