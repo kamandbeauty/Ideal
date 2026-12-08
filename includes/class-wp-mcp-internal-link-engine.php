@@ -31,7 +31,7 @@ final class WP_MCP_Internal_Link_Engine {
     }
     /** Normalized comparison key, including relative href resolution. No network. */
     public static function url_key($url,$base){
-        if(!is_string($url)||$url===''||preg_match('/[\x00-\x20\x7f\\\x5c]/',$url))return null;
+        if(!is_string($url)||$url===''||strpos($url,chr(92))!==false||preg_match('/[\x00-\x20\x7f]/',$url))return null;
         $b=wp_parse_url($base);$u=wp_parse_url($url);
         if(!is_array($b)||!is_array($u)||isset($u['user'])||isset($u['pass']))return null;
         $scheme=strtolower($u['scheme']??($b['scheme']??''));
@@ -41,12 +41,12 @@ final class WP_MCP_Internal_Link_Engine {
         $port=$u['port']??(isset($u['host'])?null:($b['port']??null));
         if(($scheme==='http'&&$port===80)||($scheme==='https'&&$port===443))$port=null;
         $path=$u['path']??(isset($u['host'])?'/':($b['path']??'/'));
-        if(!isset($u['host'])&&isset($u['path'])&&substr($path,0,1)!=='/')$path=dirname($b['path']??'/').'/'.$path;
+        if(!isset($u['host'])&&isset($u['path'])&&substr($path,0,1)!=='/')$path=(substr($b['path']??'/',-1)==='/'?($b['path']??'/'):dirname($b['path']??'/').'/').$path;
         $query=$u['query']??(!isset($u['path'])&&!isset($u['host'])?($b['query']??''):'');
         return $host.($port?':'.$port:'').self::path($path).($query!==''?'?'.rawurldecode($query):'');
     }
     private static function target($url){
-        if(!is_string($url)||strlen($url)>2000||!preg_match('~^https?://~i',$url)||preg_match('/[\x00-\x20\x7f<>"\x27\\\x5c]/',$url))self::invalid('Link target must be an absolute HTTP(S) URL.');
+        if(!is_string($url)||strlen($url)>2000||!preg_match('~^https?://~i',$url)||strpos($url,chr(92))!==false||preg_match('/[\x00-\x20\x7f<>"\x27]/',$url))self::invalid('Link target must be an absolute HTTP(S) URL.');
         $parts=wp_parse_url($url);$home=wp_parse_url(home_url('/'));
         if(!is_array($parts)||empty($parts['host'])||isset($parts['user'])||isset($parts['pass'])||strcasecmp($parts['host'],$home['host']??'')!==0||($parts['port']??null)!==($home['port']??null)||self::url_key($url,home_url('/'))===null)self::invalid('Link target must belong to this site.');
         $safe=esc_url_raw($url,array('http','https'));
