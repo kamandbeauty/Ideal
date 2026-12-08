@@ -22,5 +22,5 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx tsc -b
-      - run: npx vitest run tests/charge-allocation.test.ts tests/unit-setup.test.ts tests/finance-planning.test.ts tests/extended-finance.test.ts
+      - run: npx vitest run tests/charge-allocation.test.ts tests/unit-setup.test.ts tests/finance-planning.test.ts tests/extended-finance.test.ts tests/financial-print.test.tsx
       - run: node tests/building-isolation.mjs
