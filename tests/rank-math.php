@@ -7,7 +7,7 @@ $status=WP_MCP_Rank_Math::dispatch('rank_math_status',array());if(!$status['nati
     foreach(rest_get_server()->get_routes() as $path=>$handlers)if(strpos(strtolower($path),'/rankmath/')===0&&stripos($path,'meta')!==false){
         foreach($handlers as $h)if(is_array($h)&&isset($h['callback'])){$cb=$h['callback'];$diagnostic[]=array('path'=>$path,'callback'=>is_array($cb)?array(is_object($cb[0])?get_class($cb[0]):$cb[0],$cb[1]):gettype($cb),'methods'=>$h['methods']??null);}
     }
-    echo "Rank Math route diagnostic: ".wp_json_encode($diagnostic)."\n";
+    echo "Rank Math route diagnostic: ".wp_json_encode(array('meta_routes'=>$diagnostic,'namespaces'=>rest_get_server()->get_namespaces(),'rest_request'=>defined('REST_REQUEST')&&REST_REQUEST,'rest_init_count'=>did_action('rest_api_init'),'native_post_controller'=>class_exists('\RankMath\Rest\Post'),'native_shared_controller'=>class_exists('\RankMath\Rest\Shared'),'native_init_hook'=>function_exists('rank_math')?has_action('rest_api_init',array(rank_math(),'init_rest_api')):false))."\n";
 }
 rm_assert($status['native_write_route'],'Actual Rank Math native route available: '.wp_json_encode($status));
 $id=wp_insert_post(array('post_title'=>'Rank Math fixture','post_status'=>'draft','post_type'=>'post'),true);

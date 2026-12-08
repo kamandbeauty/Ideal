@@ -153,7 +153,9 @@ jobs:
           wp plugin deactivate wordpress-seo --path=/tmp/mcp-wp
           wp plugin install seo-by-rank-math --activate --path=/tmp/mcp-wp
           wp plugin get seo-by-rank-math --field=version --path=/tmp/mcp-wp
-          wp eval-file "$GITHUB_WORKSPACE/tests/rank-math.php" --path=/tmp/mcp-wp
+          # Native providers may register editor routes only during REST requests.
+          # Bootstrap WordPress in REST context, without WP-CLI's command context.
+          php -r 'define("REST_REQUEST", true); require "/tmp/mcp-wp/wp-load.php"; require $argv[1];' "$GITHUB_WORKSPACE/tests/rank-math.php"
 
       - name: Verify installable archive after all tests pass
         run: |
