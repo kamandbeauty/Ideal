@@ -17,6 +17,8 @@ WP_MCP_OAuth::boot();
 WP_MCP_Skills::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-image-receiver.php';
 WP_MCP_Image_Receiver::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-editorial.php';
+WP_MCP_Editorial::boot();
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
@@ -137,6 +139,7 @@ final class WordPress_MCP_Bridge {
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (WP_MCP_Editorial::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
@@ -144,6 +147,8 @@ final class WordPress_MCP_Bridge {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill'),true);
+        $extra = WP_MCP_Editorial::find($name);
+        if ($extra) $read_only = $extra[3];
         $annotations = array(
             'title' => $description,
             'readOnlyHint' => $read_only,
@@ -183,6 +188,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Editorial::find($name)) return WP_MCP_Editorial::dispatch($name,$a);
         if (in_array($name,array('wp_list_skills','wp_get_skill'),true)) return WP_MCP_Skills::dispatch($name,$a);
         if (WP_MCP_Store_Tools::supports($name)) return WP_MCP_Store_Tools::dispatch($name,$a);
         $type = isset($a['type']) && in_array($a['type'], array('post', 'page'), true) ? $a['type'] : 'post';
