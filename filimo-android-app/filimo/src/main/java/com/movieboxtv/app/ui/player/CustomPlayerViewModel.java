@@ -72,6 +72,8 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
 
     private Activity mActivity;
     private String mUrl;
+    private android.content.SharedPreferences resumePreferences;
+    private String resumeKey;
     private boolean loadingComplete = false;
     private static final boolean SHOULD_AUTO_PLAY = true;
     private ObservableBoolean controlsVisible = new ObservableBoolean(true);
@@ -107,8 +109,12 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         initPlayer();
         mSimpleExoPlayerView.setPlayer(mExoPlayer);
 
-        preparePlayer(null,0);
+        resumePreferences = mActivity.getSharedPreferences("vod_resume_v1", android.content.Context.MODE_PRIVATE);
+        String account = new com.movieboxtv.app.Provider.PrefManager(mActivity).getString("ID_USER");
+        resumeKey = ResumePolicy.key(account, bundle.getString("videoKind"), bundle.getInt("videoId", 0), isLive);
+        long resumePosition = resumeKey == null ? 0L : resumePreferences.getLong(resumeKey, 0L);
         updateCastSessionAndSessionManager();
+        preparePlayer(null, Math.max(0L, resumePosition));
 
     }
 
@@ -216,7 +222,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
 
         // Prepare the player with the source.
         mExoPlayer.prepare(mediaSource,false,false);
-        mExoPlayer.seekTo(seekTo);
+        mExoPlayer.seekTo(Math.max(0L, seekTo));
         mExoPlayer.removeListener(this);
         mExoPlayer.addListener(this);
         mExoPlayer.setPlayWhenReady(SHOULD_AUTO_PLAY);
@@ -262,6 +268,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         if (mExoPlayer == null) {
             return;
         }
+        savePlaybackPosition();
         mExoPlayer.setPlayWhenReady(false);
     }
 
@@ -487,8 +494,9 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     @Override
     public void onPlayerStateChanged(boolean playWhenReady, int playbackState) {
         if (playbackState == ExoPlayer.STATE_READY && playWhenReady && !isInProgress) {
-            loadMedia(0, true);
+            loadMedia((int) Math.min(Integer.MAX_VALUE, Math.max(0L, mExoPlayer.getCurrentPosition())), true);
         } else if (playbackState == ExoPlayer.STATE_ENDED) {
+            if (resumeKey != null && resumePreferences != null) resumePreferences.edit().remove(resumeKey).apply();
             mExoPlayer.seekToDefaultPosition();
             mExoPlayer.setPlayWhenReady(false);
             isInProgress = false;
@@ -522,7 +530,16 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         android.widget.Toast.makeText(mActivity, "پخش ویدئو ناموفق بود. اتصال و منبع پخش را بررسی کنید.", android.widget.Toast.LENGTH_LONG).show();
     }
 
+    private void savePlaybackPosition() {
+        if (mExoPlayer == null || resumePreferences == null || resumeKey == null || (mCastSession != null && mCastSession.isConnected())) return;
+        long position = mExoPlayer.getCurrentPosition();
+        long duration = mExoPlayer.getDuration();
+        if (ResumePolicy.finished(position, duration)) resumePreferences.edit().remove(resumeKey).apply();
+        else if (ResumePolicy.shouldSave(position, duration)) resumePreferences.edit().putLong(resumeKey, position).apply();
+    }
+
     public void release() {
+        savePlaybackPosition();
         if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
         if (mExoPlayer != null) {
             mExoPlayer.removeListener(this);
