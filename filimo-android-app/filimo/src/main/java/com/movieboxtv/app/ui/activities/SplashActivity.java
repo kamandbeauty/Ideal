@@ -47,7 +47,6 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import retrofit2.Retrofit;
 
-import static com.movieboxtv.app.config.Config.CHECK_VPN;
 
 
 public class SplashActivity extends AppCompatActivity {
@@ -58,7 +57,6 @@ public class SplashActivity extends AppCompatActivity {
     TextView tv_progres;
     Timer timer1;
     int progres=0;
-    private boolean vpnStatus = false;
     private HelperUtils helperUtils;
 
     @Override
@@ -67,7 +65,6 @@ public class SplashActivity extends AppCompatActivity {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         }
-        vpnStatus = new HelperUtils(SplashActivity.this).isVpnConnectionAvailable();
         if (Config.SPLASH_SCREEN == 1){
             setContentView(R.layout.activity_splash);
             prf = new PrefManager(getApplicationContext());
