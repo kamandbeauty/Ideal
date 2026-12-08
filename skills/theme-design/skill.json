@@ -2,7 +2,7 @@
   "id": "theme-design",
   "title": "طراحی قالب",
   "description": "گردش کار تخصصی طراحی قالب",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
@@ -16,7 +16,10 @@
     "wp_theme_workspace_write",
     "wp_theme_workspace_delete_file",
     "wp_theme_workspace_export",
-    "wp_theme_workspace_discard"
+    "wp_theme_workspace_discard",
+    "wp_theme_workspace_search",
+    "wp_theme_workspace_rename_file",
+    "wp_theme_workspace_add_image"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

@@ -18,6 +18,9 @@ final class WP_MCP_Theme_Workspace {
             array('wp_theme_workspace_read','Read an inert text source file from a private workspace.',self::schema(array('workspace_id'=>$key,'path'=>$path),array('workspace_id','path')),true),
             array('wp_theme_workspace_write','Create or replace one inert text file; existing files require their exact SHA256.',self::schema(array('workspace_id'=>$key,'path'=>$path,'content'=>array('type'=>'string','maxLength'=>262144),'expected_sha256'=>$hash),array('workspace_id','path','content')),false),
             array('wp_theme_workspace_delete_file','Remove one workspace file, never a live theme file.',self::schema(array('workspace_id'=>$key,'path'=>$path,'expected_sha256'=>$hash),array('workspace_id','path','expected_sha256')),false),
+            array('wp_theme_workspace_search','Search literal text in bounded private workspace source files; no regular expressions or live file access.',self::schema(array('workspace_id'=>$key,'query'=>array('type'=>'string','minLength'=>2,'maxLength'=>120),'path_prefix'=>$path),array('workspace_id','query')),true),
+            array('wp_theme_workspace_rename_file','Rename one workspace file without overwriting an existing path; requires current SHA256.',self::schema(array('workspace_id'=>$key,'path'=>$path,'new_path'=>$path,'expected_sha256'=>$hash),array('workspace_id','path','new_path','expected_sha256')),false),
+            array('wp_theme_workspace_add_image','Copy an existing local media image into a new workspace asset path; no remote retrieval or live writes.',self::schema(array('workspace_id'=>$key,'path'=>$path,'attachment_id'=>array('type'=>'integer','minimum'=>1)),array('workspace_id','path','attachment_id')),false),
             array('wp_theme_workspace_export','Get administrator-only ZIP review/download link. Manual staging installation is required.',self::schema(array('workspace_id'=>$key),array('workspace_id')),true),
             array('wp_theme_workspace_discard','Discard your private workspace; installed themes remain unchanged.',self::schema(array('workspace_id'=>$key),array('workspace_id')),false)
         );
@@ -104,8 +107,29 @@ final class WP_MCP_Theme_Workspace {
             if($n==='wp_theme_workspace_discard'){delete_option(self::key($id));return array('discarded'=>true,'live_theme_changed'=>false);}
             $p=$a['path'];if(!self::path_ok($p))throw new Exception('Invalid workspace path.');
             $old=$r['files'][$p]??null;
+            if($n==='wp_theme_workspace_add_image'){
+                if($old||!preg_match('/\.(jpg|jpeg|png|webp|gif)$/iD',$p)||!wp_attachment_is_image($a['attachment_id'])||!current_user_can('read_post',$a['attachment_id']))throw new Exception('New image asset path and accessible image attachment required.');
+                $attachment=get_post($a['attachment_id']);$parent=$attachment&&$attachment->post_parent?get_post($attachment->post_parent):null;
+                if(!$attachment||$attachment->post_status==='trash'||($parent&&($parent->post_status!=='publish'||$parent->post_password!=='')))throw new Exception('Only public or unattached library images may become theme assets.');
+                $upload=wp_get_upload_dir();$root=realpath($upload['basedir']);$file=get_attached_file($a['attachment_id'],true);$real=$file?realpath($file):false;
+                if(!$root||!$real||strpos($real,$root.DIRECTORY_SEPARATOR)!==0||!is_file($real)||is_link($file)||filesize($real)>self::MAX_FILE)throw new Exception('Local bounded media file required.');
+                $data=file_get_contents($real,false,null,0,self::MAX_FILE+1);
+                $img=is_string($data)?@getimagesizefromstring($data):false;
+                $types=array('jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','gif'=>'image/gif');
+                if(!$img||($img['mime']??'')!==$types[strtolower(pathinfo($p,PATHINFO_EXTENSION))])throw new Exception('Actual image format must match asset extension.');
+                $r['files'][$p]=self::file_record($data);self::limits($r['files']);update_option(self::key($id),$r,false);
+                $saved=self::record($id);if(($saved['files'][$p]['sha256']??null)!==$r['files'][$p]['sha256'])throw new Exception('Asset save verification failed.');
+                return array('path'=>$p,'sha256'=>$saved['files'][$p]['sha256'],'bytes'=>$saved['files'][$p]['bytes'],'live_theme_changed'=>false);
+            }
             if($old&&(!isset($a['expected_sha256'])||!hash_equals($old['sha256'],$a['expected_sha256'])))throw new Exception('File changed; read current SHA256.');
             if(!$old&&isset($a['expected_sha256']))throw new Exception('File missing; read workspace again.');
+            if($n==='wp_theme_workspace_rename_file'){
+                $dest=$a['new_path'];
+                if(!$old||!self::allowed($dest)||isset($r['files'][$dest])||strtolower(pathinfo($p,PATHINFO_EXTENSION))!==strtolower(pathinfo($dest,PATHINFO_EXTENSION)))throw new Exception('Rename requires existing source, unused destination and unchanged extension.');
+                $r['files'][$dest]=$old;unset($r['files'][$p]);update_option(self::key($id),$r,false);
+                $saved=self::record($id);if(isset($saved['files'][$p])||($saved['files'][$dest]['sha256']??null)!==$old['sha256'])throw new Exception('Rename verification failed.');
+                return array('old_path'=>$p,'path'=>$dest,'sha256'=>$old['sha256'],'live_theme_changed'=>false,'references_not_rewritten'=>true);
+            }
             if($n==='wp_theme_workspace_delete_file'){
                 if(!$old)throw new Exception('File not found.');unset($r['files'][$p]);
             }else{
@@ -123,12 +147,31 @@ final class WP_MCP_Theme_Workspace {
         self::cap();
         if($n==='wp_theme_workspace_create')return self::create($a);
         if($n==='wp_theme_workspace_list')return self::list_owned();
-        if(in_array($n,array('wp_theme_workspace_write','wp_theme_workspace_delete_file','wp_theme_workspace_discard'),true))return self::edit($n,$a);
+        if(in_array($n,array('wp_theme_workspace_write','wp_theme_workspace_delete_file','wp_theme_workspace_discard','wp_theme_workspace_rename_file','wp_theme_workspace_add_image'),true))return self::edit($n,$a);
         $r=self::record($a['workspace_id']);
         if($n==='wp_theme_workspace_files'){$rows=array();foreach($r['files'] as $p=>$v)$rows[]=array('path'=>$p,'bytes'=>$v['bytes'],'sha256'=>$v['sha256'],'editable'=>self::text_path($p));return array('workspace'=>self::summary($r),'files'=>$rows);}
         if($n==='wp_theme_workspace_read'){
             $p=$a['path'];$f=$r['files'][$p]??null;if(!$f||!self::text_path($p)||$f['bytes']>262144)throw new Exception('Bounded text file required.');
             return array('path'=>$p,'sha256'=>$f['sha256'],'content'=>base64_decode($f['data'],true));
+        }
+        if($n==='wp_theme_workspace_search'){
+            $query=$a['query'];$prefix=$a['path_prefix']??'';
+            if(!is_string($query)||strlen($query)<2||strlen($query)>480||strpos($query,"\0")!==false||strpbrk($query,"\r\n")!==false)throw new Exception('Single-line literal search required.');
+            if($prefix!==''&&!self::path_ok(rtrim($prefix,'/')))throw new Exception('Invalid path prefix.');
+            $hits=array();$truncated=false;$scanned=0;
+            foreach($r['files'] as $path=>$f){
+                if(!self::text_path($path)||$f['bytes']>262144||($prefix!==''&&strpos($path,$prefix)!==0))continue;
+                $scanned++;$data=base64_decode($f['data'],true);
+                if(!is_string($data))continue;
+                foreach(preg_split('/\r\n|\n|\r/',$data) as $line=>$content){
+                    if(stripos($content,$query)===false)continue;
+                    if(count($hits)>=100){$truncated=true;break 2;}
+                    $pos=stripos($content,$query);$offset=max(0,$pos-100);$snippet=substr($content,$offset,240);
+                    if(function_exists('mb_strcut'))$snippet=mb_strcut($content,$offset,240,'UTF-8');
+                    $hits[]=array('path'=>$path,'line'=>$line+1,'excerpt'=>wp_check_invalid_utf8($snippet,true),'sha256'=>$f['sha256']);
+                }
+            }
+            return array('matches'=>$hits,'truncated'=>$truncated,'files_scanned'=>$scanned,'scope'=>'private_workspace_only');
         }
         if($n==='wp_theme_workspace_export')return array('workspace'=>self::summary($r),'review_url'=>admin_url('themes.php?page=wp-mcp-theme-workspace&workspace_id='.$r['id']),'manual_staging_install_required'=>true);
         throw new Exception('Unknown workspace operation.');

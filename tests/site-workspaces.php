@@ -16,6 +16,12 @@ ws_denied('wp_theme_workspace_write',array('workspace_id'=>$id,'path'=>'theme.js
 $new=ws('wp_theme_workspace_write',array('workspace_id'=>$id,'path'=>'inc/test.php','content'=>'<?php update_option("mcp_ci_php_executed",true);'));
 workspace_assert(get_option('mcp_ci_php_executed',false)===false,'Workspace PHP stored but never executed');
 ws('wp_theme_workspace_delete_file',array('workspace_id'=>$id,'path'=>'inc/test.php','expected_sha256'=>$new['sha256']));
+$search=ws('wp_theme_workspace_search',array('workspace_id'=>$id,'query'=>'#167d9a'));
+workspace_assert(count($search['matches'])===1&&$search['matches'][0]['path']==='style.css','Literal source search returns correct file and line');
+$new=ws('wp_theme_workspace_write',array('workspace_id'=>$id,'path'=>'assets/test.css','content'=>'.test{display:block;}'));
+$renamed=ws('wp_theme_workspace_rename_file',array('workspace_id'=>$id,'path'=>'assets/test.css','new_path'=>'assets/renamed.css','expected_sha256'=>$new['sha256']));
+workspace_assert($renamed['sha256']===$new['sha256']&&$renamed['references_not_rewritten'],'File rename preserves bytes and reports references');
+ws_denied('wp_theme_workspace_read',array('workspace_id'=>$id,'path'=>'assets/test.css'),'Old file path no longer exists');
 $record=get_option('wp_mcp_theme_workspace_'.$id);$temp=tempnam(sys_get_temp_dir(),'mcp-theme-');
 WP_MCP_Theme_Workspace::package($record,$temp);
 $zip=new ZipArchive();workspace_assert($zip->open($temp)===true&&$zip->locateName('mcp-ci-classic/index.php')!==false&&$zip->locateName('mcp-ci-classic/inc/test.php')===false,'ZIP contains valid draft entries and excludes deleted file');$zip->close();unlink($temp);
@@ -33,6 +39,12 @@ $args=array('file'=>array('download_url'=>'https://files.oaiusercontent.com/ci-f
 $import=WP_MCP_File_Transfer::dispatch('wp_import_chatgpt_image',$args);
 $id=$import['attachment']['id'];workspace_assert(wp_attachment_is_image($id)&&get_post_meta($id,'_wp_attachment_image_alt',true)==='CI image transfer'&&$import['sha256']===hash('sha256',$png)&&$fetches===1,'Actual image bytes imported into native library');
 workspace_assert(strpos(wp_json_encode($import),'do-not-log')===false,'Signed download URL not returned');
+$draft=ws('wp_theme_workspace_create',array('mode'=>'classic','slug'=>'mcp-ci-media','name'=>'CI Media Theme'));
+$asset=ws('wp_theme_workspace_add_image',array('workspace_id'=>$draft['workspace_id'],'path'=>'assets/sample.png','attachment_id'=>$id));
+workspace_assert($asset['sha256']===hash_file('sha256',get_attached_file($id))&&!$asset['live_theme_changed'],'Native media copied into inert theme asset');
+ws_denied('wp_theme_workspace_add_image',array('workspace_id'=>$draft['workspace_id'],'path'=>'assets/sample.jpg','attachment_id'=>$id),'Mismatched image extension denied');
+ws('wp_theme_workspace_discard',array('workspace_id'=>$draft['workspace_id']));
+
 $bad=$args;$bad['file']['download_url']='https://127.0.0.1/secret';
 $blocked=false;try{WP_MCP_File_Transfer::dispatch('wp_import_chatgpt_image',$bad);}catch(Exception $e){$blocked=true;}
 workspace_assert($blocked&&$fetches===1,'Private host rejected without download');
