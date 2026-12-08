@@ -32,7 +32,7 @@ mcp_assert($css['state']==='pending'&&$css['scope']==='additional_css_only','pri
 mcp_assert(WP_MCP_Theme_Preview::dispatch('wp_get_theme_css',array())['css']!=='.mcp-smoke{color:#123456;}','CSS stage does not publish');
 $blocked=false;try{WP_MCP_Theme_Preview::dispatch('wp_create_css_preview',array('css'=>'@import "https://example.test/x.css";','mode'=>'replace'));}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'CSS external import blocked');
-mcp_assert(WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array())['mode']==='configured_read_only','fleet default read only');
+mcp_assert(!class_exists('WP_MCP_Fleet')&&!in_array('wp_fleet_list_sites',$names,true),'single-site architecture: fleet disabled');
 $theme=WP_MCP_Block_Theme::package(array('name'=>'MCP Test Theme','slug'=>'mcp-test-theme'));
 mcp_assert(isset($theme['templates/index.html'],$theme['parts/header.html'],$theme['parts/footer.html']),'native block theme files generated');
 mcp_assert(json_decode($theme['theme.json'],true)['version']===2,'valid theme JSON');
@@ -124,8 +124,7 @@ mcp_assert($denied->get_status()===401,'Revoked bearer rejected by actual REST r
 $limited=true;for($i=0;$i<4;$i++)$limited=WP_MCP_OAuth::throttle('register','CI unique test identity',3);
 mcp_assert(!$limited,'Atomic rate limiter rejects fourth request');
 wp_set_current_user($sub);
-$blocked=false;try{WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array());}catch(Exception $e){$blocked=true;}
-mcp_assert($blocked,'subscriber cannot access fleet');
+
 
 $denied=false;try{WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'Denied','items'=>array(array('kind'=>'paragraph','text'=>'x'))));}catch(Exception $e){$denied=true;}
 mcp_assert($denied,'subscriber cannot create page');

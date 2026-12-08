@@ -106,21 +106,6 @@ Use wp_get_theme_css, wp_create_css_preview (append/replace), wp_get_css_preview
 
 Set WP_MCP_PAGESPEED_KEY to a Google PageSpeed API key in wp-config.php. wp_pagespeed_audit accepts a public published post ID, mobile/desktop strategy and one Lighthouse category. It sends the public permalink to Google and returns real scores if the external API succeeds. No guessed scores. Google quotas and network timeouts apply. Test with your own key.
 
-### Read-only fleet of independent sites
-
-On the designated hub only, configure WP_MCP_FLEET_SITES as an array in wp-config.php. Each remote site must have this plugin installed, HTTPS, and a dedicated WordPress user with its own revocable Application Password. Example (replace placeholders locally; never commit secrets):
-
-    define('WP_MCP_FLEET_SITES', array(
-        'shop-one' => array(
-            'label' => 'Shop one',
-            'endpoint' => 'https://shop.example/wp-json/wp-mcp/v1/mcp',
-            'username' => 'mcp-reader',
-            'application_password' => getenv('MCP_SHOP_ONE_PASSWORD')
-        )
-    ));
-
-The remote account needs read for identity and the relevant plugin/theme/admin capabilities for inventory and diagnostics. Limit privileges; do not reuse passwords. wp_fleet_list_sites shows configured entries; wp_fleet_check_sites checks up to five per call; wp_fleet_inventory checks one remote site. Requests are restricted to configured public HTTPS endpoints and a small read-only tool allowlist, with no redirects. Fleet writes and a centralized interactive dashboard remain unimplemented.
-
 ### New theme, builder and recovery capabilities
 
 - wp_generate_block_theme creates a native WordPress block-theme ZIP proposal from validated design tokens. Includes theme.json, index, single, page, header and footer. Administrator downloads and installs manually on staging. No arbitrary PHP generation or automatic activation.
@@ -177,3 +162,7 @@ The stateless MCP endpoint validates JSON-RPC envelopes, protocol headers, conte
 Settings → WordPress MCP now offers administrator opt-in for the fixed official ChatGPT CIMD client `https://chatgpt.com/oauth/client.json`, public-client PKCE (`none`) and the stable callback `https://chatgpt.com/connector_platform_oauth_redirect`. Manual wp-config constants take precedence. Only that fixed URL is fetched, via safe HTTPS with no redirects and a bounded response, and its metadata is checked and cached for five minutes. This is intentionally not general CIMD or DCR. Requires HTTPS and root-domain pretty permalinks. Compare the exact client ID and redirect URI in ChatGPT's plugin management page before connecting. Reference: https://developers.openai.com/plugins/build/auth. Switching modes revokes previous OAuth grants. The admin can view and individually revoke token families; refresh scope reduction invalidates earlier higher-scope access tokens and queued authority. CI uses mocked official metadata, seeded codes and native WordPress permission tests; it does not prove browser consent or real ChatGPT compatibility.
 
 Owner-reviewed native read integrations are disabled by default. In wp-config.php set `WP_MCP_ALLOWED_REST_READS` and `WP_MCP_ALLOWED_READ_ABILITIES` to arrays of exact route paths and ability names, respectively. All four tools require manage_options. Only GET is supported; query parameters are constrained, native REST permissions apply. Abilities require explicit allowlisting, show_in_rest=true and readonly=true, and execute through the native API. These metadata hints are not a security sandbox: review the installed callback and data returned before enabling an integration. No generic writes, shell, secret retrieval or arbitrary outbound URLs. Reference: https://developer.wordpress.org/apis/abilities-api/.
+
+### Single-site architecture and reviewed writes
+
+Each installation manages only its own WordPress site. Fleet class and tools have been removed; no central dashboard or remote site credentials are used. Remove obsolete WP_MCP_FLEET_SITES configuration from wp-config.php if previously configured. Native write integrations require owner-configured `WP_MCP_ALLOWED_REST_WRITES` (exact strings such as `POST /vendor/v1/items`) or `WP_MCP_ALLOWED_WRITE_ABILITIES` (exact ability names). Administrator submits a proposal; separate nonce-protected browser approval rechecks the allowlist and calls native permissions. Secret-bearing payload keys are blocked; arbitrary response bodies are not persisted. No arbitrary routes or automatic retry; inspect readback separately. Installations must review provider callbacks before enabling them.
