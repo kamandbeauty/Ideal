@@ -123,7 +123,7 @@ final class WP_MCP_Commerce {
         $fields=$g->get_form_fields();$allowed=array();
         foreach(array('title','description') as $key){
             $field=$fields[$key]??null;
-            if(is_array($field)&&in_array($field['type']??'text',array('text','textarea'),true))$allowed[$key]=sanitize_textarea_field((string)$g->get_option($key,''));
+            if(is_array($field)&&in_array($field['type']??'text',array('text','safe_text','textarea'),true))$allowed[$key]=sanitize_textarea_field((string)$g->get_option($key,''));
         }
         $r=array('id'=>$g->id,'enabled'=>$g->enabled==='yes','fields'=>$allowed);
         // Include the option fingerprint without exposing secret values.

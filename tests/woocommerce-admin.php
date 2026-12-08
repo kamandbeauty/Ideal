@@ -86,6 +86,7 @@ $proposal=commerce_tool('wc_request_gateway_toggle',array('gateway_id'=>'cod','e
 $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
 wc_mcp_assert($approved['state']==='applied'&&$approved['result']['enabled']!==$cod['enabled'],'Gateway toggle approved');
 $settings=commerce_tool('wc_get_gateway_public_settings',array('gateway_id'=>'cod'));
+wc_mcp_assert(array_key_exists('title',$settings['fields'])&&array_key_exists('description',$settings['fields']),'Native COD safe_text and textarea controls discovered');
 $proposal=commerce_tool('wc_request_gateway_public_settings',array('gateway_id'=>'cod','expected_sha256'=>$settings['sha256'],'title'=>'MCP payment title','description'=>'Payment at delivery'));
 $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
 wc_mcp_assert($approved['state']==='applied'&&$approved['result']['fields']['title']==='MCP payment title','Gateway public settings approved: '.wp_json_encode($approved['result']));
