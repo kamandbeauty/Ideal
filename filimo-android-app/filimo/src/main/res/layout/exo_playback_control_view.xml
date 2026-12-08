@@ -184,6 +184,20 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/player_audio"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:gravity="center"
+            android:background="?attr/selectableItemBackground"
+            android:clickable="true"
+            android:focusable="true"
+            android:text="صدا"
+            android:contentDescription="انتخاب صدای فیلم"
+            android:textColor="@color/white"
+            android:textSize="12sp"
+            android:textStyle="bold" />
+
+        <TextView
             android:id="@+id/player_quality"
             android:layout_width="64dp"
             android:layout_height="48dp"
