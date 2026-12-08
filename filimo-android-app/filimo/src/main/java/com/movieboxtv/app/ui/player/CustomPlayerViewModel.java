@@ -88,8 +88,17 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
             if (regionAuthorized && !regionChecking) {
                 if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
                     suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
-                } else if (!java.util.Objects.equals(regionNetwork, currentRegionNetwork())
-                        || android.os.SystemClock.elapsedRealtime() - regionLastCheck >= 30000L) {
+                } else if (!java.util.Objects.equals(regionNetwork, currentRegionNetwork())) {
+                    // Stop the old stream immediately; verify the new route before loading again.
+                    boolean wasPlaying = mExoPlayer.getPlayWhenReady();
+                    regionResumePosition = Math.max(0L, mExoPlayer.getCurrentPosition());
+                    savePlaybackPosition();
+                    regionAuthorized = false;
+                    regionPrepared = false;
+                    mExoPlayer.setPlayWhenReady(false);
+                    mExoPlayer.stop(true);
+                    verifyRegion(wasPlaying);
+                } else if (android.os.SystemClock.elapsedRealtime() - regionLastCheck >= 30000L) {
                     verifyRegion(false);
                 }
             }
@@ -109,7 +118,11 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     public void enterRegionForeground() {
         regionForeground = true;
         regionHandler.removeCallbacks(regionMonitor);
-        if (!regionChecking && regionDialog == null && mExoPlayer != null) verifyRegion(!regionPrepared);
+        if (!regionChecking && regionDialog == null && mExoPlayer != null) {
+            // Foreground return always requires a fresh decision before playback.
+            regionAuthorized = false;
+            verifyRegion(!regionPrepared);
+        }
         regionHandler.postDelayed(regionMonitor, 1000L);
     }
 
@@ -532,7 +545,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         }
     }
     public void play() {
-        if (mExoPlayer == null || !regionForeground) return;
+        if (mExoPlayer == null || !regionForeground || regionDialog != null) return;
         if (!regionAuthorized || !regionPrepared) { verifyRegion(true); return; }
         if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
             suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
