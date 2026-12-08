@@ -172,14 +172,14 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.play();
+        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.enterRegionForeground();
     }
 
     @Override
     public void onPause() {
         cancelNextEpisodeCountdown();
         super.onPause();
-        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.pause();
+        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.leaveRegionForeground();
     }
     public static CustomPlayerFragment newInstance(String videoUrl, Boolean isLive, String videoType, String videoTitle, String videoSubTile, String videoImage, Integer videoId_, String _videoKind) {
         CustomPlayerFragment customPlayerFragment = new CustomPlayerFragment();
