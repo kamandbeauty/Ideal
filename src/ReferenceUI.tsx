@@ -39,14 +39,47 @@ export function InvoiceRow({title,amount,detail,paid,status,onClick}:{title:stri
  const body=<><span className={'ref-invoice-icon '+(paid?'paid':'due')}>{paid?<CheckCircle2 size={22}/>:<Clock3 size={22}/>}</span><span className="ref-row-copy"><b>{title}</b><strong>{toman(amount)}</strong>{detail&&<small>{detail}</small>}</span><span className={'ref-pill '+(paid?'paid':'due')}>{status}</span>{onClick&&<ChevronLeft className="ref-row-chevron" size={16}/>}</>;
  return onClick?<button type="button" className="ref-invoice-row" onClick={onClick}>{body}</button>:<article className="ref-invoice-row">{body}</article>;
 }
+type DetailCardProps={
+ title:string; meta?:string; badge?:ReactNode; Icon?:LucideIcon;
+ heading?:boolean; children:ReactNode;
+};
+
+export function DetailCard({title,meta,badge,Icon,heading=false,children}:DetailCardProps){
+ return <details className="ref-disclosure">
+  <summary className="ref-disclosure-summary">
+   {Icon&&<span className="ref-disclosure-icon"><Icon size={20} aria-hidden="true"/></span>}
+   <span className="ref-disclosure-copy">
+    <strong role={heading?'heading':undefined} aria-level={heading?3:undefined}>{title}</strong>
+    {meta&&<small>{meta}</small>}
+   </span>
+   {badge&&<span className="ref-disclosure-badge">{badge}</span>}
+   <ChevronDown className="ref-disclosure-chevron" size={18} aria-hidden="true"/>
+  </summary>
+  <div className="ref-disclosure-body">{children}</div>
+ </details>;
+}
+
 export function NoticeCard({title,body,date,kind='notice'}:{title:string;body:string;date?:string;kind?:'notice'|'rules'|'news'}){
  const Icon=kind==='rules'?BookOpen:kind==='news'?UsersRound:Megaphone;
- return <article className={'ref-notice '+kind}><span className="ref-notice-icon"><Icon size={23}/></span><div className="ref-notice-copy"><span className="ref-pill">{kind==='rules'?'قوانین ساختمان':kind==='news'?'خبر عمومی':'اطلاعیه ساختمان'}</span><h3>{title}</h3><p>{body}</p>{date&&<small><CalendarDays size={13}/>{date}</small>}</div></article>;
+ const label=kind==='rules'?'قوانین ساختمان':kind==='news'?'خبر عمومی':'اطلاعیه ساختمان';
+ return <DetailCard title={title} heading Icon={Icon} meta={date||label}>
+  <p>{body}</p>
+ </DetailCard>;
 }
-export function RepairRow({title,description,date,status,complete=false,response}:{title:string;description:string;date?:string;status:string;complete?:boolean;response?:string}){
- return <article className="ref-repair-row"><span className="ref-repair-icon"><Wrench size={23}/></span><div className="ref-row-copy"><b>{title}</b><p>{description}</p>{response&&<small>پاسخ مدیر: {response}</small>}{date&&<small>{date}</small>}</div><span className={'ref-pill '+(complete?'paid':'pending')}>{status}</span></article>;
-}
-export function ActivityCard({title,detail,kind,children}:{title:string;detail:string;kind:'repair'|'receipt'|'notice';children?:ReactNode}){
- const Icon=kind==='repair'?Wrench:kind==='notice'?Megaphone:ReceiptText;
- return <article className={'ref-activity '+kind}><span className="ref-activity-icon"><Icon size={20}/></span><div className="ref-activity-copy"><b>{title}</b><p>{detail}</p>{children}</div></article>;
+
+export function RepairRow({title,description,date,status,complete=false,response,meta,children}:{
+ title:string;description:string;date?:string;status:string;complete?:boolean;
+ response?:string;meta?:string;children?:ReactNode;
+}){
+ return <DetailCard title={title} Icon={Wrench} meta={meta||date}
+  badge={<span className={'ref-pill '+(complete?'paid':'pending')}>{status}</span>}>
+  <dl className="ref-detail-fields">
+   <div className="ref-detail-long"><dt>شرح درخواست</dt><dd>{description||'شرحی ثبت نشده است.'}</dd></div>
+   <div><dt>وضعیت</dt><dd>{status}</dd></div>
+   {date&&<div><dt>تاریخ ثبت</dt><dd>{date}</dd></div>}
+   {meta&&<div><dt>محل درخواست</dt><dd>{meta}</dd></div>}
+   {response&&<div className="ref-detail-long"><dt>پاسخ مدیر</dt><dd>{response}</dd></div>}
+  </dl>
+  {children}
+ </DetailCard>;
 }

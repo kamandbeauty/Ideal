@@ -56,3 +56,43 @@ it('limits the resident guest to a single building and assigned unit', async () 
  expect(screen.queryByText('شارژ واحد دیگر')).toBeNull();
  expect(screen.queryByText('حساب خصوصی مالک')).toBeNull();
 });
+
+it('opens and closes guest repair, announcement and invoice details', async () => {
+ const unit={id:'u3',number:'3'};
+ const building={id:'b1',code:'DEMO-A',name:'مجتمع آفتاب',address:'تهران',units:[unit]};
+ const rpc=vi.fn(async (name:string)=>({error:null,data:name==='list_demo_buildings'?[building]:{
+  role:'resident',building,units:[unit],records:[
+   {id:'repair',section:'repairs',unit_id:'u3',title:'خرابی آسانسور',detail:'آسانسور بین طبقات متوقف می‌شود.',status:'در حال بررسی'},
+   {id:'news',section:'announcements',title:'جلسه ساختمان',detail:'جلسه در حیاط برگزار می‌شود.',status:'منتشر شده'},
+   {id:'invoice',section:'invoices',unit_id:'u3',title:'شارژ آذر',detail:'شارژ ماهانه واحد',status:'صادر شده',amount:420000},
+   {id:'other',section:'repairs',unit_id:'u4',title:'خرابی واحد دیگر',detail:'شرح خصوصی',status:'در حال بررسی'}
+  ]
+ }}));
+ render(<DemoPortal db={{rpc} as unknown as SupabaseClient} onBack={()=>{}} initialRole="resident"/>);
+ await screen.findByRole('heading',{name:building.name});
+
+ function toggleDetail(title:string,detail:string){
+  const summary=screen.getByText(title).closest('summary')!;
+  const disclosure=summary.closest('details')!;
+  expect(disclosure.open).toBe(false);
+  fireEvent.click(summary);
+  expect(disclosure.open).toBe(true);
+  expect(disclosure.textContent).toContain(detail);
+  return summary;
+ }
+
+ fireEvent.click(screen.getByRole('button',{name:'درخواست تعمیرات'}));
+ const summary=toggleDetail('خرابی آسانسور','آسانسور بین طبقات متوقف می‌شود.');
+ fireEvent.click(summary);
+ expect(summary.closest('details')!.open).toBe(false);
+ expect(screen.queryByText('خرابی واحد دیگر')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'تکمیل شده'}));
+ expect(screen.getByText('درخواستی با این وضعیت پیدا نشد.')).toBeTruthy();
+
+ // Use the bottom destinations from a detail page on a phone.
+ fireEvent.click(screen.getAllByRole('button',{name:'اطلاعیه‌ها'}).at(-1)!);
+ toggleDetail('جلسه ساختمان','جلسه در حیاط برگزار می‌شود.');
+ fireEvent.click(screen.getAllByRole('button',{name:'شارژ'}).at(-1)!);
+ toggleDetail('شارژ آذر','شارژ ماهانه واحد');
+ expect(screen.getByRole('button',{name:'چاپ / ذخیره PDF'})).toBeTruthy();
+});

@@ -14,17 +14,21 @@ it('loads the resident unit and responsibility and opens a signed receipt on req
    const q={select:()=>q,eq:(key:string,value:string)=>{filters(name,key,value);return q;},
     neq:(key:string,value:string)=>{filters(name,key,value);return q;},order:()=>q,range:async()=>({data:name==='payment_receipts'
     ?[{id:'receipt',unit_id:'u1',amount:1500,object_path:'b/u/receipt.webp',created_at:date}]
-    :[{id:'repair',unit_id:'u1',title:'آسانسور',created_at:date}],error:null})};
+    :[{id:'repair',unit_id:'u1',title:'آسانسور',description:'توقف بین طبقات',status:'review',created_at:date}],error:null})};
    return q;
   },storage:{from:()=>({createSignedUrl:signed})}
  } as unknown as SupabaseClient;
  render(<RecentActivity db={db} buildingId="b1" unitId="u1" responsibility="resident"/>);
- await screen.findByText(/درخواست تعمیر: آسانسور/);
+ const repair=await screen.findByText(/درخواست تعمیر: آسانسور/);
+ fireEvent.click(repair.closest('summary')!);
+ expect(repair.closest('details')?.open).toBe(true);
+ expect(repair.closest('details')?.textContent).toContain('توقف بین طبقات');
  expect(filters).toHaveBeenCalledWith('payment_receipts','building_id','b1');
  expect(filters).toHaveBeenCalledWith('payment_receipts','responsibility','resident');
  expect(filters).toHaveBeenCalledWith('maintenance_requests','unit_id','u1');
  expect(filters).toHaveBeenCalledWith('payment_receipts','status','uploading');
  expect(signed).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByText(/اعلام پرداخت شارژ/).closest('summary')!);
  fireEvent.click(screen.getByRole('button',{name:'نمایش تصویر فیش'}));
  expect((await screen.findByRole('img',{name:'تصویر فیش واریزی'})).getAttribute('src')).toBe('https://files.example/receipt');
  expect(signed).toHaveBeenCalledWith('b/u/receipt.webp',60);
@@ -44,7 +48,9 @@ it('allows a manager to approve an unposted receipt inline and refresh finance',
  const listener=vi.fn();window.addEventListener('ideal-finance-changed',listener);
  try{
   render(<RecentActivity db={db} buildingId="b1" units={[{id:'u1',number:'۵'}]} manager/>);
-  fireEvent.click(await screen.findByRole('button',{name:'تأیید و ثبت دریافت'}));
+  const receipt=await screen.findByText(/اعلام پرداخت شارژ/);
+  fireEvent.click(receipt.closest('summary')!);
+  fireEvent.click(screen.getByRole('button',{name:'تأیید و ثبت دریافت'}));
   await screen.findByRole('option',{name:'صندوق بانک'});
   fireEvent.change(screen.getByLabelText('صندوق دریافت'),{target:{value:'bank'}});
   fireEvent.click(screen.getByRole('button',{name:'تأیید نهایی واریز'}));

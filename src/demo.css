@@ -9,3 +9,52 @@
 @media(max-width:550px){.demo-selectors{grid-template-columns:1fr}.demo-units{grid-template-columns:1fr}.demo-metrics b{font-size:16px}.demo-record{flex-wrap:wrap}}
 
 .demo-building-rules{margin-top:14px}
+
+.guest-shared .guest-content {
+  --guest-elevation: 0 8px 26px #154b2e0c;
+  position: relative;
+  padding-inline: clamp(14px, 3.5vw, 36px);
+}
+.guest-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 24px;
+  margin-block-end: 18px;
+}
+.guest-shared .guest-toolbar .guest-access-note {
+  width: auto;
+  margin: 0;
+  color: var(--accent-strong);
+  background: var(--accent-soft);
+  border-radius: 30px;
+  padding: 6px 12px;
+}
+.guest-building-picker { display: flex; flex: 1 1 250px; align-items: center; gap: 8px; max-width: 360px; color: var(--muted); font-size: .85rem; }
+.guest-building-picker select {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 6px 9px;
+  color: var(--text);
+  font: inherit;
+}
+.guest-shared .ref-building { box-shadow: 0 11px 28px #10452b28; }
+.guest-shared .ref-building .ref-building-copy h2 { color: white; }
+.guest-shared .demo-tabs button { font-weight: 650; }
+.guest-shared .ref-quick-grid button { box-shadow: var(--guest-elevation); }
+.guest-dashboard { display: grid; gap: 14px; align-items: start; margin-block: 16px; }
+.guest-dashboard > .panel { margin: 0; min-width: 0; box-shadow: var(--guest-elevation); }
+.guest-dashboard .home-activity h2, .guest-dashboard .demo-quick h2 { font-size: 1.02rem; margin-block-end: 12px; }
+.guest-dashboard .demo-quick button { min-height: 44px; }
+.guest-dashboard .demo-quick svg { color: var(--accent-strong); }
+.guest-dashboard .ref-disclosure:last-child { margin-block-end: 0; }
+.guest-record-list { margin-block: 12px; }
+.guest-print-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block-start: 16px; }
+@media (min-width: 840px) {
+  .guest-dashboard { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 18px; }
+}

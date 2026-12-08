@@ -1,9 +1,9 @@
 import HomeGreeting from './HomeGreeting';
 import FinancialPrint from './FinancialPrint';
-import {BuildingCard,MetricStrip,QuickActions,ResidentBottom,ChargeCard,InvoiceRow,RepairRow,NoticeCard,ActivityCard,type ResidentPage} from './ReferenceUI';
-import {useEffect,useState} from 'react';
+import {BuildingCard,MetricStrip,QuickActions,ResidentBottom,ChargeCard,DetailCard,RepairRow,NoticeCard,type ResidentPage} from './ReferenceUI';
+import {Fragment,useEffect,useState} from 'react';
 import type {SupabaseClient} from '@supabase/supabase-js';
-import {Building2,ReceiptText,Wallet,UsersRound,Home,History,Wrench,MessageCircle,LogOut,Bell,ArrowRight,Plus} from 'lucide-react';
+import {Building2,ReceiptText,Wallet,UsersRound,Home,Wrench,LogOut,Bell,ArrowRight,ChevronLeft} from 'lucide-react';
 import ApartmentRules from './ApartmentRules';
 import BoardTabs from './BoardTabs';
 import './demo.css';
@@ -44,16 +44,55 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
  const data=snapshot?.building.id===building&&snapshot.role===role?snapshot:null;
  const rows=(data?.records||[]).filter(r=>role!=='resident'||(r.unit_id?r.unit_id===residentUnit?.id:['announcements','rules','polls','spaces'].includes(r.section))).filter(r=>role!=='resident'||!r.responsibility||r.responsibility==='resident');
  const visible=sections.filter(([id])=>rows.some(r=>r.section===id)||(role==='resident'&&['invoices','payments','receipts','repairs','spaces','reservations','polls','messages'].includes(id)))
-  ;
+  .map(([id,label])=>[id,role==='resident'&&id==='payments'?'پرداخت‌های من':role==='resident'&&id==='receipts'?'اعلام‌های واریزی':label] as const);
  const balance=rows.filter(r=>r.section==='balances').reduce((sum,r)=>sum+Number(r.amount||0),0);
  const paid=rows.filter(r=>r.section==='payments').reduce((sum,r)=>sum+Number(r.amount||0),0);
  const expenses=rows.filter(r=>r.section==='expenses').reduce((sum,r)=>sum+Number(r.amount||0),0);
  const guestPage:ResidentPage|'payments'=tab==='overview'?'home':tab==='invoices'?'invoices':tab==='payments'||tab==='receipts'?'payments':['repairs','spaces','reservations'].includes(tab)?'facilities':tab==='profile'?'profile':'communications';
  const selectResidentPage=(p:ResidentPage)=>setTab(({home:'overview',invoices:'invoices',facilities:'repairs',communications:'notices',profile:'profile'})[p]);
  const [repairFilter,setRepairFilter]=useState<'all'|'active'|'completed'>('all');
+ useEffect(()=>setRepairFilter('all'),[building,role]);
+ useEffect(()=>{if(window.scrollY>0)window.scrollTo(0,0)},[tab,building]);
  const isComplete=(status:string)=>/تکمیل|انجام شد|completed/i.test(status);
  const repairRows=rows.filter(r=>r.section==='repairs');
- const outstanding=rows.filter(r=>r.section==='invoices'&&!/^پرداخت شده$/.test(r.status)).length;
+ const matchingRepairs=repairRows.filter(r=>repairFilter==='all'||(repairFilter==='completed'?isComplete(r.status):!isComplete(r.status)));
+ const invoiceRows=rows.filter(r=>r.section==='invoices');
+ const activityRows=rows.filter(r=>['repairs','receipts','announcements'].includes(r.section)).slice(0,6);
+ const sectionRows=rows.filter(r=>r.section===tab||(tab==='payments'&&role==='resident'&&r.section==='receipts'));
+ const unitLabel=(record:RecordRow)=>{
+  const unit=data?.units.find(u=>u.id===record.unit_id);
+  return unit?'واحد '+fa(unit.number):undefined;
+ };
+ const showRecord=(record:RecordRow,isInvoice=false)=>{
+  const unit=unitLabel(record);
+  const status=guestText(record.status);
+  const amount=record.amount!=null?money(Number(record.amount)):undefined;
+  const Icon=record.section==='announcements'?Bell:record.section==='repairs'?Wrench:amount?ReceiptText:undefined;
+  return <DetailCard key={record.id} title={guestText(record.title)} meta={amount||unit}
+   Icon={isInvoice?ReceiptText:Icon} badge={status&&<span className="demo-status">{status}</span>}>
+   <dl className="ref-detail-fields">
+    {record.detail&&<div className="ref-detail-long"><dt>شرح</dt><dd>{guestText(record.detail)}</dd></div>}
+    {unit&&<div><dt>واحد</dt><dd>{unit}</dd></div>}
+    {status&&<div><dt>وضعیت</dt><dd>{status}</dd></div>}
+    {amount&&<div><dt>مبلغ</dt><dd>{amount}</dd></div>}
+    {['owner','resident'].includes(record.responsibility||'')&&
+     <div><dt>حساب</dt><dd>{record.responsibility==='owner'?'مالک':'ساکن'}</dd></div>}
+   </dl>
+   {isInvoice&&<div className="guest-print-actions">
+    <FinancialPrint title="صورتحساب شارژ" buildingName={guestText(data?.building.name)}>
+     <p>حساب مهمان — فاقد اعتبار مالی</p>
+     <section className="invoice-print-meta">
+      {unit&&<div><small>واحد</small><b>{unit}</b></div>}
+      <div><small>عنوان</small><b>{guestText(record.title)}</b></div>
+      <div><small>وضعیت</small><b>{status}</b></div>
+     </section>
+     <p>{guestText(record.detail)}</p>
+     <section className="invoice-print-total"><div><small>مبلغ ثبت‌شده</small><strong>{amount}</strong></div></section>
+    </FinancialPrint>
+   </div>}
+  </DetailCard>;
+ };
+ const outstanding=invoiceRows.filter(r=>r.status!=='پرداخت شده').length;
  const titles:Record<string,string>={invoices:'شارژ ساختمان',payments:'اعلام واریزی و پرداخت‌ها',receipts:'اعلام واریزی',repairs:'درخواست تعمیرات',notices:'اطلاعیه‌ها',general:'اخبار عمومی',rules:'قوانین آپارتمان‌نشینی',profile:'پروفایل'};
  const managerSections=['funds','balances','payments','receipts','expenses','charges','transfers','checks','reports','invoices'];
  const isResident=role==='resident';
@@ -61,12 +100,85 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
  if(!role)return <main className="role-screen" dir="rtl"><div className="role-inner"><div className="role-brand"><span><Building2 size={34}/></span><b>آپارتمان‌یار</b><small>ورود مهمان</small></div><h1>نقش خود را انتخاب کنید</h1><div className="role-options"><button type="button" onClick={()=>setRole('manager')}><span className="role-tile-icon"><UsersRound size={28}/></span><span className="role-tile-title">مدیر ساختمان</span></button><button type="button" onClick={()=>setRole('resident')}><span className="role-tile-icon"><Home size={28}/></span><span className="role-tile-title">از اهالی ساختمان</span></button></div><button className="outline" onClick={onBack}>بازگشت</button></div></main>;
  return <main className="demo-app guest-shared resident-app" dir="rtl">
   <header className="resident-header"><div className="resident-brand"><span><Building2 size={23}/></span><div><b>آپارتمان‌یار</b><small>{isResident?'پنل اختصاصی ساکنین':'مدیریت ساختمان'}</small></div></div><div className="resident-header-actions"><button onClick={onBack}><LogOut size={18}/> خروج</button></div></header>
-  <div className="guest-content"><p className="guest-access-note">حساب مهمان · فقط مشاهده اطلاعات</p>
-  {!isResident&&<section className="panel demo-selectors"><label>ساختمان<select value={building} onChange={e=>setBuilding(e.target.value)}>{catalog.map(b=><option key={b.id} value={b.id}>{guestText(b.name)}</option>)}</select></label></section>}
+  <div className="guest-content">
+  <div className="guest-toolbar">
+   <p className="guest-access-note">حساب مهمان · فقط مشاهده اطلاعات</p>
+   {!isResident&&<label className="guest-building-picker">ساختمان
+    <select value={building} onChange={e=>setBuilding(e.target.value)}>
+     {catalog.map(b=><option key={b.id} value={b.id}>{guestText(b.name)}</option>)}
+    </select>
+   </label>}
+  </div>
   {error&&<div role="alert" className="notice error">{error}<button className="outline" onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</button></div>}{busy&&!data&&<p className="demo-loading">در حال دریافت اطلاعات ساختمان...</p>}
-  {data&&<>{tab==='overview'&&<><HomeGreeting name={isResident?'آقای احمدی':'آقای فلاحی'}/><BuildingCard name={guestText(data.building.name)} detail={isResident?'واحد '+fa(residentUnit?.number||0)+' · ساکن':fa(data.units.length)+' واحد · مدیر ساختمان'}/></>}{tab!=='overview'&&<div className="ref-page-head"><button type="button" aria-label="بازگشت به خانه" onClick={()=>setTab('overview')}><ArrowRight size={20}/></button><h1>{titles[tab]||visible.find(([id])=>id===tab)?.[1]||'اطلاعات ساختمان'}</h1></div>}{['notices','general','rules','messages','polls'].includes(tab)&&<BoardTabs active={tab} onSelect={setTab}/>}<nav className={tab==='overview'?'demo-tabs guest-desktop-tabs guest-home-tabs':'demo-tabs guest-desktop-tabs'} aria-label="بخش‌های ساختمان"><button className={tab==='overview'?'selected':''} onClick={()=>setTab('overview')}>خانه</button>{!isResident&&<button className={tab==='units'?'selected':''} onClick={()=>setTab('units')}>واحدها</button>}{visible.map(([id,label])=><button key={id} className={tab===id?'selected':''} onClick={()=>setTab(id)}>{label}</button>)}</nav>
+  {data&&<Fragment key={data.building.id+tab}>{tab==='overview'&&<><HomeGreeting name={isResident?'آقای احمدی':'آقای فلاحی'}/><BuildingCard name={guestText(data.building.name)} detail={isResident?'واحد '+fa(residentUnit?.number||0)+' · ساکن':fa(data.units.length)+' واحد · مدیر ساختمان'}/></>}{tab!=='overview'&&<div className="ref-page-head"><button type="button" aria-label="بازگشت به خانه" onClick={()=>setTab('overview')}><ArrowRight size={20}/></button><h1>{titles[tab]||visible.find(([id])=>id===tab)?.[1]||'اطلاعات ساختمان'}</h1></div>}{['notices','general','rules','messages','polls'].includes(tab)&&<BoardTabs active={tab} onSelect={setTab}/>}<nav className={tab==='overview'?'demo-tabs guest-desktop-tabs guest-home-tabs':'demo-tabs guest-desktop-tabs'} aria-label="بخش‌های ساختمان"><button className={tab==='overview'?'selected':''} aria-current={tab==='overview'?'page':undefined} onClick={()=>setTab('overview')}>خانه</button>{!isResident&&<button className={tab==='units'?'selected':''} aria-current={tab==='units'?'page':undefined} onClick={()=>setTab('units')}>واحدها</button>}{visible.map(([id,label])=><button key={id} className={tab===id?'selected':''} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}</nav>
   {tab==='overview'?<>{isResident?<MetricStrip items={[{label:'مجموع بدهی',value:money(Math.max(0,balance)),Icon:Wallet,tone:'rose',onClick:()=>setTab('invoices')},{label:'درخواست‌ها',value:fa(repairRows.filter(r=>!isComplete(r.status)).length)+' فعال',Icon:Wrench,onClick:()=>setTab('repairs')},{label:'اطلاعیه‌ها',value:fa(rows.filter(r=>r.section==='announcements').length)+' مورد',Icon:Bell,tone:'rose',onClick:()=>setTab('notices')}]}/>:<FinanceSummary transactions={rows.filter(r=>r.section==='expenses').map(r=>({id:r.id,amount:Number(r.amount||0),transaction_type:'expense'}))} cash={Number(data.building.opening_cash||0)+paid-expenses} debts={Object.fromEntries(data.units.map(u=>[u.id,rows.filter(r=>r.section==='balances'&&r.unit_id===u.id).reduce((n,r)=>n+Number(r.amount||0),0)]))} latest="شارژ ماه جاری" canManage onNavigate={v=>setTab(({ledger:'funds',payments:'payments',expenses:'expenses',periods:'charges',reports:'reports',invoices:'invoices',roleBalances:'balances'})[v])}/>}
-  <QuickActions items={[{label:'اعلام واریزی',Icon:Wallet,onClick:()=>setTab(isResident?'payments':'receipts')},{label:'درخواست تعمیرات',Icon:Wrench,onClick:()=>setTab('repairs')},{label:'اطلاعیه‌ها',Icon:Bell,onClick:()=>setTab('notices')},{label:isResident?'صورتحساب‌ها':'واحدها و ساکنین',Icon:isResident?ReceiptText:UsersRound,onClick:()=>setTab(isResident?'invoices':'units')}]}/><section className="panel home-activity"><h2>آخرین تغییرات</h2>{rows.filter(r=>['repairs','receipts','announcements'].includes(r.section)).slice(0,6).map(r=><ActivityCard key={r.id} kind={r.section==='repairs'?'repair':r.section==='receipts'?'receipt':'notice'} title={guestText(r.title)} detail={guestText(r.detail)+' · '+guestText(r.status)}/>)}</section>{isResident&&<div className="resident-metrics ref-secondary-metrics"><div><span>اعتبار شما</span><b>{money(Math.max(0,-balance))}</b></div><div><span>آخرین شارژ صادرشده</span><b>{money(Number(rows.find(r=>r.section==='invoices')?.amount||0))}</b></div></div>}<section className="panel demo-quick"><h2>بخش‌های ساختمان</h2>{visible.map(([id,label])=><button key={id} className="outline" onClick={()=>setTab(id)}>{label} <span>{fa(rows.filter(r=>r.section===id).length)}</span></button>)}</section></>:tab==='units'&&!isResident?<section className="demo-units">{data.units.map(u=><article className="panel" key={u.id}><h2>واحد {fa(u.number)}</h2><p>طبقه {fa(u.floor)} · {fa(u.area)} متر · {fa(u.occupants)} نفر · پارکینگ {fa(u.parking)}</p><p>{guestText(u.owner_label)} · {guestText(u.tenant_label)}</p></article>)}</section>:tab==='profile'?<section className="ref-profile-card"><h2>حساب کاربری</h2><p>{isResident?'آقای احمدی':'آقای فلاحی'}</p><p>{guestText(data.building.name)}{isResident?' · واحد '+fa(residentUnit?.number||0):''}</p><button className="outline" onClick={()=>setTab('payments')}>تاریخچه پرداخت‌ها و اعلام واریزی</button><button className="outline" onClick={onBack}>خروج از حساب</button></section>:tab==='general'?<section className="ref-notice-list"><NoticeCard title="راهنمای اعلان‌های آپارتمان‌یار" body="برای دریافت اعلان‌های ساختمان، تنظیمات اعلان را از حساب خود بررسی کنید." kind="news"/></section>:tab==='invoices'?<section>{isResident&&<><ChargeCard balance={balance} detail={fa(outstanding)+' صورتحساب پرداخت‌نشده'} onReport={()=>setTab('payments')}/><div className="ref-charge-summary"><div><span>مجموع صورتحساب‌ها</span><b>{money(rows.filter(r=>r.section==='invoices').reduce((n,r)=>n+Number(r.amount||0),0))}</b></div><div><span>مجموع دریافت‌های ثبت‌شده</span><b>{money(paid)}</b></div></div></>}{rows.filter(r=>r.section==='invoices').map(r=><div key={r.id}><InvoiceRow title={guestText(r.title)} detail={guestText(r.detail)} amount={Number(r.amount||0)} paid={r.status==='پرداخت شده'} status={guestText(r.status)}/><FinancialPrint title="صورتحساب شارژ" buildingName={guestText(data.building.name)}><p>حساب مهمان — فاقد اعتبار مالی</p><section className="invoice-print-meta"><div><small>واحد</small><b>{data.units.find(u=>u.id===r.unit_id)?.number||'—'}</b></div><div><small>عنوان</small><b>{guestText(r.title)}</b></div><div><small>وضعیت</small><b>{guestText(r.status)}</b></div></section><p>{guestText(r.detail)}</p><section className="invoice-print-total"><div><small>مبلغ ثبت‌شده</small><strong>{money(Number(r.amount||0))}</strong></div></section></FinancialPrint></div>)}</section>:tab==='repairs'?<section className="ref-repair-section"><div className="ref-repair-tabs" aria-label="فیلتر درخواست‌ها">{([['all','همه'],['active','در حال انجام'],['completed','تکمیل شده']] as const).map(([id,label])=><button type="button" key={id} aria-pressed={repairFilter===id} onClick={()=>setRepairFilter(id)}>{label}</button>)}</div>{repairRows.filter(r=>repairFilter==='all'||(repairFilter==='completed'?isComplete(r.status):!isComplete(r.status))).map(r=><RepairRow key={r.id} title={guestText(r.title)} description={guestText(r.detail)} status={guestText(r.status)} complete={isComplete(r.status)}/>)}</section>:<>{tab==='rules'&&<><h2>قوانین آپارتمان‌نشینی</h2><ApartmentRules/></>}{tab==='notices'||tab==='rules'?<section className="ref-notice-list">{rows.filter(r=>r.section===(tab==='notices'?'announcements':'rules')).map(r=><NoticeCard key={r.id} title={guestText(r.title)} body={guestText(r.detail)} kind={tab==='rules'?'rules':'notice'}/>)}</section>:<section className="panel demo-records"><h2>{visible.find(([id])=>id===tab)?.[1]}</h2>{rows.filter(r=>r.section===tab||(tab==='payments'&&isResident&&r.section==='receipts')).map(r=><article key={r.id} className="demo-record"><div><b>{guestText(r.title)}</b><p>{guestText(r.detail)}</p></div><div><span className="demo-status">{guestText(r.status)}</span>{r.amount!==null&&<strong>{money(Number(r.amount))}</strong>}</div></article>)}</section>}</>}</>}
+  <QuickActions items={[
+   {label:'اعلام واریزی',Icon:Wallet,onClick:()=>setTab(isResident?'payments':'receipts')},
+   {label:'درخواست تعمیرات',Icon:Wrench,onClick:()=>{setRepairFilter('all');setTab('repairs')}},
+   {label:'اطلاعیه‌ها',Icon:Bell,onClick:()=>setTab('notices')},
+   {label:isResident?'صورتحساب‌ها':'واحدها و ساکنین',Icon:isResident?ReceiptText:UsersRound,onClick:()=>setTab(isResident?'invoices':'units')}
+  ]}/>
+  {isResident&&<div className="resident-metrics ref-secondary-metrics">
+   <div><span>اعتبار شما</span><b>{money(Math.max(0,-balance))}</b></div>
+   <div><span>آخرین شارژ صادرشده</span><b>{money(Number(invoiceRows[0]?.amount||0))}</b></div>
+  </div>}
+  <div className="guest-dashboard">
+   <section className="panel home-activity">
+    <h2>آخرین تغییرات</h2>
+    {activityRows.length?activityRows.map(r=>showRecord(r)):<p className="resident-empty">هنوز تغییری ثبت نشده است.</p>}
+   </section>
+   <section className="panel demo-quick">
+    <h2>بخش‌های ساختمان</h2>
+    {visible.map(([id,label])=><button type="button" key={id} className="outline" onClick={()=>setTab(id)}>
+     {label}<ChevronLeft size={16} aria-hidden="true"/>
+    </button>)}
+   </section>
+  </div>
+  </>:tab==='units'&&!isResident?<section className="guest-record-list">
+   {data.units.map(u=><DetailCard key={u.id} title={'واحد '+fa(u.number)} Icon={Home}
+    meta={u.floor!=null?'طبقه '+fa(u.floor):undefined}>
+    <dl className="ref-detail-fields">
+     {u.area!=null&&<div><dt>مساحت</dt><dd>{fa(u.area)} متر مربع</dd></div>}
+     {u.occupants!=null&&<div><dt>تعداد ساکنان</dt><dd>{fa(u.occupants)} نفر</dd></div>}
+     {u.parking!=null&&<div><dt>تعداد پارکینگ</dt><dd>{fa(u.parking)}</dd></div>}
+     {u.owner_label&&<div><dt>مالک</dt><dd>{guestText(u.owner_label)}</dd></div>}
+     {u.tenant_label&&<div><dt>ساکن</dt><dd>{guestText(u.tenant_label)}</dd></div>}
+    </dl>
+   </DetailCard>)}
+  </section>:tab==='profile'?<section className="ref-profile-card">
+   <h2>حساب کاربری</h2><p>{isResident?'آقای احمدی':'آقای فلاحی'}</p>
+   <p>{guestText(data.building.name)}{isResident?' · واحد '+fa(residentUnit?.number||0):''}</p>
+   <button className="outline" onClick={()=>setTab('payments')}>تاریخچه پرداخت‌ها و اعلام واریزی</button>
+   <button className="outline" onClick={onBack}>خروج از حساب</button>
+  </section>:tab==='general'?<section className="ref-notice-list">
+   <NoticeCard title="راهنمای اعلان‌های آپارتمان‌یار" body="برای دریافت اعلان‌های ساختمان، تنظیمات اعلان را از حساب خود بررسی کنید." kind="news"/>
+  </section>:tab==='invoices'?<section className="guest-record-list">
+   {isResident&&<>
+    <ChargeCard balance={balance} detail={fa(outstanding)+' صورتحساب پرداخت‌نشده'} onReport={()=>setTab('payments')}/>
+    <div className="ref-charge-summary">
+     <div><span>مجموع صورتحساب‌ها</span><b>{money(invoiceRows.reduce((n,r)=>n+Number(r.amount||0),0))}</b></div>
+     <div><span>مجموع پرداخت‌های ثبت‌شده</span><b>{money(paid)}</b></div>
+    </div>
+   </>}
+   {invoiceRows.length?invoiceRows.map(r=>showRecord(r,true)):<p className="resident-empty">صورتحسابی ثبت نشده است.</p>}
+  </section>:tab==='repairs'?<section className="guest-record-list">
+   <div className="ref-repair-tabs" aria-label="فیلتر درخواست‌ها">
+    {([['all','همه'],['active','در حال انجام'],['completed','تکمیل شده']] as const).map(([id,label])=>
+     <button type="button" key={id} aria-pressed={repairFilter===id} onClick={()=>setRepairFilter(id)}>{label}</button>)}
+   </div>
+   {matchingRepairs.length?matchingRepairs.map(r=><RepairRow key={r.id} title={guestText(r.title)}
+    description={guestText(r.detail)} status={guestText(r.status)} complete={isComplete(r.status)} meta={unitLabel(r)}/>):
+    <p className="resident-empty">{repairRows.length?'درخواستی با این وضعیت پیدا نشد.':'درخواستی برای تعمیر ثبت نشده است.'}</p>}
+  </section>:tab==='notices'||tab==='rules'?<>
+   {tab==='rules'&&<ApartmentRules/>}
+   <section className="ref-notice-list">
+    {rows.filter(r=>r.section===(tab==='notices'?'announcements':'rules')).map(r=>
+     <NoticeCard key={r.id} title={guestText(r.title)} body={guestText(r.detail)} kind={tab==='rules'?'rules':'notice'}/>)}
+    {tab==='notices'&&!rows.some(r=>r.section==='announcements')&&<p className="resident-empty">اطلاعیه‌ای منتشر نشده است.</p>}
+   </section>
+  </>:<section className="guest-record-list">
+   {sectionRows.length?sectionRows.map(r=>showRecord(r)):<p className="resident-empty">هنوز موردی در این بخش ثبت نشده است.</p>}
+  </section>}</Fragment>}
  </div>
  {data&&(isResident?<ResidentBottom page={guestPage} onSelect={selectResidentPage}/>:<MobileNavigation page={page} canManage canFinance appAdmin={false} onPage={p=>{setTab(({dashboard:'overview',units:'units',finance:'balances',receipts:'receipts',staff:'staff',communications:'notices',facilities:'repairs'})[p])}} onInvoices={()=>setTab('invoices')} invoicesActive={tab==='invoices'} onResident={()=>{setRole('resident');setBuilding(catalog[0]?.id||'');setData(null);setTab('overview')}} onAdmin={()=>{}} onLogout={onBack}/>)}
  </main>
