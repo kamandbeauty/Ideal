@@ -36,6 +36,8 @@ jobs:
         run: |
           bash -n ops/backup.sh && bash -n ops/verify-backup.sh
           python3 -m py_compile ops/send-image.py
+      - name: Validate bundled skill guides
+        run: python3 ops/check-skills.py
       - name: Create installable ZIP
         run: |
           mkdir -p /tmp/mcp-package/wordpress-mcp
@@ -92,3 +94,6 @@ jobs:
             wp theme install "$theme" --activate --path=/tmp/mcp-wp
             wp eval-file "$GITHUB_WORKSPACE/tests/theme-portability.php" --path=/tmp/mcp-wp
           done
+
+      - name: Validate skill readiness and example schemas
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/skill-library.php" --path=/tmp/mcp-wp

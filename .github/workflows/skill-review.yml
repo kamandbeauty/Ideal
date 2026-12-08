@@ -1,0 +1,14 @@
+name: Skill documentation review
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '15 8 1 * *'
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Review due dates and reference reachability
+        run: python3 ops/check-skills.py --check-links
