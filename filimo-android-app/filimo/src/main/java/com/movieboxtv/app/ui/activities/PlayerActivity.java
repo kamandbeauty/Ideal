@@ -223,6 +223,19 @@ public class PlayerActivity extends AppCompatActivity {
 
     }
 
+    public boolean hasNextEpisode() {
+        return "episode".equals(videoKind) && getIntent().getBooleanExtra("hasNextEpisode", false);
+    }
+
+    public void requestNextEpisode() {
+        if (!hasNextEpisode()) return;
+        Intent result = new Intent();
+        result.putExtra("nextEpisodeRequested", true);
+        result.putExtra("currentEpisodeId", vodeoId);
+        setResult(RESULT_OK, result);
+        finish();
+    }
+
     private String getVideoUrl() {
         return videoUrl;
     }
