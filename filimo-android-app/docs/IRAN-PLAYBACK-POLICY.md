@@ -3,7 +3,7 @@
 At splash startup the app checks active VPN transport and calls the first-party HTTPS region endpoint. A foreign result shows exactly:
 برای استفاده از امکانات برنامه لطفا vpn خود را خاموش کنید
 
-The user can retry or browse without playback. Unknown results show a separate connectivity error; no video starts until allowed. Movie/series source launches and native player preparation have checks. The native player also monitors VPN state approximately every second while foregrounded, rechecks the server every 30 seconds, stops loading on a detected active-network change (Android 6+), and verifies again when returning to the foreground. An unknown or denied result stops playback and offers retry; the previous position is retained. These are UX checks, not a security boundary.
+VPN transport is checked only at splash startup and when the user explicitly retries that startup warning. Playback checks are country-only; no VPN detection occurs inside the player or when returning from the background. The user can retry or continue browsing. Unknown results show a separate connectivity error; no video starts until the region endpoint allows it. Movie/series source launches and native player preparation have country checks. The native player rechecks the server every 30 seconds, stops loading on a detected active-network change (Android 6+), and verifies country again when returning to the foreground. An unknown or denied result stops playback and offers retry; the previous position is retained. These are UX checks, not a security boundary.
 
 ## Required production configuration
 
@@ -14,6 +14,6 @@ The user can retry or browse without playback. Unknown results show a separate c
 5. Apply the same deny-by-default regional rule at the CDN/media origin on every manifest, segment, MP4 byte-range request, download and playback-token issuance. Restrict direct access to the origin and Jellyfin, and use short-lived authorized links. A client-side check cannot prevent direct use of an unprotected URL, remote Cast playback or a network switch mid-stream.
 6. Test from Iranian and non-Iranian IPs, VPN on/off, unknown country, offline connection, IPv6, network switches, and forged headers. An Iranian VPN exit may look geographically Iranian; VPN detection is best effort, and IP location is not proof of nationality or physical presence.
 
-Automated verification: Android build and tests passed in run 48023729394; WordPress integration tests (including spoofed country header, IR and NL cases) passed in run 48023721367. The newer foreground/network monitor still requires its own CI and physical-device tests.
+Automated verification: Android build and tests passed in run 48023729394; WordPress integration tests (including spoofed country header, IR and NL cases) passed in run 48023721367. The revised startup-only VPN policy and country-only foreground/network monitor still require their own CI and physical-device tests.
 
 No production server or CDN is configured by these commits. The geographic policy is not yet a deployed access-control boundary.
