@@ -135,3 +135,7 @@ Rotated refresh tokens remain as hashed spent records until expiry. Reuse invali
 ### Safe existing draft builder edits
 
 wp_append_gutenberg_blocks and wp_append_elementor_widgets append native elements to an existing draft using the SHA-256 returned by wp_get_page_builder. The MCP request lock and hash reduce stale overwrites, but cannot serialize simultaneous editor saves; avoid editing in parallel. Elementor's document API must be verified on a staging installation with Elementor. Published pages and unsupported builder data are intentionally rejected.
+
+### Divi 4 and Bricks inspection
+
+wp_create_divi4_page is available only if a 4.x builder version and required shortcodes are detected, and the Divi 5 converter class is absent. Creates a draft with native legacy shortcodes. No Divi 5 writes. wp_get_page_builder now detects Bricks layout data, Divi legacy and WPBakery; Bricks is read-only. Generic post content replacement rejects detected third-party builder pages to avoid corrupting layouts. Commercial builder live tests are still required.

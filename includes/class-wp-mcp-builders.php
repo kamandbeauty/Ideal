@@ -28,6 +28,9 @@ final class WP_MCP_Builders {
         if(defined('WPB_VC_VERSION')&&shortcode_exists('vc_row')&&shortcode_exists('vc_column')&&shortcode_exists('vc_column_text')){
             $out[]=array('wp_create_wpbakery_page','Create a draft using native WPBakery rows, columns, text and optional images.',array('type'=>'object','properties'=>$props,'required'=>array('title','items')),false);
         }
+        if(self::divi4_available()){
+            $out[]=array('wp_create_divi4_page','Create a native editable Divi 4 shortcode draft. Only verified Divi 4 installations; does not migrate Divi 5.',array('type'=>'object','properties'=>$props,'required'=>array('title','items'),'additionalProperties'=>false),false);
+        }
         return $out;
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
@@ -107,6 +110,34 @@ final class WP_MCP_Builders {
         }
         return '[vc_row][vc_column]'.$body.'[/vc_column][/vc_row]';
     }
+    private static function divi4_available(){
+        // Divi 5 stores different data and may register legacy shortcodes.
+        return defined('ET_BUILDER_VERSION')&&preg_match('/^4\./',(string)ET_BUILDER_VERSION)&&!class_exists('\ET\Builder\VisualBuilder\REST\ContentConversion\ContentConversionController')&&shortcode_exists('et_pb_section')&&shortcode_exists('et_pb_row')&&shortcode_exists('et_pb_column')&&shortcode_exists('et_pb_text');
+    }
+    private static function divi4($items){
+        if(!self::divi4_available())throw new Exception('Confirmed Divi 4 installation required.');
+        $body='';
+        foreach($items as $i){
+            $t=str_replace(array('[',']'),array('&#91;','&#93;'),esc_html($i['text']??''));
+            switch($i['kind']){
+                case 'heading':
+                    $n=(int)($i['level']??2);if(!in_array($n,array(2,3,4),true))throw new Exception('Invalid heading level.');
+                    $body.='[et_pb_text]<h'.$n.'>'.$t.'</h'.$n.'>[/et_pb_text]';break;
+                case 'paragraph':$body.='[et_pb_text]<p>'.$t.'</p>[/et_pb_text]';break;
+                case 'image':
+                    if(!shortcode_exists('et_pb_image'))throw new Exception('Divi image module unavailable.');
+                    $m=self::img($i);$body.='[et_pb_image src="'.esc_url($m['url']).'" alt="'.str_replace(array('[',']'),array('&#91;','&#93;'),esc_attr($m['alt'])).'"][/et_pb_image]';break;
+                case 'button':
+                    $body.='[et_pb_text]<p><a href="'.esc_url(self::url($i)).'">'.$t.'</a></p>[/et_pb_text]';break;
+                case 'spacer':
+                case 'divider':
+                    if(!shortcode_exists('et_pb_divider'))throw new Exception('Divi divider module unavailable.');
+                    $body.=$i['kind']==='spacer'?'[et_pb_divider show_divider="off" height="'.(int)($i['height']??24).'px"][/et_pb_divider]':'[et_pb_divider show_divider="on"][/et_pb_divider]';break;
+                default:throw new Exception('Unsupported module.');
+            }
+        }
+        return '[et_pb_section][et_pb_row][et_pb_column type="4_4"]'.$body.'[/et_pb_column][/et_pb_row][/et_pb_section]';
+    }
     private static function theme_part($a){
         self::cap('edit_theme_options');
         if(!defined('ELEMENTOR_PRO_VERSION'))throw new Exception('Elementor Pro required.');
@@ -165,7 +196,7 @@ final class WP_MCP_Builders {
     }
     public static function dispatch($n,$a){
         self::cap('edit_pages');
-        if($n==='wp_builder_status')return array('gutenberg'=>function_exists('serialize_blocks'),'elementor'=>defined('ELEMENTOR_VERSION')?ELEMENTOR_VERSION:null,'elementor_pro'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'theme'=>wp_get_theme()->get('Name'),'supported_writes'=>array('native_gutenberg_draft','native_elementor_draft_when_available'),'wpbakery'=>defined('WPB_VC_VERSION')?WPB_VC_VERSION:null,'divi_detected'=>defined('ET_BUILDER_VERSION'),'bricks_detected'=>defined('BRICKS_VERSION'),'other_builders'=>'WPBakery basic draft when available; other native write adapters pending');
+        if($n==='wp_builder_status')return array('gutenberg'=>function_exists('serialize_blocks'),'elementor'=>defined('ELEMENTOR_VERSION')?ELEMENTOR_VERSION:null,'elementor_pro'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'theme'=>wp_get_theme()->get('Name'),'supported_writes'=>array('native_gutenberg_draft','native_elementor_draft_when_available'),'wpbakery'=>defined('WPB_VC_VERSION')?WPB_VC_VERSION:null,'divi_detected'=>defined('ET_BUILDER_VERSION')?ET_BUILDER_VERSION:null,'divi4_draft_available'=>self::divi4_available(),'bricks_detected'=>defined('BRICKS_VERSION'),'other_builders'=>'WPBakery and Divi 4 basic draft when available; Divi 5 and Bricks write adapters pending');
         if($n==='wp_list_elementor_widgets'){
             $rows=array();foreach(\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $k=>$w)$rows[]=array('name'=>$k,'title'=>$w->get_title());return $rows;
         }
@@ -173,15 +204,24 @@ final class WP_MCP_Builders {
         if($n==='wp_get_page_builder'){
             $p=self::page($a['id']);$raw=get_post_meta($p->ID,'_elementor_data',true);
             if(is_string($raw)&&$raw!=='')return array('id'=>$p->ID,'builder'=>'elementor','layout_bytes'=>strlen($raw),'layout_sha256'=>hash('sha256',$raw),'elements'=>strlen($raw)<=150000?json_decode($raw,true):null);
+            $bricks=get_post_meta($p->ID,'_bricks_page_content_2',true);
+            if(is_array($bricks)&&$bricks){$json=wp_json_encode($bricks);return array('id'=>$p->ID,'builder'=>'bricks','layout_sha256'=>hash('sha256',$json),'elements'=>strlen($json)<=150000?$bricks:null,'write_supported'=>false);}
+            if(has_shortcode($p->post_content,'et_pb_section'))return array('id'=>$p->ID,'builder'=>'divi_legacy','content_sha256'=>hash('sha256',$p->post_content),'write_supported'=>false);
+            if(has_shortcode($p->post_content,'vc_row'))return array('id'=>$p->ID,'builder'=>'wpbakery','content_sha256'=>hash('sha256',$p->post_content),'write_supported'=>false);
             return array('id'=>$p->ID,'builder'=>has_blocks($p)?'gutenberg':'classic_or_other','content_sha256'=>hash('sha256',$p->post_content),'blocks'=>strlen($p->post_content)<=150000?parse_blocks($p->post_content):null);
         }
         if($n==='wp_create_elementor_theme_part')return self::theme_part($a);
         $title=sanitize_text_field($a['title']);if(!$title)throw new Exception('Title required.');
         $elementor=$n==='wp_create_elementor_page';
         $wpbakery=$n==='wp_create_wpbakery_page';
-        $data=$elementor?self::elementor($a['items']):($wpbakery?self::wpbakery($a['items']):self::gutenberg($a['items']));
+        $divi=$n==='wp_create_divi4_page';
+        $data=$elementor?self::elementor($a['items']):($wpbakery?self::wpbakery($a['items']):($divi?self::divi4($a['items']):self::gutenberg($a['items'])));
         $id=wp_insert_post(wp_slash(array('post_type'=>'page','post_status'=>'draft','post_title'=>$title,'post_content'=>$elementor?'':$data,'post_author'=>get_current_user_id())),true);
         if(is_wp_error($id))throw new Exception($id->get_error_message());
+        if($divi){
+            update_post_meta($id,'_et_pb_use_builder','on');
+            if(get_post_meta($id,'_et_pb_use_builder',true)!=='on'||get_post_status($id)!=='draft'||!has_shortcode(get_post($id)->post_content,'et_pb_section')){wp_trash_post($id);throw new Exception('Divi draft verification failed.');}
+        }
         if($elementor){
             try{
                 $doc=\Elementor\Plugin::$instance->documents->get($id);
@@ -191,6 +231,6 @@ final class WP_MCP_Builders {
                 if(get_post_status($id)!=='draft'||!get_post_meta($id,'_elementor_data',true))throw new Exception('Elementor save verification failed.');
             }catch(Throwable $e){wp_trash_post($id);throw new Exception('Draft creation failed and cleanup attempted: '.$e->getMessage());}
         }
-        return array('id'=>$id,'status'=>get_post_status($id),'builder'=>$elementor?'elementor':($wpbakery?'wpbakery':'gutenberg'),'edit_url'=>$elementor?admin_url('post.php?post='.$id.'&action=elementor'):get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id));
+        return array('id'=>$id,'status'=>get_post_status($id),'builder'=>$elementor?'elementor':($wpbakery?'wpbakery':($divi?'divi4':'gutenberg')),'edit_url'=>$elementor?admin_url('post.php?post='.$id.'&action=elementor'):get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id));
     }
 }
