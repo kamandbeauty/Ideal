@@ -65,3 +65,7 @@ For every feature, verify live and guest presentation, role-based authorization,
 Use database migrations, automated tests, and an isolated staging environment for any new persisted data. Monetary values must use integer toman, with server-side validation, transaction boundaries, immutable audit records, and idempotent scheduled operations. Do not apply unverified migrations to production. Verify backup and restore, native Android packaging, and BazaarUpdater behavior before release.
 
 After feature parity is established, move the backend to a dedicated WordPress plugin with custom tables and REST endpoints. Preserve existing React screens, identities, accounting history and access controls. Validate migration reconciliation before switching environments.
+
+## Inter-unit rental billing
+
+Source code added: approved parking and storage rentals are previewed with the Persian billing month and posted as matched invoice debits and non-cash owner credits in a single transaction. Partial months are prorated by days. Credits offset the lessor's owner invoice; unused amounts remain on the owner ledger. An overlap check prevents a rental from being billed twice for the same dates. Changed occupancy accounts block posting until reviewed. No cash receipt or expense is generated. Final database and UI tests and production deployment are pending.
