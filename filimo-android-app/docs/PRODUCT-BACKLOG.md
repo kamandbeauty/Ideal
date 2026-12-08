@@ -10,8 +10,10 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [x] Next episode button and navigation through existing access checks (new code, QA pending)
 - [x] Local search history with deletion and Persian voice search via installed recognizer (new code, QA pending)
 - [ ] Search normalization, advanced filters, pagination, ranking and server-backed suggestions
-- [ ] Autoplay countdown and skip intro/recap with server-supplied markers
-- [ ] Media3 migration, adaptive HLS/DASH, multi-audio track selection, subtitles
+- [x] Cancellable next-episode autoplay countdown and persistent preference (implementation, QA pending)
+- [ ] Skip intro/recap with server-supplied markers
+- [x] Audio track selection on current ExoPlayer engine (implementation, QA pending)
+- [ ] Media3 migration, adaptive HLS/DASH and full subtitle/device QA
 - [ ] Separate subtitle download with rights enforcement
 - [ ] Protected offline download manager: pause/resume/retry/delete, storage quota and expiry
 - [ ] Portrait short-video feed, authorized clip metadata and links to full content
@@ -38,7 +40,8 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 
 ## Release gates
 - [x] Debug assembly and automated tests/lint passed for commit f927cc25aef0b406b4268445dc77efe37d052702, run 48016315294
-- [ ] Rebuild and verify newer commits
+- [x] Debug assembly, unit tests and lint passed for search and next-episode implementation, run 48019052055
+- [ ] Rebuild and verify latest autoplay and audio track changes
 - [ ] Physical device and emulator smoke tests (minimum and modern Android)
 - [ ] Configure own HTTPS API; never use another operator's service credentials
 - [ ] Remove inherited push/analytics identifiers; verify privacy settings
