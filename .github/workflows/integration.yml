@@ -59,6 +59,9 @@ jobs:
       - name: Run actual WordPress smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
 
+      - name: Security negative tests (SQL injection, XSS, CSRF, SSRF)
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/security-negative.php" --path=/tmp/mcp-wp
+
       - name: Test CIMD connection security and native integration policies
         run: |
           mkdir -p /tmp/mcp-wp/wp-content/mu-plugins
@@ -115,6 +118,7 @@ jobs:
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT option_value FROM mcp_restore_ci.wp_options WHERE option_name='blogname'" | grep -Fx MCPTest
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_posts WHERE post_title='Recovery fixture' AND post_type='post' AND post_status='publish'" | grep -Fx 1
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_mcp_oauth_grants" >/dev/null
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_mcp_audit_events" >/dev/null
           cmp /tmp/mcp-wp/wp-content/plugins/wordpress-mcp/wordpress-mcp.php "$restored/wordpress/wp-content/plugins/wordpress-mcp/wordpress-mcp.php"
           echo "OK: encrypted backup restored into separate private filesystem and isolated database; no archived PHP executed"
           rm -rf /tmp/mcp-test-backups /tmp/mcp-test-verify /tmp/mcp-test-identity

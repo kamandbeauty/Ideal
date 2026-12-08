@@ -30,6 +30,27 @@ final class WP_MCP_File_Transfer {
         }
         return $url;
     }
+    // Extra defense for explicitly owner-allowed external image hosts.
+    // DNS may change after this preflight; network egress controls remain necessary.
+    private static function public_address($ip){
+        if(!is_string($ip)||!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE))return false;
+        if(filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)){
+            $p=array_map('intval',explode('.',$ip));
+            if($p[0]>=224||$p[0]===0||($p[0]===100&&$p[1]>=64&&$p[1]<=127)||($p[0]===198&&in_array($p[1],array(18,19),true))||($p[0]===192&&$p[1]===0)||($p[0]===198&&$p[1]===51&&$p[2]===100)||($p[0]===203&&$p[1]===0&&$p[2]===113))return false;
+            return true;
+        }
+        $bytes=inet_pton($ip);
+        return is_string($bytes)&&strlen($bytes)===16&&(ord($bytes[0])&224)===32&&substr($bytes,0,4)!=="\x20\x01\x0d\xb8";
+    }
+    private static function external_dns($url){
+        $host=wp_parse_url($url,PHP_URL_HOST);
+        $v4=@gethostbynamel($host);
+        if(!is_array($v4)||!$v4)throw new Exception('Public image hostname could not be resolved.');
+        $v6=@dns_get_record($host,DNS_AAAA);
+        if($v6===false)throw new Exception('Image hostname DNS verification failed.');
+        foreach($v4 as $ip)if(!self::public_address($ip))throw new Exception('Private or reserved image destination denied.');
+        foreach($v6 as $record)if(isset($record['ipv6'])&&!self::public_address($record['ipv6']))throw new Exception('Private or reserved image destination denied.');
+    }
     public static function dispatch($n,$a){
         if(!current_user_can('upload_files'))throw new Exception('Upload permission required.');
         $chatgpt=$n==='wp_import_chatgpt_image';
@@ -40,6 +61,7 @@ final class WP_MCP_File_Transfer {
             $url=$file['download_url']??'';
         }else{$url=$a['url'];$file=array();}
         $url=self::validate_url($url,$chatgpt);
+        if(!$chatgpt)self::external_dns($url);
         $alt=trim(sanitize_text_field($a['alt']??''));if($alt==='')throw new Exception('Meaningful ALT required.');
         // URL may contain a temporary signed credential. Never persist or echo it.
         $r=wp_safe_remote_get($url,array('timeout'=>15,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>5*1024*1024+1,'headers'=>array('Accept'=>'image/jpeg,image/png,image/webp')));

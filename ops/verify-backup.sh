@@ -4,11 +4,12 @@
 set -euo pipefail
 umask 077
 [[ $# == 3 ]] || { echo "Usage: verify-backup.sh ARCHIVE AGE_IDENTITY PRIVATE_VERIFY_DIR" >&2; exit 64; }
-for bin in age tar realpath mktemp sha256sum; do command -v "$bin" >/dev/null || exit 69; done
+for bin in age tar realpath mktemp sha256sum stat; do command -v "$bin" >/dev/null || exit 69; done
 archive=$(realpath -e -- "$1")
 identity=$(realpath -e -- "$2")
 out=$(realpath -e -- "$3")
 [[ -f "$archive" && -f "$identity" && -d "$out" && "$out" != "/" ]] || exit 64
+[[ -O "$out" && "$(stat -c %a -- "$out")" == 700 ]] || { echo "Verification directory must be owned by this user and mode 0700." >&2; exit 64; }
 stage=$(mktemp -d "$out/.mcp-verify.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
 age -d -i "$identity" -o "$stage/payload.tar" "$archive"

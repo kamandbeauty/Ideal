@@ -1,0 +1,68 @@
+<?php
+if(!defined('ABSPATH')||wp_get_environment_type()!=='local')throw new RuntimeException('Disposable WordPress required.');
+function sec_assert($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "OK: $msg\n";}
+$admin=get_user_by('login','mcp-test-admin');
+$sub=get_user_by('login','mcp-test-subscriber');
+if(!$admin||!$sub)throw new RuntimeException('Missing fixtures.');
+$_SERVER['HTTPS']='on';
+wp_set_current_user($admin->ID);
+function sec_rpc($name,$args){
+    $r=new WP_REST_Request('POST','/wp-mcp/v1/mcp');
+    $r->set_header('Content-Type','application/json');$r->set_header('Accept','application/json');
+    $r->set_body(wp_json_encode(array('jsonrpc'=>'2.0','id'=>1,'method'=>'tools/call','params'=>array('name'=>$name,'arguments'=>(object)$args))));
+    return rest_do_request($r);
+}
+function sec_data($response){
+    $d=$response->get_data();
+    if($response->get_status()!==200||!isset($d['result'])||$d['result']['isError'])throw new RuntimeException('Unexpected tool failure.');
+    return $d['result']['structuredContent']['result'];
+}
+$id=0;
+try{
+    $created=sec_data(sec_rpc('wp_create_content',array('type'=>'post','title'=>'MCP SQL XSS isolated fixture','content'=>'<p>Allowed <strong>text</strong></p><script>window.ci_xss=1;</script><img src="x" onerror="window.ci_xss=2"><a href="javascript:alert(1)">Unsafe link</a>')));
+    $id=(int)$created['id'];$body=get_post($id)->post_content;
+    sec_assert(stripos($body,'<script')===false&&stripos($body,'onerror=')===false&&stripos($body,'javascript:')===false&&strpos($body,'<strong>text</strong>')!==false,'Stored XSS input sanitized by native content path');
+    $found=sec_data(sec_rpc('wp_list_content',array('type'=>'post','status'=>'draft','search'=>'MCP SQL XSS isolated fixture')));
+    sec_assert(in_array($id,array_column($found,'id'),true),'Control query finds fixture');
+    $found=sec_data(sec_rpc('wp_list_content',array('type'=>'post','status'=>'draft','search'=>"' OR 1=1 -- ")));
+    sec_assert(!in_array($id,array_column($found,'id'),true),'SQL metacharacters remain search data');
+    $bad=sec_rpc('wp_rest_read',array('route'=>"/wp/v2/posts/1 OR 1=1"));
+    sec_assert($bad->get_data()['result']['isError']===true,'SQL-like REST route denied');
+    wp_set_current_user($sub->ID);
+    $bad=sec_rpc('wp_get_content',array('id'=>$id));
+    sec_assert($bad->get_data()['result']['isError']===true,'Subscriber cannot read another account draft');
+    wp_set_current_user($admin->ID);
+    $settings=WP_MCP_Site_Settings::dispatch('wp_get_site_settings',array());
+    $proposal=WP_MCP_Site_Settings::dispatch('wp_request_site_settings',array('expected_sha256'=>$settings['sha256'],'title'=>'MCP CSRF fixture'));
+    $before=get_option('blogname');$pid=$proposal['proposal_id'];
+    $post=$_POST;$request=$_REQUEST;$oldmethod=$_SERVER['REQUEST_METHOD']??null;
+    $die=function(){return function(){throw new RuntimeException('CI intercepted wp_die');};};
+    add_filter('wp_die_handler',$die);
+    try{
+        $_SERVER['REQUEST_METHOD']='POST';
+        $_POST=array('id'=>$pid,'decision'=>'approve','_wpnonce'=>'invalid');
+        $_REQUEST=$_POST;
+        $denied=false;
+        try{WP_MCP_Operation_Review::review();}catch(RuntimeException $e){$denied=true;}
+        sec_assert($denied&&get_option('blogname')===$before&&get_option('wp_mcp_operation_'.$pid)['state']==='pending','Invalid CSRF nonce cannot approve sensitive operation');
+    }finally{
+        remove_filter('wp_die_handler',$die);$_POST=$post;$_REQUEST=$request;
+        if($oldmethod===null)unset($_SERVER['REQUEST_METHOD']);else $_SERVER['REQUEST_METHOD']=$oldmethod;
+        delete_option('wp_mcp_operation_'.$pid);
+    }
+    // Real local resolver and native URL validation, no remote server or exploit target.
+    define('WP_MCP_ALLOWED_IMAGE_HOSTS',array('localhost'));
+    $lookups=gethostbynamel('localhost');
+    sec_assert(is_array($lookups)&&in_array('127.0.0.1',$lookups,true),'Controlled local DNS fixture resolves to loopback');
+    $http_calls=0;$watch=function($pre,$args,$url)use(&$http_calls){$http_calls++;return $pre;};
+    add_filter('pre_http_request',$watch,1,3);
+    try{
+        $denied=false;
+        try{WP_MCP_File_Transfer::dispatch('wp_import_image_url',array('url'=>'https://localhost/mcp-fixture.png','alt'=>'Local negative fixture'));}catch(Exception $e){$denied=strpos($e->getMessage(),'destination denied')!==false||strpos($e->getMessage(),'DNS verification failed')!==false;}
+        sec_assert($denied&&$http_calls===0,'Allowlisted private hostname denied before any HTTP request');
+    }finally{remove_filter('pre_http_request',$watch,1);}
+    sec_assert(wp_http_validate_url('https://127.0.0.1/mcp-fixture.png')===false,'Native WordPress safe HTTP rejects loopback');
+}finally{
+    wp_set_current_user($admin->ID);
+    if($id)wp_delete_post($id,true);
+}
