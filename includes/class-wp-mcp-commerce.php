@@ -310,7 +310,11 @@ final class WP_MCP_Commerce {
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal.');
         $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');return $r;
     }
-    private static function summary($r){return array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$r['id']),'result'=>$r['result']??null);}
+    private static function summary($r){
+        $result=$r['result']??null;
+        if(is_array($result)&&isset($result['error']))$result['error']=WP_MCP_Public_Error::text($result['error']);
+        return array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$r['id']),'result'=>$result);
+    }
     private static function stage($n,$a){
         self::cap('manage_options');
         // Validate on staging and again at approval; never perform a write here.
@@ -495,16 +499,16 @@ final class WP_MCP_Commerce {
             // Persist executing before effects. No automatic replay after crash.
             $r['state']='executing';if(!update_option(self::key($id),$r,false))throw new Exception('Could not lock proposal state.');
             try{$r['result']=self::apply($r['kind'],$r['args'],true);$r['state']='applied';}
-            catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>$e->getMessage(),'note'=>'An effect may have occurred; inspect before retry.');}
+            catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>WP_MCP_Public_Error::message($e),'note'=>'An effect may have occurred; inspect before retry.');}
             update_option(self::key($id),$r,false);return self::summary($r);
         }finally{delete_option($lock);}
     }
     public static function review(){
         try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_commerce_'.$id);self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$id));exit;}
-        catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+        catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
-        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&($r['state']??'')!=='executing')delete_option($k);}
+        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied'),true))delete_option($k);}
     }
 }

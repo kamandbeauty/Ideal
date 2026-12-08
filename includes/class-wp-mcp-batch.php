@@ -59,7 +59,12 @@ final class WP_MCP_Batch {
             try{wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);}finally{self::unlock($m[1]);}
         }
     }
-    private static function summary($j){return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'results'=>$j['results'],'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');}
+    private static function summary($j){
+        $results=$j['results'];
+        foreach($results as &$r)if(is_array($r)&&isset($r['error']))$r['error']=WP_MCP_Public_Error::text($r['error']);
+        unset($r);
+        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
+    }
     private static function process($kind,$a){
         if($kind==='wp_queue_article_schedule')return WP_MCP_Editorial::dispatch('wp_schedule_post',$a);
         if(!function_exists('wc_get_product')||!current_user_can('edit_products')||!current_user_can('edit_post',$a['id']))throw new Exception('Permission or WooCommerce unavailable.');
@@ -95,7 +100,7 @@ final class WP_MCP_Batch {
                 $a=$j['items'][$j['next']];
                 $j['inflight']=$j['next'];self::save($j);
                 try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
-                catch(Throwable $e){$j['results'][]=array('id'=>$a['id'],'ok'=>false,'error'=>$e->getMessage());}
+                catch(Throwable $e){$j['results'][]=array('id'=>$a['id'],'ok'=>false,'error'=>WP_MCP_Public_Error::message($e));}
                 $j['next']++;unset($j['inflight']);self::save($j);
             }
             if($j['next']>=count($j['items']))$j['state']='completed';

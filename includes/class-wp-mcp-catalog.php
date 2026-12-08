@@ -145,7 +145,7 @@ final class WP_MCP_Catalog {
             // Do not delete saved variations on a live shop: a concurrent order
             // could already reference them. Report exact partial progress instead.
             WC_Product_Variable::sync($p->get_id());wc_delete_product_transients($p->get_id());
-            return array('state'=>'partial_failure','created_ids'=>$created,'error'=>$e->getMessage(),'parent_id'=>$p->get_id());
+            return array('state'=>'partial_failure','created_ids'=>$created,'error'=>WP_MCP_Public_Error::message($e),'parent_id'=>$p->get_id());
         }
         WC_Product_Variable::sync($p->get_id());wc_delete_product_transients($p->get_id());
         $out=array();foreach($created as $id){$v=wc_get_product($id);$out[]=array('id'=>$id,'attributes'=>$v->get_attributes(),'regular_price'=>$v->get_regular_price(),'sale_price'=>$v->get_sale_price(),'quantity'=>$v->get_stock_quantity());}

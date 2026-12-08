@@ -73,6 +73,21 @@ mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'authorization code rep
 $identity=WP_MCP_OAuth::identity('Bearer '.$tokens['access_token']);mcp_assert($identity&&$identity['scopes']===array('wp:read'),'access token scope preserved');
 $upload_req=new WP_REST_Request('POST','/wp-mcp/v1/images');$upload_req->set_header('Authorization','Bearer '.$tokens['access_token']);
 mcp_assert(is_wp_error(WP_MCP_Image_Receiver::authorize($upload_req)),'read token cannot upload image');
+// Exercise the shared authorization gate for every declared write tool with
+// a read-only token, even when the surrounding WordPress context is administrator.
+$gate=new ReflectionMethod('WordPress_MCP_Bridge','authorize_tool');$gate->setAccessible(true);
+$write_count=0;$prior_uid=get_current_user_id();
+foreach(WordPress_MCP_Bridge::registered_tools() as $tool){
+    if($tool['annotations']['readOnlyHint']===true)continue;
+    $call=new WP_REST_Request('POST','/wp-mcp/v1/mcp');
+    $call->set_header('Authorization','Bearer '.$tokens['access_token']);
+    $denied=$gate->invoke(null,$call,1,array('name'=>$tool['name'],'arguments'=>array()));
+    mcp_assert($denied->get_status()===403&&get_current_user_id()===$prior_uid,'Read token denied write tool '.$tool['name']);
+    $write_count++;
+}
+mcp_assert($write_count>0,'Write-scope matrix exercised');
+mcp_assert(WP_MCP_Public_Error::text('Permission denied.')==='Permission denied.','Fixed public permission error retained');
+mcp_assert(strpos(WP_MCP_Public_Error::text('PRIVATE_API_KEY /var/www/private.php'),'PRIVATE_API_KEY')===false,'Stored historical native error redacted');
 $req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test-client','refresh_token'=>$tokens['refresh_token'],'scope'=>'wp:write'));
 mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh cannot expand scopes');
 $req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test-client','refresh_token'=>$tokens['refresh_token']));
