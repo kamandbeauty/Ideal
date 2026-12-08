@@ -35,6 +35,21 @@ $live=test_el_page($classic,'publish');$raw=get_post_meta($live,'_elementor_data
 $res=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$live,'expected_sha256'=>hash('sha256',$raw),'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'paragraph','text'=>'Preview only'))));
 check_mcp_elementor($res['state']==='pending'&&get_post_status($res['draft_id'])==='draft','Published page receives preview draft and proposal');
 check_mcp_elementor(get_post_meta($live,'_elementor_data',true)===$raw&&get_post_status($live)==='publish','Published source unchanged before approval');
+// Private review method is invoked only to test the publication transaction on a
+// disposable installation. The public browser handler separately enforces a nonce.
+$review=new ReflectionMethod('WP_MCP_Elementor_Editor','decide');$review->setAccessible(true);
+$applied=$review->invoke(null,$res['proposal_id'],'apply');
+$live_tree=json_decode(get_post_meta($live,'_elementor_data',true),true);
+check_mcp_elementor($applied['state']==='applied'&&get_post_status($live)==='publish'&&count($live_tree[0]['elements'][0]['elements'])===2,'Approved insertion applied to original published page');
+check_mcp_elementor($live_tree[0]['elements'][0]['elements'][0]['id']==='abc12347','Original element retained after live apply');
+$rolled=$review->invoke(null,$res['proposal_id'],'rollback');
+check_mcp_elementor($rolled['state']==='rolled_back'&&json_decode(get_post_meta($live,'_elementor_data',true),true)===json_decode($raw,true),'Original layout restored');
+$second=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$live,'expected_sha256'=>hash('sha256',get_post_meta($live,'_elementor_data',true)),'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'paragraph','text'=>'New proposal'))));
+wp_update_post(array('ID'=>$live,'post_title'=>'Changed outside MCP'));
+$blocked=false;try{$review->invoke(null,$second['proposal_id'],'apply');}catch(Exception $e){$blocked=true;}
+check_mcp_elementor($blocked,'Changed source page invalidates preview approval');
+wp_delete_post($second['draft_id'],true);
+
 $subscriber=get_user_by('login','mcp-test-subscriber');if(!$subscriber)throw new RuntimeException('Subscriber fixture missing.');
 wp_set_current_user($subscriber->ID);$blocked=false;
 try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$live));}catch(Exception $e){$blocked=true;}

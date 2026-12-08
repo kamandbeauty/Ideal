@@ -190,6 +190,12 @@ final class WP_MCP_Elementor_Editor {
     private static function summary($r){
         return array('proposal_id'=>$r['id'],'page_id'=>$r['page'],'draft_id'=>$r['draft'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'widget_ids'=>$r['widget_ids'],'review_url'=>admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']),'edit_url'=>admin_url('post.php?post='.$r['draft'].'&action=elementor'),'preview_url'=>get_preview_post_link($r['draft']),'live_changed'=>$r['state']==='applied');
     }
+    private static function fingerprint($id){
+        $p=get_post($id);
+        if(!$p)throw new Exception('Page unavailable.');
+        return hash('sha256',serialize(array($p->post_title,$p->post_content,$p->post_excerpt,$p->post_status,$p->post_name,$p->post_parent,$p->post_password,
+            get_post_meta($id,'_elementor_page_settings',true),get_post_meta($id,'_wp_page_template',true),get_post_meta($id,'_thumbnail_id',true),self::raw($id))));
+    }
     private static function make_preview($p,$plan,$raw){
         if(!current_user_can('publish_pages')||!current_user_can('manage_options'))throw new Exception('Administrator publishing permission required for live proposals.');
         $draft=wp_insert_post(wp_slash(array('post_type'=>'page','post_status'=>'draft','post_title'=>$p->post_title.' — MCP preview','post_author'=>get_current_user_id(),'post_content'=>$p->post_content,'post_excerpt'=>$p->post_excerpt)),true);
@@ -198,7 +204,7 @@ final class WP_MCP_Elementor_Editor {
             foreach(array('_elementor_page_settings','_wp_page_template','_thumbnail_id') as $key){if(metadata_exists('post',$p->ID,$key))update_post_meta($draft,$key,wp_slash(get_post_meta($p->ID,$key,true)));}
             $doc=self::document($draft);$doc->set_is_built_with_elementor(true);
             $preview=self::verified_save($draft,$raw,$plan,'draft');
-            $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'page'=>(int)$p->ID,'draft'=>$draft,'before'=>$raw,'preview_hash'=>hash('sha256',$preview),'after'=>$plan['tree'],'new_ids'=>$plan['new_ids'],'widget_ids'=>$plan['widget_ids'],'state'=>'pending','expires'=>time()+3600);
+            $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'page'=>(int)$p->ID,'draft'=>$draft,'before'=>$raw,'source_fingerprint'=>self::fingerprint($p->ID),'preview_fingerprint'=>self::fingerprint($draft),'preview_hash'=>hash('sha256',$preview),'after'=>$plan['tree'],'new_ids'=>$plan['new_ids'],'widget_ids'=>$plan['widget_ids'],'state'=>'pending','expires'=>time()+3600);
             if(!add_option(self::key($id),$r,'',false))throw new Exception('Could not persist proposal.');
             return self::summary($r);
         }catch(Throwable $e){wp_trash_post($draft);throw $e;}
@@ -241,27 +247,33 @@ final class WP_MCP_Elementor_Editor {
         try{
             if(!current_user_can('manage_options')||!current_user_can('publish_pages'))throw new Exception('Permission denied.');
             $r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_elementor_'.$r['id']);
-            self::locked($r['page'],function()use($r){
+            self::decide($r['id'],isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');
+            WP_MCP_Admin_Tools::log('elementor_browser_review',true);wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']));exit;
+        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+    }
+    private static function decide($proposal_id,$decision){
+        if(!current_user_can('manage_options')||!current_user_can('publish_pages'))throw new Exception('Permission denied.');
+        $r=self::load($proposal_id);
+        return self::locked($r['page'],function()use($r,$decision){
                 $r=self::load($r['id']);$id=$r['page'];$p=self::page($id);if($p->post_status!=='publish')throw new Exception('Source status changed.');
-                $current=self::raw($id);$decision=$_POST['decision']??'';
+                $current=self::raw($id);
                 if($r['state']==='pending'&&$r['expires']>=time()){
                     if($decision==='deny')$r['state']='denied';
                     elseif($decision==='apply'){
-                        if(!hash_equals(hash('sha256',$r['before']),hash('sha256',$current))||get_post_status($r['draft'])!=='draft'||!hash_equals($r['preview_hash'],hash('sha256',self::raw($r['draft']))))throw new Exception('Source or preview changed; create a new proposal.');
+                        if(empty($r['source_fingerprint'])||empty($r['preview_fingerprint'])||!hash_equals($r['source_fingerprint'],self::fingerprint($id))||!hash_equals($r['preview_fingerprint'],self::fingerprint($r['draft']))||!hash_equals(hash('sha256',$r['before']),hash('sha256',$current))||get_post_status($r['draft'])!=='draft'||!hash_equals($r['preview_hash'],hash('sha256',self::raw($r['draft']))))throw new Exception('Source or preview changed; create a new proposal.');
                         try{$saved=self::verified_save($id,$current,array('tree'=>$r['after'],'new_ids'=>$r['new_ids']),'publish');}
                         catch(Throwable $e){try{self::save($id,self::tree($current));}catch(Throwable $restore){throw new Exception('Save and recovery failed; inspect Elementor revisions.');}throw new Exception('Save rejected; restoration attempted.');}
-                        $r['applied_hash']=hash('sha256',$saved);$r['state']='applied';$r['expires']=time()+30*DAY_IN_SECONDS;
+                        $r['applied_hash']=hash('sha256',$saved);$r['applied_fingerprint']=self::fingerprint($id);$r['state']='applied';$r['expires']=time()+30*DAY_IN_SECONDS;
                     }else throw new Exception('Invalid decision.');
                 }elseif($r['state']==='applied'&&$decision==='rollback'&&$r['expires']>=time()){
-                    if(!hash_equals($r['applied_hash'],hash('sha256',$current)))throw new Exception('Page changed since publication; manual merge required.');
+                    if(empty($r['applied_fingerprint'])||!hash_equals($r['applied_fingerprint'],self::fingerprint($id))||!hash_equals($r['applied_hash'],hash('sha256',$current)))throw new Exception('Page changed since publication; manual merge required.');
                     $saved=self::save($id,self::tree($r['before']));
                     if(self::normalize(self::tree($saved))!==self::normalize(self::tree($r['before']))||get_post_status($id)!=='publish')throw new Exception('Restore verification failed; inspect page.');
                     $r['state']='rolled_back';
                 }else throw new Exception('Proposal expired or already handled.');
                 update_option(self::key($r['id']),$r,false);
+                return self::summary($r);
             });
-            WP_MCP_Admin_Tools::log('elementor_browser_review',true);wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']));exit;
-        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_elementor_proposal_').'%'));
