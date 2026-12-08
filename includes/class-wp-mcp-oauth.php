@@ -201,8 +201,20 @@ final class WP_MCP_OAuth {
     public static function menu() { add_options_page('WordPress MCP','WordPress MCP','manage_options','wp-mcp-oauth',array(__CLASS__,'settings')); }
     public static function settings() {
         if (!current_user_can('manage_options')) return;
-        echo '<div class="wrap"><h1>WordPress MCP</h1><p>OAuth: '.(self::enabled()?'Enabled':'Not configured').'</p><p>MCP URL: <code>'.esc_html(self::resource()).'</code></p><p>Configure WP_MCP_OAUTH_CLIENT_ID and WP_MCP_OAUTH_REDIRECT_URI in wp-config.php. Use a dedicated low-privilege WordPress account.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
-        wp_nonce_field('wp_mcp_revoke'); submit_button('Revoke all OAuth grants','delete'); echo '</form></div>';
+        $enabled = self::enabled();
+        $https = wp_parse_url(self::resource(),PHP_URL_SCHEME) === 'https' && is_ssl();
+        $woo = function_exists('wc_get_product');
+        echo '<div class="wrap" dir="rtl" style="max-width:1100px;margin:24px auto;text-align:right"><h1 style="font-size:28px">مرکز مدیریت WordPress MCP</h1><p>اتصال امن ابزارهای هوش مصنوعی به وردپرس و ووکامرس</p>';
+        echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0">';
+        foreach (array(array('وضعیت OAuth',$enabled?'فعال':'نیازمند تنظیمات'),array('ارتباط HTTPS',$https?'فعال':'غیرفعال'),array('ووکامرس',$woo?'در دسترس':'نصب یا فعال نشده'),array('نسخه افزونه',WordPress_MCP_Bridge::VERSION)) as $card) {
+            echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:20px"><p>'.esc_html($card[0]).'</p><h2 style="margin:0">'.esc_html($card[1]).'</h2></div>';
+        }
+        echo '</div><div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>آدرس اتصال</h2><p>آدرس MCP را در تنظیمات برنامه متصل‌شونده وارد کنید.</p><input aria-label="MCP URL" readonly dir="ltr" style="width:100%;font-family:monospace" value="'.esc_attr(self::resource()).'" onclick="this.select()"><p>برای فعال کردن OAuth، مقادیر WP_MCP_OAUTH_CLIENT_ID و WP_MCP_OAUTH_REDIRECT_URI را مطابق مستندات در wp-config.php تنظیم کنید.</p><p>اتصال مستقیم ChatGPT هنوز نیازمند تست عملی است.</p></div>';
+        global $wpdb;
+        $count = get_option('wp_mcp_oauth_db_version') === '1' ? $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table().' WHERE kind = %s AND expires > %d','access',time())) : null;
+        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null?'نامشخص':$count).'</p><p>توکن‌ها پس از یک ساعت منقضی می‌شوند. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
+        wp_nonce_field('wp_mcp_revoke'); submit_button('لغو تمام دسترسی‌های OAuth','delete'); echo '</form></div>';
+        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
     }
     public static function revoke() {
         if (!current_user_can('manage_options')) wp_die('Access denied.', '', array('response'=>403));
