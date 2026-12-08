@@ -6,6 +6,8 @@ require_once ABSPATH.'wp-admin/includes/plugin.php';
 $slug='mcp-ci-fixture';$key=$slug.'/'.$slug.'.php';$target='1.0.0';$fetches=0;
 if(file_exists(WP_PLUGIN_DIR.'/'.$slug))throw new RuntimeException('Fixture already exists.');
 if(!defined('FS_METHOD'))define('FS_METHOD','direct');
+$recovery_dir=sys_get_temp_dir().'/mcp-package-recovery-'.bin2hex(random_bytes(8));mkdir($recovery_dir,0700);
+define('WP_MCP_RECOVERY_DIR',$recovery_dir);
 $api=function($pre,$action,$args)use($slug,&$target){
     if($action!=='plugin_information'||($args->slug??null)!==$slug)return $pre;
     return (object)array('slug'=>$slug,'name'=>'MCP CI Fixture','version'=>$target,'requires'=>'6.2','requires_php'=>'7.4','download_link'=>'https://downloads.wordpress.org/plugin/'.$slug.'.'.$target.'.zip');
@@ -37,6 +39,12 @@ pkg_assert(get_plugins()[$key]['Version']==='1.0.0'&&$fetches===1,'Update propos
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_plugins_cache(false);$installed=get_plugins();
 pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.1.0'&&!is_plugin_active($key)&&$fetches===2,'Native approved update verifies target version: '.wp_json_encode($r));
+$checkpoint=$r['result']['undo_checkpoint'];
+$state=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'plugin','slug'=>$slug));
+$p=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$checkpoint,'expected_sha256'=>$state['sha256']));
+pkg_assert(get_plugins()[$key]['Version']==='1.1.0','Package restore is staged, not applied');
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_plugins_cache(false);pkg_assert($r['state']==='applied'&&get_plugins()[$key]['Version']==='1.0.0'&&!is_plugin_active($key),'Whole plugin file rollback to original version: '.wp_json_encode($r));
 remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
 require_once ABSPATH.'wp-admin/includes/file.php';
 WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete(WP_PLUGIN_DIR.'/'.$slug,true);

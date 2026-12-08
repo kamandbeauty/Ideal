@@ -77,7 +77,7 @@ final class WP_MCP_Plugin_Packages {
         $lock='wp_mcp_plugin_packages_lock';if(!add_option($lock,time(),'',false))throw new Exception('Another package operation is active.');
         try{
             if($install)$result=$upgrader->install($package,array('overwrite_package'=>false,'clear_update_cache'=>true));
-            else $result=$upgrader->upgrade($a['plugin']);
+            else { $checkpoint=WP_MCP_Package_Recovery::capture('plugin',$slug);$result=$upgrader->upgrade($a['plugin']); }
             if(is_wp_error($result)||$result!==true)throw new Exception('Native package operation failed.');
             wp_clean_plugins_cache(true);$now=get_plugins();
             if($install){
@@ -87,7 +87,7 @@ final class WP_MCP_Plugin_Packages {
                 return array('plugin'=>$matches[0],'version'=>$version,'active'=>false);
             }
             if(($now[$a['plugin']]['Version']??null)!==$version)throw new Exception('Updated version readback differs.');
-            return array('plugin'=>$a['plugin'],'version'=>$version,'active'=>is_plugin_active($a['plugin']),'health_check_required'=>true);
+            return array('plugin'=>$a['plugin'],'version'=>$version,'active'=>is_plugin_active($a['plugin']),'health_check_required'=>true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
         }finally{delete_option($lock);}
     }
 }
