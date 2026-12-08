@@ -12,13 +12,14 @@ const day=(v:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeri
 const status:Record<string,string>={draft:'پیش‌نویس',issued:'صادر شده',partially_paid:'پرداخت جزئی',paid:'پرداخت شده',overdue:'سررسید گذشته',cancelled:'لغو شده'};
 
 export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:SupabaseClient;invoice:PrintableInvoice;buildingName:string;unitNumber:string}){
+ const [rentCredits,setRentCredits]=useState<{kind:string;amount:number;applied:number}[]>([]);
  const [lines,setLines]=useState<ChargeLine[]>([]);const [printing,setPrinting]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
  useEffect(()=>{if(!printing)return;const timer=window.setTimeout(()=>void printDocument("صورتحساب "+invoice.invoice_number).catch(()=>{setPrinting(false);setError("چاپ در این دستگاه ممکن نشد.")}),120);const after=()=>setPrinting(false);window.addEventListener('afterprint',after);return()=>{window.clearTimeout(timer);window.removeEventListener('afterprint',after)}},[printing]);
  async function print(){
   setBusy(true);setError('');
   try{
-   const {data,error}=await db.rpc('invoice_charge_lines',{b:invoice.building_id,invoice:invoice.id});
-   if(error)throw error;
+   const [result,rental]=await Promise.all([db.rpc('invoice_charge_lines',{b:invoice.building_id,invoice:invoice.id}),db.rpc('invoice_rental_credits',{b:invoice.building_id,invoice:invoice.id})]);const {data,error}=result;
+   if(error||rental.error)throw error||rental.error;setRentCredits(rental.data||[]);
    if(!Array.isArray(data)||data.some(x=>!Number.isSafeInteger(Number(x.amount))||!Number.isSafeInteger(Number(x.total))))throw new Error('ریز اقلام صورتحساب معتبر نیست.');
    setLines(data as ChargeLine[]);setPrinting(true);
   }catch(e){setError(e&&typeof e==='object'&&'message' in e?String(e.message):'آماده‌سازی نسخه چاپی ممکن نشد.');}
@@ -36,11 +37,11 @@ export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:Su
     <tr><td>مبلغ شارژ</td><td>{amount(Number(invoice.principal))}</td></tr>
     <tr><td>تخفیف</td><td>− {amount(Number(invoice.discount))}</td></tr>
     <tr><td>جریمه</td><td>{amount(Number(invoice.penalty))}</td></tr>
-    <tr><td>پرداخت تخصیص‌یافته</td><td>− {amount(Number(invoice.paid_amount))}</td></tr>
+    <tr><td>پرداخت و اعتبار تخصیص‌یافته</td><td>− {amount(Number(invoice.paid_amount))}</td></tr>
     {Number(invoice.previous_debt)>0&&<tr><td>بدهی قبلی هنگام صدور (اطلاع‌رسانی)</td><td>{amount(Number(invoice.previous_debt))}</td></tr>}
    </tbody></table>
    {lines.length>0&&<section className="invoice-print-lines"><h2>ریز اقلام و سهم واحد</h2><table className="invoice-print-table"><thead><tr><th>عنوان</th><th>نوع هزینه</th><th>مسئولیت</th><th>سهم این واحد</th></tr></thead><tbody>{lines.map((line,index)=><tr key={index}><td>{line.title}{line.note&&<small className="invoice-print-note">{line.note}</small>}</td><td>{categories[line.category]||line.category}</td><td>{responsibilities[line.responsibility]||line.responsibility}</td><td>{amount(Number(line.amount))}</td></tr>)}</tbody></table></section>}
-   <footer className="invoice-print-footer"><span>این صورتحساب توسط سامانهٔ آپارتمان‌یار صادر شده است.</span><span>مبالغ به تومان</span></footer>
+   {rentCredits.length>0&&<section><h2>اعتبار اجاره واگذارکننده</h2><table className="invoice-print-table"><thead><tr><th>نوع اجاره</th><th>کل اعتبار</th><th>کسر از این فاکتور</th></tr></thead><tbody>{rentCredits.map((r,i)=><tr key={i}><td>{r.kind==='parking'?'پارکینگ':'انباری'}</td><td>{amount(Number(r.amount))}</td><td>{amount(Number(r.applied))}</td></tr>)}</tbody></table><p>اعتبار کسرشده در پرداخت و اعتبار تخصیص‌یافته منظور شده و دوباره کسر نمی‌شود؛ مازاد اعتبار در حساب مالک حفظ می‌شود.</p></section>}<footer className="invoice-print-footer"><span>این صورتحساب توسط سامانهٔ آپارتمان‌یار صادر شده است.</span><span>مبالغ به تومان</span></footer>
   </article>}
  </>;
 }
