@@ -181,7 +181,7 @@ final class WP_MCP_Theme_Workspace {
         try{$r=self::record(isset($_GET['workspace_id'])&&is_string($_GET['workspace_id'])?wp_unslash($_GET['workspace_id']):'');}
         catch(Throwable $e){echo '<div class="wrap">Open the workspace review link.</div>';return;}
         echo '<div class="wrap" dir="rtl"><h1>محیط خصوصی قالب</h1><p>هیچ فایل زنده تغییر نکرده است. پیش از نصب در سایت آزمایشی، کد PHP/JS، وابستگی‌ها و مجوز فایل‌ها را بررسی کنید. فایل‌های حذف‌شده از کپی ممکن است برای عملکرد قالب ضروری باشند.</p><pre dir="ltr">'.esc_html(wp_json_encode(self::summary($r),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
-        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_theme_workspace_zip"><input type="hidden" name="workspace_id" value="'.esc_attr($r['id']).'">';wp_nonce_field('wp_mcp_workspace_zip_'.$r['id']);echo '<button class="button button-primary">دریافت ZIP برای نصب آزمایشی</button></form></div>';
+        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_theme_workspace_zip"><input type="hidden" name="workspace_id" value="'.esc_attr($r['id']).'">';wp_nonce_field('wp_mcp_workspace_zip_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary">دریافت ZIP برای نصب آزمایشی</button></form></div>';
     }
     public static function package($r,$temp){
         if(!class_exists('ZipArchive')||!isset($r['files']['style.css'])||(!isset($r['files']['index.php'])&&!isset($r['files']['templates/index.html'])&&!isset($r['files']['block-templates/index.html'])&&strpos(base64_decode($r['files']['style.css']['data'],true),'Template:')===false))throw new Exception('ZIP support and valid theme entry files required.');
@@ -197,7 +197,7 @@ final class WP_MCP_Theme_Workspace {
     public static function download(){
         $tmp=null;
         try{
-            $id=isset($_POST['workspace_id'])&&is_string($_POST['workspace_id'])?wp_unslash($_POST['workspace_id']):'';$r=self::record($id);check_admin_referer('wp_mcp_workspace_zip_'.$id);
+            $id=isset($_POST['workspace_id'])&&is_string($_POST['workspace_id'])?wp_unslash($_POST['workspace_id']):'';$r=self::record($id);check_admin_referer('wp_mcp_workspace_zip_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();
             require_once ABSPATH.'wp-admin/includes/file.php';$tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file unavailable.');
             self::package($r,$tmp);
             nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('X-Content-Type-Options: nosniff');header('Content-Length: '.filesize($tmp));readfile($tmp);unlink($tmp);exit;

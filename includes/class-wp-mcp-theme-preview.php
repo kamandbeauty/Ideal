@@ -73,12 +73,12 @@ final class WP_MCP_Theme_Preview {
         try{self::cap();$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');}catch(Throwable $e){echo '<div class="wrap"><h1>CSS Preview</h1><p>Open the review URL returned by MCP.</p></div>';return;}
         $s=self::summary($r);echo '<div class="wrap" dir="rtl"><h1>پیش‌نمایش و تأیید CSS قالب</h1><p>'.esc_html($s['theme'].' — '.$s['state']).'</p><h2>CSS قبلی</h2><pre style="white-space:pre-wrap" dir="ltr">'.esc_html($r['before']).'</pre><h2>CSS پیشنهادی</h2><pre style="white-space:pre-wrap" dir="ltr">'.esc_html($r['after']).'</pre>';
         if($s['state']==='pending'){
-            echo '<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url($s['preview_url']).'">نمایش پیش‌نمایش خصوصی</a></p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_css_decide"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_css_'.$r['id']);echo '<button class="button button-primary" name="decision" value="publish">تأیید انتشار CSS</button> <button class="button" name="decision" value="deny">رد</button></form>';
+            echo '<p><a target="_blank" rel="noopener noreferrer" href="'.esc_url($s['preview_url']).'">نمایش پیش‌نمایش خصوصی</a></p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_css_decide"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_css_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="publish">تأیید انتشار CSS</button> <button class="button" name="decision" value="deny">رد</button></form>';
         }echo '</div>';
     }
     public static function decide(){
         try{
-            self::cap();$r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_css_'.$r['id']);
+            self::cap();$r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_css_'.$r['id']);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();
             $lock='wp_mcp_css_publish_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Another publication is running.');
             try{
                 $r=self::load($r['id']);if($r['expires']<time()||$r['state']!=='pending')throw new Exception('Proposal expired.');

@@ -81,16 +81,16 @@ final class WP_MCP_Operation_Review {
         echo '<div class="wrap" dir="rtl"><h1>بررسی عملیات MCP همین سایت</h1><p>وضعیت: '.esc_html($s['state']).'</p><p>عملیات زیر ممکن است سایت را تغییر دهد. قبل از تأیید، نسخه پشتیبان و اثر عملیات را بررسی کنید.</p><pre dir="ltr" style="white-space:pre-wrap">'.esc_html(wp_json_encode(array('kind'=>$r['kind'],'arguments'=>$r['args']??array()),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if($s['state']==='pending'){
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
-            wp_nonce_field('wp_mcp_operation_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';
+            wp_nonce_field('wp_mcp_operation_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';
         }
         if($s['state']==='needs_review'){
             echo '<p>Inspect native WordPress state and verify the outcome before acknowledging reconciliation. This does not retry or undo the operation.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
-            wp_nonce_field('wp_mcp_operation_'.$r['id']);echo '<button class="button" name="decision" value="reconcile">تأیید بررسی نتیجه و بایگانی</button></form>';
+            wp_nonce_field('wp_mcp_operation_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button" name="decision" value="reconcile">تأیید بررسی نتیجه و بایگانی</button></form>';
         }
         echo '</div>';
     }
     public static function review(){
-        try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('wp_mcp_operation_'.$id);self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$id));exit;}
+        try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('wp_mcp_operation_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$id));exit;}
         catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){

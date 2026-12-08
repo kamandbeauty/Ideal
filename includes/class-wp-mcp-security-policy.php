@@ -47,7 +47,7 @@ final class WP_MCP_Security_Policy {
         if(defined('WP_MCP_EMERGENCY_STOP')&&WP_MCP_EMERGENCY_STOP===true)echo '<p>توقف اجباری در wp-config.php فعال است.</p>';
         else{
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_security_switch">';
-            wp_nonce_field('wp_mcp_security_switch');
+            wp_nonce_field('wp_mcp_security_switch');WP_MCP_Step_Up::field();
             echo '<button class="button button-primary" name="mode" value="stop">توقف اضطراری MCP</button> <button class="button" name="mode" value="resume">فعال‌سازی مجدد</button></form>';
         }
         echo '<p>پیش از فعال‌سازی مجدد، دسترسی‌های OAuth و عملیات در انتظار را بررسی کنید.</p></div>';
@@ -57,6 +57,7 @@ final class WP_MCP_Security_Policy {
         check_admin_referer('wp_mcp_security_switch');
         $mode=$_POST['mode']??'';
         if(!in_array($mode,array('stop','resume'),true))wp_die('Invalid mode.','',array('response'=>400));
+        if($mode==='resume')WP_MCP_Step_Up::require_code();
         $value=$mode==='stop'?'yes':'no';
         update_option(self::STOP,$value,false);
         global $wpdb;

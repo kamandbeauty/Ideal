@@ -175,4 +175,16 @@ mcp_assert(WP_MCP_Security_Policy::allows($admin->ID,'wp_site_info')&&!WP_MCP_Se
 mcp_assert(!WP_MCP_Security_Policy::allows($sub,'wp_site_info'),'Unlisted account denied when policy is enabled');
 $policy_denied=mcp_http(mcp_request('tools/call',array('name'=>'wp_create_content','arguments'=>array('type'=>'post','title'=>'Policy denied fixture','content'=>'x'))));
 mcp_assert($policy_denied->get_status()===403&&!get_page_by_title('Policy denied fixture',OBJECT,'post'),'Policy blocks real REST mutation before dispatch');
+define('WP_MCP_REQUIRE_TOTP',true);
+// Public RFC test vector, never a deployment secret.
+define('WP_MCP_TOTP_SECRETS',array($admin->ID=>'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ'));
+$verify=new ReflectionMethod('WP_MCP_Step_Up','verify');$verify->setAccessible(true);
+$otp_key='wp_mcp_totp_step_'.$admin->ID;
+try{
+    delete_option($otp_key);
+    mcp_assert($verify->invoke(null,$admin->ID,'287082',59),'RFC 6238 test vector accepted');
+    mcp_assert(!$verify->invoke(null,$admin->ID,'287082',59),'TOTP replay rejected atomically');
+    mcp_assert(!$verify->invoke(null,$admin->ID,'000000',59),'Incorrect TOTP rejected');
+    mcp_assert(!$verify->invoke(null,(int)$sub,'287082',59),'Unconfigured account denied TOTP');
+}finally{delete_option($otp_key);}
 echo "Smoke test completed.\n";

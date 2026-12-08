@@ -486,7 +486,7 @@ final class WP_MCP_Commerce {
         if($r['kind']==='wc_request_manual_refund')echo '<p>این عملیات فقط ثبت بازپرداختی است که قبلاً خارج از ووکامرس انجام شده. هیچ مبلغی انتقال داده نمی‌شود.</p>';
         if($r['kind']==='wc_request_item_refund')echo '<p>مرجوعی اقلام: مبلغ محاسبه‌شده، وضعیت بازپرداخت قبلی و تحویل فیزیکی کالا را بررسی کنید. حالت gateway درخواست واقعی به درگاه می‌فرستد؛ حالت manual فقط ثبت مبلغی است که قبلاً برگشته است.</p>';
         if($r['kind']==='wc_request_gateway_refund')echo '<p>توجه: این عملیات درخواست واقعی بازپرداخت وجه به درگاه پرداخت ارسال می‌کند. ابتدا مبلغ، تراکنش و بازپرداخت‌های قبلی را بررسی کنید. در صورت خطای نامشخص تکرار نکنید.</p>';
-        if($s['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_commerce_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_commerce_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید</button> <button class="button" name="decision" value="deny">رد</button></form>';}
+        if($s['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_commerce_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_commerce_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید</button> <button class="button" name="decision" value="deny">رد</button></form>';}
         echo '</div>';
     }
     private static function decide($id,$decision){
@@ -504,7 +504,7 @@ final class WP_MCP_Commerce {
         }finally{WP_MCP_Lock::release($lock);}
     }
     public static function review(){
-        try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_commerce_'.$id);self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$id));exit;}
+        try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_commerce_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-commerce&proposal_id='.$id));exit;}
         catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){

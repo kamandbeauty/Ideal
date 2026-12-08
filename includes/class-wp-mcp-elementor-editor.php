@@ -576,7 +576,7 @@ final class WP_MCP_Elementor_Editor {
         catch(Throwable $e){echo '<div class="wrap"><h1>MCP Elementor Review</h1><p>Open the review URL returned by MCP.</p></div>';return;}
         $s=self::summary($r);echo '<div class="wrap" dir="rtl"><h1>بررسی تغییرات المنتور</h1><p>صفحه اصلی: '.esc_html(get_the_title($r['page'])).' — '.esc_html($s['state']).'</p><p><a href="'.esc_url($s['preview_url']).'" target="_blank" rel="noopener">مشاهده نسخه پیش‌نویس</a> | <a href="'.esc_url($s['edit_url']).'">باز کردن در المنتور</a></p>';
         if(in_array($s['state'],array('pending','applied'),true)){
-            echo '<p>انتشار تنها در صورت یکسان بودن هش صفحه اصلی و پیش‌نویس انجام می‌شود. در صورت تغییر دستی پیش‌نویس، پیشنهاد جدید بسازید.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_elementor_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_elementor_'.$r['id']);
+            echo '<p>انتشار تنها در صورت یکسان بودن هش صفحه اصلی و پیش‌نویس انجام می‌شود. در صورت تغییر دستی پیش‌نویس، پیشنهاد جدید بسازید.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_elementor_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_elementor_'.$r['id']);WP_MCP_Step_Up::field();
             if($s['state']==='pending')echo '<button class="button button-primary" name="decision" value="apply">تأیید اعمال روی صفحه اصلی</button> <button class="button" name="decision" value="deny">رد</button>';
             else echo '<button class="button" name="decision" value="rollback">بازگردانی چیدمان پیشین</button>';
             echo '</form>';
@@ -585,7 +585,7 @@ final class WP_MCP_Elementor_Editor {
     public static function review(){
         try{
             if(!current_user_can('manage_options')||!current_user_can('publish_pages'))throw new Exception('Permission denied.');
-            $r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_elementor_'.$r['id']);
+            $r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_elementor_'.$r['id']);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();
             self::decide($r['id'],isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');
             WP_MCP_Admin_Tools::log('elementor_browser_review',true);wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']));exit;
         }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}

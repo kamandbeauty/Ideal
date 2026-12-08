@@ -72,14 +72,14 @@ final class WP_MCP_Admin_Tools {
         $r=get_option(self::approval_key($id));
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['expires']<time()){echo '<p>درخواست در دسترس نیست یا منقضی شده است.</p></div>';return;}
         echo '<p>'.esc_html($r['type']).' / '.esc_html($r['state']).'</p><pre dir="ltr">'.esc_html(wp_json_encode($r['args'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
-        if($r['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_approve"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('wp_mcp_approve_'.$id);echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';}
+        if($r['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_approve"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('wp_mcp_approve_'.$id);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';}
         echo '</div>';
     }
     public static function approve(){
         if(!current_user_can('manage_options'))wp_die('Permission denied.');
         $id=isset($_POST['id'])&&is_string($_POST['id'])?sanitize_text_field(wp_unslash($_POST['id'])):'';
         if(!preg_match('/^[a-f0-9]{32}$/D',$id))wp_die('Invalid approval.');
-        check_admin_referer('wp_mcp_approve_'.$id);
+        check_admin_referer('wp_mcp_approve_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();
         $key=self::approval_key($id);$r=get_option($key);
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time())wp_die('Approval unavailable.');
         // Use an atomic unique option lock to prevent duplicate execution.

@@ -60,10 +60,10 @@ final class WP_MCP_Block_Theme {
         try{self::cap();$id=isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'';$r=self::load($id);}catch(Throwable $e){echo '<div class="wrap"><h1>MCP Block Theme</h1><p>Open the review URL returned by MCP.</p></div>';return;}
         echo '<div class="wrap" dir="rtl"><h1>'.esc_html($r['name']).'</h1><p>قالب بلوکی پیشنهادی، بدون PHP اختصاصی. نصب و فعال‌سازی انجام نشده است. ابتدا در سایت آزمایشی نصب و در ویرایشگر سایت بررسی کنید.</p><ul>';
         foreach(array_keys($r['files']) as $path)echo '<li>'.esc_html($path).'</li>';
-        echo '</ul><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="mcp_download_theme"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('mcp_download_theme_'.$id);submit_button('دانلود ZIP قالب');echo '</form></div>';
+        echo '</ul><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="mcp_download_theme"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('mcp_download_theme_'.$id);WP_MCP_Step_Up::field();submit_button('دانلود ZIP قالب');echo '</form></div>';
     }
     public static function download(){
-        try{self::cap();$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_download_theme_'.$id);$r=self::load($id);if(!class_exists('ZipArchive'))throw new Exception('ZipArchive required.');
+        try{self::cap();$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_download_theme_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();$r=self::load($id);if(!class_exists('ZipArchive'))throw new Exception('ZipArchive required.');
             $tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file failed.');
             try{$zip=new ZipArchive();if($zip->open($tmp,ZipArchive::OVERWRITE)!==true)throw new Exception('ZIP creation failed.');
                 foreach($r['files'] as $path=>$body)if(!$zip->addFromString($r['slug'].'/'.$path,$body))throw new Exception('ZIP entry failed.');
