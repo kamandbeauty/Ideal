@@ -57,4 +57,32 @@ $review=$audit['woocommerce_schema_review'];
 yoast_assert($review['matched_products']===1&&$review['compared_offers']===1&&$review['state']==='review_differences'&&array_column($review['observations'],'field')===array('price','availability'),'Product Schema differences compared against real WooCommerce fixture');
 yoast_assert(wc_get_product($pid)->get_price()==='100'&&wc_get_product($pid)->get_stock_status()==='instock','Schema audit never changes product pricing or stock');
 wp_delete_post($pid,true);
+// Real variable product with local Persian dimensions and two explicit SKUs.
+$parent=new WC_Product_Variable();$parent->set_name('Variable schema fixture');$parent->set_sku('MCP-VARIABLE-PARENT');$parent->set_status('publish');
+$attrs=array();
+foreach(array('رنگ'=>array('مشکی','سبز'),'سایز'=>array('۴۴','۴۶')) as $name=>$values){$attr=new WC_Product_Attribute();$attr->set_name($name);$attr->set_options($values);$attr->set_variation(true);$attr->set_visible(true);$attrs[]=$attr;}
+$parent->set_attributes($attrs);$parent_id=$parent->save();$ids=array();
+foreach(array(array('MCP-VAR-BLACK','مشکی','۴۴','100','instock'),array('MCP-VAR-GREEN','سبز','۴۶','120','outofstock'),array('','سبز','۴۴','110','instock')) as $row){
+    $v=new WC_Product_Variation();$v->set_parent_id($parent_id);$v->set_status('publish');$v->set_sku($row[0]);$v->set_attributes(array(sanitize_title('رنگ')=>$row[1],sanitize_title('سایز')=>$row[2]));$v->set_regular_price($row[3]);$v->set_stock_status($row[4]);$ids[]=$v->save();
+}
+WC_Product_Variable::sync($parent_id);$parent=wc_get_product($parent_id);
+$schema=array('@context'=>'https://schema.org','@type'=>'ProductGroup','productGroupID'=>'MCP-VARIABLE-PARENT','hasVariant'=>array(
+    array('@type'=>'Product','sku'=>'MCP-VAR-BLACK','color'=>'مشکی','size'=>'۴۴','offers'=>array('@type'=>'Offer','price'=>'100','priceCurrency'=>get_woocommerce_currency(),'availability'=>'https://schema.org/InStock')),
+    array('@type'=>'Product','sku'=>'MCP-VAR-GREEN','color'=>'قرمز','size'=>'۴۴','offers'=>array('@type'=>'Offer','price'=>'99','priceCurrency'=>get_woocommerce_currency(),'availability'=>'https://schema.org/InStock')),
+    array('@type'=>'Product','sku'=>'MCP-VARIABLE-PARENT','offers'=>array('@type'=>'Offer','price'=>'1','priceCurrency'=>get_woocommerce_currency(),'availability'=>'https://schema.org/InStock'))
+));
+$html='<html><head><title>Variable fixture</title><script type="application/ld+json">'.wp_json_encode($schema).'</script></head><body><h1>Fixture</h1></body></html>';
+$mock=function($pre,$a,$url)use($html){return array('headers'=>array('content-type'=>'text/html; charset=UTF-8'),'body'=>$html,'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);};
+add_filter('pre_http_request',$mock,10,3);$audit=WP_MCP_SEO_Audit::dispatch('wp_seo_output_audit',array('id'=>$parent_id));remove_filter('pre_http_request',$mock,10);
+$r=$audit['woocommerce_schema_review'];
+$by=array();foreach($r['variations'] as $entry)$by[$entry['facts']['variation_id']]=$entry;
+yoast_assert($r['matched_variations']===2&&$r['product_group_entities']===1&&$r['compared_offers']===2,'Exact SKU matching for real variable WooCommerce product');
+yoast_assert($by[$ids[0]]['state']==='no_difference_in_compared_fields'&&$by[$ids[2]]['state']==='no_explicit_sku','Correct variation and inherited parent SKU kept separate');
+yoast_assert(array_column($by[$ids[1]]['observations'],'field')===array('color','size','price','availability'),'Persian color size price and stock differences: '.wp_json_encode($by[$ids[1]]));
+yoast_assert(wc_get_product($ids[1])->get_price()==='120'&&wc_get_product($ids[1])->get_stock_status()==='outofstock','Variant review does not modify commerce facts');
+$schema['hasVariant'][]=$schema['hasVariant'][0];$entities=WP_MCP_SEO_Audit::inspect('<script type="application/ld+json">'.wp_json_encode($schema).'</script>')['schema']['entities'];
+$ambiguous=WP_MCP_SEO_Audit::compare_product($parent,$entities);
+$by=array();foreach($ambiguous['variations'] as $entry)$by[$entry['facts']['variation_id']]=$entry;
+yoast_assert($by[$ids[0]]['state']==='multiple_schema_nodes_review'&&$by[$ids[0]]['offers_compared']===0,'Duplicate Schema SKU not guessed');
+foreach($ids as $vid)wp_delete_post($vid,true);wp_delete_post($parent_id,true);
 echo "Real Yoast integration version ".WPSEO_VERSION." complete; Google indexing not tested.\n";

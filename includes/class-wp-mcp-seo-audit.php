@@ -33,7 +33,7 @@ final class WP_MCP_SEO_Audit {
             $entity=array('types'=>$types,'id'=>is_string($v['@id']??null)?self::shorten($v['@id']):null,'missing_review_fields'=>array_values(array_unique($missing)));
             $short_types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$types);
             if(array_intersect($short_types,array('Product','ProductGroup'))){
-                $entity['product']=array('sku'=>self::scalar_field($v,'sku'),'name'=>self::scalar_field($v,'name'),'productGroupID'=>self::scalar_field($v,'productGroupID'),'direct_offers'=>array());
+                $entity['product']=array('sku'=>self::scalar_field($v,'sku'),'name'=>self::scalar_field($v,'name'),'productGroupID'=>self::scalar_field($v,'productGroupID'),'color'=>self::scalar_field($v,'color'),'size'=>self::scalar_field($v,'size'),'direct_offers'=>array());
                 $offers=$v['offers']??array();
                 if(is_array($offers)){
                     if(isset($offers['@type'])||isset($offers['price'])||isset($offers['@id']))$offers=array($offers);
@@ -105,6 +105,7 @@ final class WP_MCP_SEO_Audit {
      */
     public static function compare_product($p,$entities){
         $sku=(string)$p->get_sku();$type=$p->get_type();
+        if($type==='variable')return self::compare_variants($p,$entities);
         $facts=array('product_id'=>$p->get_id(),'type'=>$type,'sku'=>$sku,'currency'=>get_woocommerce_currency(),'catalog_price'=>(string)$p->get_price(),'stock_status'=>$p->get_stock_status());
         $review=array('facts'=>$facts,'matched_products'=>0,'compared_offers'=>0,'observations'=>array(),'scope'=>'Review hints only; storefront taxes, currency conversion, regional pricing, cache and variation-specific offers may legitimately differ.');
         $groups=0;$products=0;
@@ -134,6 +135,76 @@ final class WP_MCP_SEO_Audit {
         elseif($review['matched_products']!==1||!$review['compared_offers'])$review['state']='no_unambiguous_inline_offer_comparison';
         else $review['state']=$review['observations']?'review_differences':'no_difference_in_compared_fields';
         return $review;
+    }
+    /** Read actual local and global attributes, never match on display names
+     * or inherited parent SKU. Do not query another product or external URL. */
+    private static function variant_facts($v,$parent){
+        $attrs=array();$labels=array();
+        foreach($v->get_variation_attributes(false) as $key=>$value){
+            $label=wc_attribute_label($key,$parent);$display=$value;
+            if(taxonomy_exists($key)&&$value!==''){
+                $term=get_term_by('slug',$value,$key);if($term&&!is_wp_error($term))$display=$term->name;
+            }
+            $attrs[]=array('key'=>$key,'label'=>$label,'value'=>$display);
+            // Recognize only exact known color/size dimensions, including
+            // common Persian names. All other attributes remain visible.
+            $names=array(strtolower(preg_replace('/^pa_/','',$key)),strtolower(trim($label)));
+            foreach(array('color'=>array('color','colour','رنگ'),'size'=>array('size','سایز','اندازه')) as $field=>$aliases){
+                if(array_intersect($names,$aliases)&&$display!=='')$labels[$field][]=$display;
+            }
+        }
+        // get_sku('edit') is important: WooCommerce may inherit parent's SKU
+        // in view context, which is not an identifier for a variation.
+        return array('variation_id'=>$v->get_id(),'sku'=>(string)$v->get_sku('edit'),'catalog_price'=>(string)$v->get_price(),'currency'=>get_woocommerce_currency(),'stock_status'=>$v->get_stock_status(),'stock_managed_by'=>$v->get_stock_managed_by_id(),'attributes'=>$attrs,'recognized_dimensions'=>$labels);
+    }
+    private static function compare_variants($p,$entities){
+        $children=$p->get_children();$limit=100;$rows=array();$by_sku=array();$matched=array();$observations=array();$groups=0;$products=0;$unmatched=0;$offer_count=0;
+        $bounded=count($children)>$limit;
+        foreach(array_slice($children,0,$limit) as $id){
+            $v=wc_get_product($id);
+            if(!$v||!$v->is_type('variation')||$v->get_parent_id()!==$p->get_id()||$v->get_status()!=='publish'||!current_user_can('edit_post',$id))continue;
+            $facts=self::variant_facts($v,$p);$rows[$id]=array('facts'=>$facts,'state'=>'not_matched','offers_compared'=>0,'observations'=>array());
+            if($facts['sku']!=='')$by_sku[$facts['sku']][]=$id;
+            else $rows[$id]['state']='no_explicit_sku';
+        }
+        // If the parent SKU collides with a child SKU, matching is ambiguous.
+        $parent_sku=(string)$p->get_sku('edit');
+        $nodes=array();foreach($entities as $e){
+            $types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$e['types']);
+            if(in_array('ProductGroup',$types,true))$groups++;
+            if(!in_array('Product',$types,true))continue;
+            $products++;$sku=$e['product']['sku']??null;
+            if(!is_string($sku)||$sku===''||!isset($by_sku[$sku])){$unmatched++;continue;}
+            if($bounded||count($by_sku[$sku])!==1||$sku===$parent_sku){
+                foreach($by_sku[$sku] as $id)$rows[$id]['state']='ambiguous_or_incomplete_catalog';
+                continue;
+            }
+            $nodes[$sku][]=$e;
+        }
+        foreach($nodes as $sku=>$es){
+            $id=$by_sku[$sku][0];$row=&$rows[$id];$f=$row['facts'];
+            if(count($es)!==1){$row['state']='multiple_schema_nodes_review';unset($row);continue;}
+            $matched[$id]=true;$e=$es[0]['product'];$diff=array();
+            foreach(array('color','size') as $field){
+                $values=array_values(array_unique($f['recognized_dimensions'][$field]??array()));
+                $actual=$e[$field]??null;
+                if(count($values)===1&&is_string($actual)&&$actual!==''&&trim($actual)!==trim($values[0]))$diff[]=array('field'=>$field,'schema'=>$actual,'store'=>$values[0],'state'=>'review_difference');
+            }
+            foreach($e['direct_offers']??array() as $o){
+                $types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$o['types']);
+                if(!in_array('Offer',$types,true))continue;
+                $n=++$row['offers_compared'];$offer_count++;
+                if($o['priceCurrency']!==null&&$o['priceCurrency']!==$f['currency'])$diff[]=array('offer'=>$n,'field'=>'currency','schema'=>$o['priceCurrency'],'store'=>$f['currency'],'state'=>'review_difference');
+                if($o['priceCurrency']===$f['currency']&&is_numeric($o['price'])&&is_numeric($f['catalog_price'])&&abs((float)$o['price']-(float)$f['catalog_price'])>0.00001)$diff[]=array('offer'=>$n,'field'=>'price','schema'=>$o['price'],'store'=>$f['catalog_price'],'state'=>'review_difference');
+                $avail=preg_replace('~^https?://schema\.org/~','',(string)$o['availability']);
+                $expected=array('instock'=>'InStock','outofstock'=>'OutOfStock','onbackorder'=>'BackOrder')[$f['stock_status']]??null;
+                if($expected&&in_array($avail,array('InStock','OutOfStock','BackOrder'),true)&&$avail!==$expected)$diff[]=array('offer'=>$n,'field'=>'availability','schema'=>$avail,'store'=>$expected,'state'=>'review_difference');
+            }
+            $row['observations']=$diff;$row['state']=$diff?'review_differences':($row['offers_compared']?'no_difference_in_compared_fields':'matched_no_inline_offer');
+            foreach($diff as $item){$item['variation_id']=$id;$observations[]=$item;}
+            unset($row);
+        }
+        return array('facts'=>array('product_id'=>$p->get_id(),'type'=>'variable','sku'=>$parent_sku,'currency'=>get_woocommerce_currency()),'state'=>$bounded?'catalog_limit_reached':($observations?'review_differences':(count($matched)?'matched_variants_review':'no_unambiguous_variant_match')),'catalog_children'=>count($children),'eligible_variations'=>count($rows),'catalog_bounded'=>$bounded,'matched_variations'=>count($matched),'compared_offers'=>$offer_count,'product_entities'=>$products,'product_group_entities'=>$groups,'unmatched_product_nodes'=>$unmatched,'variations'=>array_values($rows),'observations'=>$observations,'scope'=>'Exact explicit unique SKU only, up to 100 children. Inline offers only; references, aggregate offers, missing fields, translated attribute labels, tax, currency, cache and regional display require separate review. No price, stock or Schema writes.');
     }
     private static function fetch($url,$identity){
         $u=wp_parse_url($url);$home=wp_parse_url(home_url('/'));
