@@ -74,7 +74,7 @@ import static com.facebook.FacebookSdk.getApplicationContext;
 
 public class CustomPlayerFragment extends Fragment {
 
-    private static String videoKind;
+    private String videoKind;
     private CustomPlayerViewModel mCustomPlayerViewModel;
     private SimpleExoPlayerView mSimpleExoPlayerView;
     private ImageView ic_media_stop;
@@ -121,7 +121,7 @@ public class CustomPlayerFragment extends Fragment {
     private TextView text_view_dialog_source_size_text;
     private Integer selectedLanguage = -1;
     private Integer SetedSelectedLanguage = -1;
-    private static Integer videoId;
+    private Integer videoId;
     private TextView text_view_exo_player_loading_subtitles;
     private ImageView image_view_exo_player_replay_10;
     private ImageView image_view_exo_player_forward_10;
@@ -131,13 +131,13 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
-        mCustomPlayerViewModel.play();
+        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.play();
     }
 
     @Override
     public void onPause() {
         super.onPause();
-        mCustomPlayerViewModel.pause();
+        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.pause();
     }
     public static CustomPlayerFragment newInstance(String videoUrl, Boolean isLive, String videoType, String videoTitle, String videoSubTile, String videoImage, Integer videoId_, String _videoKind) {
         CustomPlayerFragment customPlayerFragment = new CustomPlayerFragment();
@@ -149,8 +149,7 @@ public class CustomPlayerFragment extends Fragment {
         args.putString("videoImage", videoImage);
         args.putBoolean("isLive", isLive);
         args.putString("videoKind", _videoKind);
-        videoId = videoId_;
-        videoKind = _videoKind;
+        args.putInt("videoId", videoId_ == null ? 0 : videoId_);
         customPlayerFragment.setArguments(args);
         return customPlayerFragment;
     }
@@ -161,6 +160,9 @@ public class CustomPlayerFragment extends Fragment {
         FragmentPlayerBinding binding = DataBindingUtil.inflate(inflater, R.layout.fragment_player, container, false);
         view = (View) binding.getRoot();
         this.pref =new  PrefManager(getActivity());
+        Bundle args = getArguments();
+        videoId = args == null ? 0 : args.getInt("videoId", 0);
+        videoKind = args == null ? null : args.getString("videoKind");
 
         selectedLanguage = pref.getInt("subtitle_default_language");
         initView(binding);
@@ -677,7 +679,11 @@ public class CustomPlayerFragment extends Fragment {
     }
     private void setUpMediaRouteButton() {
         androidx.mediarouter.app.MediaRouteButton mediaRouteButton = view.findViewById(R.id.media_route_button);
-        CastButtonFactory.setUpMediaRouteButton(getActivity().getApplicationContext(),mediaRouteButton);
+        try {
+            CastButtonFactory.setUpMediaRouteButton(getActivity().getApplicationContext(),mediaRouteButton);
+        } catch (RuntimeException e) {
+            if (mediaRouteButton != null) mediaRouteButton.setVisibility(View.GONE);
+        }
         done =  true;
     }
 
@@ -726,6 +732,13 @@ public class CustomPlayerFragment extends Fragment {
     public void onStop() {
         EventBus.getDefault().unregister(this);
         super.onStop();
+    }
+
+    @Override
+    public void onDestroyView() {
+        if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.release();
+        done = false;
+        super.onDestroyView();
     }
 
     @Subscribe
