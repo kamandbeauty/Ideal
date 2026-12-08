@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="color_text">@android:color/black</color>
+    <color name="color_progress">#9B7CFA</color>
+    <color name="color_background">#292633</color>
+</resources>
