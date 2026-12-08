@@ -1,170 +1,56 @@
 <?xml version="1.0" encoding="utf-8"?>
-<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
-    android:orientation="vertical" android:layout_width="match_parent"
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto"
-    android:focusable="true"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fillViewport="true"
+    android:background="#E611111B"
     android:clickable="true"
-
-    android:layout_height="match_parent">
-    <RelativeLayout
-        android:background="@color/colorAccent"
-        android:layout_width="match_parent"
-        android:layout_height="60dp">
-        <ImageView
-            android:id="@+id/image_view_dialog_source_close"
-            android:padding="15dp"
-            app:srcCompat="@drawable/ic_arrow_back"
-            android:layout_width="60dp"
-            android:layout_height="60dp" />
-        <LinearLayout
-            android:layout_marginEnd="15dp"
-            android:gravity="center"
-            android:layout_alignParentEnd="true"
-            android:layout_width="wrap_content"
-            android:layout_height="match_parent">
-            <TextView
-                android:id="@+id/text_view_dialog_subtitles_on_off"
-                android:layout_marginEnd="15dp"
-                android:gravity="center"
-                android:textSize="10pt"
-                android:textStyle="bold"
-
-                android:text="@string/off"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent" />
-            <androidx.appcompat.widget.SwitchCompat
-                android:id="@+id/switch_button_dialog_subtitle"
-                android:theme="@style/Color1SwitchStyle"
-                android:layout_width="wrap_content"
-                android:layout_height="match_parent" />
-        </LinearLayout>
-    </RelativeLayout>
+    android:focusable="true"
+    android:layoutDirection="rtl">
     <LinearLayout
-        android:weightSum="2"
-        android:orientation="horizontal"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
-        <RelativeLayout
-            android:background="#081528"
-            android:layout_weight="1"
-            android:layout_width="0dp"
-            android:layout_height="match_parent">
-            <ProgressBar
-                android:layout_centerInParent="true"
-                android:layout_marginTop="200dp"
-                android:progressDrawable="@drawable/progress_comment"
-                android:indeterminateDrawable="@drawable/progress_comment"
-                style="?android:attr/progressBarStyleLarge"
-                android:layout_width="50dp"
-                android:layout_height="50dp"
-                android:id="@+id/progress_bar_comment_dialog_subtitles" />
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/recycler_view_comment_dialog_languages"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"/>
-        </RelativeLayout>
-        <RelativeLayout
-            android:padding="5dp"
-            android:background="#101e33"
-            android:layout_weight="1"
-            android:layout_width="0dp"
-            android:layout_height="match_parent">
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/recycler_view_comment_dialog_subtitles"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"/>
-            <RelativeLayout
-                android:id="@+id/relative_layout_dialog_source_text_size"
-                android:layout_below="@id/recycler_view_comment_dialog_subtitles"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <ImageView
-                    android:id="@+id/image_view_dialog_source_less"
-                    android:layout_margin="5dp"
-                    android:padding="15dp"
-                    app:srcCompat="@drawable/ic_remove"
-                    android:layout_alignParentStart="true"
-                    android:text="+"
-                    android:textStyle="bold"
-
-                    android:background="#081528"
-                    android:layout_width="60dp"
-                    android:layout_height="60dp" />
-                <TextView
-                    android:id="@+id/text_view_dialog_source_size_text"
-                    android:textSize="7pt"
-                    android:textStyle="bold"
-                    android:gravity="center"
-                    android:text="اندازه فونت : 16pt"
-                    android:layout_marginStart="70dp"
-                    android:layout_marginEnd="70dp"
-                    android:layout_marginTop="5dp"
-                    android:background="#081528"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp" />
-                <ImageView
-                    android:id="@+id/image_view_dialog_source_plus"
-                    android:layout_margin="5dp"
-                    android:padding="15dp"
-                    app:srcCompat="@drawable/ic_add"
-                    android:layout_alignParentEnd="true"
-                    android:text="+"
-                    android:textStyle="bold"
-
-                    android:background="#081528"
-                    android:layout_width="60dp"
-                    android:layout_height="60dp" />
-            </RelativeLayout>
-            <RelativeLayout
-                android:id="@+id/relative_layout_dialog_source_text_color"
-                android:layout_below="@id/relative_layout_dialog_source_text_size"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <TextView
-                    android:paddingStart="15dp"
-                    android:textSize="7pt"
-                    android:textStyle="bold"
-                    android:gravity="center|start"
-                    android:text="رنگ زیرنویس"
-                    android:layout_marginStart="5dp"
-                    android:layout_marginEnd="70dp"
-                    android:layout_marginTop="5dp"
-                    android:background="#081528"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp" />
-                <RelativeLayout
-                    android:id="@+id/relative_layout_dialog_source_text_color_picker"
-                    android:layout_margin="5dp"
-
-                    android:layout_alignParentEnd="true"
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"/>
-            </RelativeLayout>
-            <RelativeLayout
-                android:id="@+id/relative_layout_dialog_source_background_color"
-                android:layout_below="@id/relative_layout_dialog_source_text_color"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content">
-                <TextView
-                    android:paddingStart="15dp"
-                    android:textSize="7pt"
-                    android:textStyle="bold"
-                    android:gravity="center|start"
-                    android:text="پس زمینه زیرنویس"
-                    android:layout_marginStart="5dp"
-                    android:layout_marginEnd="70dp"
-                    android:layout_marginTop="5dp"
-                    android:background="#081528"
-                    android:layout_width="match_parent"
-                    android:layout_height="60dp" />
-                <RelativeLayout
-                    android:id="@+id/relative_layout_dialog_source_background_color_picker"
-                    android:layout_margin="5dp"
-
-                    android:layout_alignParentEnd="true"
-                    android:layout_width="60dp"
-                    android:layout_height="60dp"/>
-            </RelativeLayout>
-        </RelativeLayout>
+        android:layout_height="wrap_content"
+        android:padding="16dp"
+        android:orientation="vertical">
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="تنظیمات زیرنویس" android:textStyle="bold" android:textSize="19sp" android:textColor="#FFFFFF"/>
+            <ImageView android:id="@+id/image_view_dialog_source_close" android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:contentDescription="بستن تنظیمات زیرنویس" android:tint="@color/white" android:background="?attr/selectableItemBackgroundBorderless" app:srcCompat="@drawable/ic_close"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="نمایش زیرنویس" android:textColor="#FFFFFF" android:textSize="15sp"/>
+            <TextView android:id="@+id/text_view_dialog_subtitles_on_off" android:layout_width="wrap_content" android:layout_height="wrap_content" android:text="@string/off" android:textColor="#B8B4C7" android:paddingEnd="8dp"/>
+            <androidx.appcompat.widget.SwitchCompat android:id="@+id/switch_button_dialog_subtitle" android:theme="@style/Color1SwitchStyle" android:layout_width="wrap_content" android:layout_height="48dp"/>
+        </LinearLayout>
+        <Button android:id="@+id/subtitle_stream_tracks" android:layout_width="match_parent" android:layout_height="48dp" android:text="انتخاب زیرنویس‌های جریان پخش" android:textAllCaps="false"/>
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:paddingTop="12dp" android:text="زبان و زیرنویس‌های سرور" android:textColor="#FFFFFF" android:textStyle="bold"/>
+        <ProgressBar android:id="@+id/progress_bar_comment_dialog_subtitles" android:layout_width="24dp" android:layout_height="24dp" android:layout_gravity="center"/>
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/recycler_view_comment_dialog_languages" android:layout_width="match_parent" android:layout_height="72dp"/>
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/recycler_view_comment_dialog_subtitles" android:layout_width="match_parent" android:layout_height="56dp"/>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:gravity="center_vertical" android:paddingTop="8dp">
+            <ImageView android:id="@+id/image_view_dialog_source_less" android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:contentDescription="کوچک کردن زیرنویس" android:tint="@color/white" android:background="?attr/selectableItemBackground" app:srcCompat="@drawable/ic_remove"/>
+            <TextView android:id="@+id/text_view_dialog_source_size_text" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:gravity="center" android:text="اندازه ۱۸" android:textColor="#FFFFFF" android:textSize="16sp"/>
+            <ImageView android:id="@+id/image_view_dialog_source_plus" android:layout_width="48dp" android:layout_height="48dp" android:padding="12dp" android:contentDescription="بزرگ کردن زیرنویس" android:tint="@color/white" android:background="?attr/selectableItemBackground" app:srcCompat="@drawable/ic_add"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="موقعیت" android:textColor="#FFFFFF" android:textSize="15sp"/>
+            <Button android:id="@+id/subtitle_position_up" android:layout_width="56dp" android:layout_height="48dp" android:text="↑" android:contentDescription="بالا بردن زیرنویس"/>
+            <Button android:id="@+id/subtitle_position_down" android:layout_width="56dp" android:layout_height="48dp" android:text="↓" android:contentDescription="پایین آوردن زیرنویس"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp">
+            <Button android:id="@+id/subtitle_font" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="قلم"/>
+            <Button android:id="@+id/subtitle_style" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="سبک"/>
+            <Button android:id="@+id/subtitle_position_reset" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp" android:text="موقعیت اولیه"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="رنگ متن" android:textColor="#FFFFFF" android:textSize="15sp"/>
+            <RelativeLayout android:id="@+id/relative_layout_dialog_source_text_color_picker" android:layout_width="48dp" android:layout_height="40dp" android:contentDescription="انتخاب رنگ متن" android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+        <LinearLayout android:layout_width="match_parent" android:layout_height="48dp" android:gravity="center_vertical">
+            <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="رنگ و شفافیت پس‌زمینه" android:textColor="#FFFFFF" android:textSize="15sp"/>
+            <RelativeLayout android:id="@+id/relative_layout_dialog_source_background_color_picker" android:layout_width="48dp" android:layout_height="40dp" android:contentDescription="انتخاب پس‌زمینه" android:clickable="true" android:focusable="true"/>
+        </LinearLayout>
+        <Button android:id="@+id/subtitle_sync" android:layout_width="match_parent" android:layout_height="48dp" android:text="همگام‌سازی زمانی زیرنویس" android:textAllCaps="false"/>
+        <Button android:id="@+id/subtitle_reset" android:layout_width="match_parent" android:layout_height="48dp" android:text="بازنشانی تنظیمات ظاهر" android:textAllCaps="false"/>
     </LinearLayout>
-</LinearLayout>
+</ScrollView>
