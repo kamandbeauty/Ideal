@@ -17,7 +17,7 @@ SECTIONS = (
 ALLOWED_HOSTS = {
     "developer.wordpress.org", "developers.elementor.com",
     "developer.woocommerce.com", "developers.google.com",
-    "developer.yoast.com", "developer.mozilla.org",
+    "developer.yoast.com", "developer.mozilla.org", "developers.openai.com",
 }
 def main():
     parser = argparse.ArgumentParser()

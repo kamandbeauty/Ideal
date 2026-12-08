@@ -2,7 +2,7 @@
   "id": "media-library",
   "title": "مدیریت رسانه",
   "description": "گردش کار تخصصی مدیریت رسانه",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
@@ -10,13 +10,16 @@
     "wp_get_media",
     "wp_upload_image",
     "wp_update_image",
-    "wp_set_featured_image"
+    "wp_set_featured_image",
+    "wp_import_chatgpt_image",
+    "wp_import_image_url"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
   "references": [
     "https://developer.wordpress.org/",
-    "https://developer.wordpress.org/rest-api/"
+    "https://developer.wordpress.org/rest-api/",
+    "https://developers.openai.com/plugins/reference#file-apis"
   ],
   "mode": "workflow"
 }

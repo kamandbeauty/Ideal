@@ -2,19 +2,21 @@
   "id": "ai-image-seo",
   "title": "سئوی تصاویر",
   "description": "گردش کار تخصصی سئوی تصاویر",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_list_media",
     "wp_update_image",
-    "wp_article_seo_audit"
+    "wp_article_seo_audit",
+    "wp_import_chatgpt_image"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
   "references": [
     "https://developers.google.com/search/docs",
-    "https://developer.wordpress.org/"
+    "https://developer.wordpress.org/",
+    "https://developers.openai.com/plugins/reference#file-apis"
   ],
   "mode": "workflow"
 }

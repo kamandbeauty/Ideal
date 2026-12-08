@@ -2,13 +2,17 @@
   "id": "wordpress-troubleshooting",
   "title": "عیب‌یابی وردپرس",
   "description": "گردش کار تخصصی عیب‌یابی وردپرس",
-  "version": "2.0.0",
+  "version": "2.2.0",
   "min_plugin_version": "0.6.1",
   "requires": [],
   "required_tools": [
     "wp_system_health",
     "wp_list_installed_plugins",
-    "wp_get_public_html"
+    "wp_get_public_html",
+    "wp_plugin_directory_info",
+    "wp_request_plugin_install",
+    "wp_request_plugin_update",
+    "wp_get_operation_review"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
