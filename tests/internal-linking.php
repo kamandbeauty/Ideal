@@ -81,6 +81,12 @@ try{
     $id=wp_insert_post(array('post_title'=>'Internal linking CI fixture','post_content'=>'<p>book</p>','post_type'=>'post','post_status'=>'publish'),true);
     if(is_wp_error($id))throw new RuntimeException($id->get_error_message());
     $config=il_config(array($g));
+    $suggested=wp_insert_post(array('post_title'=>'book','post_content'=>'A published title fixture','post_type'=>'post','post_status'=>'publish'),true);
+    if(is_wp_error($suggested))throw new RuntimeException($suggested->get_error_message());
+    try{
+        $suggestions=WP_MCP_Internal_Linking::dispatch('wp_suggest_internal_links',array('id'=>$id,'limit'=>20));
+        il_assert(in_array($suggested,array_column($suggestions['suggestions'],'target_id'),true)&&$suggestions['stored_content_changed']===false,'Read-only title matching suggests actual published destination');
+    }finally{wp_delete_post($suggested,true);}
     $other=wp_insert_post(array('post_title'=>'Second internal linking CI fixture','post_content'=>'<p>book</p>','post_type'=>'post','post_status'=>'publish'),true);
     if(is_wp_error($other))throw new RuntimeException($other->get_error_message());
     try{

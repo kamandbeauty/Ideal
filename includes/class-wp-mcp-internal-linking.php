@@ -34,6 +34,7 @@ final class WP_MCP_Internal_Linking {
         $hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');
         $json=array('type'=>'string','maxLength'=>60000);
         return array(
+            array('wp_suggest_internal_links','Suggest same-site published destinations whose titles or title phrases occur in the specified source text; read-only, administrator only.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>20)),'required'=>array('id'),'additionalProperties'=>false),true),
             array('wp_get_internal_linking','Read site-wide render-only linking rules and configuration hash. Administrator only.',array('type'=>'object','properties'=>array(),'additionalProperties'=>false),true),
             array('wp_preview_internal_links','Preview deterministic links for an accessible post or provided HTML fragments, without saving. Administrator only.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1),'areas'=>array('type'=>'array','minItems'=>1,'maxItems'=>20,'items'=>array('type'=>'string','maxLength'=>200000)),'config_json'=>$json),'required'=>array('id'),'additionalProperties'=>false),true),
             array('wp_request_internal_linking','Stage complete validated linking configuration replacement; requires administrator browser approval and cache purge.',array('type'=>'object','properties'=>array('expected_sha256'=>$hash,'config_json'=>$json),'required'=>array('expected_sha256','config_json'),'additionalProperties'=>false),false)
@@ -43,8 +44,9 @@ final class WP_MCP_Internal_Linking {
     public static function dispatch($name,$a){
         self::cap();
         if($name==='wp_get_internal_linking'){
-            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>false,'cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular editor and selected archive/commerce hooks');
+            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>false,'cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
         }
+        if($name==='wp_suggest_internal_links')return self::suggest($a['id'],max(1,min(20,(int)($a['limit']??10))));
         if($name==='wp_request_internal_linking')return WP_MCP_Operation_Review::stage('internal_linking_replace',$a);
         if($name==='wp_preview_internal_links'){
             $p=get_post($a['id']);if(!$p||!current_user_can('edit_post',$p->ID))throw new WP_MCP_Public_Error('Post unavailable.');
@@ -56,6 +58,51 @@ final class WP_MCP_Internal_Linking {
             return $out;
         }
         throw new WP_MCP_Public_Error('Unknown linking operation.');
+    }
+    private static function plain($html){
+        return trim(preg_replace('/[\p{Z}\s\x{200c}]+/u',' ',mb_strtolower(wp_strip_all_tags(strip_shortcodes($html)), 'UTF-8')));
+    }
+    private static function suggest($id,$limit){
+        $p=get_post($id);
+        if(!$p||!current_user_can('edit_post',$id)||$p->post_password!=='')throw new WP_MCP_Public_Error('Post unavailable.');
+        if(!function_exists('mb_strtolower')||strlen($p->post_content)>WP_MCP_Internal_Link_Engine::MAX_BYTES)return array('suggestions'=>array(),'scope'=>'source_unavailable');
+        $c=self::config();$text=self::plain($p->post_title.' '.$p->post_content.' '.$p->post_excerpt);
+        $q=new WP_Query(array('post_type'=>$c['post_types'],'post_status'=>'publish','has_password'=>false,'posts_per_page'=>200,'post__not_in'=>array($id),'orderby'=>'modified','order'=>'DESC','no_found_rows'=>true));
+        $out=array();$stop=array('the','and','for','with','from','this','that','برای','های','است','این','یک','های','شده','های','های','را','از','به','با','در','و');
+        foreach($q->posts as $target){
+            if(!is_post_publicly_viewable($target)||!current_user_can('read_post',$target->ID)||in_array((int)$target->ID,$c['excluded_pages'],true))continue;
+            $title=self::plain(get_the_title($target));if($title===''||strlen($title)>500)continue;
+            $tokens=preg_split('/[^\p{L}\p{N}\p{M}]+/u',$title,-1,PREG_SPLIT_NO_EMPTY);
+            if(!$tokens)continue;
+            $phrases=array();
+            for($len=min(5,count($tokens));$len>=2;$len--){
+                for($i=0;$i+$len<=count($tokens);$i++){
+                    $part=array_slice($tokens,$i,$len);
+                    if(in_array($part[0],$stop,true)||in_array(end($part),$stop,true))continue;
+                    $phrase=implode(' ',$part);
+                    if(strlen($phrase)>240||mb_strlen($phrase,'UTF-8')<4)continue;
+                    if(preg_match('~(?<![\p{L}\p{N}\p{M}])'.preg_quote($phrase,'~').'(?![\p{L}\p{N}\p{M}])~u',$text))$phrases[$phrase]=$len;
+                }
+            }
+            if(count($tokens)===1&&!in_array($title,$stop,true)&&mb_strlen($title,'UTF-8')>=4&&preg_match('~(?<![\p{L}\p{N}\p{M}])'.preg_quote($title,'~').'(?![\p{L}\p{N}\p{M}])~u',$text))$phrases[$title]=1;
+            if(!$phrases)continue;
+            arsort($phrases,SORT_NUMERIC);$url=get_permalink($target);
+            if(!is_string($url)||WP_MCP_Internal_Link_Engine::url_key($url,home_url('/'))===WP_MCP_Internal_Link_Engine::url_key(get_permalink($p),home_url('/')))continue;
+            $out[]=array('target_id'=>(int)$target->ID,'title'=>get_the_title($target),'url'=>$url,'keywords'=>array_slice(array_keys($phrases),0,5),'score'=>max($phrases),'max_per_page'=>1);
+        }
+        usort($out,function($a,$b){return ($b['score']<=>$a['score'])?:($a['target_id']<=>$b['target_id']);});
+        return array('suggestions'=>array_slice($out,0,$limit),'scope'=>'up_to_200_recent_published_targets_title_matching','requires_human_review'=>true,'stored_content_changed'=>false);
+    }
+    private static function purge_known_caches(){
+        $result=array();
+        foreach(array('wp_rocket','litespeed') as $provider){
+            try{
+                if($provider==='wp_rocket'&&!function_exists('rocket_clean_domain'))continue;
+                if($provider==='litespeed'&&has_action('litespeed_purge_all')===false)continue;
+                $result[$provider]=WP_MCP_Site_Settings::review_operation('cache_purge',array('provider'=>$provider),true);
+            }catch(Throwable $e){$result[$provider]=array('native_purge_invoked'=>false,'error'=>'Cache purge failed; clear manually.');}
+        }
+        return $result;
     }
     public static function review_operation($a,$write){
         self::cap();$c=self::decode($a['config_json']??null);
@@ -72,8 +119,9 @@ final class WP_MCP_Internal_Linking {
             update_option(self::OPTION,$c,false);
             if(self::config()!==$c)throw new WP_MCP_Public_Error('Could not verify linking settings.');
             // Cache plugins need their own owner-approved integration. Never execute arbitrary purge commands.
-            do_action('wp_mcp_internal_linking_changed',self::stamp($c));
-            return array('sha256'=>self::stamp($c),'enabled'=>$c['enabled'],'groups'=>count($c['groups']),'cache_purge_required'=>true,'stored_content_changed'=>false);
+            $purges=self::purge_known_caches();
+            try{do_action('wp_mcp_internal_linking_changed',self::stamp($c));}catch(Throwable $e){$purges['custom_hook']=array('native_purge_invoked'=>false,'error'=>'Cache integration failed; clear manually.');}
+            return array('sha256'=>self::stamp($c),'enabled'=>$c['enabled'],'groups'=>count($c['groups']),'cache_adapters'=>$purges,'cache_purge_required'=>true,'stored_content_changed'=>false);
         }finally{WP_MCP_Lock::release($key);}
     }
     public static function menu(){add_options_page('MCP Internal Linking','MCP لینک‌سازی داخلی','manage_options','wp-mcp-internal-linking',array(__CLASS__,'page'));}
