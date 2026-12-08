@@ -32,6 +32,19 @@ $r=cat_tool('wc_create_variations',array('id'=>$p['id'],'expected_sha256'=>$p['s
 wc_mcp_assert($r['state']==='completed'&&wc_get_product($first)->get_stock_quantity()===3,'Extend color and preserve old stock');
 $copy=cat_tool('wc_duplicate_product',array('id'=>$p['id']));
 wc_mcp_assert($copy['status']==='draft'&&$copy['variation_count']===2&&$copy['id']!==$p['id'],'Native duplication with both variations');
+// Local attributes may contain Persian text or exact values with spaces.
+$local=new WC_Product_Variable();$local->set_name('MCP local product');$local->set_status('draft');$local->save();
+$state=cat_tool('wc_get_variable_options',array('id'=>$local->get_id()));
+$state=cat_tool('wc_extend_local_variable_options',array('id'=>$local->get_id(),'expected_sha256'=>$state['sha256'],'attributes'=>array(array('name'=>'رنگ','values'=>array('سبز تیره','مشکی')),array('name'=>'Size','values'=>array('44','46')))));
+$local_variation=array('attributes'=>array(array('local_name'=>'رنگ','local_value'=>'سبز تیره'),array('local_name'=>'Size','local_value'=>'44')),'regular_price'=>'120','quantity'=>5);
+$result=cat_tool('wc_create_variations',array('id'=>$local->get_id(),'expected_sha256'=>$state['sha256'],'variations'=>array($local_variation)));
+wc_mcp_assert($result['state']==='completed'&&count($result['created'])===1,'Local Persian variation created');
+$state=cat_tool('wc_get_variable_options',array('id'=>$local->get_id()));
+$state=cat_tool('wc_extend_local_variable_options',array('id'=>$local->get_id(),'expected_sha256'=>$state['sha256'],'attributes'=>array(array('name'=>'Size','values'=>array('48')))));
+$local_variation['attributes'][1]['local_value']='48';
+$result=cat_tool('wc_create_variations',array('id'=>$local->get_id(),'expected_sha256'=>$state['sha256'],'variations'=>array($local_variation)));
+wc_mcp_assert($result['state']==='completed','Local size extension and variation creation');
+
 $review=new ReflectionMethod('WP_MCP_Commerce','decide');$review->setAccessible(true);
 $proposal=commerce_tool('wc_request_coupon_create',array('code'=>'mcp-test-coupon','discount_type'=>'percent','amount'=>'10','usage_limit'=>10));
 wc_mcp_assert(!wc_get_coupon_id_by_code('mcp-test-coupon')&&$proposal['state']==='pending','Coupon not created before approval');
@@ -40,6 +53,25 @@ wc_mcp_assert($approved['state']==='applied'&&wc_get_coupon_id_by_code('mcp-test
 $coupon=$approved['result'];$proposal=commerce_tool('wc_request_coupon_update',array('id'=>$coupon['id'],'expected_sha256'=>$coupon['sha256'],'amount'=>'15'));
 $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
 wc_mcp_assert($approved['state']==='applied'&&(float)$approved['result']['amount']===15.0,'Coupon update verified');
+$coupon=$approved['result'];
+$proposal=commerce_tool('wc_request_coupon_update',array('id'=>$coupon['id'],'expected_sha256'=>$coupon['sha256'],'minimum_amount'=>'20','maximum_amount'=>'500','usage_limit_per_user'=>1,'product_categories'=>array($category['id']),'free_shipping'=>true));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['free_shipping']&&$approved['result']['usage_limit_per_user']===1,'Advanced coupon restrictions');
+$coupon=$approved['result'];
+$proposal=commerce_tool('wc_request_coupon_expire',array('id'=>$coupon['id'],'expected_sha256'=>$coupon['sha256']));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&(new WC_Coupon($coupon['id']))->get_date_expires()->getTimestamp()<time(),'Coupon expired without deletion');
+$proposal=commerce_tool('wc_request_shipping_zone',array('name'=>'MCP new zone','locations'=>array(array('type'=>'country','code'=>'NL'))));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['locations'][0]['code']==='NL','Native country shipping zone created');
+$zone_data=$approved['result'];
+$proposal=commerce_tool('wc_request_shipping_zone',array('id'=>$zone_data['id'],'expected_sha256'=>$zone_data['sha256'],'name'=>'MCP updated zone','locations'=>array(array('type'=>'country','code'=>'NL'),array('type'=>'postcode','code'=>'10*'))));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&count($approved['result']['locations'])===2,'Shipping zone location update');
+$proposal=commerce_tool('wc_request_shipping_method',array('zone_id'=>$zone_data['id'],'method'=>'free_shipping','title'=>'MCP free shipping','free_shipping_minimum'=>'100','enabled'=>true));
+$approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+wc_mcp_assert($approved['state']==='applied'&&$approved['result']['requires']==='min_amount'&&(float)$approved['result']['minimum']===100.0,'Free shipping minimum verified: '.wp_json_encode($approved['result']));
+
 $zone=new WC_Shipping_Zone();$zone->set_zone_name('MCP test zone');$zone->add_location('US','country');$zone->save();
 $proposal=commerce_tool('wc_request_shipping_method',array('zone_id'=>$zone->get_id(),'method'=>'flat_rate','title'=>'MCP test delivery','cost'=>'12','enabled'=>true));
 wc_mcp_assert(count($zone->get_shipping_methods())===0,'Shipping unchanged before approval');
@@ -68,6 +100,18 @@ wc_mcp_assert($blocked,'Gateway refund disabled by default');
 $today=wp_date('Y-m-d');$report=commerce_tool('wc_sales_report',array('from'=>$today,'to'=>$today));
 $g=$report['currencies'][get_woocommerce_currency()];
 wc_mcp_assert((float)$g['order_total']>=100&&(float)$g['refund_total']>=20,'Sales and recorded refunds report');
+// Turn on the native cost feature only in this disposable install.
+update_option('woocommerce_feature_cost_of_goods_sold_enabled','yes');
+$controller='\Automattic\WooCommerce\Internal\CostOfGoodsSold\CostOfGoodsSoldController';
+if(class_exists($controller)&&wc_get_container()->get($controller)->feature_is_enabled()){
+    $cost=commerce_tool('wc_get_product_cost',array('id'=>$first));
+    $proposal=commerce_tool('wc_request_product_cost',array('id'=>$first,'expected_sha256'=>$cost['sha256'],'cost'=>'75'));
+    $approved=$review->invoke(null,$proposal['proposal_id'],'approve');
+    wc_mcp_assert($approved['state']==='applied'&&(float)$approved['result']['unit_cost']===75.0,'Native product cost approved and verified');
+}else{
+    echo "SKIP: native COGS feature not enabled in this process; cost path requires separate fixture.\n";
+}
+
 $subscriber=get_user_by('login','mcp-test-subscriber');wp_set_current_user($subscriber->ID);$blocked=false;
 try{commerce_tool('wc_list_payment_gateways');}catch(Exception $e){$blocked=true;}
 wc_mcp_assert($blocked,'Unauthorized commerce access blocked');
