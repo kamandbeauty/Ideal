@@ -1,0 +1,30 @@
+<?php
+if(!defined('ABSPATH')||wp_get_environment_type()!=='local')throw new RuntimeException('Disposable WordPress required.');
+function wl_assert($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "OK: $msg\n";}
+$admin=get_user_by('login','mcp-test-admin');wp_set_current_user($admin->ID);
+$old=get_option('sidebars_widgets',array());
+register_sidebar(array('id'=>'mcp-ci-sidebar-a','name'=>'CI Sidebar A'));
+register_sidebar(array('id'=>'mcp-ci-sidebar-b','name'=>'CI Sidebar B'));
+wp_register_sidebar_widget('mcp-ci-widget','CI widget',function(){echo 'CI';});
+$fixture=$old;$fixture['mcp-ci-sidebar-a']=array('mcp-ci-widget');$fixture['mcp-ci-sidebar-b']=array();wp_set_sidebars_widgets($fixture);
+$before=WP_MCP_Widget_Layout::dispatch('wp_get_widget_layout',array());
+$a=array('expected_sha256'=>$before['sha256'],'widget_id'=>'mcp-ci-widget','from_sidebar'=>'mcp-ci-sidebar-a','to_sidebar'=>'mcp-ci-sidebar-b','position'=>0);
+$p=WP_MCP_Widget_Layout::dispatch('wp_request_widget_move',$a);
+wl_assert($p['state']==='pending'&&get_option('sidebars_widgets')['mcp-ci-sidebar-a']===array('mcp-ci-widget'),'Widget move waits for approval');
+$review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAccessible(true);
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wl_assert($r['state']==='applied'&&get_option('sidebars_widgets')['mcp-ci-sidebar-b']===array('mcp-ci-widget'),'Native widget reassignment verified');
+$undo=$r['result']['undo'];$undo['expected_sha256']=$r['result']['undo_expected_sha256'];
+$r=$review->invoke(null,WP_MCP_Widget_Layout::dispatch('wp_request_widget_move',$undo)['proposal_id'],'approve');
+wl_assert($r['state']==='applied'&&get_option('sidebars_widgets')['mcp-ci-sidebar-a']===array('mcp-ci-widget'),'Native widget assignment restored');
+wp_set_sidebars_widgets($old);
+$log=tempnam(sys_get_temp_dir(),'mcp-ci-log-');chmod($log,0600);
+file_put_contents($log,"[08-Dec-2026 12:00:00 UTC] PHP Warning: TOKEN_SUPER_PRIVATE\n[08-Dec-2026 12:00:01 UTC] PHP Fatal error: /private/path.php\nStack trace:\n");
+define('WP_MCP_PHP_LOG_FILE',realpath($log));
+$summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
+wl_assert($summary['severity_counts']['warning']===1&&$summary['severity_counts']['fatal']===1,'Private PHP log severity summary verified');
+wl_assert(strpos(wp_json_encode($summary),'TOKEN_SUPER_PRIVATE')===false&&strpos(wp_json_encode($summary),'/private/path.php')===false,'Raw log messages and paths never returned');
+unlink($log);
+$sub=get_user_by('login','mcp-test-subscriber');wp_set_current_user($sub->ID);$blocked=false;
+try{WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());}catch(Exception $e){$blocked=true;}
+wl_assert($blocked,'Subscriber denied log summary');

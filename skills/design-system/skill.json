@@ -2,14 +2,17 @@
   "id": "design-system",
   "title": "سیستم طراحی",
   "description": "گردش کار تخصصی سیستم طراحی",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
   ],
   "required_tools": [
     "wp_elementor_widget_options",
-    "wp_elementor_edit_widget"
+    "wp_elementor_edit_widget",
+    "wp_elementor_get_global_styles",
+    "wp_elementor_request_global_styles",
+    "wp_elementor_list_registered_fonts"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,

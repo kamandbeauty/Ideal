@@ -1,4 +1,4 @@
-# سیستم طراحی — راهنمای عملیاتی v2.0.0
+# سیستم طراحی — راهنمای عملیاتی v2.1.0
 
 ## محدوده و سازگاری
 این اسکیل گردش کار ابزارهای ثبت‌شده MCP است؛ اجرا وابسته به نسخه، ابزار و مجوز است. بازبینی محتوای داخلی: 2026-12-08. پیش از اجرا wp_check_skill و tools/list را بررسی کن. ثبت ابزار به معنای مجوز یا تست تمام نسخه‌ها نیست. منابع خارجی برای بازبینی‌اند، نه ادعای بررسی همه نسخه‌های تجاری.
@@ -45,3 +45,6 @@
 - https://developer.wordpress.org/block-editor/how-to-guides/themes/global-settings-and-styles/
 - https://developer.mozilla.org/en-US/docs/Learn_web_development/Core/CSS_layout/Responsive_Design
 - https://developers.elementor.com/docs/editor-controls/using-controls
+
+## ابزار تکمیلی
+برای تنظیم سراسری المنتور از Active Kit بومی و هش فعلی استفاده کن. نام فونت باید در رجیستری واقعی موجود باشد؛ ثبت فونت به معنای بارگذاری فایل نیست. تغییر global token روی کل سایت اثر دارد، تأیید مدیر و بررسی بصری الزامی است. undo_changes را برای بازگشت نگه دار.

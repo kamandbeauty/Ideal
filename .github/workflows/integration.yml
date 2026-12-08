@@ -78,6 +78,9 @@ jobs:
       - name: Test Persian SEO output and Schema graph inspection
         run: wp eval-file "$GITHUB_WORKSPACE/tests/seo-audit.php" --path=/tmp/mcp-wp
 
+      - name: Test reviewed classic widget layout and private log summaries
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/widget-log.php" --path=/tmp/mcp-wp
+
       - name: Test content recovery, site settings and security review
         run: wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
 
