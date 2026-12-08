@@ -5,6 +5,8 @@ final class WP_MCP_PHP_Log_Summary {
     public static function definitions(){return array(array('wp_php_log_summary','Read bounded counts of recognizable PHP severity markers in an owner-configured private local log. Does not disclose raw messages, paths, request data, credentials or stack traces.',array('type'=>'object','properties'=>array(),'additionalProperties'=>false),true));}
     public static function find($n){return $n==='wp_php_log_summary'?self::definitions()[0]:null;}
     private static function inside($p,$root){return $root&&($p===$root||strpos($p,$root.DIRECTORY_SEPARATOR)===0);}
+    private static function regular($st){return is_array($st)&&isset($st['mode'],$st['dev'],$st['ino'],$st['size'])&&($st['mode']&0170000)===0100000;}
+    private static function same_file($a,$b){return self::regular($a)&&self::regular($b)&&$a['dev']===$b['dev']&&$a['ino']===$b['ino'];}
     public static function dispatch($n,$a){
         if(!current_user_can('manage_options'))throw new Exception('Administrator permission required.');
         if(!defined('WP_MCP_PHP_LOG_FILE')||!is_string(WP_MCP_PHP_LOG_FILE))return array('available'=>false,'reason'=>'owner_private_log_configuration_required');
@@ -13,13 +15,28 @@ final class WP_MCP_PHP_Log_Summary {
         $roots=array(realpath(ABSPATH),realpath(WP_CONTENT_DIR));
         if(!empty($_SERVER['DOCUMENT_ROOT']))$roots[]=realpath($_SERVER['DOCUMENT_ROOT']);
         foreach($roots as $root)if(self::inside($path,$root))throw new Exception('Log must be outside public WordPress directories.');
-        $fh=fopen($path,'rb');if(!$fh)throw new Exception('Cannot open private log.');
+        // Verify that the opened handle still refers to the validated regular file.
+        clearstatcache(true,$path);
+        $before=@lstat($path);
+        if(!self::regular($before)||realpath($path)!==$path)throw new Exception('Private log changed; retry.');
+        $fh=@fopen($path,'rb');if(!$fh)throw new Exception('Cannot open private log.');
         try{
-            $st=fstat($fh);$size=(int)($st['size']??0);$start=max(0,$size-262144);
+            $st=fstat($fh);
+            clearstatcache(true,$path);
+            $after=@lstat($path);
+            if(!self::same_file($before,$st)||!self::same_file($st,$after)||realpath($path)!==$path)throw new Exception('Private log changed; retry.');
+            $size=(int)$st['size'];$start=max(0,$size-262144);
+            $partial=false;
+            if($start>0){
+                if(fseek($fh,$start-1,SEEK_SET)!==0)throw new Exception('Cannot read log tail.');
+                $previous=fread($fh,1);
+                if(!is_string($previous)||strlen($previous)!==1)throw new Exception('Private log changed; retry.');
+                $partial=$previous!=="\n"&&$previous!=="\r";
+            }
             if(fseek($fh,$start,SEEK_SET)!==0)throw new Exception('Cannot read log tail.');
-            $data=stream_get_contents($fh,262144);
-            if(!is_string($data))throw new Exception('Log read failed.');
-            if($start>0){$p=strpos($data,"\n");$data=$p===false?'':substr($data,$p+1);}
+            $data=stream_get_contents($fh,min(262144,$size-$start));
+            if(!is_string($data)||strlen($data)!==min(262144,$size-$start))throw new Exception('Private log changed; retry.');
+            if($partial){$p=strcspn($data,"\r\n");$data=$p===strlen($data)?'':substr($data,$p+1);}
         }finally{fclose($fh);}
         $counts=array('fatal'=>0,'parse'=>0,'warning'=>0,'notice'=>0,'deprecated'=>0,'other_php'=>0);
         $lines=0;$matched=0;

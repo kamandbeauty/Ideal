@@ -24,7 +24,24 @@ define('WP_MCP_PHP_LOG_FILE',realpath($log));
 $summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
 wl_assert($summary['severity_counts']['warning']===1&&$summary['severity_counts']['fatal']===1,'Private PHP log severity summary verified');
 wl_assert(strpos(wp_json_encode($summary),'TOKEN_SUPER_PRIVATE')===false&&strpos(wp_json_encode($summary),'/private/path.php')===false,'Raw log messages and paths never returned');
+// A tail beginning exactly on a line boundary must preserve that complete entry.
+$entry="PHP Warning: FIRST_COMPLETE\n";
+$tail=$entry.str_repeat('x',262144-strlen($entry)-1)."\n";
+file_put_contents($log,"discarded\n".$tail);
+clearstatcache(true,$log);
+$summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
+wl_assert($summary['tail_only']&&$summary['bytes_examined']===262144&&$summary['severity_counts']['warning']===1,'Exact tail boundary preserves complete PHP entry');
+// A tail starting in a line must discard only that partial line, including CR-only logs.
+$entry="PHP Notice: COMPLETE_AFTER_PARTIAL\r";
+$tail="PHP Warning: PARTIAL\r".$entry.str_repeat('x',262144-strlen("PHP Warning: PARTIAL\r")-strlen($entry));
+file_put_contents($log,"prefix-without-newline".$tail);
+clearstatcache(true,$log);
+$summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
+wl_assert($summary['severity_counts']['warning']===0&&$summary['severity_counts']['notice']===1,'Partial CR-delimited tail line ignored');
 unlink($log);
+$missing=false;
+try{WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());}catch(Exception $e){$missing=true;}
+wl_assert($missing,'Missing configured log fails closed');
 $sub=get_user_by('login','mcp-test-subscriber');wp_set_current_user($sub->ID);$blocked=false;
 try{WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());}catch(Exception $e){$blocked=true;}
 wl_assert($blocked,'Subscriber denied log summary');
