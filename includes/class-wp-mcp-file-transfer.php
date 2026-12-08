@@ -1,0 +1,62 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Accept ChatGPT file parameters and transfer actual image bytes into local media. */
+final class WP_MCP_File_Transfer {
+    private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
+    public static function definitions(){
+        $txt=array('type'=>'string','maxLength'=>240);
+        $file=self::schema(array('download_url'=>array('type'=>'string'),'file_id'=>array('type'=>'string'),'mime_type'=>array('type'=>'string'),'file_name'=>array('type'=>'string')),array('download_url','file_id'));
+        $meta=array('alt'=>array('type'=>'string','minLength'=>1,'maxLength'=>240),'title'=>$txt,'caption'=>$txt,'description'=>array('type'=>'string','maxLength'=>20000),'filename'=>$txt);
+        return array(
+            array('wp_import_chatgpt_image','Import an actual user-authorized ChatGPT image file into this site media library. File is supplied by the ChatGPT host. Maximum 5 MiB, JPEG/PNG/WebP.',self::schema(array_merge(array('file'=>$file),$meta),array('file','alt')),false),
+            array('wp_import_image_url','Import an image from an exact administrator-allowlisted public HTTPS host. Confirm image usage rights. No redirects, maximum 5 MiB.',self::schema(array_merge(array('url'=>array('type'=>'string','maxLength'=>8192)),$meta),array('url','alt')),false)
+        );
+    }
+    public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
+    public static function metadata($name){return $name==='wp_import_chatgpt_image'?array('openai/fileParams'=>array('file')):array();}
+    public static function validate_url($url,$chatgpt){
+        if(!is_string($url)||strlen($url)>8192||preg_match('/[\x00-\x20\x7f]/',$url))throw new Exception('Invalid download URL.');
+        $p=wp_parse_url($url);
+        if(!is_array($p)||($p['scheme']??'')!=='https'||empty($p['host'])||isset($p['user'])||isset($p['pass'])||isset($p['fragment'])||(isset($p['port'])&&(int)$p['port']!==443))throw new Exception('Only public HTTPS download URLs are accepted.');
+        $host=strtolower($p['host']);
+        if(!preg_match('/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/D',$host)||filter_var($host,FILTER_VALIDATE_IP))throw new Exception('Invalid download hostname.');
+        if($chatgpt){
+            // OpenAI-controlled file-serving domain only. Never fetch an
+            // arbitrary URL supplied through a file-shaped tool argument.
+            if($host!=='files.oaiusercontent.com'&&!preg_match('/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.oaiusercontent\.com$/D',$host))throw new Exception('Unsupported ChatGPT file host; use multipart upload instead.');
+        }else{
+            $hosts=defined('WP_MCP_ALLOWED_IMAGE_HOSTS')?WP_MCP_ALLOWED_IMAGE_HOSTS:array();
+            if(!is_array($hosts)||count($hosts)>50||!in_array($host,$hosts,true))throw new Exception('Image host not explicitly allowlisted by the site owner.');
+        }
+        return $url;
+    }
+    public static function dispatch($n,$a){
+        if(!current_user_can('upload_files'))throw new Exception('Upload permission required.');
+        $chatgpt=$n==='wp_import_chatgpt_image';
+        if(!$chatgpt&&$n!=='wp_import_image_url')throw new Exception('Unknown transfer tool.');
+        if($chatgpt){
+            $file=$a['file'];
+            if(!is_array($file)||!is_string($file['file_id']??null)||strlen($file['file_id'])<1||strlen($file['file_id'])>256)throw new Exception('Valid host file reference required.');
+            $url=$file['download_url']??'';
+        }else{$url=$a['url'];$file=array();}
+        $url=self::validate_url($url,$chatgpt);
+        $alt=trim(sanitize_text_field($a['alt']??''));if($alt==='')throw new Exception('Meaningful ALT required.');
+        // URL may contain a temporary signed credential. Never persist or echo it.
+        $r=wp_safe_remote_get($url,array('timeout'=>15,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>5*1024*1024+1,'headers'=>array('Accept'=>'image/jpeg,image/png,image/webp')));
+        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==200)throw new Exception('File could not be downloaded; request a fresh file reference.');
+        $bytes=wp_remote_retrieve_body($r);
+        if(!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>5*1024*1024)throw new Exception('Invalid image size; maximum 5 MiB.');
+        $image=@getimagesizefromstring($bytes);
+        $ext=array('image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp');
+        $mime=$image['mime']??'';
+        if(!isset($ext[$mime]))throw new Exception('Actual image must be JPEG, PNG or WebP.');
+        $filename=sanitize_file_name($a['filename']??$file['file_name']??'chatgpt-image');
+        $base=pathinfo($filename,PATHINFO_FILENAME);if($base==='')$base='mcp-image';
+        $data=array('filename'=>$base.'.'.$ext[$mime],'base64'=>base64_encode($bytes),'alt'=>$alt);
+        foreach(array('title','caption','description') as $k)if(isset($a[$k]))$data[$k]=sanitize_textarea_field($a[$k]);
+        try{$result=WP_MCP_Store_Tools::dispatch('wp_upload_image',$data);}
+        catch(Throwable $e){throw new Exception('Native media import failed; verify image type, dimensions and upload permission.');}
+        if(empty($result['id'])||!wp_attachment_is_image($result['id']))throw new Exception('Native image readback failed.');
+        return array('attachment'=>$result,'transfer'=>'actual_image_bytes','sha256'=>hash('sha256',$bytes),'source'=>$chatgpt?'chatgpt_file_reference':'approved_image_host');
+    }
+}
