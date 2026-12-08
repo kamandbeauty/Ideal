@@ -262,6 +262,36 @@ try{
  assert.equal((await q("select * from public.claim_notification_deliveries(10) where endpoint='fixture-token-incoming-00000000001'")).length,1);
  assert.equal((await q("select count(*)::int total from public.notification_deliveries d join public.notification_events e on e.id=d.event_id where e.event_type='device_test'"))[0].total,1);
 
+ // Rental postings: a paired non-cash entry must balance and remain unique.
+ await db.exec('reset role');
+ const rentalBuilding='10000000-0000-0000-0000-000000000099', renter='20000000-0000-0000-0000-000000000091', lessor='20000000-0000-0000-0000-000000000092', renterUser='00000000-0000-0000-0000-000000000091', ownerUser='00000000-0000-0000-0000-000000000092';
+ await q('insert into auth.users(id) values($1),($2)',[renterUser,ownerUser]);
+ await q("insert into public.buildings(id,name,address,created_by) values($1,'Rental fixture','',$2)",[rentalBuilding,managerA]);
+ await q("insert into public.building_members(building_id,user_id,role) values($1,$2,'manager'),($1,$3,'resident'),($1,$4,'owner')",[rentalBuilding,managerA,renterUser,ownerUser]);
+ await q("insert into public.units(id,building_id,number,parking) values($1,$3,'R1',0),($2,$3,'R2',1)",[renter,lessor,rentalBuilding]);
+ await q("insert into public.unit_residents(building_id,unit_id,user_id,full_name,kind) values($1,$2,$3,'Renter','tenant'),($1,$4,$5,'Owner','owner')",[rentalBuilding,renter,renterUser,lessor,ownerUser]);
+ await db.exec('set role authenticated');
+ await as(renterUser);
+ const rental=(await q("select public.request_unit_space_rental($1,$2,'parking','2035-06-01','2035-07-31','Fixture') id",[rentalBuilding,renter]))[0].id;
+ await as(managerA);
+ await q("select public.decide_unit_space_rental($1,$2,'approved',$3,1,700000,true,'Owner consent confirmed')",[rentalBuilding,rental,lessor]);
+ const rentItems=JSON.stringify([{title:'Resident base',category:'monthly',note:'',responsibility:'resident',method:'equal',amount:1000000,units:[renter]},{title:'Owner base',category:'monthly',note:'',responsibility:'owner',method:'equal',amount:500000,units:[lessor]}]);
+ const rp=(await q("select public.create_detailed_charge_period($1,'Rental test','2035-06-01','2035-06-20',$2::jsonb,gen_random_uuid()) id",[rentalBuilding,rentItems]))[0].id;
+ const rentPreview=(await q("select coalesce(jsonb_agg(to_jsonb(x) order by x.rental_id),'[]'::jsonb) data from public.preview_rental_charges($1,'2035-06-01','2035-06-30') x",[rp]))[0].data;
+ assert.equal(rentPreview.length,1);assert.equal(Number(rentPreview[0].amount),700000);
+ await q("select public.issue_charge_period_with_rentals($1,'2035-06-01','2035-06-30',$2::jsonb)",[rp,JSON.stringify(rentPreview)]);
+ const deb=(await q('select principal from public.invoices where period_id=$1 and unit_id=$2 and responsibility=\'resident\'',[rp,renter]))[0];
+ const cred=(await q('select principal,paid_amount from public.invoices where period_id=$1 and unit_id=$2 and responsibility=\'owner\'',[rp,lessor]))[0];
+ assert.equal(Number(deb.principal),1700000);
+ assert.equal(Number(cred.principal),500000);assert.equal(Number(cred.paid_amount),500000);
+ const bal=(await q("select * from public.report_role_balances($1) where unit_id=$2 and responsibility='owner'",[rentalBuilding,lessor]))[0];
+ assert.equal(Number(bal.net_debt),-200000);
+ assert.equal((await q('select id from public.financial_transactions where building_id=$1',[rentalBuilding])).length,0);
+ const rp2=(await q("select public.create_detailed_charge_period($1,'Duplicate month','2035-06-01','2035-06-20',$2::jsonb,gen_random_uuid()) id",[rentalBuilding,rentItems]))[0].id;
+ assert.equal((await q("select * from public.preview_rental_charges($1,'2035-06-01','2035-06-30')",[rp2])).length,0);
+ await as(managerB);
+ assert.equal((await q('select id from public.rental_charge_postings where building_id=$1',[rentalBuilding])).length,0);
+
  // Anonymous readers can only access the explicitly fictional catalog, never production tables.
  await db.exec('reset role');await db.exec('set role anon');
  const catalog=(await q('select public.list_demo_buildings() as data'))[0].data;
