@@ -19,15 +19,27 @@ final class WP_MCP_Yoast {
         return $out;
     }
     private static function fields(){return array('seo_title'=>'title','meta_description'=>'metadesc','focus_keyphrase'=>'focuskw','og_title'=>'opengraph-title','og_description'=>'opengraph-description','twitter_title'=>'twitter-title','twitter_description'=>'twitter-description','schema_page_type'=>'schema_page_type','schema_article_type'=>'schema_article_type');}
+    /** Read actual Yoast editor type options, never invent a Schema enum. */
+    private static function schema_choices($p){
+        if(!is_callable(array('WPSEO_Meta','get_meta_field_defs')))return array();
+        $defs=WPSEO_Meta::get_meta_field_defs('schema',$p->post_type);$out=array();
+        foreach(array('schema_page_type','schema_article_type') as $k){
+            $opts=$defs[$k]['options']??null;if(!is_array($opts))continue;
+            $out[$k]=array_values(array_filter(array_keys($opts),function($v){return is_string($v)&&preg_match('/^[A-Za-z][A-Za-z0-9]{0,80}$/D',$v);}));
+        }
+        return $out;
+    }
     private static function supported_fields($p){
         $registered=get_registered_meta_keys('post',$p->post_type);$global=get_registered_meta_keys('post');
         $map=self::abilities();$native=$map['yoast_update_post_seo_data']['schema']['properties']??array();
         $pt=get_post_type_object($p->post_type);$rest=$pt&&$pt->show_in_rest&&post_type_supports($p->post_type,'custom-fields');
-        $out=array();
+        $out=array();$choices=self::schema_choices($p);
         foreach(self::fields() as $k=>$v){
             $key='_yoast_wpseo_'.$v;$reg=$registered[$key]??$global[$key]??null;
             $n=array('og_title'=>'open_graph_title','og_description'=>'open_graph_description')[$k]??$k;
-            $out[$k]=array('rest'=>!in_array($k,array('schema_page_type','schema_article_type'),true)&&$rest&&$reg&&!empty($reg['show_in_rest'])&&current_user_can('edit_post_meta',$p->ID,$key),'native'=>isset($native[$n]));
+            $is_schema=in_array($k,array('schema_page_type','schema_article_type'),true);
+            $out[$k]=array('rest'=>(!$is_schema||!empty($choices[$k]))&&$rest&&$reg&&!empty($reg['show_in_rest'])&&current_user_can('edit_post_meta',$p->ID,$key),'native'=>isset($native[$n]));
+            if($is_schema)$out[$k]['allowed_types']=$choices[$k]??array();
         }
         return $out;
     }
@@ -67,11 +79,13 @@ final class WP_MCP_Yoast {
                 // Schema types must be simple registered names; prefer the
                 // native ability for its validation of editor-accepted types.
                 $is_schema=in_array($k,array('schema_page_type','schema_article_type'),true);
-                if($is_schema&&$v!==''&&!preg_match('/^[A-Za-z][A-Za-z0-9]{0,80}$/D',$v))throw new Exception('Invalid Schema type syntax.');
+                if($is_schema&&$v!==''){
+                    if(!preg_match('/^[A-Za-z][A-Za-z0-9]{0,80}$/D',$v))throw new Exception('Invalid Schema type syntax.');
+                    if(!empty($available[$k]['allowed_types'])&&!in_array($v,$available[$k]['allowed_types'],true))throw new Exception('Schema type not accepted by installed Yoast editor.');
+                }
                 if((string)$before[$k]===$v){$results[$k]='unchanged';continue;}
                 $wanted[$k]=$v;$old[$k]=(string)$before[$k];
-                if($is_schema&&$available[$k]['native'])$native[self::native_name($k)]=$v;
-                elseif($available[$k]['rest']&&!$is_schema)$rest[$k]=$v;
+                if($available[$k]['rest'])$rest[$k]=$v;
                 elseif($available[$k]['native'])$native[self::native_name($k)]=$v;
                 else {$results[$k]='unsupported';unset($wanted[$k],$old[$k]);}
             }
@@ -88,7 +102,7 @@ final class WP_MCP_Yoast {
                 catch(Throwable $e){$error=true;}
             }
             if(count($rest)>1&&!$error){
-                try{self::meta_write($p,$rest);}catch(Throwable $e){$error=true;}
+                try{self::meta_write($p,$rest,true);}catch(Throwable $e){$error=true;}
             }
             $actual=self::meta_read(self::post($p->ID));
             foreach($wanted as $k=>$v)$results[$k]=(string)$actual[$k]===$v?'verified':((string)$actual[$k]===(string)$before[$k]?'not_applied':'readback_differs');
@@ -107,10 +121,13 @@ final class WP_MCP_Yoast {
         if(!$p||!in_array($p->post_type,array('post','page','product'),true)||!current_user_can('edit_post',$p->ID)||(!current_user_can('wpseo_edit_advanced_metadata')&&!current_user_can('manage_options')))throw new Exception('Permission denied or unsupported post.');
         return $p;
     }
-    private static function meta_write($p,$a){
+    private static function meta_write($p,$a,$validated_schema=false){
         $registered=get_registered_meta_keys('post',$p->post_type);$global=get_registered_meta_keys('post');$meta=array();
         foreach(self::fields() as $k=>$v)if(array_key_exists($k,$a)){
-            if(in_array($k,array('schema_page_type','schema_article_type'),true))throw new Exception('Use the native Schema ability through yoast_apply_page_seo.');
+            if(in_array($k,array('schema_page_type','schema_article_type'),true)){
+                $choices=self::schema_choices($p);
+                if(!$validated_schema||empty($choices[$k])||($a[$k]!==''&&!in_array($a[$k],$choices[$k],true)))throw new Exception('Use yoast_apply_page_seo with an installed editor Schema type.');
+            }
             $key='_yoast_wpseo_'.$v;$reg=$registered[$key]??$global[$key]??null;
             if(!$reg||empty($reg['show_in_rest']))throw new Exception('This Yoast version does not expose '.$key.' for supported REST writes.');
             if(!current_user_can('edit_post_meta',$p->ID,$key))throw new Exception('Permission denied for SEO field.');
