@@ -506,6 +506,13 @@ public class CustomPlayerFragment extends Fragment {
     }
     @SuppressLint("SourceLockedOrientationActivity")
     private void initAction(){
+        TextView nextEpisode = view.findViewById(R.id.player_next_episode);
+        if (nextEpisode != null && getActivity() instanceof com.movieboxtv.app.ui.activities.PlayerActivity) {
+            com.movieboxtv.app.ui.activities.PlayerActivity host =
+                    (com.movieboxtv.app.ui.activities.PlayerActivity) getActivity();
+            nextEpisode.setVisibility(host.hasNextEpisode() ? View.VISIBLE : View.GONE);
+            nextEpisode.setOnClickListener(v -> host.requestNextEpisode());
+        }
         TextView qualityButton = view.findViewById(R.id.player_quality);
         if (qualityButton != null) {
             qualityButton.setOnClickListener(v -> {
