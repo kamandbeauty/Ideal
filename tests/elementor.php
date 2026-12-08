@@ -92,6 +92,15 @@ $blocked=false;try{$review->invoke(null,$second['proposal_id'],'apply');}catch(E
 check_mcp_elementor($blocked,'Changed source page invalidates preview approval');
 wp_delete_post($second['draft_id'],true);
 
+$source_raw=get_post_meta($id,'_elementor_data',true);$destination_raw=get_post_meta($cid,'_elementor_data',true);
+$copy_args=array('id'=>$cid,'expected_sha256'=>hash('sha256',$destination_raw),'source_id'=>$id,'source_sha256'=>hash('sha256',$source_raw),'section_id'=>'abc12345','position'=>'root_end');
+$copy_result=WP_MCP_Elementor_Editor::dispatch('wp_elementor_copy_section',$copy_args);
+$copied=json_decode(get_post_meta($cid,'_elementor_data',true),true);
+check_mcp_elementor($copy_result['state']==='draft_updated'&&count($copied)===2&&$copied[0]===json_decode($destination_raw,true)[0]&&$copied[1]['id']!=='abc12345'&&$copied[1]['elements'][0]['elements'][0]['settings']['title']===json_decode($source_raw,true)[0]['elements'][0]['elements'][0]['settings']['title'],'Native section copy preserves source settings and destination, regenerates IDs');
+check_mcp_elementor(get_post_meta($id,'_elementor_data',true)===$source_raw,'Source page unchanged by copy');
+$copy_args['expected_sha256']=hash('sha256',get_post_meta($cid,'_elementor_data',true));$copy_args['source_sha256']=str_repeat('0',64);$blocked=false;
+try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_copy_section',$copy_args);}catch(Exception $e){$blocked=true;}
+check_mcp_elementor($blocked,'Stale section source rejected');
 $subscriber=get_user_by('login','mcp-test-subscriber');if(!$subscriber)throw new RuntimeException('Subscriber fixture missing.');
 wp_set_current_user($subscriber->ID);$blocked=false;
 try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$live));}catch(Exception $e){$blocked=true;}

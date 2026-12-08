@@ -19,7 +19,9 @@ final class WP_MCP_Elementor_Editor {
         $edit=array('id'=>$id,'expected_sha256'=>$hash,'widget_id'=>$eid,'operation'=>array('type'=>'string','enum'=>array('update','move','duplicate','delete')),'patch'=>$patch,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after')),'anchor_id'=>$eid);
         $column=self::schema(array('widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>10),'width'=>array('type'=>'integer','minimum'=>10,'maximum'=>100)),array('widgets'));
         $section=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('root_start','root_end','inside_start','inside_end','before','after')),'anchor_id'=>$eid,'columns'=>array('type'=>'array','items'=>$column,'minItems'=>1,'maxItems'=>4),'gap'=>array('type'=>'integer','minimum'=>0,'maximum'=>80),'background'=>$color,'padding'=>$size);
+        $copy=self::schema(array('id'=>$id,'expected_sha256'=>$hash,'source_id'=>$id,'source_sha256'=>$hash,'section_id'=>$eid,'position'=>array('type'=>'string','enum'=>array('root_start','root_end'))),array('id','expected_sha256','source_id','source_sha256','section_id','position'));
         return array(
+            array('wp_elementor_copy_section','Copy an eligible native root section/container between pages of this site, regenerate element IDs and preserve destination content. Published targets require preview approval.', $copy,false),
             array('wp_elementor_insert_columns','Insert a native responsive flexbox row with one to four child containers and native widgets. Mobile columns stack; published pages require review.',self::schema($section,array('id','expected_sha256','position','columns')),false),
             array('wp_elementor_edit_widget','Update selected native widget settings, move, duplicate or delete a leaf widget. Published pages require separate browser approval.',self::schema($edit,array('id','expected_sha256','widget_id','operation')),false),
             array('wp_elementor_get_widget','Read a single native widget and its editable settings.',self::schema(array('id'=>$id,'widget_id'=>$eid),array('id','widget_id')),true),
@@ -362,6 +364,44 @@ final class WP_MCP_Elementor_Editor {
         $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
         return array('tree'=>$tree,'new_ids'=>$new_ids,'widget_ids'=>$op==='delete'?array():array($node['id']),'changed_ids'=>$changed,'operation'=>$op);
     }
+    private static function copy_settings($v,&$seen,$depth=0){
+        if($depth>24)throw new Exception('Settings nesting exceeds copy limit.');
+        if(!is_array($v))return $v;
+        foreach($v as $k=>&$x){
+            if(is_string($k)&&in_array($k,array('__dynamic__','custom_css','_element_id','custom_attributes','_attributes'),true)&&!empty($x))throw new Exception('Dynamic content, custom CSS, IDs or attributes require manual copying.');
+            if($k==='_id'&&is_string($x)){$x=self::uid($seen);continue;}
+            if(is_array($x))$x=self::copy_settings($x,$seen,$depth+1);
+            // Reject executable shortcode/script-like values in a copy. Existing
+            // page controls remain untouched; only cloned settings are checked.
+            elseif(is_string($x)&&(preg_match('/<\s*(script|iframe|object|embed)\b|javascript\s*:/i',$x)||preg_match('/\[[a-zA-Z][a-zA-Z0-9_-]*(?:\s|\/?\])/',$x)))throw new Exception('Executable or embedded content requires manual copying.');
+        }unset($x);return $v;
+    }
+    private static function clone_section_node($node,&$seen,&$new,&$widgets,$depth=0){
+        if($depth>20||count($new)>=150)throw new Exception('Section copy exceeds supported size.');
+        $type=$node['elType']??'';
+        $allowed=array('heading','text-editor','image','button','spacer','divider','image-box','icon-list','image-gallery','image-carousel','icon-box','progress','mcp-shop-banner','mcp-shop-products','mcp-shop-categories');
+        if(!in_array($type,array('section','column','container','widget'),true)||($type==='widget'&&(!in_array($node['widgetType']??'',$allowed,true)||!empty($node['elements']))))throw new Exception('Unsupported third-party, nested or atomic widget in section.');
+        $node['id']=self::uid($seen);$new[]=$node['id'];
+        if($type==='widget')$widgets[]=$node['id'];
+        $node['settings']=self::copy_settings($node['settings']??array(),$seen);
+        $children=array();
+        foreach($node['elements']??array() as $c)$children[]=self::clone_section_node($c,$seen,$new,$widgets,$depth+1);
+        $node['elements']=$children;return $node;
+    }
+    private static function copy_plan($tree,$a){
+        if(!current_user_can('manage_options'))throw new Exception('Administrator permission required to copy sections.');
+        $source=self::page($a['source_id']);
+        if($source->post_password!=='')throw new Exception('Protected source not eligible.');
+        $raw=self::raw($source->ID);
+        if(!hash_equals(hash('sha256',$raw),$a['source_sha256']))throw new Exception('Source layout changed.');
+        $node=null;foreach(self::tree($raw) as $n)if($n['id']===$a['section_id']){$node=$n;break;}
+        if(!$node||!in_array($node['elType'],array('section','container'),true))throw new Exception('Select an existing root section/container.');
+        $seen=array();self::walk($tree,$seen,0);$new=array();$widgets=array();$copy=self::clone_section_node($node,$seen,$new,$widgets);
+        if($a['position']==='root_start')array_unshift($tree,$copy);elseif($a['position']==='root_end')$tree[]=$copy;else throw new Exception('Unsupported position.');
+        $check=array();self::walk($tree,$check,0);$encoded=wp_json_encode($tree);
+        if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('Destination layout too large.');
+        return array('tree'=>$tree,'new_ids'=>$new,'widget_ids'=>$widgets,'operation'=>'copy_section');
+    }
     private static function document($id){
         $doc=\Elementor\Plugin::$instance->documents->get($id);
         if(!$doc||!is_callable(array($doc,'save'))||!$doc->is_editable_by_current_user())throw new Exception('Elementor document is not editable.');
@@ -452,11 +492,11 @@ final class WP_MCP_Elementor_Editor {
             if(strlen(wp_json_encode($node))>100000)throw new Exception('Widget settings too large.');
             return array('id'=>$id,'layout_sha256'=>hash('sha256',$raw),'widget'=>$node);
         }
-        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget','wp_elementor_insert_columns'),true))throw new Exception('Unknown Elementor tool.');
+        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget','wp_elementor_insert_columns','wp_elementor_copy_section'),true))throw new Exception('Unknown Elementor tool.');
         return self::locked($id,function()use($id,$a,$n){
             $p=self::page($id);$raw=self::raw($id);
             if(!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Page layout changed. Read the outline again.');
-            $plan=$n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):($n==='wp_elementor_insert_columns'?self::columns_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a));
+            $plan=$n==='wp_elementor_copy_section'?self::copy_plan(self::tree($raw),$a):($n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):($n==='wp_elementor_insert_columns'?self::columns_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a)));
             if($p->post_status==='publish')return self::make_preview($p,$plan,$raw);
             try{$saved=self::verified_save($id,$raw,$plan,'draft');}
             catch(Throwable $e){
