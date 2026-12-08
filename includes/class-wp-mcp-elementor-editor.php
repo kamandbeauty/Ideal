@@ -10,7 +10,7 @@ final class WP_MCP_Elementor_Editor {
         $id=array('type'=>'integer','minimum'=>1);$hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');$eid=array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,64}$');
         $txt=array('type'=>'string','maxLength'=>12000);$color=array('type'=>'string','pattern'=>'^#[0-9a-fA-F]{6}$');
         $size=array('type'=>'integer','minimum'=>0,'maximum'=>120);
-        $style=self::schema(array('color'=>$color,'background'=>$color,'align'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'font_size'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_tablet'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_mobile'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'padding'=>$size,'margin'=>$size,'radius'=>$size));
+        $style=self::schema(array('color'=>$color,'background'=>$color,'align'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'font_size'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_tablet'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_mobile'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'padding'=>$size,'margin'=>$size,'radius'=>$size,'padding_mobile'=>$size,'padding_tablet'=>$size,'margin_mobile'=>$size,'margin_tablet'=>$size,'hover_color'=>$color,'hover_background'=>$color,'animation'=>array('type'=>'string','enum'=>array('fadeIn','fadeInUp','fadeInDown','fadeInLeft','fadeInRight','zoomIn','none')),'animation_delay'=>array('type'=>'integer','minimum'=>0,'maximum'=>2000),'shadow'=>array('type'=>'string','enum'=>array('none','soft','medium','strong')),'font_weight'=>array('type'=>'string','enum'=>array('400','500','600','700','800')),'align_mobile'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'align_tablet'=>array('type'=>'string','enum'=>array('left','center','right','justify'))));
         $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list','gallery','image_carousel','icon_box','progress','shop_banner','shop_products','shop_categories')),
             'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
             'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'product_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'category_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>24,'uniqueItems'=>true),'layout'=>array('type'=>'string','enum'=>array('grid','carousel')),'button_text'=>array('type'=>'string','maxLength'=>120),'accent'=>$color,'style'=>$style),array('kind'));
@@ -155,13 +155,26 @@ final class WP_MCP_Elementor_Editor {
     private static function style_settings($type,$widget,$s,$style){
         // Elementor 4 separates style controls from the general control collection.
         // Request each exact registered key rather than assuming it is in get_controls().
-        $map=array('mcp-shop-banner'=>array('color'=>'text_color','background'=>'background'),'heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
+        $map=array('mcp-shop-banner'=>array('color'=>'text_color','background'=>'background'),'heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius','hover_color'=>'hover_color','hover_background'=>'button_background_hover_color'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
         $m=$map[$type]??array();
         foreach($style as $k=>$v){
-            if(in_array($k,array('padding','margin'),true)){$key='_'.$k;$val=self::dimensions($v);}
-            elseif(in_array($k,array('font_size','font_size_tablet','font_size_mobile'),true)){
+            if(in_array($k,array('padding','margin','padding_mobile','padding_tablet','margin_mobile','margin_tablet'),true)){$key='_'.$k;$val=self::dimensions($v);}
+            elseif($k==='animation'){$key='_animation';$val=$v==='none'?'none':$v;}
+            elseif($k==='animation_delay'){$key='_animation_delay';$val=$v;}
+            elseif($k==='shadow'){
+                $key='_box_shadow_box_shadow';$group='_box_shadow_box_shadow_type';
+                if(!$widget->get_controls($group))throw new Exception('Native shadow control unavailable.');
+                $s[$group]=$v==='none'?'':'yes';
+                $levels=array('none'=>array(0,0),'soft'=>array(4,16),'medium'=>array(8,24),'strong'=>array(12,40));
+                $val=array('horizontal'=>0,'vertical'=>$levels[$v][0],'blur'=>$levels[$v][1],'spread'=>0,'color'=>'rgba(15,23,42,0.18)');
+            }
+            elseif(in_array($k,array('align_mobile','align_tablet'),true)){
+                if(empty($m['align']))throw new Exception('Responsive alignment unavailable.');
+                $key=$m['align'].substr($k,5);$val=$v;
+            }
+            elseif(in_array($k,array('font_size','font_size_tablet','font_size_mobile','font_weight'),true)){
                 if(empty($m['typography']))throw new Exception('Typography is not supported on '.$type);
-                $prefix=$m['typography'];$group=$prefix.'_typography';$key=$prefix.'_'.$k;$val=self::slider($v);
+                $prefix=$m['typography'];$group=$prefix.'_typography';$key=$prefix.'_'.$k;$val=$k==='font_weight'?$v:self::slider($v);
                 if(!$widget->get_controls($group))throw new Exception('Typography control unavailable.');
                 $s[$group]='custom';
             }else{

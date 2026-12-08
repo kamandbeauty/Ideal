@@ -35,6 +35,10 @@ check_mcp_elementor($read['widget']['id']===$old_id,'Read individual widget');
 mcp_edit_fixture($id,$old_id,'update',array('patch'=>array('text'=>'Edited native heading','style'=>array('color'=>'#245678'))));
 $read=WP_MCP_Elementor_Editor::dispatch('wp_elementor_get_widget',array('id'=>$id,'widget_id'=>$old_id));
 check_mcp_elementor($read['widget']['settings']['title']==='Edited native heading'&&$read['widget']['settings']['title_color']==='#245678','Update existing widget without replacing ID');
+mcp_edit_fixture($id,$old_id,'update',array('patch'=>array('style'=>array('font_weight'=>'700','padding_mobile'=>12,'align_mobile'=>'center','animation'=>'fadeInUp','animation_delay'=>200))));
+$read=WP_MCP_Elementor_Editor::dispatch('wp_elementor_get_widget',array('id'=>$id,'widget_id'=>$old_id));$style=$read['widget']['settings'];
+check_mcp_elementor($style['typography_font_weight']==='700'&&(int)$style['_padding_mobile']['top']===12&&$style['align_mobile']==='center'&&$style['_animation']==='fadeInUp','Responsive spacing, alignment, weight and entrance animation saved');
+
 $dup=mcp_edit_fixture($id,$old_id,'duplicate',array('position'=>'after','anchor_id'=>$old_id));$copy=$dup['widget_ids'][0];
 check_mcp_elementor($copy!==$old_id,'Duplicate assigns unique ID');
 mcp_edit_fixture($id,$copy,'move',array('position'=>'inside_start','anchor_id'=>'abc12346'));
