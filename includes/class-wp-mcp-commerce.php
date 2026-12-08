@@ -21,6 +21,7 @@ final class WP_MCP_Commerce {
             array('wc_request_gateway_toggle','Stage enabling or disabling an already-installed payment gateway, without changing credentials or gateway-specific settings.',self::schema(array('gateway_id'=>$txt,'enabled'=>$bool,'expected_sha256'=>$hash),array('gateway_id','enabled','expected_sha256')),false),
             array('wc_refund_status','Read paid-order totals and remaining recorded refundable amount.',self::schema(array('id'=>$id),array('id')),true),
             array('wc_request_manual_refund','Stage recording a manual refund already paid externally. Does NOT transfer money or call a gateway, does not restock.',self::schema(array('id'=>$id,'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt,'external_refund_confirmed'=>array('type'=>'boolean','enum'=>array(true))),array('id','amount','expected_sha256','reason','external_refund_confirmed')),false),
+            array('wc_request_gateway_refund','Stage a real gateway refund; requires site opt-in, a supported gateway and separate browser approval. No automatic retry or restocking.',self::schema(array('id'=>$id,'amount'=>$money,'expected_sha256'=>$hash,'reason'=>$txt,'confirm_not_refunded_externally'=>array('type'=>'boolean','enum'=>array(true))),array('id','amount','expected_sha256','reason','confirm_not_refunded_externally')),false),
             array('wc_get_commerce_proposal','Read your commerce proposal and browser approval link.',self::schema(array('proposal_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$')),array('proposal_id')),true)
         );
     }
@@ -72,13 +73,18 @@ final class WP_MCP_Commerce {
         $o=wc_get_order($id);if(!$o||$o->get_type()!=='shop_order')throw new Exception('Order unavailable.');return $o;
     }
     private static function refund_data($o){
-        $r=array('id'=>$o->get_id(),'currency'=>$o->get_currency(),'status'=>$o->get_status(),'paid'=>$o->get_date_paid()!==null,'total'=>$o->get_total(),'refunded'=>$o->get_total_refunded(),'remaining'=>$o->get_remaining_refund_amount());
-        $r['sha256']=self::hash($r);return $r;
+        $r=array('id'=>$o->get_id(),'currency'=>$o->get_currency(),'status'=>$o->get_status(),'paid'=>$o->get_date_paid()!==null,'payment_method'=>$o->get_payment_method(),'total'=>$o->get_total(),'refunded'=>$o->get_total_refunded(),'remaining'=>$o->get_remaining_refund_amount());
+        $r['sha256']=self::hash(array($r,$o->get_transaction_id()));return $r;
     }
-    private static function validate_refund($a){
+    private static function validate_refund($a,$gateway=false){
         $o=self::order($a['id']);$r=self::refund_data($o);
         if(!hash_equals($r['sha256'],$a['expected_sha256'])||!$r['paid']||!in_array($r['status'],array('processing','completed','on-hold'),true))throw new Exception('Order changed or not eligible for refund.');
-        if(($a['external_refund_confirmed']??false)!==true)throw new Exception('Confirm money was already returned outside WooCommerce.');
+        if($gateway){
+            if(!defined('WP_MCP_GATEWAY_REFUNDS_ENABLED')||WP_MCP_GATEWAY_REFUNDS_ENABLED!==true)throw new Exception('Automatic gateway refunds are disabled on this site.');
+            if(($a['confirm_not_refunded_externally']??false)!==true)throw new Exception('Confirm this amount has not already been refunded outside WooCommerce.');
+            $gs=self::gateways();$g=$gs[$o->get_payment_method()]??null;
+            if(!$g||!$g->supports('refunds')||trim((string)$o->get_transaction_id())==='')throw new Exception('Supported original gateway and transaction ID required.');
+        }elseif(($a['external_refund_confirmed']??false)!==true)throw new Exception('Confirm money was already returned outside WooCommerce.');
         $amount=self::money($a['amount']);if((float)$amount<=0||(float)$amount>(float)$r['remaining'])throw new Exception('Refund exceeds remaining amount.');
         return array($o,$amount);
     }
@@ -166,11 +172,26 @@ final class WP_MCP_Commerce {
             $actual=$g->get_option('enabled')==='yes';if($actual!==$a['enabled'])throw new Exception('Gateway update verification failed.');
             return array('id'=>$g->id,'enabled'=>$actual,'note'=>'Credentials not changed; checkout must be tested separately.');
         }
-        if($n==='wc_request_manual_refund'){
-            list($o,$amount)=self::validate_refund($a);if(!$write)return;
-            $refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field($a['reason']),'refund_payment'=>false,'restock_items'=>false));
-            if(is_wp_error($refund))throw new Exception($refund->get_error_message());
-            return array('refund_id'=>$refund->get_id(),'recorded_amount'=>$refund->get_amount(),'money_transferred'=>false,'stock_changed_by_refund_request'=>false,'order'=>self::refund_data(wc_get_order($o->get_id())));
+        if(in_array($n,array('wc_request_manual_refund','wc_request_gateway_refund'),true)){
+            $gateway=$n==='wc_request_gateway_refund';
+            $guard='wp_mcp_refund_order_'.$a['id'];
+            if(!$write){if(get_option($guard,false)!==false)throw new Exception('Previous refund requires reconciliation; review in WooCommerce.');self::validate_refund($a,$gateway);return;}
+            if(!add_option($guard,time(),'',false))throw new Exception('Another refund is executing or needs reconciliation.');
+            $attempted=false;$success=false;
+            try{
+                list($o,$amount)=self::validate_refund($a,$gateway);
+                $attempted=true;
+                $refund=wc_create_refund(array('order_id'=>$o->get_id(),'amount'=>$amount,'reason'=>sanitize_text_field($a['reason']),'refund_payment'=>$gateway,'restock_items'=>false));
+                if(is_wp_error($refund))throw new Exception($refund->get_error_message());
+                if(!$refund||!$refund->get_id())throw new Exception('Refund record missing.');
+                if($gateway&&!$refund->get_refunded_payment())throw new Exception('Gateway refund not confirmed.');
+                $success=true;
+                return array('refund_id'=>$refund->get_id(),'recorded_amount'=>$refund->get_amount(),'money_transferred'=>$gateway,'stock_changed_by_refund_request'=>false,'order'=>self::refund_data(wc_get_order($o->get_id())),'note'=>$gateway?'Gateway reported success; verify processor settlement separately.':'Recorded external refund only.');
+            }finally{
+                // Keep guard on uncertain failure. No automated retry; reconcile
+                // gateway and WooCommerce records before a human clears the guard.
+                if(!$attempted||$success)delete_option($guard);
+            }
         }
         throw new Exception('Unknown commerce proposal.');
     }
@@ -192,6 +213,7 @@ final class WP_MCP_Commerce {
         try{$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');$s=self::summary($r);}catch(Throwable $e){echo '<div class="wrap">Open the proposal review link.</div>';return;}
         echo '<div class="wrap" dir="rtl"><h1>تأیید عملیات فروشگاه</h1><p>وضعیت: '.esc_html($s['state']).'</p><pre dir="ltr">'.esc_html(wp_json_encode(array('operation'=>$r['kind'],'arguments'=>$r['args']),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if($r['kind']==='wc_request_manual_refund')echo '<p>این عملیات فقط ثبت بازپرداختی است که قبلاً خارج از ووکامرس انجام شده. هیچ مبلغی انتقال داده نمی‌شود.</p>';
+        if($r['kind']==='wc_request_gateway_refund')echo '<p>توجه: این عملیات درخواست واقعی بازپرداخت وجه به درگاه پرداخت ارسال می‌کند. ابتدا مبلغ، تراکنش و بازپرداخت‌های قبلی را بررسی کنید. در صورت خطای نامشخص تکرار نکنید.</p>';
         if($s['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_commerce_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_commerce_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید</button> <button class="button" name="decision" value="deny">رد</button></form>';}
         echo '</div>';
     }
