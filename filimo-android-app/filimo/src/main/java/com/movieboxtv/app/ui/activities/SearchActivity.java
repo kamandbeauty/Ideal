@@ -48,7 +48,13 @@ import java.util.ArrayList;
 
 public class SearchActivity extends AppCompatActivity {
 
+    private static final int VOICE_SEARCH = 4082;
+    private static final int MENU_SEARCH = 4083;
+    private static final int MENU_VOICE = 4084;
+    private static final int MENU_HISTORY = 4085;
     private String query;
+    private android.content.SharedPreferences searchHistory;
+    private String searchHistoryKey;
     private SwipeRefreshLayout swipe_refresh_layout_list_search_search;
     private Button button_try_again;
     private LinearLayout linear_layout_layout_error;
@@ -81,6 +87,12 @@ public class SearchActivity extends AppCompatActivity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_search);
+        query = getIntent().getStringExtra("query");
+        query = query == null ? "" : query.trim();
+        searchHistory = getSharedPreferences("vod_search_history_v1", MODE_PRIVATE);
+        String account = new PrefManager(this).getString("ID_USER");
+        searchHistoryKey = account == null || account.trim().isEmpty() ? "guest" : "account_" + account;
+        if (!query.isEmpty()) rememberQuery(query);
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.JELLY_BEAN_MR1) {
             getWindow().getDecorView().setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         }
@@ -88,13 +100,14 @@ public class SearchActivity extends AppCompatActivity {
 
         initView();
         initAction();
-        loadPosters();
+        if (!query.isEmpty()) loadPosters();
+        else showSearchDialog();
         showAdsBanner();
     }
 
     private void initView() {
 
-        boolean tabletSize = getResources().getBoolean(R.bool.isTablet);
+        tabletSize = getResources().getBoolean(R.bool.isTablet);
         if (!prefManager.getString("ADMIN_NATIVE_TYPE").equals("FALSE")){
             native_ads_enabled=true;
             if (tabletSize) {
@@ -107,8 +120,6 @@ public class SearchActivity extends AppCompatActivity {
             native_ads_enabled=false;
         }
 
-        Bundle bundle = getIntent().getExtras() ;
-        this.query =  bundle.getString("query");
         Toolbar toolbar = (Toolbar)findViewById(R.id.toolbar);
         toolbar.setTitle(query);
         setSupportActionBar(toolbar);
@@ -138,7 +149,8 @@ public class SearchActivity extends AppCompatActivity {
         call.enqueue(new Callback<Data>() {
             @Override
             public void onResponse(Call<Data> call, final Response<Data> response) {
-                if (response.isSuccessful()){
+                if (isFinishing() || isDestroyed()) return;
+                if (response.isSuccessful() && response.body() != null){
 
                     if (response.body().getChannels() !=null){
                         for (int i = 0; i < response.body().getChannels().size(); i++) {
@@ -264,6 +276,8 @@ public class SearchActivity extends AppCompatActivity {
 
             @Override
             public void onFailure(Call<Data> call, Throwable t) {
+                if (isFinishing() || isDestroyed()) return;
+                swipe_refresh_layout_list_search_search.setRefreshing(false);
                 linear_layout_layout_error.setVisibility(View.VISIBLE);
                 recycler_view_activity_search.setVisibility(View.GONE);
                 image_view_empty_list.setVisibility(View.GONE);
@@ -301,8 +315,97 @@ public class SearchActivity extends AppCompatActivity {
         });
     }
 
+    private java.util.ArrayList<String> recentSearches() {
+        java.util.ArrayList<String> items = new java.util.ArrayList<>();
+        try {
+            org.json.JSONArray array = new org.json.JSONArray(searchHistory.getString(searchHistoryKey, "[]"));
+            for (int i = 0; i < array.length(); i++) {
+                String value = array.optString(i, "").trim();
+                if (!value.isEmpty()) items.add(value);
+            }
+        } catch (org.json.JSONException ignored) { }
+        return items;
+    }
+
+    private void rememberQuery(String term) {
+        java.util.ArrayList<String> items = recentSearches();
+        for (int i = items.size() - 1; i >= 0; i--) {
+            if (items.get(i).equalsIgnoreCase(term)) items.remove(i);
+        }
+        items.add(0, term);
+        org.json.JSONArray result = new org.json.JSONArray();
+        for (int i = 0; i < Math.min(20, items.size()); i++) result.put(items.get(i));
+        searchHistory.edit().putString(searchHistoryKey, result.toString()).apply();
+    }
+
+    private void submitSearch(String term) {
+        term = term == null ? "" : term.trim();
+        if (term.isEmpty()) return;
+        android.content.Intent intent = new android.content.Intent(this, SearchActivity.class);
+        intent.putExtra("query", term);
+        startActivity(intent);
+        finish();
+    }
+
+    private void showSearchDialog() {
+        android.widget.EditText field = new android.widget.EditText(this);
+        field.setSingleLine(true);
+        field.setHint("نام فیلم، سریال یا بازیگر");
+        field.setText(query);
+        field.setSelectAllOnFocus(true);
+        field.setTextDirection(View.TEXT_DIRECTION_RTL);
+        field.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(150)});
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("جستجوی محتوا")
+                .setView(field)
+                .setPositiveButton("جستجو", (dialog, which) -> submitSearch(field.getText().toString()))
+                .setNeutralButton("تاریخچه", (dialog, which) -> showSearchHistory())
+                .setNegativeButton("بستن", null).show();
+    }
+
+    private void showSearchHistory() {
+        java.util.ArrayList<String> recent = recentSearches();
+        androidx.appcompat.app.AlertDialog.Builder dialog = new androidx.appcompat.app.AlertDialog.Builder(this)
+                .setTitle("جستجوهای اخیر").setNegativeButton("بستن", null);
+        if (recent.isEmpty()) dialog.setMessage("هنوز جستجویی ثبت نشده است.");
+        else dialog.setItems(recent.toArray(new String[0]), (d, index) -> submitSearch(recent.get(index)))
+                .setNeutralButton("پاک کردن تاریخچه", (d, which) -> searchHistory.edit().remove(searchHistoryKey).apply());
+        dialog.show();
+    }
+
+    private void startVoiceSearch() {
+        android.content.Intent intent = new android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fa-IR");
+        intent.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "نام فیلم یا سریال را بگویید");
+        try {
+            startActivityForResult(intent, VOICE_SEARCH);
+        } catch (android.content.ActivityNotFoundException e) {
+            android.widget.Toast.makeText(this, "جستجوی صوتی در این دستگاه در دسترس نیست", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public boolean onCreateOptionsMenu(android.view.Menu menu) {
+        menu.add(0, MENU_SEARCH, 0, "جستجو").setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_IF_ROOM);
+        menu.add(0, MENU_VOICE, 1, "جستجوی صوتی").setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_NEVER);
+        menu.add(0, MENU_HISTORY, 2, "تاریخچه جستجو").setShowAsAction(android.view.MenuItem.SHOW_AS_ACTION_NEVER);
+        return true;
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, android.content.Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != VOICE_SEARCH || resultCode != RESULT_OK || data == null) return;
+        java.util.ArrayList<String> results = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (results != null && !results.isEmpty()) submitSearch(results.get(0));
+    }
+
     @Override
     public boolean onOptionsItemSelected(MenuItem itemMenu) {
+        if (itemMenu.getItemId() == MENU_SEARCH) { showSearchDialog(); return true; }
+        if (itemMenu.getItemId() == MENU_VOICE) { startVoiceSearch(); return true; }
+        if (itemMenu.getItemId() == MENU_HISTORY) { showSearchHistory(); return true; }
         switch (itemMenu.getItemId()) {
             // Respond to the action bar's Up/Home button
             case android.R.id.home:
