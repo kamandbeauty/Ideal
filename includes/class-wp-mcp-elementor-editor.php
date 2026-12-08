@@ -1,0 +1,270 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Targeted native Elementor editing, with immutable preview proposals for published pages. */
+final class WP_MCP_Elementor_Editor {
+    const MAX_BYTES=1000000;
+    private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
+    public static function available(){return did_action('elementor/loaded')&&class_exists('\Elementor\Plugin');}
+    public static function definitions(){
+        if(!self::available())return array();
+        $id=array('type'=>'integer','minimum'=>1);$hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');$eid=array('type'=>'string','pattern'=>'^[a-zA-Z0-9_-]{1,64}$');
+        $txt=array('type'=>'string','maxLength'=>12000);$color=array('type'=>'string','pattern'=>'^#[0-9a-fA-F]{6}$');
+        $size=array('type'=>'integer','minimum'=>0,'maximum'=>120);
+        $style=self::schema(array('color'=>$color,'background'=>$color,'align'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'font_size'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_tablet'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_mobile'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'padding'=>$size,'margin'=>$size,'radius'=>$size));
+        $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list')),
+            'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
+            'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'style'=>$style),array('kind'));
+        $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
+        return array(
+            array('wp_elementor_outline','Read the actual Elementor tree, nested container/column IDs, widget types, document hash and edit status. Paginated outline.',self::schema(array('id'=>$id,'offset'=>array('type'=>'integer','minimum'=>0),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>200)),array('id')),true),
+            array('wp_elementor_insert_widgets','Insert native widgets at an exact anchor. Drafts are edited directly; published pages get a private preview draft and separate browser approval. Existing elements and page settings must be preserved.',self::schema($insert,array('id','expected_sha256','position','widgets')),false),
+            array('wp_elementor_get_proposal','Read your Elementor live-page proposal status and review links.',self::schema(array('proposal_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$')),array('proposal_id')),true)
+        );
+    }
+    public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
+    public static function boot(){add_action('admin_menu',array(__CLASS__,'menu'));add_action('admin_post_wp_mcp_elementor_review',array(__CLASS__,'review'));add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
+    private static function page($id){
+        $p=get_post($id);
+        if(!self::available()||!$p||$p->post_type!=='page'||!in_array($p->post_status,array('draft','publish'),true)||!current_user_can('edit_post',$id)||!current_user_can('edit_pages'))throw new Exception('Editable Elementor draft or published page required.');
+        return $p;
+    }
+    private static function raw($id){
+        $raw=get_post_meta($id,'_elementor_data',true);
+        if(!is_string($raw)||$raw===''||strlen($raw)>self::MAX_BYTES)throw new Exception('Elementor layout missing or too large.');
+        return $raw;
+    }
+    private static function tree($raw){
+        $tree=json_decode($raw,true,128);if(!is_array($tree)||array_values($tree)!==$tree)throw new Exception('Invalid Elementor layout.');
+        $seen=array();self::walk($tree,$seen,0);return $tree;
+    }
+    private static function walk($nodes,&$seen,$depth){
+        if($depth>30)throw new Exception('Elementor nesting exceeds supported depth.');
+        foreach($nodes as $n){
+            if(!is_array($n)||!is_string($n['id']??null)||!preg_match('/^[a-zA-Z0-9_-]{1,64}$/D',$n['id'])||isset($seen[$n['id']])||count($seen)>=3000||!is_string($n['elType']??null))throw new Exception('Invalid or duplicate element ID.');
+            $seen[$n['id']]=true;
+            if(isset($n['elements'])){if(!is_array($n['elements'])||array_values($n['elements'])!==$n['elements'])throw new Exception('Unsupported child layout.');self::walk($n['elements'],$seen,$depth+1);}
+        }
+    }
+    private static function outline($nodes,&$rows,$parent=null,$depth=0){
+        foreach($nodes as $i=>$n){
+            $rows[]=array('id'=>$n['id'],'parent_id'=>$parent,'position'=>$i,'depth'=>$depth,'type'=>$n['elType'],'widget'=>$n['widgetType']??null,'label'=>sanitize_text_field(substr((string)($n['settings']['_title']??$n['settings']['title']??''),0,300)),'children'=>count($n['elements']??array()),'accepts_widgets'=>in_array($n['elType'],array('container','column'),true));
+            self::outline($n['elements']??array(),$rows,$n['id'],$depth+1);
+        }
+    }
+    private static function uid(&$seen){do{$id=bin2hex(random_bytes(4));}while(isset($seen[$id]));$seen[$id]=true;return $id;}
+    private static function literal($s){return str_replace(array('[',']'),array('&#91;','&#93;'),esc_html($s));}
+    private static function text($v){return str_replace(array('[',']'),array('&#91;','&#93;'),sanitize_text_field($v));}
+    private static function image($i){
+        $id=(int)($i['image_id']??0);$p=get_post($id);
+        if(!$p||$p->post_type!=='attachment'||!wp_attachment_is_image($id)||!current_user_can('read_post',$id)||($p->post_parent&&!current_user_can('read_post',$p->post_parent)))throw new Exception('Image unavailable.');
+        if(trim(get_post_meta($id,'_wp_attachment_image_alt',true))==='')throw new Exception('Set meaningful ALT via wp_update_image first.');
+        $url=wp_get_attachment_url($id);if(!$url)throw new Exception('Image URL unavailable.');
+        return array('id'=>$id,'url'=>$url);
+    }
+    private static function link($i){
+        $p=get_post((int)($i['target_id']??0));
+        if(!$p||$p->post_status!=='publish'||$p->post_password!==''||!is_post_publicly_viewable($p))throw new Exception('Published public link target required.');
+        return array('url'=>get_permalink($p),'is_external'=>'','nofollow'=>'');
+    }
+    private static function dimensions($v){return array('unit'=>'px','top'=>(string)$v,'right'=>(string)$v,'bottom'=>(string)$v,'left'=>(string)$v,'isLinked'=>true);}
+    private static function slider($v){return array('unit'=>'px','size'=>$v,'sizes'=>array());}
+    private static function widget($i,&$seen){
+        $kind=$i['kind'];$t=self::text($i['text']??'');$s=array();$type='';
+        switch($kind){
+            case 'heading':$type='heading';$s=array('title'=>$t,'header_size'=>'h'.(int)($i['level']??2));break;
+            case 'paragraph':$type='text-editor';$s=array('editor'=>'<p>'.nl2br(self::literal($i['text']??''),false).'</p>');break;
+            case 'image':$type='image';$s=array('image'=>self::image($i),'image_size'=>'large');break;
+            case 'button':$type='button';$s=array('text'=>$t,'link'=>self::link($i));break;
+            case 'spacer':$type='spacer';$s=array('space'=>self::slider((int)($i['height']??24)));break;
+            case 'divider':$type='divider';break;
+            case 'image_box':$type='image-box';$s=array('image'=>self::image($i),'title_text'=>self::text($i['title']??''),'description_text'=>$t,'image_size'=>'large');if(isset($i['target_id']))$s['link']=self::link($i);break;
+            case 'icon_list':
+                $type='icon-list';$s['icon_list']=array();
+                foreach($i['items']??array() as $v)$s['icon_list'][]=array('_id'=>self::uid($seen),'text'=>self::text($v),'selected_icon'=>array('value'=>'fas fa-check','library'=>'fa-solid'));
+                if(!$s['icon_list'])throw new Exception('Icon list needs items.');break;
+            default:throw new Exception('Unsupported widget type.');
+        }
+        $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
+        if(!$widget)throw new Exception('Widget not installed: '.$type);
+        $controls=$widget->get_controls();
+        $style=$i['style']??array();
+        $map=array('heading'=>array('color'=>'title_color','align'=>'align','typography'=>'typography'),'text-editor'=>array('color'=>'text_color','align'=>'align','typography'=>'typography'),'button'=>array('color'=>'button_text_color','background'=>'background_color','align'=>'align','typography'=>'typography','radius'=>'border_radius'),'image'=>array('align'=>'align','radius'=>'image_border_radius'),'image-box'=>array('color'=>'title_color','align'=>'text_align','typography'=>'title_typography'));
+        $m=$map[$type]??array();
+        foreach($style as $k=>$v){
+            if(in_array($k,array('padding','margin'),true)){$key='_'.$k;$val=self::dimensions($v);}
+            elseif(in_array($k,array('font_size','font_size_tablet','font_size_mobile'),true)){
+                if(empty($m['typography']))throw new Exception('Typography is not supported on '.$type);
+                $prefix=$m['typography'];$group=$prefix.'_typography';$key=$prefix.'_'.$k;$val=self::slider($v);
+                if(!isset($controls[$group]))throw new Exception('Typography control unavailable.');
+                $s[$group]='custom';
+            }else{
+                $key=$m[$k]??null;if(!$key)throw new Exception('Style '.$k.' is not supported on '.$type);
+                $val=$k==='radius'?self::dimensions($v):$v;
+            }
+            if(!isset($controls[$key]))throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
+            $s[$key]=$val;
+        }
+        return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
+    }
+    private static function wrap($widgets,$layout,&$seen){
+        if($layout==='container'){
+            $manager=\Elementor\Plugin::$instance->elements_manager;
+            if(!$manager->get_element_types('container'))throw new Exception('Containers are unavailable.');
+            return array('id'=>self::uid($seen),'elType'=>'container','settings'=>array('content_width'=>'boxed','flex_direction'=>'column'),'elements'=>$widgets,'isInner'=>false);
+        }
+        return array('id'=>self::uid($seen),'elType'=>'section','settings'=>array('layout'=>'boxed'),'isInner'=>false,'elements'=>array(array('id'=>self::uid($seen),'elType'=>'column','settings'=>array('_column_size'=>100),'isInner'=>false,'elements'=>$widgets)));
+    }
+    private static function insert(&$nodes,$anchor,$pos,$widgets,$parent_type,&$seen){
+        foreach($nodes as $index=>&$n){
+            if($n['id']===$anchor){
+                if(in_array($pos,array('inside_start','inside_end'),true)){
+                    if(!in_array($n['elType'],array('container','column'),true))throw new Exception('Target a container or column for inside insertion.');
+                    $children=$n['elements']??array();$n['elements']=$pos==='inside_start'?array_merge($widgets,$children):array_merge($children,$widgets);
+                }else{
+                    if(!in_array($parent_type,array('container','column'),true))throw new Exception('Sibling widget insertion requires a container or column parent.');
+                    array_splice($nodes,$index+($pos==='after'?1:0),0,$widgets);
+                }
+                unset($n);return true;
+            }
+            if(!empty($n['elements'])&&self::insert($n['elements'],$anchor,$pos,$widgets,$n['elType'],$seen)){unset($n);return true;}
+        }
+        unset($n);return false;
+    }
+    private static function plan($tree,$a){
+        $seen=array();self::walk($tree,$seen,0);$old_ids=$seen;$widgets=array();
+        foreach($a['widgets'] as $i)$widgets[]=self::widget($i,$seen);
+        $pos=$a['position'];
+        if(in_array($pos,array('root_start','root_end'),true)){
+            $layout=$a['root_layout']??'auto';
+            if($layout==='auto')$layout=($tree[0]['elType']??'container')==='section'?'section':'container';
+            $wrapper=self::wrap($widgets,$layout,$seen);
+            if($pos==='root_start')array_unshift($tree,$wrapper);else $tree[]=$wrapper;
+        }else{
+            if(empty($a['anchor_id'])||!self::insert($tree,$a['anchor_id'],$pos,$widgets,null,$seen))throw new Exception('Anchor not found.');
+        }
+        $encoded=wp_json_encode($tree);if(!$encoded||strlen($encoded)>self::MAX_BYTES)throw new Exception('New layout exceeds supported size.');
+        return array('tree'=>$tree,'new_ids'=>array_keys(array_diff_key($seen,$old_ids)),'widget_ids'=>array_column($widgets,'id'));
+    }
+    private static function document($id){
+        $doc=\Elementor\Plugin::$instance->documents->get($id);
+        if(!$doc||!is_callable(array($doc,'save'))||!$doc->is_editable_by_current_user())throw new Exception('Elementor document is not editable.');
+        return $doc;
+    }
+    private static function normalize($v){
+        if(is_object($v))$v=(array)$v;
+        if(!is_array($v))return $v;
+        if(array_values($v)!==$v)ksort($v);
+        foreach($v as &$x)$x=self::normalize($x);unset($x);return $v;
+    }
+    private static function without($nodes,$ids){
+        $out=array();foreach($nodes as $n){if(isset($ids[$n['id']]))continue;if(isset($n['elements']))$n['elements']=self::without($n['elements'],$ids);$out[]=$n;}return $out;
+    }
+    private static function topology($nodes){
+        $out=array();foreach($nodes as $n)$out[]=array('id'=>$n['id'],'type'=>$n['elType'],'widget'=>$n['widgetType']??null,'elements'=>self::topology($n['elements']??array()));return $out;
+    }
+    private static function save($id,$tree){
+        $doc=self::document($id);
+        if(!$doc->save(array('elements'=>$tree)))throw new Exception('Elementor refused the save.');
+        return self::raw($id);
+    }
+    private static function verified_save($id,$before,$plan,$status){
+        $old=self::tree($before);$actual=self::save($id,$plan['tree']);$saved=self::tree($actual);
+        $reduced=self::without($saved,array_fill_keys($plan['new_ids'],true));
+        if(get_post_status($id)!==$status||self::topology($saved)!==self::topology($plan['tree'])||self::normalize($reduced)!==self::normalize($old))throw new Exception('Elementor normalized or changed existing layout; verification failed.');
+        return $actual;
+    }
+    private static function locked($id,$callback){
+        $key='wp_mcp_builder_lock_'.$id;if(!add_option($key,time(),'',false))throw new Exception('Another MCP edit is active.');
+        try{
+            require_once ABSPATH.'wp-admin/includes/post.php';
+            if(wp_check_post_lock($id))throw new Exception('Page is currently open for editing by another user.');
+            return $callback();
+        }finally{delete_option($key);}
+    }
+    private static function key($id){return 'wp_mcp_elementor_proposal_'.$id;}
+    private static function load($id){
+        if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal.');
+        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
+        self::page($r['page']);return $r;
+    }
+    private static function summary($r){
+        return array('proposal_id'=>$r['id'],'page_id'=>$r['page'],'draft_id'=>$r['draft'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'widget_ids'=>$r['widget_ids'],'review_url'=>admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']),'edit_url'=>admin_url('post.php?post='.$r['draft'].'&action=elementor'),'preview_url'=>get_preview_post_link($r['draft']),'live_changed'=>$r['state']==='applied');
+    }
+    private static function make_preview($p,$plan,$raw){
+        if(!current_user_can('publish_pages')||!current_user_can('manage_options'))throw new Exception('Administrator publishing permission required for live proposals.');
+        $draft=wp_insert_post(wp_slash(array('post_type'=>'page','post_status'=>'draft','post_title'=>$p->post_title.' — MCP preview','post_author'=>get_current_user_id(),'post_content'=>$p->post_content,'post_excerpt'=>$p->post_excerpt)),true);
+        if(is_wp_error($draft))throw new Exception($draft->get_error_message());
+        try{
+            foreach(array('_elementor_page_settings','_wp_page_template','_thumbnail_id') as $key){if(metadata_exists('post',$p->ID,$key))update_post_meta($draft,$key,wp_slash(get_post_meta($p->ID,$key,true)));}
+            $doc=self::document($draft);$doc->set_is_built_with_elementor(true);
+            $preview=self::verified_save($draft,$raw,$plan,'draft');
+            $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'page'=>(int)$p->ID,'draft'=>$draft,'before'=>$raw,'preview_hash'=>hash('sha256',$preview),'after'=>$plan['tree'],'new_ids'=>$plan['new_ids'],'widget_ids'=>$plan['widget_ids'],'state'=>'pending','expires'=>time()+3600);
+            if(!add_option(self::key($id),$r,'',false))throw new Exception('Could not persist proposal.');
+            return self::summary($r);
+        }catch(Throwable $e){wp_trash_post($draft);throw $e;}
+    }
+    public static function dispatch($n,$a){
+        if($n==='wp_elementor_get_proposal')return self::summary(self::load($a['proposal_id']));
+        $p=self::page($a['id']);$id=(int)$p->ID;$raw=self::raw($id);$tree=self::tree($raw);
+        if($n==='wp_elementor_outline'){
+            $rows=array();self::outline($tree,$rows);
+            return array('id'=>$id,'status'=>$p->post_status,'layout_sha256'=>hash('sha256',$raw),'total'=>count($rows),'elements'=>array_slice($rows,$a['offset']??0,$a['limit']??100),'elementor_version'=>ELEMENTOR_VERSION);
+        }
+        if($n!=='wp_elementor_insert_widgets')throw new Exception('Unknown Elementor tool.');
+        return self::locked($id,function()use($id,$a){
+            $p=self::page($id);$raw=self::raw($id);
+            if(!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Page layout changed. Read the outline again.');
+            $plan=self::plan(self::tree($raw),$a);
+            if($p->post_status==='publish')return self::make_preview($p,$plan,$raw);
+            try{$saved=self::verified_save($id,$raw,$plan,'draft');}
+            catch(Throwable $e){
+                // Native save may already have written data; attempt restoration.
+                try{self::save($id,self::tree($raw));}catch(Throwable $restore){throw new Exception('Draft save and restoration failed; inspect Elementor revisions.');}
+                throw new Exception('Draft save rejected; restoration attempted: '.$e->getMessage());
+            }
+            return array('id'=>$id,'state'=>'draft_updated','widget_ids'=>$plan['widget_ids'],'layout_sha256'=>hash('sha256',$saved),'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'),'preview_url'=>get_preview_post_link($id));
+        });
+    }
+    public static function menu(){add_options_page('MCP Elementor Review','MCP بررسی المنتور','manage_options','wp-mcp-elementor-review',array(__CLASS__,'review_page'));}
+    public static function review_page(){
+        try{$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');if(!current_user_can('manage_options'))throw new Exception('Permission denied.');}
+        catch(Throwable $e){echo '<div class="wrap"><h1>MCP Elementor Review</h1><p>Open the review URL returned by MCP.</p></div>';return;}
+        $s=self::summary($r);echo '<div class="wrap" dir="rtl"><h1>بررسی تغییرات المنتور</h1><p>صفحه اصلی: '.esc_html(get_the_title($r['page'])).' — '.esc_html($s['state']).'</p><p><a href="'.esc_url($s['preview_url']).'" target="_blank" rel="noopener">مشاهده نسخه پیش‌نویس</a> | <a href="'.esc_url($s['edit_url']).'">باز کردن در المنتور</a></p>';
+        if(in_array($s['state'],array('pending','applied'),true)){
+            echo '<p>انتشار تنها در صورت یکسان بودن هش صفحه اصلی و پیش‌نویس انجام می‌شود. در صورت تغییر دستی پیش‌نویس، پیشنهاد جدید بسازید.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_elementor_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';wp_nonce_field('mcp_elementor_'.$r['id']);
+            if($s['state']==='pending')echo '<button class="button button-primary" name="decision" value="apply">تأیید اعمال روی صفحه اصلی</button> <button class="button" name="decision" value="deny">رد</button>';
+            else echo '<button class="button" name="decision" value="rollback">بازگردانی چیدمان پیشین</button>';
+            echo '</form>';
+        }echo '</div>';
+    }
+    public static function review(){
+        try{
+            if(!current_user_can('manage_options')||!current_user_can('publish_pages'))throw new Exception('Permission denied.');
+            $r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_elementor_'.$r['id']);
+            self::locked($r['page'],function()use($r){
+                $r=self::load($r['id']);$id=$r['page'];$p=self::page($id);if($p->post_status!=='publish')throw new Exception('Source status changed.');
+                $current=self::raw($id);$decision=$_POST['decision']??'';
+                if($r['state']==='pending'&&$r['expires']>=time()){
+                    if($decision==='deny')$r['state']='denied';
+                    elseif($decision==='apply'){
+                        if(!hash_equals(hash('sha256',$r['before']),hash('sha256',$current))||get_post_status($r['draft'])!=='draft'||!hash_equals($r['preview_hash'],hash('sha256',self::raw($r['draft']))))throw new Exception('Source or preview changed; create a new proposal.');
+                        try{$saved=self::verified_save($id,$current,array('tree'=>$r['after'],'new_ids'=>$r['new_ids']),'publish');}
+                        catch(Throwable $e){try{self::save($id,self::tree($current));}catch(Throwable $restore){throw new Exception('Save and recovery failed; inspect Elementor revisions.');}throw new Exception('Save rejected; restoration attempted.');}
+                        $r['applied_hash']=hash('sha256',$saved);$r['state']='applied';$r['expires']=time()+30*DAY_IN_SECONDS;
+                    }else throw new Exception('Invalid decision.');
+                }elseif($r['state']==='applied'&&$decision==='rollback'&&$r['expires']>=time()){
+                    if(!hash_equals($r['applied_hash'],hash('sha256',$current)))throw new Exception('Page changed since publication; manual merge required.');
+                    $saved=self::save($id,self::tree($r['before']));
+                    if(self::normalize(self::tree($saved))!==self::normalize(self::tree($r['before']))||get_post_status($id)!=='publish')throw new Exception('Restore verification failed; inspect page.');
+                    $r['state']='rolled_back';
+                }else throw new Exception('Proposal expired or already handled.');
+                update_option(self::key($r['id']),$r,false);
+            });
+            WP_MCP_Admin_Tools::log('elementor_browser_review',true);wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']));exit;
+        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+    }
+    public static function cleanup(){
+        global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_elementor_proposal_').'%'));
+        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-DAY_IN_SECONDS)delete_option($k);}
+    }
+}
