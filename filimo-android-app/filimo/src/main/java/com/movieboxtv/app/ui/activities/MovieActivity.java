@@ -803,6 +803,10 @@ public class MovieActivity extends AppCompatActivity {
     }
 
     public void playSource(int position) {
+        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(this, () -> playSourceAllowed(position));
+    }
+
+    private void playSourceAllowed(int position) {
         addView();
 
         if (poster.getSources().get(position).getType().equals("youtube")) {
@@ -836,6 +840,10 @@ public class MovieActivity extends AppCompatActivity {
     }
 
     public void playSource2(int position) {
+        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(this, () -> playSource2Allowed(position));
+    }
+
+    private void playSource2Allowed(int position) {
         addView();
 
         if (poster.getSources().get(position).getType().equals("youtube")) {
@@ -865,6 +873,10 @@ public class MovieActivity extends AppCompatActivity {
     }
 
     public void playSource3(int position) {
+        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(this, () -> playSource3Allowed(position));
+    }
+
+    private void playSource3Allowed(int position) {
         addView();
 
         if (poster.getSources().get(position).getType().equals("youtube")) {
@@ -909,6 +921,10 @@ public class MovieActivity extends AppCompatActivity {
     }
 
     public void playTrailer() {
+        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(this, () -> playTrailerAllowed());
+    }
+
+    private void playTrailerAllowed() {
         if (poster.getTrailer().getType().equals("youtube")) {
             Intent intent = new Intent(MovieActivity.this, YoutubeActivity.class);
             intent.putExtra("url", poster.getTrailer().getUrl());
