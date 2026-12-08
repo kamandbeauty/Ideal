@@ -10,8 +10,7 @@ define('WP_MCP_OAUTH_REDIRECT_URI','https://client.example.test/callback');
 $store=new ReflectionMethod('WP_MCP_OAuth','store');$store->setAccessible(true);
 $verifier=str_repeat('g',64);
 $challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
-function granular_grant($scopes){
-    global $store,$admin,$challenge,$verifier;
+function granular_grant($scopes,$store,$admin,$challenge,$verifier){
     $code=$store->invoke(null,'code',$admin->ID,array('challenge'=>$challenge,'scopes'=>$scopes,'resource'=>WP_MCP_OAuth::resource(),'client_id'=>WP_MCP_OAUTH_CLIENT_ID,'redirect_uri'=>WP_MCP_OAUTH_REDIRECT_URI),300);
     $r=new WP_REST_Request('POST','/wp-mcp/v1/oauth-token');
     $r->set_body_params(array('grant_type'=>'authorization_code','client_id'=>WP_MCP_OAUTH_CLIENT_ID,'redirect_uri'=>WP_MCP_OAUTH_REDIRECT_URI,'resource'=>WP_MCP_OAuth::resource(),'code'=>$code,'code_verifier'=>$verifier));
@@ -24,7 +23,7 @@ function granular_call($name,$args,$token=null){
     $r->set_body(wp_json_encode(array('jsonrpc'=>'2.0','id'=>1,'method'=>'tools/call','params'=>array('name'=>$name,'arguments'=>(object)$args))));
     return rest_do_request($r);
 }
-$legacy=granular_grant(array('wp:read','wp:write'))->get_data();
+$legacy=granular_grant(array('wp:read','wp:write'),$store,$admin,$challenge,$verifier)->get_data();
 granular_assert(!empty($legacy['access_token']),'Legacy token fixture issued');
 define('WP_MCP_GRANULAR_OAUTH',true);
 granular_assert(!WP_MCP_OAuth::identity('Bearer '.$legacy['access_token']),'Strict mode rejects preexisting broad token');
@@ -34,7 +33,7 @@ $tools=array_column(WordPress_MCP_Bridge::registered_tools(),null,'name');
 granular_assert($tools['wp_create_content']['securitySchemes'][0]['scopes']===array('wp:tool:wp_create_content'),'Tool metadata matches runtime scope');
 $parse=new ReflectionMethod('WP_MCP_OAuth','scopes');$parse->setAccessible(true);
 granular_assert($parse->invoke(null,'wp:write')===false&&$parse->invoke(null,'wp:tool:nonexistent')===false,'Broad and unknown scopes rejected');
-$res=granular_grant(array('wp:tool:wp_site_info','wp:tool:wp_queue_article_schedule'));
+$res=granular_grant(array('wp:tool:wp_site_info','wp:tool:wp_queue_article_schedule'),$store,$admin,$challenge,$verifier);
 $tokens=$res->get_data();
 granular_assert($res->get_status()===200&&!empty($tokens['access_token']),'Exact OAuth scopes issued via PKCE');
 $token=$tokens['access_token'];
