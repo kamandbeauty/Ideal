@@ -25,7 +25,7 @@ public final class PlaybackRegion {
     public enum State { ALLOWED, BLOCKED, UNKNOWN }
     public interface Result { void accept(State state); }
 
-    public static boolean vpnActive(Context context) {
+    private static boolean vpnActive(Context context) {
         try {
             ConnectivityManager cm = (ConnectivityManager) context.getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) return false;
@@ -43,10 +43,6 @@ public final class PlaybackRegion {
     }
 
     public static void check(Activity activity, Result result) {
-        if (vpnActive(activity)) {
-            result.accept(State.BLOCKED);
-            return;
-        }
         Request request = new Request.Builder().url(BuildConfig.VOD_REGION_URL)
                 .header("Cache-Control", "no-cache, no-store").get().build();
         CLIENT.newCall(request).enqueue(new Callback() {
@@ -65,7 +61,7 @@ public final class PlaybackRegion {
             private void deliver(State state) {
                 activity.runOnUiThread(() -> {
                     if (!activity.isFinishing() && !activity.isDestroyed())
-                        result.accept(vpnActive(activity) ? State.BLOCKED : state);
+                        result.accept(state);
                 });
             }
         });
@@ -83,14 +79,23 @@ public final class PlaybackRegion {
     }
 
     public static void atStartup(Activity activity, Runnable proceed) {
+        if (vpnActive(activity)) {
+            showStartupWarning(activity, State.BLOCKED, proceed);
+            return;
+        }
         check(activity, state -> {
             if (activity.isFinishing() || activity.isDestroyed()) return;
             if (state == State.ALLOWED) { proceed.run(); return; }
-            new AlertDialog.Builder(activity).setTitle("اتصال اینترنت")
-                    .setMessage(state == State.BLOCKED ? MESSAGE : UNAVAILABLE)
-                    .setCancelable(false)
-                    .setPositiveButton("بررسی مجدد", (d,w) -> atStartup(activity, proceed))
-                    .setNegativeButton("ادامه بدون امکان پخش", (d,w) -> proceed.run()).show();
+            showStartupWarning(activity, state, proceed);
         });
+    }
+
+    private static void showStartupWarning(Activity activity, State state, Runnable proceed) {
+        if (activity.isFinishing() || activity.isDestroyed()) return;
+        new AlertDialog.Builder(activity).setTitle("اتصال اینترنت")
+                .setMessage(state == State.BLOCKED ? MESSAGE : UNAVAILABLE)
+                .setCancelable(false)
+                .setPositiveButton("بررسی مجدد", (d,w) -> atStartup(activity, proceed))
+                .setNegativeButton("ادامه", (d,w) -> proceed.run()).show();
     }
 }
