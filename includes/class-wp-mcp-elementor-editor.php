@@ -102,7 +102,19 @@ final class WP_MCP_Elementor_Editor {
                 $key=$m[$k]??null;if(!$key)throw new Exception('Style '.$k.' is not supported on '.$type);
                 $val=$k==='radius'?self::dimensions($v):$v;
             }
-            if(!$widget->get_controls($key))throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
+            $registered=$widget->get_controls($key);
+            // New responsive control mode registers the base control once.
+            // Device suffixes remain the documented serialized settings format.
+            if(!$registered&&preg_match('/_(mobile|tablet)$/D',$key,$device)){
+                $base=substr($key,0,-strlen($device[0]));
+                $control=$widget->get_controls($base);
+                $devices=\Elementor\Plugin::$instance->breakpoints->get_active_devices_list();
+                if(is_array($control)&&array_key_exists('responsive',$control)&&in_array($device[1],$devices,true)){
+                    $allowed=$control['responsive']['devices']??null;
+                    if(!$allowed||in_array($device[1],$allowed,true))$registered=$control;
+                }
+            }
+            if(!$registered)throw new Exception('Control '.$key.' unavailable in installed Elementor version.');
             $s[$key]=$val;
         }
         return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
