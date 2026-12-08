@@ -305,36 +305,86 @@ public class CustomPlayerFragment extends Fragment {
 
     }
 
-    public void setSubtitleView(){
-        int textColor =Color.WHITE;
-        int backrgoundColor =Color.BLACK;
-        int textSiz = 10;
-        if (pref.getInt("subtitle_text_color") != 0){
-            textColor = pref.getInt("subtitle_text_color");
-        }
-        if (pref.getInt("subtitle_background_color") != 0){
-            backrgoundColor = pref.getInt("subtitle_background_color");
-        }
-        if (pref.getInt("subtitle_text_size") != 0){
-            textSiz = pref.getInt("subtitle_text_size");
-        }else{
-            pref.setInt("subtitle_text_size",textSiz);
-        }
-        if (pref.getString("subtitle_enabled").equals("TRUE")) {
-            switch_button_dialog_subtitle.setChecked(true);
-            text_view_dialog_subtitles_on_off.setText(getActivity().getResources().getString(R.string.on));
-        }else{
-            switch_button_dialog_subtitle.setChecked(false);
-            text_view_dialog_subtitles_on_off.setText(getActivity().getResources().getString(R.string.off));
-        }
-        mSimpleExoPlayerView.getSubtitleView().setApplyEmbeddedStyles(false);
-        mSimpleExoPlayerView.getSubtitleView().setApplyEmbeddedFontSizes(false);
-        mSimpleExoPlayerView.getSubtitleView().setStyle(new CaptionStyleCompat(textColor,Color.TRANSPARENT,backrgoundColor, CaptionStyleCompat.EDGE_TYPE_OUTLINE,Color.BLACK,null));
-        mSimpleExoPlayerView.getSubtitleView().setFixedTextSize(TypedValue.COMPLEX_UNIT_PT, textSiz);
-        relative_layout_dialog_source_background_color_picker.setBackgroundColor(backrgoundColor);
-        relative_layout_dialog_source_text_color_picker.setBackgroundColor(textColor);
-        text_view_dialog_source_size_text.setText("اندازه متن "+textSiz+" pt");
+    private android.content.SharedPreferences subtitleAppearance() {
+        return requireContext().getSharedPreferences("filmaro_subtitle_appearance", Context.MODE_PRIVATE);
     }
+
+    public void setSubtitleView() {
+        if (!isAdded() || mSimpleExoPlayerView == null || mSimpleExoPlayerView.getSubtitleView() == null) return;
+        android.content.SharedPreferences appearance = subtitleAppearance();
+        int textColor = appearance.getInt("foreground", Color.WHITE);
+        int background = appearance.getInt("background", 0x66000000);
+        int size = Math.max(12, Math.min(48, appearance.getInt("size", 18)));
+        int font = appearance.getInt("font", 0);
+        int style = Math.max(0, Math.min(3, appearance.getInt("style", 1)));
+        int[] edges = {CaptionStyleCompat.EDGE_TYPE_NONE, CaptionStyleCompat.EDGE_TYPE_OUTLINE,
+                CaptionStyleCompat.EDGE_TYPE_DROP_SHADOW, CaptionStyleCompat.EDGE_TYPE_RAISED};
+        android.graphics.Typeface face = android.graphics.Typeface.DEFAULT;
+        if (font == 1) face = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.yekan);
+        if (font == 2) face = androidx.core.content.res.ResourcesCompat.getFont(requireContext(), R.font.sans);
+        if (font == 3) face = android.graphics.Typeface.DEFAULT_BOLD;
+        com.google.android.exoplayer2.ui.SubtitleView captions = mSimpleExoPlayerView.getSubtitleView();
+        captions.setApplyEmbeddedStyles(false);
+        captions.setApplyEmbeddedFontSizes(false);
+        captions.setStyle(new CaptionStyleCompat(textColor, background, Color.TRANSPARENT, edges[style], Color.BLACK, face));
+        captions.setFixedTextSize(TypedValue.COMPLEX_UNIT_SP, size);
+        captions.setBottomPaddingFraction(Math.max(0.02f, Math.min(0.65f, appearance.getFloat("position", 0.08f))));
+        captions.setVisibility("TRUE".equals(pref.getString("subtitle_enabled")) ? View.VISIBLE : View.INVISIBLE);
+        relative_layout_dialog_source_background_color_picker.setBackgroundColor(background);
+        relative_layout_dialog_source_text_color_picker.setBackgroundColor(textColor);
+        text_view_dialog_source_size_text.setText("اندازه " + size + " sp");
+    }
+
+    private void setSubtitleAppearanceChoice(String key, String title, String[] choices, int fallback) {
+        android.content.SharedPreferences settings = subtitleAppearance();
+        int current = Math.max(0, Math.min(choices.length - 1, settings.getInt(key, fallback)));
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext()).setTitle(title)
+                .setSingleChoiceItems(choices, current, (dialog, index) -> {
+                    settings.edit().putInt(key, index).apply();
+                    setSubtitleView();
+                    dialog.dismiss();
+                }).setNegativeButton("بستن", null).show();
+    }
+
+    private void changeSubtitlePosition(float change) {
+        android.content.SharedPreferences settings = subtitleAppearance();
+        float value = Math.max(0.02f, Math.min(0.65f, settings.getFloat("position", 0.08f) + change));
+        settings.edit().putFloat("position", value).apply();
+        setSubtitleView();
+    }
+
+    private void showSubtitleSync() {
+        if (mCustomPlayerViewModel == null || !mCustomPlayerViewModel.hasExternalSubtitle()) {
+            android.widget.Toast.makeText(requireContext(), "همگام‌سازی زمانی برای زیرنویس خارجی در دسترس است.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        final int[] pending = {(int) mCustomPlayerViewModel.getSubtitleOffsetMs()};
+        android.widget.LinearLayout content = new android.widget.LinearLayout(requireContext());
+        content.setOrientation(android.widget.LinearLayout.VERTICAL);
+        int pad = (int) (20 * getResources().getDisplayMetrics().density);
+        content.setPadding(pad, pad, pad, pad);
+        TextView value = new TextView(requireContext());
+        value.setGravity(android.view.Gravity.CENTER);
+        android.widget.SeekBar bar = new android.widget.SeekBar(requireContext());
+        bar.setMax(120);
+        bar.setProgress((pending[0] + 30000) / 500);
+        value.setText(String.format(java.util.Locale.US, "%+.1f s", pending[0] / 1000f));
+        content.addView(value);
+        content.addView(bar);
+        bar.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+            public void onProgressChanged(android.widget.SeekBar seek, int progress, boolean fromUser) {
+                pending[0] = progress * 500 - 30000;
+                value.setText(String.format(java.util.Locale.US, "%+.1f s", pending[0] / 1000f));
+            }
+            public void onStartTrackingTouch(android.widget.SeekBar seek) {}
+            public void onStopTrackingTouch(android.widget.SeekBar seek) {}
+        });
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext()).setTitle("همگام‌سازی زیرنویس (مثبت = دیرتر)")
+                .setView(content).setPositiveButton("اعمال", (dialog, which) -> mCustomPlayerViewModel.setSubtitleOffsetMs(pending[0]))
+                .setNeutralButton("صفر", (dialog, which) -> mCustomPlayerViewModel.setSubtitleOffsetMs(0))
+                .setNegativeButton("لغو", null).show();
+    }
+
     private void initView(FragmentPlayerBinding binding) {
         mCustomPlayerViewModel = new CustomPlayerViewModel(getActivity());
 
@@ -364,6 +414,16 @@ public class CustomPlayerFragment extends Fragment {
         mCustomPlayerViewModel.setPayerPausePlay(payer_pause_play);
         binding.setPlayerVm(mCustomPlayerViewModel);
         mSimpleExoPlayerView = binding.videoView;
+        switch_button_dialog_subtitle.setChecked("TRUE".equals(pref.getString("subtitle_enabled")));
+        text_view_dialog_subtitles_on_off.setText(switch_button_dialog_subtitle.isChecked() ? R.string.on : R.string.off);
+        android.view.View panel = view.findViewById(R.id.subtitle_panel);
+        if (panel != null) {
+            android.util.DisplayMetrics metrics = getResources().getDisplayMetrics();
+            android.view.ViewGroup.LayoutParams lp = panel.getLayoutParams();
+            lp.width = Math.min((int)(380 * metrics.density), (int)(metrics.widthPixels * (metrics.widthPixels > metrics.heightPixels ? 0.48f : 0.92f)));
+            panel.setLayoutParams(lp);
+        }
+        image_view_exo_player_subtitles.setVisibility(View.VISIBLE);
         setSubtitleView();
         mSimpleExoPlayerView.setShutterBackgroundColor(Color.TRANSPARENT);
         if (isLive) {
@@ -472,8 +532,10 @@ public class CustomPlayerFragment extends Fragment {
 
 
     private void loadSubtitles() {
-        if (videoKind==null)
+        if (videoKind == null || videoId == null || videoId <= 0) {
+            progress_bar_comment_dialog_subtitles.setVisibility(View.GONE);
             return;
+        }
         text_view_exo_player_loading_subtitles.setVisibility(View.VISIBLE);
         Retrofit retrofit = apiClient.getClient();
         apiRest service = retrofit.create(apiRest.class);
@@ -487,41 +549,51 @@ public class CustomPlayerFragment extends Fragment {
         call.enqueue(new Callback<List<Language>>() {
             @Override
             public void onResponse(Call<List<Language>> call, Response<List<Language>> response) {
+                if (!isAdded() || getView() == null) return;
                 text_view_exo_player_loading_subtitles.setVisibility(View.GONE);
-                if (response.isSuccessful()){
+                if (response.isSuccessful() && response.body() != null){
                     if (response.body().size()>0) {
                         image_view_exo_player_subtitles.setVisibility(View.VISIBLE);
                         languages.clear();
+                        subtitlesForCast.clear();
+                        subtitles.clear();
                         for (int i = 0; i < response.body().size(); i++){
+                            if (response.body().get(i) == null || response.body().get(i).getSubtitles() == null) continue;
                             languages.add(response.body().get(i));
-                            for (int l = 0; l < languages.get(i).getSubtitles().size(); l++) {
-                                Subtitle subtitletocast =  languages.get(i).getSubtitles().get(l);
-                                subtitletocast.setLanguage(languages.get(i).getLanguage());
+                            for (int l = 0; l < languages.get(languages.size()-1).getSubtitles().size(); l++) {
+                                Subtitle subtitletocast =  languages.get(languages.size()-1).getSubtitles().get(l);
+                                subtitletocast.setLanguage(languages.get(languages.size()-1).getLanguage());
                                 subtitlesForCast.add(subtitletocast);
                             }
                             if (selectedLanguage == -1){
                                 if (i == 0){
-                                    languages.get(i).setSelected(true);
+                                    languages.get(languages.size()-1).setSelected(true);
                                     subtitles.clear();
-                                    for (int j = 0; j <  languages.get(i).getSubtitles().size(); j++) {
-                                        subtitles.add(languages.get(i).getSubtitles().get(j));
+                                    for (int j = 0; j <  languages.get(languages.size()-1).getSubtitles().size(); j++) {
+                                        subtitles.add(languages.get(languages.size()-1).getSubtitles().get(j));
                                     }
                                     subtitleAdapter.notifyDataSetChanged();
                                 }else{
-                                    languages.get(i).setSelected(false);
+                                    languages.get(languages.size()-1).setSelected(false);
                                 }
                             }else{
-                                if (languages.get(i).getId() == selectedLanguage ){
-                                    languages.get(i).setSelected(true);
+                                if (java.util.Objects.equals(languages.get(languages.size()-1).getId(), selectedLanguage) ){
+                                    languages.get(languages.size()-1).setSelected(true);
                                     subtitles.clear();
-                                    for (int j = 0; j <  languages.get(i).getSubtitles().size(); j++) {
-                                        subtitles.add(languages.get(i).getSubtitles().get(j));
+                                    for (int j = 0; j <  languages.get(languages.size()-1).getSubtitles().size(); j++) {
+                                        subtitles.add(languages.get(languages.size()-1).getSubtitles().get(j));
                                     }
                                     subtitleAdapter.notifyDataSetChanged();
                                 }else{
-                                    languages.get(i).setSelected(false);
+                                    languages.get(languages.size()-1).setSelected(false);
                                 }
                             }
+                        }
+                        if (subtitles.isEmpty() && !languages.isEmpty()) {
+                            languages.get(0).setSelected(true);
+                            selectedLanguage = languages.get(0).getId();
+                            subtitles.addAll(languages.get(0).getSubtitles());
+                            subtitleAdapter.notifyDataSetChanged();
                         }
                         languageAdapter.notifyDataSetChanged();
                         SelectCurrentSubtitle();
@@ -540,6 +612,7 @@ public class CustomPlayerFragment extends Fragment {
 
             @Override
             public void onFailure(Call<List<Language>> call, Throwable t) {
+                if (!isAdded() || getView() == null) return;
                 text_view_exo_player_loading_subtitles.setVisibility(View.GONE);
                 recycler_view_comment_dialog_languages.setVisibility(View.GONE);
                 progress_bar_comment_dialog_subtitles.setVisibility(View.GONE);
@@ -626,10 +699,8 @@ public class CustomPlayerFragment extends Fragment {
             }
         });
         this.image_view_dialog_source_plus.setOnClickListener(v->{
-            if (pref.getInt("subtitle_text_size")<48) {
-                pref.setInt("subtitle_text_size", pref.getInt("subtitle_text_size") + 1);
-                setSubtitleView();
-            }
+            subtitleAppearance().edit().putInt("size", Math.min(48, subtitleAppearance().getInt("size", 18) + 1)).apply();
+            setSubtitleView();
         });
         this.image_view_exo_player_forward_10.setOnClickListener(v -> {
             if ((mCustomPlayerViewModel.mExoPlayer.getCurrentPosition() + 10000 ) > mCustomPlayerViewModel.mExoPlayer.getDuration() ) {
@@ -646,10 +717,8 @@ public class CustomPlayerFragment extends Fragment {
             }
         });
         this.image_view_dialog_source_less.setOnClickListener(v->{
-            if (pref.getInt("subtitle_text_size")>4) {
-                pref.setInt("subtitle_text_size", pref.getInt("subtitle_text_size") - 1);
-                setSubtitleView();
-            }
+            subtitleAppearance().edit().putInt("size", Math.max(12, subtitleAppearance().getInt("size", 18) - 1)).apply();
+            setSubtitleView();
         });
         this.relative_layout_dialog_source_text_color_picker.setOnClickListener(new View.OnClickListener() {
             @Override
@@ -667,7 +736,7 @@ public class CustomPlayerFragment extends Fragment {
                             @Override
                             public void onColorPicked(int color) {
                                 v.setBackgroundColor(color);
-                                pref.setInt("subtitle_text_color",color);
+                                subtitleAppearance().edit().putInt("foreground", color).apply();
                                 setSubtitleView();
                             }
                         });
@@ -691,23 +760,46 @@ public class CustomPlayerFragment extends Fragment {
                             @Override
                             public void onColorPicked(int color) {
                                 v.setBackgroundColor(color);
-                                pref.setInt("subtitle_background_color",color);
+                                subtitleAppearance().edit().putInt("background", color).apply();
                                 setSubtitleView();
                             }
                         });
             }
         });
         this.switch_button_dialog_subtitle.setOnCheckedChangeListener((buttonView, isChecked) -> {
-            if (isChecked){
-                pref.setString("subtitle_enabled","TRUE");
-                text_view_dialog_subtitles_on_off.setText(getActivity().getResources().getString(R.string.on));
-                getCurrentSubtitle();
-            }else{
-                pref.setString("subtitle_enabled","FALSE");
-                text_view_dialog_subtitles_on_off.setText(getActivity().getResources().getString(R.string.off));
-                mCustomPlayerViewModel.preparePlayer(null,mCustomPlayerViewModel.mExoPlayer.getCurrentPosition()-1000);
-            }
-            relative_layout_subtitles_dialog.setVisibility(View.GONE);
+            pref.setString("subtitle_enabled", isChecked ? "TRUE" : "FALSE");
+            text_view_dialog_subtitles_on_off.setText(isChecked ? R.string.on : R.string.off);
+            if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.setSubtitleEnabled(isChecked);
+            setSubtitleView();
+        });
+        view.findViewById(R.id.subtitle_stream_tracks).setOnClickListener(v -> {
+            mCustomPlayerViewModel.showTextTracks(() -> {
+                pref.setString("subtitle_enabled", "TRUE");
+                // Do not trigger the switch listener, which would clear the chosen track override.
+                switch_button_dialog_subtitle.setOnCheckedChangeListener(null);
+                switch_button_dialog_subtitle.setChecked(true);
+                switch_button_dialog_subtitle.setOnCheckedChangeListener((buttonView, checked) -> {
+                    pref.setString("subtitle_enabled", checked ? "TRUE" : "FALSE");
+                    text_view_dialog_subtitles_on_off.setText(checked ? R.string.on : R.string.off);
+                    mCustomPlayerViewModel.setSubtitleEnabled(checked);
+                    setSubtitleView();
+                });
+                text_view_dialog_subtitles_on_off.setText(R.string.on);
+                setSubtitleView();
+            });
+        });
+        view.findViewById(R.id.subtitle_position_up).setOnClickListener(v -> changeSubtitlePosition(0.04f));
+        view.findViewById(R.id.subtitle_position_down).setOnClickListener(v -> changeSubtitlePosition(-0.04f));
+        view.findViewById(R.id.subtitle_position_reset).setOnClickListener(v -> {
+            subtitleAppearance().edit().remove("position").apply(); setSubtitleView();
+        });
+        view.findViewById(R.id.subtitle_font).setOnClickListener(v -> setSubtitleAppearanceChoice("font", "قلم زیرنویس",
+                new String[]{"پیش‌فرض دستگاه", "یکان", "سنس", "ضخیم"}, 0));
+        view.findViewById(R.id.subtitle_style).setOnClickListener(v -> setSubtitleAppearanceChoice("style", "سبک زیرنویس",
+                new String[]{"ساده", "دورخط", "سایه", "برجسته"}, 1));
+        view.findViewById(R.id.subtitle_sync).setOnClickListener(v -> showSubtitleSync());
+        view.findViewById(R.id.subtitle_reset).setOnClickListener(v -> {
+            subtitleAppearance().edit().clear().apply(); setSubtitleView();
         });
         this.image_view_exo_player_rotation.setOnClickListener(v->{
             if (isLandscape){
@@ -718,70 +810,23 @@ public class CustomPlayerFragment extends Fragment {
                 isLandscape = true;
             }
         });
-        this.image_view_exo_player_subtitles.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mCustomPlayerViewModel.pause();
-                if (relative_layout_subtitles_dialog.getVisibility() ==  View.VISIBLE)
-                    relative_layout_subtitles_dialog.setVisibility(View.GONE);
-                else
-                    relative_layout_subtitles_dialog.setVisibility(View.VISIBLE);
-            }
+        this.image_view_exo_player_subtitles.setOnClickListener(v -> {
+            relative_layout_subtitles_dialog.setVisibility(relative_layout_subtitles_dialog.getVisibility() == View.VISIBLE ? View.GONE : View.VISIBLE);
         });
-        this.image_view_exo_player_subtitles.setOnClickListener(new View.OnClickListener() {
-            @Override
-            public void onClick(View v) {
-                mCustomPlayerViewModel.pause();
-                if (relative_layout_subtitles_dialog.getVisibility() ==  View.VISIBLE)
-                    relative_layout_subtitles_dialog.setVisibility(View.GONE);
-                else
-                    relative_layout_subtitles_dialog.setVisibility(View.VISIBLE);
-
-                //mCustomPlayerViewModel.preparePlayer("https://commondatastorage.googleapis.com/gtv-videos-bucket/CastVideos/tracks/GoogleIO-2014-CastingToTheFuture2-en.vtt");
-            }
-        });
-        this.image_view_dialog_source_close.setOnClickListener(v->{
-            mCustomPlayerViewModel.play();
-            if (relative_layout_subtitles_dialog.getVisibility() ==  View.VISIBLE)
-                relative_layout_subtitles_dialog.setVisibility(View.GONE);
-            else
-                relative_layout_subtitles_dialog.setVisibility(View.VISIBLE);
-        });
+        this.image_view_dialog_source_close.setOnClickListener(v -> relative_layout_subtitles_dialog.setVisibility(View.GONE));
     }
 
     private void getCurrentSubtitle() {
-        if (subtitles.size()>0){
-            Subtitle currentSubtitle = subtitles.get(0);
-            subtitles.get(0).setSelected(true);
-            for (int i = 0; i < subtitles.size(); i++) {
-                if(subtitles.get(i).getSelected()!=null) {
-                    if (subtitles.get(i).getSelected() == true) {
-                        currentSubtitle = subtitles.get(i);
-                    }
-                }
-            }
-            subtitleAdapter.notifyDataSetChanged();
-            mCustomPlayerViewModel.preparePlayer(currentSubtitle,mCustomPlayerViewModel.mExoPlayer.getCurrentPosition()-1000);
-        }else{
-            mCustomPlayerViewModel.preparePlayer(null,mCustomPlayerViewModel.mExoPlayer.getCurrentPosition()-1000);
-        }
+        if (mCustomPlayerViewModel == null || mCustomPlayerViewModel.getExoPlayer() == null || subtitles.isEmpty()) return;
+        Subtitle selected = subtitles.get(0);
+        for (Subtitle item : subtitles) if (Boolean.TRUE.equals(item.getSelected())) { selected = item; break; }
+        for (Subtitle item : subtitles) item.setSelected(item == selected);
+        subtitleAdapter.notifyDataSetChanged();
+        mCustomPlayerViewModel.selectExternalSubtitle(selected);
     }
+
     private void SelectCurrentSubtitle() {
-        if (pref.getString("subtitle_enabled").equals("TRUE")) {
-            if (subtitles.size() > 0) {
-                Subtitle currentSubtitle = subtitles.get(0);
-                subtitles.get(0).setSelected(true);
-                for (int i = 0; i < subtitles.size(); i++) {
-                    if (subtitles.get(i).getSelected() != null) {
-                        if (subtitles.get(i).getSelected() == true) {
-                            currentSubtitle = subtitles.get(i);
-                        }
-                    }
-                }
-                subtitleAdapter.notifyDataSetChanged();
-                mCustomPlayerViewModel.preparePlayer(currentSubtitle, mCustomPlayerViewModel.mExoPlayer.getCurrentPosition() - 1000);
-            }
-        }
+        if ("TRUE".equals(pref.getString("subtitle_enabled"))) getCurrentSubtitle();
     }
 
     @Override
@@ -789,6 +834,8 @@ public class CustomPlayerFragment extends Fragment {
         super.onActivityCreated(savedInstanceState);
         mCustomPlayerViewModel.setPlaybackEndedListener(this::showNextEpisodeCountdown);
         mCustomPlayerViewModel.onStart(mSimpleExoPlayerView, getUrlExtra());
+        mCustomPlayerViewModel.setSubtitleEnabled("TRUE".equals(pref.getString("subtitle_enabled")));
+        SelectCurrentSubtitle();
         if (!done)
             setUpMediaRouteButton();
     }
@@ -916,7 +963,7 @@ public class CustomPlayerFragment extends Fragment {
             }
             /*if ( selectedLanguage == languages.get(position).getId()){
                 for (int i = 0; i <languages.size(); i++) {
-                    languages.get(i).setSelected(false);
+                    languages.get(languages.size()-1).setSelected(false);
                 }
                 languages.get(position).setSelected(true);
                 subtitles.clear();
@@ -935,7 +982,7 @@ public class CustomPlayerFragment extends Fragment {
             }
             holder.linear_layout_item_language.setOnClickListener(v->{
                 for (int i = 0; i <languages.size(); i++) {
-                    languages.get(i).setSelected(false);
+                    languages.get(languages.size()-1).setSelected(false);
                 }
                 languages.get(position).setSelected(true);
                 notifyDataSetChanged();
@@ -991,8 +1038,10 @@ public class CustomPlayerFragment extends Fragment {
                 for (int i = 0; i <subtitles.size(); i++) {
                     subtitles.get(i).setSelected(false);
                 }
-                mCustomPlayerViewModel.preparePlayer(subtitles.get(position),mCustomPlayerViewModel.mExoPlayer.getCurrentPosition()-1000);
-                relative_layout_subtitles_dialog.setVisibility(View.GONE);
+                switch_button_dialog_subtitle.setChecked(true);
+                pref.setString("subtitle_enabled", "TRUE");
+                mCustomPlayerViewModel.selectExternalSubtitle(subtitles.get(position));
+                setSubtitleView();
                 subtitles.get(position).setSelected(true);
                 pref.setInt("subtitle_default_language",selectedLanguage);
                 notifyDataSetChanged();
