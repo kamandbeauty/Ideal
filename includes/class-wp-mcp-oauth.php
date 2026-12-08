@@ -78,6 +78,13 @@ final class WP_MCP_OAuth {
     }
     public static function discovery() {
         $path = wp_parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
+        $resource_path = wp_parse_url(self::resource(), PHP_URL_PATH);
+        $protected_paths = array('/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource'.$resource_path);
+        if (in_array($path,$protected_paths,true)) {
+            if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
+            if ($_SERVER['REQUEST_METHOD'] !== 'GET') { status_header(405); exit; }
+            wp_send_json(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>array(self::READ,self::WRITE),'bearer_methods_supported'=>array('header')));
+        }
         if ($path !== '/.well-known/oauth-authorization-server') return;
         if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
         if ($_SERVER['REQUEST_METHOD'] !== 'GET') { status_header(405); exit; }
