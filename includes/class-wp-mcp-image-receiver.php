@@ -14,9 +14,9 @@ final class WP_MCP_Image_Receiver {
         $h=(string)$r->get_header('authorization');
         if(stripos($h,'Bearer')===0){
             $identity=WP_MCP_OAuth::identity($h);
-            if(!$identity||!in_array(WP_MCP_OAuth::WRITE,$identity['scopes'],true))return new WP_Error('mcp_auth','Valid write token required.',array('status'=>401));
+            if(!$identity||!in_array(WP_MCP_OAuth::tool_scope('wp_upload_image',false),$identity['scopes'],true))return new WP_Error('mcp_auth','Valid write token required.',array('status'=>401));
             $uid=(int)$identity['uid'];
-        }elseif(stripos($h,'Basic ')===0&&is_user_logged_in()){
+        }elseif(!WP_MCP_OAuth::granular()&&stripos($h,'Basic ')===0&&is_user_logged_in()){
             $uid=get_current_user_id();
         }else{
             return new WP_Error('mcp_auth','Authenticated write client required.',array('status'=>401));

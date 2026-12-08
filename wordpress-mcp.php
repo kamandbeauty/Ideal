@@ -104,7 +104,7 @@ final class WordPress_MCP_Bridge {
         $scope = null;
         foreach (self::tools() as $tool) {
             if ($tool['name'] === $name) {
-                $scope = $tool['annotations']['readOnlyHint'] ? WP_MCP_OAuth::READ : WP_MCP_OAuth::WRITE;
+                $scope = WP_MCP_OAuth::tool_scope($name,$tool['annotations']['readOnlyHint']);
                 break;
             }
         }
@@ -118,7 +118,7 @@ final class WordPress_MCP_Bridge {
                 $prior=get_current_user_id();$old=self::$delegation;
                 try{
                     wp_set_current_user($identity['uid']);
-                    self::$delegation=WP_MCP_OAuth::job_authority($identity);
+                    self::$delegation=WP_MCP_OAuth::job_authority($identity,$name);
                     $response=self::call_tool($id,$params);
                     $response->header('Cache-Control','no-store');
                     return $response;
@@ -126,7 +126,7 @@ final class WordPress_MCP_Bridge {
             }
             $error = $identity ? 'insufficient_scope' : 'invalid_token';
             if (WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>$error),$identity ? 403 : 401,array('WWW-Authenticate'=>WP_MCP_OAuth::challenge($scope,$error),'Cache-Control'=>'no-store'));
-        } elseif (is_user_logged_in()) {
+        } elseif (is_user_logged_in() && !WP_MCP_OAuth::granular()) {
             $admit=WP_MCP_Security_Policy::admit(get_current_user_id(),$name);
             if(is_wp_error($admit))return $admit;
             $response = self::call_tool($id,$params);
@@ -234,7 +234,7 @@ final class WordPress_MCP_Bridge {
         if (empty($schema['properties'])) unset($schema['properties']);
         $tool = array('name' => $name, 'description' => $description, 'inputSchema' => $schema, 'annotations' => $annotations);
         if (WP_MCP_OAuth::enabled()) {
-            $schemes = array(array('type'=>'oauth2','scopes'=>array($read_only ? WP_MCP_OAuth::READ : WP_MCP_OAuth::WRITE)));
+            $schemes = array(array('type'=>'oauth2','scopes'=>array(WP_MCP_OAuth::tool_scope($name,$read_only))));
             $tool['securitySchemes'] = $schemes;
             $tool['_meta'] = array('securitySchemes'=>$schemes);
         }

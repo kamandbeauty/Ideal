@@ -108,8 +108,24 @@ final class WP_MCP_OAuth {
             && strpos(self::resource(), '?') === false
             && get_option('wp_mcp_oauth_db_version') === '1';
     }
+    public static function granular(){return defined('WP_MCP_GRANULAR_OAUTH')&&WP_MCP_GRANULAR_OAUTH===true;}
+    public static function tool_scope($name,$read_only){
+        return self::granular()?'wp:tool:'.$name:($read_only?self::READ:self::WRITE);
+    }
+    public static function supported_scopes(){
+        if(!self::granular())return array(self::READ,self::WRITE);
+        $scopes=array();
+        foreach(WordPress_MCP_Bridge::registered_tools() as $tool)$scopes[]=self::tool_scope($tool['name'],$tool['annotations']['readOnlyHint']);
+        sort($scopes,SORT_STRING);
+        return array_values(array_unique($scopes));
+    }
     private static function binding() {
-        return hash('sha256', wp_json_encode(array(self::cfg(), self::issuer(), self::resource())));
+        $parts=array(self::cfg(),self::issuer(),self::resource());
+        // Preserve existing grants in legacy mode; strict mode never inherits
+        // a broad token or previously queued broad authority.
+        if(self::granular())$parts[]='exact-tool-scopes-v1';
+        if(defined('WP_MCP_OAUTH_POLICY_EPOCH'))$parts[]=(string)WP_MCP_OAUTH_POLICY_EPOCH;
+        return hash('sha256',wp_json_encode($parts));
     }
     public static function routes() {
         register_rest_route('wp-mcp/v1','/oauth-resource',array('methods'=>'GET','permission_callback'=>'__return_true','callback'=>array(__CLASS__,'resource_metadata')));
@@ -117,7 +133,7 @@ final class WP_MCP_OAuth {
     }
     public static function resource_metadata() {
         if (!self::enabled() || !is_ssl()) return new WP_REST_Response(null, 404);
-        return new WP_REST_Response(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>array(self::READ,self::WRITE),'bearer_methods_supported'=>array('header')));
+        return new WP_REST_Response(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>self::supported_scopes(),'bearer_methods_supported'=>array('header')));
     }
     public static function discovery() {
         $path = wp_parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
@@ -126,7 +142,7 @@ final class WP_MCP_OAuth {
         if (in_array($path,$protected_paths,true)) {
             if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
             if ($_SERVER['REQUEST_METHOD'] !== 'GET') { status_header(405); exit; }
-            wp_send_json(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>array(self::READ,self::WRITE),'bearer_methods_supported'=>array('header')));
+            wp_send_json(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>self::supported_scopes(),'bearer_methods_supported'=>array('header')));
         }
         if ($path !== '/.well-known/oauth-authorization-server') return;
         if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
@@ -139,15 +155,15 @@ final class WP_MCP_OAuth {
             'grant_types_supported'=>array('authorization_code','refresh_token'),
             'code_challenge_methods_supported'=>array('S256'),
             'token_endpoint_auth_methods_supported'=>array('none'),
-            'scopes_supported'=>array(self::READ,self::WRITE),
+            'scopes_supported'=>self::supported_scopes(),
             'authorization_response_iss_parameter_supported'=>true,
             'client_id_metadata_document_supported'=>self::chatgpt_mode()
         ));
     }
     private static function scopes($value) {
-        if (!is_string($value) || strlen($value) > 100) return false;
+        if (!is_string($value) || strlen($value) > 8192) return false;
         $scopes = array_values(array_unique(preg_split('/ +/', trim($value), -1, PREG_SPLIT_NO_EMPTY)));
-        if (!$scopes || array_diff($scopes, array(self::READ,self::WRITE))) return false;
+        if (!$scopes || count($scopes)>250 || array_diff($scopes, self::supported_scopes())) return false;
         sort($scopes); return $scopes;
     }
     private static function str($input, $key) {
@@ -284,7 +300,7 @@ final class WP_MCP_OAuth {
     }
     private static function issue_tokens($d){
         $ttl=min(3600,$d['family_exp']-time());
-        if($ttl<1||!self::family_active($d))return self::response(array('error'=>'invalid_grant'),400);
+        if($ttl<1||!self::family_active($d)||!self::scopes(implode(' ',$d['scopes']??array())))return self::response(array('error'=>'invalid_grant'),400);
         $payload=array('scopes'=>$d['scopes'],'resource'=>$d['resource'],'client_id'=>$d['client_id'],'family_exp'=>$d['family_exp'],'family'=>$d['family']);
         $token=self::store('access',$d['uid'],$payload,$ttl);
         if(!$token)return self::response(array('error'=>'server_error'),500);
@@ -298,17 +314,22 @@ final class WP_MCP_OAuth {
         return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
     }
     /** Persist only a one-way family identifier, never the bearer or refresh token. */
-    public static function job_authority($d){
-        if(!self::family_active($d)||!in_array(self::WRITE,$d['scopes'],true))return null;
-        return array('family_hash'=>hash('sha256',$d['family']),'binding'=>self::binding(),'uid'=>(int)$d['uid'],'expires'=>(int)$d['family_exp']);
+    public static function job_authority($d,$tool=null){
+        if(self::granular()&&!in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true))return null;
+        $scope=self::granular()?self::tool_scope($tool,false):self::WRITE;
+        if(!self::family_active($d)||!in_array($scope,$d['scopes'],true))return null;
+        return array('family_hash'=>hash('sha256',$d['family']),'binding'=>self::binding(),'uid'=>(int)$d['uid'],'expires'=>(int)$d['family_exp'],'scope'=>$scope);
     }
-    public static function job_active($a,$uid){
-        if(!self::enabled()||!is_array($a)||($a['uid']??0)!==(int)$uid||($a['expires']??0)<=time()||!is_string($a['binding']??null)||!hash_equals(self::binding(),$a['binding'])||!preg_match('/^[a-f0-9]{64}$/D',$a['family_hash']??''))return false;
+    public static function job_active($a,$uid,$tool=null){
+        if(self::granular()&&!in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true))return false;
+        $scope=self::granular()?self::tool_scope($tool,false):self::WRITE;
+        if(self::granular()&&($a['scope']??null)!==$scope)return false;
+        if(WP_MCP_Security_Policy::stopped()||!self::enabled()||!is_array($a)||($a['uid']??0)!==(int)$uid||($a['expires']??0)<=time()||!is_string($a['binding']??null)||!hash_equals(self::binding(),$a['binding'])||!preg_match('/^[a-f0-9]{64}$/D',$a['family_hash']??''))return false;
         global $wpdb;
         $row=$wpdb->get_row($wpdb->prepare('SELECT user_id,payload FROM '.self::table().' WHERE token_hash=%s AND kind=%s AND expires>%d',$a['family_hash'],'family',time()),ARRAY_A);
         if(!$row||(int)$row['user_id']!==(int)$uid||!user_can($uid,'read'))return false;
         $p=json_decode($row['payload'],true);
-        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time()&&isset($p['scopes'])&&in_array(self::WRITE,$p['scopes'],true);
+        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time()&&isset($p['scopes'])&&in_array($scope,$p['scopes'],true);
     }
     public static function challenge($scope,$error='invalid_token') {
         return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';

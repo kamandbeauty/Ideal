@@ -46,7 +46,7 @@ final class WP_MCP_Batch {
         $authority=WordPress_MCP_Bridge::delegation();
         // Non-OAuth credentials cannot be safely revalidated in a cron request.
         // Require an explicit browser approval in a future independent pathway.
-        if(!$authority||!WP_MCP_OAuth::job_active($authority,get_current_user_id()))throw new Exception('Queued writes require an active OAuth write grant; use synchronous tools with Application Passwords.');
+        if(!$authority||!WP_MCP_OAuth::job_active($authority,get_current_user_id(),$n))throw new Exception('Queued writes require an active OAuth write grant; use synchronous tools with Application Passwords.');
         $id=bin2hex(random_bytes(16));$j=array('authority'=>$authority,'id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
         if(!add_option(self::key($id),$j,'',false))throw new Exception('Could not persist job.');
         $ok=self::schedule($id);
@@ -99,13 +99,13 @@ final class WP_MCP_Batch {
             $j=self::get($id);if(!is_array($j)||!in_array($j['state'],array('queued','running'),true))return;
             if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j);return;}
             if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
-            if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
+            if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j);return;}
             if(isset($j['inflight'])){$j['state']='needs_review';self::save($j);return;}
             wp_set_current_user($j['uid']);$j['state']='running';self::save($j);
             $end=min(count($j['items']),$j['next']+3);
             while($j['next']<$end){
                 if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
-                if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
+                if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j);return;}
                 $a=$j['items'][$j['next']];
                 $j['inflight']=$j['next'];self::save($j);
                 try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
