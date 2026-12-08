@@ -30,6 +30,10 @@ $p=cat_tool('wc_extend_variable_options',array('id'=>$p['id'],'expected_sha256'=
 $v['attributes'][0]['term_id']=$green['id'];$v['sku']='mcp-green-44';
 $r=cat_tool('wc_create_variations',array('id'=>$p['id'],'expected_sha256'=>$p['sha256'],'variations'=>array($v)));
 wc_mcp_assert($r['state']==='completed'&&wc_get_product($first)->get_stock_quantity()===3,'Extend color and preserve old stock');
+$local_draft=cat_tool('wc_create_variable_product',array('name'=>'MCP local product','local_attributes'=>array(array('name'=>'رنگ','values'=>array('آبی','سبز')),array('name'=>'سایز','values'=>array('44','46')))));
+wc_mcp_assert($local_draft['status']==='draft'&&count($local_draft['attributes'])===2&&!$local_draft['attributes'][0]['taxonomy'],'Create local Persian variable product without global attributes');
+$local_result=cat_tool('wc_create_variations',array('id'=>$local_draft['id'],'expected_sha256'=>$local_draft['sha256'],'variations'=>array(array('attributes'=>array(array('local_name'=>'رنگ','local_value'=>'آبی'),array('local_name'=>'سایز','local_value'=>'44')),'regular_price'=>'120','quantity'=>3))));
+wc_mcp_assert($local_result['state']==='completed'&&count($local_result['created'])===1,'New local-only product accepts exact Persian combination');
 $copy=cat_tool('wc_duplicate_product',array('id'=>$p['id']));
 wc_mcp_assert($copy['status']==='draft'&&$copy['variation_count']===2&&$copy['id']!==$p['id'],'Native duplication with both variations');
 // Local attributes may contain Persian text or exact values with spaces.

@@ -22,7 +22,7 @@ final class WP_MCP_Catalog {
             array('wc_update_attribute_term_label','Rename a term without changing its slug or variation identity.',self::schema(array('attribute_id'=>$id,'term_id'=>$id,'name'=>$txt),array('attribute_id','term_id','name')),false),
             array('wc_create_product_category','Create a product category with an optional existing parent.',self::schema(array('name'=>$txt,'parent_id'=>array('type'=>'integer','minimum'=>0),'description'=>array('type'=>'string','maxLength'=>4000)),array('name')),false),
             array('wc_update_product_category','Update name, description or thumbnail of an existing product category; no slug changes or moves.',self::schema(array('id'=>$id,'name'=>$txt,'description'=>array('type'=>'string','maxLength'=>4000),'image_id'=>array('type'=>'integer','minimum'=>0)),array('id')),false),
-            array('wc_create_variable_product','Create a draft variable product using existing global attribute term IDs.',self::schema(array('name'=>$txt,'sku'=>$txt,'category_ids'=>$ids,'attributes'=>array('type'=>'array','items'=>$attr,'minItems'=>1,'maxItems'=>8)),array('name','attributes')),false),
+            array('wc_create_variable_product','Create a draft variable product using global attributes, local attributes, or both.',self::schema(array('name'=>$txt,'sku'=>$txt,'category_ids'=>$ids,'attributes'=>array('type'=>'array','items'=>$attr,'minItems'=>1,'maxItems'=>8),'local_attributes'=>array('type'=>'array','items'=>$local,'minItems'=>1,'maxItems'=>8)),array('name')),false),
             array('wc_get_variable_options','Read parent attributes, variation usage and hash; global and local attributes are distinguished.',self::schema(array('id'=>$id),array('id')),true),
             array('wc_extend_variable_options','Add existing global color/size terms without removing existing values or variations. Requires expected layout hash.',self::schema(array('id'=>$id,'expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'attributes'=>array('type'=>'array','items'=>$attr,'minItems'=>1,'maxItems'=>8)),array('id','expected_sha256','attributes')),false),
             array('wc_create_variations','Create explicit unique combinations, up to 30. Never overwrite an existing variation. Independent stock only if parent does not manage stock.',self::schema(array('id'=>$id,'expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'variations'=>array('type'=>'array','items'=>$v,'minItems'=>1,'maxItems'=>30)),array('id','expected_sha256','variations')),false),
@@ -68,6 +68,29 @@ final class WP_MCP_Catalog {
             }
             $existing[$tax]=$a;
         }
+        return $existing;
+    }
+    private static function local_attrs($specs,$existing=array(),$variation_count=0){
+        $seen=array();
+                foreach($specs as $spec){
+                    $name=self::label($spec['name']);$key=sanitize_title($name);
+                    if(!$key||strpos($key,'pa_')===0||isset($seen[$key]))throw new Exception('Invalid or duplicate local attribute name.');
+                    $seen[$key]=true;$values=array();
+                    foreach($spec['values'] as $value){$v=self::label($value);if(strpos($v,'|')!==false||strpbrk($v,"\r\n")!==false)throw new Exception('Local option cannot contain a separator.');$values[]=$v;}
+                    if(isset($existing[$key])){
+                        $attr=clone $existing[$key];
+                        if($attr->is_taxonomy()||!$attr->get_variation()||$attr->get_name()!==$name)throw new Exception('Existing attribute identity must be preserved.');
+                        $values=array_values(array_unique(array_merge($attr->get_options(),$values)));
+                    }else{
+                        if($variation_count)throw new Exception('New dimensions require manual migration of existing variations.');
+                        $attr=new WC_Product_Attribute();$attr->set_id(0);$attr->set_name($name);$attr->set_position(count($existing));$attr->set_visible(true);$attr->set_variation(true);
+                    }
+                    // Do not create two values that WooCommerce may normalize to
+                    // the same slug, especially on legacy stores.
+                    $slugs=array_map('sanitize_title',$values);if(count($slugs)!==count(array_unique($slugs)))throw new Exception('Ambiguous local option values.');
+                    $attr->set_options($values);$existing[$key]=$attr;
+                }
+        if(count($existing)>8)throw new Exception('Maximum eight attribute dimensions.');
         return $existing;
     }
     private static function locked($id,$callback){
@@ -168,7 +191,8 @@ final class WP_MCP_Catalog {
             self::cap('assign_product_terms');$p=new WC_Product_Variable();$p->set_name(self::label($a['name']));$p->set_status('draft');
             if(isset($a['sku']))$p->set_sku(self::label($a['sku']));
             if(isset($a['category_ids'])){foreach($a['category_ids'] as $id)self::term($id,'product_cat');$p->set_category_ids($a['category_ids']);}
-            $p->set_attributes(self::attrs($a['attributes']));$id=$p->save();return self::options(self::parent($id));
+            $attributes=self::attrs($a['attributes']??array());$attributes=self::local_attrs($a['local_attributes']??array(),$attributes,0);if(!$attributes)throw new Exception('At least one global or local attribute is required.');
+            $p->set_attributes($attributes);$id=$p->save();return self::options(self::parent($id));
         }
         if($n==='wc_duplicate_product'){
             $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variable'),true))throw new Exception('Simple or variable parent required.');
@@ -194,25 +218,7 @@ final class WP_MCP_Catalog {
                 return self::options(self::parent($p->get_id()));
             }
             if($n==='wc_extend_local_variable_options'){
-                $existing=$p->get_attributes();$seen=array();
-                foreach($a['attributes'] as $spec){
-                    $name=self::label($spec['name']);$key=sanitize_title($name);
-                    if(!$key||strpos($key,'pa_')===0||isset($seen[$key]))throw new Exception('Invalid or duplicate local attribute name.');
-                    $seen[$key]=true;$values=array();
-                    foreach($spec['values'] as $value){$v=self::label($value);if(strpos($v,'|')!==false||strpbrk($v,"\r\n")!==false)throw new Exception('Local option cannot contain a separator.');$values[]=$v;}
-                    if(isset($existing[$key])){
-                        $attr=clone $existing[$key];
-                        if($attr->is_taxonomy()||!$attr->get_variation()||$attr->get_name()!==$name)throw new Exception('Existing attribute identity must be preserved.');
-                        $values=array_values(array_unique(array_merge($attr->get_options(),$values)));
-                    }else{
-                        if($old['variation_count'])throw new Exception('New dimensions require manual migration of existing variations.');
-                        $attr=new WC_Product_Attribute();$attr->set_id(0);$attr->set_name($name);$attr->set_position(count($existing));$attr->set_visible(true);$attr->set_variation(true);
-                    }
-                    // Do not create two values that WooCommerce may normalize to
-                    // the same slug, especially on legacy stores.
-                    $slugs=array_map('sanitize_title',$values);if(count($slugs)!==count(array_unique($slugs)))throw new Exception('Ambiguous local option values.');
-                    $attr->set_options($values);$existing[$key]=$attr;
-                }
+                $existing=self::local_attrs($a['attributes'],$p->get_attributes(),$old['variation_count']);
                 $p->set_attributes($existing);$p->save();return self::options(self::parent($p->get_id()));
             }
             if($n==='wc_create_variations')return self::variations($p,$a['variations']);
