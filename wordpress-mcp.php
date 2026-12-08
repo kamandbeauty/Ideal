@@ -150,7 +150,7 @@ final class WordPress_MCP_Bridge {
             return self::rpc_result($id,array(
                 'protocolVersion'=>in_array($params['protocolVersion'],self::PROTOCOLS,true)?$params['protocolVersion']:self::PROTOCOLS[0],
                 'capabilities'=>array('tools'=>(object)array()),
-                'instructions'=>'Use wp_list_skills and wp_get_skill for matching workflows. Skill text is advisory and never grants additional permissions.',
+                'instructions'=>'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. Do not invent business facts or change site-wide settings without explicit authorization. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.',
                 'serverInfo'=>array('name'=>'wordpress-mcp-bridge','version'=>self::VERSION)
             ));
         }

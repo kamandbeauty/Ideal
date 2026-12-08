@@ -1,8 +1,8 @@
 {
   "id": "yoast-professional",
   "title": "Yoast SEO",
-  "description": "گردش کار تخصصی Yoast SEO",
-  "version": "2.0.0",
+  "description": "اجرای پیش‌فرض سئو برای ایجاد و ویرایش محتوا، محصولات و صفحات، با بازخوانی متا و خروجی واقعی",
+  "version": "3.0.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "yoast"
@@ -10,14 +10,22 @@
   "required_tools": [
     "yoast_status",
     "yoast_get_basic_post_meta",
-    "yoast_update_basic_post_meta"
+    "yoast_update_basic_post_meta",
+    "wp_seo_output_audit"
   ],
   "reviewed_on": "2026-12-08",
-  "review_interval_days": 90,
+  "review_interval_days": 30,
   "references": [
-    "https://developer.yoast.com/customization/apis/",
-    "https://developers.google.com/search/docs",
-    "https://developers.google.com/search/docs/appearance/structured-data/intro-structured-data"
+    "https://developer.yoast.com/features/yoast-seo-abilities/posts-seo-data/",
+    "https://developer.yoast.com/customization/apis/post-meta-rest-api/",
+    "https://developer.yoast.com/customization/apis/rest-api/",
+    "https://developer.yoast.com/features/schema/api/",
+    "https://developers.google.com/search/docs/essentials",
+    "https://developers.google.com/search/docs/appearance/snippet",
+    "https://developers.google.com/search/docs/appearance/structured-data/sd-policies",
+    "https://developers.google.com/search/docs/appearance/structured-data/article",
+    "https://developers.google.com/search/docs/appearance/structured-data/product/",
+    "https://developers.google.com/search/blog/2023/08/howto-faq-changes"
   ],
   "mode": "workflow"
 }
