@@ -13,3 +13,13 @@ Backup contains the database, WordPress root (plugins, themes, uploads, hidden f
 Restoration: verify the encrypted archive first. On an isolated disposable host, decrypt with the owner-held key, inspect archive members, extract only trusted regular files into a new empty directory, review any symlinks, configure an isolated database and credentials, import database.sql using WP-CLI, set the staging URL as appropriate, disable outgoing email/payment webhooks, and verify login, media, products, orders, pages and scheduled jobs. Only then plan a controlled production recovery. These scripts intentionally do not automate destructive restoration into an existing live site.
 
 If a backup command fails, do not treat a partial archive as successful. Retention and off-site copies should be managed by the site owner. A successful integrity check is not a successful restoration test.
+
+## Image transfer example
+
+A file-capable client can send an actual generated JPEG/PNG/WebP through HTTPS using:
+
+```bash
+python3 ops/send-image.py https://site.example/wp-json/wp-mcp/v1/images ./image.webp --alt 'Descriptive image ALT' --title 'Image title'
+```
+
+Enter the OAuth write token at the prompt. The example refuses redirects and does not print credentials. Native ChatGPT access to generated image bytes and end-to-end OAuth compatibility remain unverified. The plugin cannot retrieve images from a private chat by itself.

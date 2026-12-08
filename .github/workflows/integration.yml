@@ -25,7 +25,9 @@ jobs:
           tools: wp-cli
           coverage: none
       - name: Check backup shell scripts
-        run: bash -n ops/backup.sh && bash -n ops/verify-backup.sh
+        run: |
+          bash -n ops/backup.sh && bash -n ops/verify-backup.sh
+          python3 -m py_compile ops/send-image.py
       - name: Create installable ZIP
         run: |
           mkdir -p /tmp/mcp-package/wordpress-mcp
@@ -47,3 +49,16 @@ jobs:
           wp plugin install "$GITHUB_WORKSPACE/wordpress-mcp.zip" --activate --path=/tmp/mcp-wp
       - name: Run actual WordPress smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
+
+      - name: Test encrypted backup round trip on disposable site
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age default-mysql-client
+          mkdir -m 700 /tmp/mcp-test-backups /tmp/mcp-test-verify
+          age-keygen -o /tmp/mcp-test-identity
+          recipient=$(age-keygen -y /tmp/mcp-test-identity)
+          bash ops/backup.sh /tmp/mcp-wp /tmp/mcp-test-backups "$recipient"
+          archive=$(find /tmp/mcp-test-backups -maxdepth 1 -name '*.tar.age' -print -quit)
+          test -n "$archive"
+          bash ops/verify-backup.sh "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify
+          rm -rf /tmp/mcp-test-backups /tmp/mcp-test-verify /tmp/mcp-test-identity
