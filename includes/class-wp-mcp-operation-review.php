@@ -47,7 +47,7 @@ final class WP_MCP_Operation_Review {
     public static function dispatch($n,$a){return self::summary(self::load($a['proposal_id']));}
     private static function decide($id,$decision){
         self::load($id);$lock=self::key($id).'_lock';
-        if(!add_option($lock,time(),'',false))throw new Exception('Proposal busy or already attempted.');
+        if(!WP_MCP_Lock::acquire($lock))throw new Exception('Proposal busy or already attempted.');
         try{
             $r=self::load($id);
             // An uncertain outcome is retained until its owner explicitly acknowledges
@@ -71,7 +71,7 @@ final class WP_MCP_Operation_Review {
             update_option(self::key($id),$r,false);
             WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');
             return self::summary($r);
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     public static function menu(){add_options_page('MCP Operation Review','MCP بررسی عملیات','manage_options','wp-mcp-operation-review',array(__CLASS__,'page'));}
     public static function page(){
@@ -106,11 +106,11 @@ final class WP_MCP_Operation_Review {
             $r=get_option($k);
             if(!is_array($r)||!in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)||max((int)($r['expires']??0),(int)($r['reconciled_at']??0))>=time()-7*DAY_IN_SECONDS)continue;
             $lock=$k.'_lock';
-            if(!add_option($lock,time(),'',false))continue;
+            if(!WP_MCP_Lock::acquire($lock))continue;
             try{
                 $r=get_option($k);
                 if(is_array($r)&&in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-7*DAY_IN_SECONDS)delete_option($k);
-            }finally{delete_option($lock);}
+            }finally{WP_MCP_Lock::release($lock);}
         }
         update_option('wp_mcp_operation_cleanup_cursor',count($rows)<500?0:$cursor,false);
     }

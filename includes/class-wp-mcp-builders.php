@@ -160,7 +160,7 @@ final class WP_MCP_Builders {
         $p=self::page($a['id']);
         if($p->post_status!=='draft')throw new Exception('Only draft pages may be appended; never edit a live builder page.');
         $id=(int)$p->ID;$lock='wp_mcp_builder_lock_'.$id;
-        if(!add_option($lock,time(),'',false))throw new Exception('Another MCP builder edit is active.');
+        if(!WP_MCP_Lock::acquire($lock))throw new Exception('Another MCP builder edit is active.');
         try{
             $p=self::page($id);
             if($p->post_status!=='draft')throw new Exception('Page status changed.');
@@ -193,7 +193,7 @@ final class WP_MCP_Builders {
             if(get_post_status($id)!=='draft'||!is_array($decoded)||count($decoded)!==count($new))throw new Exception('Saved layout differs; inspect draft.');
             foreach($existing as $i=>$node)if(($decoded[$i]['id']??null)!==($node['id']??null))throw new Exception('Existing element IDs differ; inspect draft.');
             return array('id'=>$id,'status'=>'draft','builder'=>'elementor','layout_sha256'=>hash('sha256',$actual),'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'));
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     public static function dispatch($n,$a){
         self::cap('edit_pages');

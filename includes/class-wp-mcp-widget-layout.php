@@ -63,7 +63,7 @@ final class WP_MCP_Widget_Layout {
             return array('stored'=>$after['public'],'undo_expected_sha256'=>$after['public']['sha256'],'undo'=>array('widget_id'=>$id,'from_sidebar'=>$to,'to_sidebar'=>$from,'position'=>$oldpos),'widget_settings_changed'=>false,'browser_visual_check_required'=>true);
         };
         if(!$write)return $fn();
-        $key='wp_mcp_widget_layout_lock';if(!add_option($key,time(),'',false))throw new Exception('Widget operation busy.');
-        try{return $fn();}finally{delete_option($key);}
+        $key='wp_mcp_widget_layout_lock';if(!WP_MCP_Lock::acquire($key))throw new Exception('Widget operation busy.');
+        try{return $fn();}finally{WP_MCP_Lock::release($key);}
     }
 }

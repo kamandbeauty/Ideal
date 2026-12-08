@@ -79,7 +79,7 @@ final class WP_MCP_Theme_Preview {
     public static function decide(){
         try{
             self::cap();$r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_css_'.$r['id']);
-            $lock='wp_mcp_css_publish_lock';if(!add_option($lock,time(),'',false))throw new Exception('Another publication is running.');
+            $lock='wp_mcp_css_publish_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Another publication is running.');
             try{
                 $r=self::load($r['id']);if($r['expires']<time()||$r['state']!=='pending')throw new Exception('Proposal expired.');
                 if(($_POST['decision']??'')==='publish'){
@@ -89,7 +89,7 @@ final class WP_MCP_Theme_Preview {
                     $r['state']='published';
                 }else $r['state']='denied';
                 update_option(self::key($r['id']),$r,false);
-            }finally{delete_option($lock);}
+            }finally{WP_MCP_Lock::release($lock);}
             WP_MCP_Admin_Tools::log('css_browser_decision',true);
             wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-css&proposal_id='.$r['id']));exit;
         }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}

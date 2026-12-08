@@ -20,10 +20,17 @@ final class WP_MCP_Batch {
     public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
     private static function key($id){return 'wp_mcp_job_'.$id;}
     private static function get($id){return get_option(self::key($id));}
-    private static function save($j){update_option(self::key($j['id']),$j,false);}
+    private static function save($j){
+        $key=self::key($j['id']);
+        if(!update_option($key,$j,false)){
+            global $wpdb;
+            $stored=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
+            if(!is_string($stored)||$stored!==maybe_serialize($j))throw new Exception('Could not persist job state; execution stopped.');
+        }
+    }
     private static function check($j){if(!is_array($j)||$j['uid']!==get_current_user_id())throw new Exception('Job not found.');}
-    private static function lock($id){return add_option(self::key($id).'_lock',time(),'',false);}
-    private static function unlock($id){delete_option(self::key($id).'_lock');}
+    private static function lock($id){return WP_MCP_Lock::acquire(self::key($id).'_lock');}
+    private static function unlock($id){WP_MCP_Lock::release(self::key($id).'_lock');}
     private static function schedule($id){return wp_schedule_single_event(time()+5,'wp_mcp_batch_tick',array($id),true);}
     public static function dispatch($n,$a){
         if($n==='wp_get_batch'||$n==='wp_cancel_batch'){

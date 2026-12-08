@@ -83,11 +83,11 @@ final class WP_MCP_Admin_Tools {
         $key=self::approval_key($id);$r=get_option($key);
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time())wp_die('Approval unavailable.');
         // Use an atomic unique option lock to prevent duplicate execution.
-        $lock=$key.'_lock';if(!add_option($lock,time(),'',false))wp_die('Already processing.');
+        $lock=$key.'_lock';if(!WP_MCP_Lock::acquire($lock))wp_die('Already processing.');
         // Re-read under the lock: a prior reviewer might have completed
         // between the initial read and acquisition of the lock.
         $r=get_option($key);
-        if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time()){delete_option($lock);wp_die('Approval unavailable.');}
+        if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time()){WP_MCP_Lock::release($lock);wp_die('Approval unavailable.');}
         $r['state']='denied';
         try{
             if(($_POST['decision']??'')==='approve'){
@@ -113,7 +113,7 @@ final class WP_MCP_Admin_Tools {
                 $r['state']='completed';
             }
         }catch(Throwable $e){$r['state']='failed';$r['error']='Operation failed; inspect site state.';}
-        finally{update_option($key,$r,false);delete_option($lock);}
+        finally{update_option($key,$r,false);WP_MCP_Lock::release($lock);}
         wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-approvals&approval_id='.$id));exit;
     }
     private static function plugin_allowed($a){
@@ -130,7 +130,12 @@ final class WP_MCP_Admin_Tools {
     public static function cleanup(){
         global $wpdb;$prefix=$wpdb->esc_like('wp_mcp_approval_').'%';
         $keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$prefix));
-        foreach($keys as $key){$r=get_option($key);if(is_array($r)&&($r['expires']??0)<time()-86400){delete_option($key);delete_option($key.'_lock');}elseif(substr($key,-5)==='_lock'&&is_numeric($r)&&$r<time()-86400)delete_option($key);}
+        foreach($keys as $key){
+            if(!preg_match('/^wp_mcp_approval_[a-f0-9]{32}$/D',$key))continue;
+            $lock=$key.'_lock';if(!WP_MCP_Lock::acquire($lock))continue;
+            try{$r=get_option($key);if(is_array($r)&&($r['expires']??0)<time()-86400&&in_array($r['state']??'',array('pending','denied','completed'),true))delete_option($key);}
+            finally{WP_MCP_Lock::release($lock);}
+        }
     }
     public static function dispatch($n,$a){
         switch($n){

@@ -412,7 +412,7 @@ final class WP_MCP_Elementor_Editor {
     private static function library_dispatch($n,$a){
         self::library_cap();
         if($n==='wp_elementor_list_section_templates')return array('templates'=>array_values(self::library_index()),'limit'=>40,'scope'=>'private_same_site_section_snapshots');
-        $lock='wp_mcp_section_library_lock';if(!add_option($lock,time(),'',false))throw new Exception('Library operation busy.');
+        $lock='wp_mcp_section_library_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Library operation busy.');
         try{
             $index=self::library_index();
             if($n==='wp_elementor_delete_section_template'){
@@ -440,7 +440,7 @@ final class WP_MCP_Elementor_Editor {
             $index[$id]=$r;
             if(!update_option('wp_mcp_section_library',$index,false)){delete_option('wp_mcp_section_template_'.$id);throw new Exception('Cannot update library index.');}
             return $r;
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     private static function template_plan($tree,$a){
         list($r,$node)=self::library_load($a['template_id'],$a['template_sha256']);
@@ -505,12 +505,12 @@ final class WP_MCP_Elementor_Editor {
         return $actual;
     }
     private static function locked($id,$callback){
-        $key='wp_mcp_builder_lock_'.$id;if(!add_option($key,time(),'',false))throw new Exception('Another MCP edit is active.');
+        $key='wp_mcp_builder_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Another MCP edit is active.');
         try{
             require_once ABSPATH.'wp-admin/includes/post.php';
             if(wp_check_post_lock($id))throw new Exception('Page is currently open for editing by another user.');
             return $callback();
-        }finally{delete_option($key);}
+        }finally{WP_MCP_Lock::release($key);}
     }
     private static function key($id){return 'wp_mcp_elementor_proposal_'.$id;}
     private static function load($id){

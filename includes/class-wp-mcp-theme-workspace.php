@@ -101,7 +101,7 @@ final class WP_MCP_Theme_Workspace {
     }
     private static function edit($n,$a){
         $id=$a['workspace_id'];if(!self::id_ok($id))throw new Exception('Invalid workspace.');
-        $lock=self::key($id).'_lock';if(!add_option($lock,time(),'',false))throw new Exception('Workspace is busy.');
+        $lock=self::key($id).'_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Workspace is busy.');
         try{
             $r=self::record($id);
             if($n==='wp_theme_workspace_discard'){delete_option(self::key($id));return array('discarded'=>true,'live_theme_changed'=>false);}
@@ -141,7 +141,7 @@ final class WP_MCP_Theme_Workspace {
             $saved=self::record($id);
             if(($saved['files'][$p]['sha256']??null)!==($r['files'][$p]['sha256']??null))throw new Exception('Workspace save verification failed.');
             return array('path'=>$p,'sha256'=>$saved['files'][$p]['sha256']??null,'deleted'=>$n==='wp_theme_workspace_delete_file','live_theme_changed'=>false,'workspace'=>self::summary($saved));
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     public static function dispatch($n,$a){
         self::cap();
@@ -205,6 +205,6 @@ final class WP_MCP_Theme_Workspace {
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_workspace_').'%'));
-        foreach($keys as $k){$id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()&&!get_option($k.'_lock'))delete_option($k);}
+        foreach($keys as $k){$id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;$r=get_option($k);if(!is_array($r)||($r['expires']??0)>=time()||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time())delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }
 }

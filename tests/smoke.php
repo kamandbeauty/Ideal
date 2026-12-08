@@ -153,4 +153,15 @@ $denied=false;try{WP_MCP_Admin_Tools::dispatch('wp_system_health',array());}catc
 mcp_assert($denied,'subscriber cannot read admin diagnostics');
 wp_set_current_user($admin->ID);
 wp_delete_post($g['id'],true);wp_delete_post($a['id'],true);
+$lock='wp_mcp_ci_atomic_lock';
+mcp_assert(WP_MCP_Lock::acquire($lock),'Atomic lock acquired');
+mcp_assert(!WP_MCP_Lock::acquire($lock),'Nonreentrant duplicate lock rejected');
+global $wpdb;
+$owner=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$lock));
+mcp_assert(is_string($owner)&&strpos($owner,'mcp-lock:')===0,'Unique lock owner stored');
+$wpdb->update($wpdb->options,array('option_value'=>'other-owner'),array('option_name'=>$lock));
+mcp_assert(!WP_MCP_Lock::release($lock),'Old owner cannot delete replacement lock');
+mcp_assert($wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$lock))==='other-owner','Replacement lock preserved');
+delete_option($lock);
+mcp_assert(WP_MCP_Lock::acquire($lock)&&WP_MCP_Lock::release($lock),'Lock can be reacquired and released by its owner');
 echo "Smoke test completed.\n";

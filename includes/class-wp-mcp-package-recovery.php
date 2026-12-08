@@ -91,8 +91,8 @@ final class WP_MCP_Package_Recovery {
         $r=self::index()[$id]??null;if(!is_array($r))throw new Exception('Checkpoint not found.');self::cap($r['kind']);return $r;
     }
     public static function lock($fn){
-        $key='wp_mcp_package_recovery_lock';if(!add_option($key,time(),'',false))throw new Exception('Package recovery busy.');
-        try{return $fn();}finally{delete_option($key);}
+        $key='wp_mcp_package_recovery_lock';if(!WP_MCP_Lock::acquire($key))throw new Exception('Package recovery busy.');
+        try{return $fn();}finally{WP_MCP_Lock::release($key);}
     }
     private static function save($kind,$slug){
         $p=self::package($kind,$slug);$root=self::root();$index=self::index();

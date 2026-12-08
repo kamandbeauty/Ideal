@@ -62,10 +62,10 @@ final class WP_MCP_Image_Optimization {
         $quality=$a['quality']??82;$width=$a['max_width']??1600;
         if($quality<50||$quality>95||$width<320||$width>2400)throw new Exception('Invalid encoding settings.');
         $rows=array();foreach($a['images'] as $image){
-            $key='wp_mcp_webp_lock_'.(int)$image['id'];if(!add_option($key,time(),'',false)){$rows[]=array('id'=>$image['id'],'state'=>'busy');continue;}
+            $key='wp_mcp_webp_lock_'.(int)$image['id'];if(!WP_MCP_Lock::acquire($key)){$rows[]=array('id'=>$image['id'],'state'=>'busy');continue;}
             try{$rows[]=self::convert($image,$quality,$width);}
             catch(Throwable $e){$rows[]=array('id'=>$image['id'],'state'=>'failed_or_uncertain','message'=>'Inspect source/encoder and media library before retrying.');}
-            finally{delete_option($key);}
+            finally{WP_MCP_Lock::release($key);}
         }
         return array('items'=>$rows,'originals_replaced'=>false,'live_references_changed'=>false);
     }

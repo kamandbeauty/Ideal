@@ -85,7 +85,7 @@ final class WP_MCP_Rank_Math {
         if($n==='rank_math_get_seo')return self::state($a);
         if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!($route=self::route()))throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
         $key='wp_mcp_rank_math_lock_'.($a['object_type']==='post'?'post':'term').'_'.$a['id'];
-        if(!add_option($key,time(),'',false))throw new Exception('SEO operation busy.');
+        if(!WP_MCP_Lock::acquire($key))throw new Exception('SEO operation busy.');
         try{
             $before=self::state($a);if(!hash_equals($before['sha256'],$a['expected_sha256']))throw new Exception('SEO or content changed; read again.');
             $patch=array();$expected=array();
@@ -114,6 +114,6 @@ final class WP_MCP_Rank_Math {
                 }catch(Throwable $e){$r['audit']=array('inspection'=>'unavailable_or_unpublished');}
             }
             return $r;
-        }finally{delete_option($key);}
+        }finally{WP_MCP_Lock::release($key);}
     }
 }

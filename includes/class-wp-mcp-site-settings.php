@@ -52,8 +52,8 @@ final class WP_MCP_Site_Settings {
         return array('wordpress_post'=>true,'wp_rocket'=>function_exists('rocket_clean_domain'),'litespeed'=>has_action('litespeed_purge_all')!==false,'elementor'=>did_action('elementor/loaded')&&isset(\Elementor\Plugin::$instance->files_manager)&&is_callable(array(\Elementor\Plugin::$instance->files_manager,'clear_cache')));
     }
     private static function locked($name,$callback){
-        $key='wp_mcp_site_setting_lock_'.hash('sha256',$name);if(!add_option($key,time(),'',false))throw new Exception('Another MCP edit is active.');
-        try{return $callback();}finally{delete_option($key);}
+        $key='wp_mcp_site_setting_lock_'.hash('sha256',$name);if(!WP_MCP_Lock::acquire($key))throw new Exception('Another MCP edit is active.');
+        try{return $callback();}finally{WP_MCP_Lock::release($key);}
     }
     public static function dispatch($n,$a){
         self::cap();

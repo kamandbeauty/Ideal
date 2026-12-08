@@ -34,7 +34,7 @@ final class WP_MCP_Content_Recovery {
     private static function index($id){$v=get_option('wp_mcp_checkpoint_index_'.$id,array());return is_array($v)?$v:array();}
     public static function capture($id,$reason='manual'){
         $state=self::state($id);if($state['builder']==='unsupported')throw new Exception('Unsupported builder cannot be fully checkpointed.');
-        $key='wp_mcp_checkpoint_lock_'.$id;if(!add_option($key,time(),'',false))throw new Exception('Checkpoint busy.');
+        $key='wp_mcp_checkpoint_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Checkpoint busy.');
         try{
             $list=self::index($id);$first=reset($list);
             if(is_array($first)&&$first['sha256']===$state['sha256']&&get_option('wp_mcp_checkpoint_'.$first['checkpoint_id']))return $first;
@@ -45,7 +45,7 @@ final class WP_MCP_Content_Recovery {
             if(!update_option('wp_mcp_checkpoint_index_'.$id,$list,false)){delete_option('wp_mcp_checkpoint_'.$cid);throw new Exception('Cannot persist checkpoint index.');}
             foreach($expired as $r)delete_option('wp_mcp_checkpoint_'.$r['checkpoint_id']);
             return $record;
-        }finally{delete_option($key);}
+        }finally{WP_MCP_Lock::release($key);}
     }
     public static function capture_supported($id,$reason){
         // Unsupported proprietary builder data must not be silently represented
@@ -110,7 +110,7 @@ final class WP_MCP_Content_Recovery {
             return array('id'=>$id,'restored_checkpoint'=>$a['checkpoint_id'],'undo_checkpoint'=>$backup['checkpoint_id'],'status'=>get_post_status($id),'database_wide_restore'=>false);
         };
         if(!$write)return $fn();
-        $lock='wp_mcp_builder_lock_'.$id;if(!add_option($lock,time(),'',false))throw new Exception('Content edit busy.');
-        try{return $fn();}finally{delete_option($lock);}
+        $lock='wp_mcp_builder_lock_'.$id;if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+        try{return $fn();}finally{WP_MCP_Lock::release($lock);}
     }
 }

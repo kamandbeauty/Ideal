@@ -69,7 +69,7 @@ final class WP_MCP_Yoast {
     private static function term_apply($a){
         // Yoast stores term metadata in a shared option. Serialize MCP term
         // changes across all terms, not just across one term ID.
-        $lock='wp_mcp_yoast_taxonomy_lock';if(!add_option($lock,time(),'',false))throw new Exception('Another taxonomy SEO operation is running.');
+        $lock='wp_mcp_yoast_taxonomy_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Another taxonomy SEO operation is running.');
         try{
             $t=self::term($a);list($before,$raw)=self::term_state($t);
             if(!hash_equals($before['sha256'],$a['expected_sha256']))throw new Exception('Category or SEO data changed; read again.');
@@ -95,7 +95,7 @@ final class WP_MCP_Yoast {
             $out=array('stored'=>$after,'field_status'=>$status,'undo_fields'=>$undo,'undo_expected_sha256'=>$after['sha256'],'unexpected_native_field_changes'=>$unexpected,'native_error_or_uncertain'=>$error||!empty($unexpected),'audit'=>array('inspection'=>'not_requested'));
             if(!empty($a['audit_published']))try{$out['audit']=WP_MCP_SEO_Audit::dispatch('wp_seo_term_output_audit',array('term_id'=>$t->term_id,'taxonomy'=>$t->taxonomy));}catch(Throwable $e){$out['audit']=array('inspection'=>'unavailable');}
             return $out;
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     public static function definitions(){
         if(!defined('WPSEO_VERSION'))return array();
@@ -126,7 +126,7 @@ final class WP_MCP_Yoast {
     private static function native_name($k){return array('og_title'=>'open_graph_title','og_description'=>'open_graph_description')[$k]??$k;}
     private static function apply($p,$a){
         $lock='wp_mcp_yoast_lock_'.$p->ID;
-        if(!add_option($lock,time(),'',false))throw new Exception('SEO operation already running.');
+        if(!WP_MCP_Lock::acquire($lock))throw new Exception('SEO operation already running.');
         try{
             $p=self::post($p->ID);$before=self::meta_read($p);
             if(!hash_equals($before['sha256'],$a['expected_sha256']))throw new Exception('SEO or content changed; read again.');
@@ -174,7 +174,7 @@ final class WP_MCP_Yoast {
                 catch(Throwable $e){$out['audit']=array('inspection'=>'unavailable');}
             }
             return $out;
-        }finally{delete_option($lock);}
+        }finally{WP_MCP_Lock::release($lock);}
     }
     private static function post($id){
         $p=get_post($id);
