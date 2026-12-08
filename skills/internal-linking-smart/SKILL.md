@@ -1,9 +1,33 @@
-# Smart internal linking
+# لینک‌سازی داخلی هوشمند
+
 Linking rules: Mohsen Tavoosi, https://mohsentavoosi.com/en/p-en/automate-internal-links-en/
 
-1. Inspect current rules with wp_get_internal_linking. Use real published same-site URLs; verify content intent and avoid linking to the current page. Never invent targets.
-2. Suggest ordered keyword groups, including Persian orthographic variants, with a default page cap of one. Reject duplicates across groups. Prefer useful contextual links over volume. Keep existing intentional anchors unless the exact-keyword destination rule applies.
-3. Preview candidate JSON and supplied rendered HTML fragments with wp_preview_internal_links; stored editor content is not necessarily the rendered Elementor or commerce output. Check original casing, paragraph caps and cross-area priority.
-4. Site-wide replacement or enablement requires wp_request_internal_linking with the current sha256 and explicit browser approval. Do not approve on behalf of the owner. Never request stored-content writes: that mode is intentionally unavailable.
-5. On approval, re-read configuration, ask the owner to purge the actual page/CDN cache, and inspect published HTML. Report missing builder hooks, excluded pages, cache limitations and fallback statuses. Do not claim compatibility based on a preview.
-6. Existing links, Yoast, Rank Math, schema and indexability remain separate checks. No change to SEO provider settings without authorization.
+## محدوده و سازگاری
+موتور لینک‌سازی سمت سرور، پیش‌فرض خاموش، مستقل از افزونه سئو. پوشش قالب و صفحه‌ساز را با HTML واقعی بررسی کنید؛ پیش‌نمایش متن ذخیره‌شده کافی نیست.
+
+## پیش‌نیاز و ورودی
+مجوز مدیر، مقصد منتشرشده روی همان سایت، گروه‌های کلمه کلیدی، هش تنظیمات فعلی و نسخه پشتیبان برای عملیات دائمی.
+
+## مراحل عملیاتی
+۱. تنظیمات فعلی را بخوانید؛ پیشنهادهای مرتبط را با عنوان و نشانی واقعی صفحات بررسی کنید.
+۲. گروه‌های مرتب، عبارت‌های فارسی و سقف‌های محدود بسازید؛ تکرار واژه و مقصد را رد کنید.
+۳. پیش‌نمایش بخش‌های محتوایی را بررسی کنید؛ عبارت بلندتر، نیم‌فاصله، لینک دستی و تنوع را کنترل کنید.
+۴. درخواست تغییر تنظیمات را همراه هش بفرستید. تأیید مدیر را دور نزنید.
+۵. پس از تأیید، وضعیت را بازخوانی و کش را با روش مجاز پاک کنید؛ HTML عمومی را بررسی کنید.
+
+## نمونه فراخوانی ابزار
+```json
+{"name":"wp_get_internal_linking","arguments":{}}
+```
+
+## خطاها و مسیر جایگزین
+اگر قالب، کش یا محدوده محتوا تأیید نشد، لینک‌سازی را خاموش نگه دارید. برای بخش‌های ناشناخته ادعای سازگاری نکنید.
+
+## معیار پذیرش و کنترل کیفیت
+تمام آزمون‌های تعریف‌شده سند، صحت مقصدها، سقف صفحه و پاراگراف و عدم تغییر داده اصلی در حالت نمایش بررسی شوند.
+
+## امنیت و گزارش نهایی
+مجوز مدیر، تأیید مرورگر، جلوگیری از مقصد خارجی و حفظ لینک دستی طبق قاعده مقصد دقیق ضروری است. ذخیره دائمی تنها با گردش کار بازیابی تأییدشده مجاز است. تغییر تنظیمات Yoast یا Rank Math بدون مجوز ممنوع است.
+
+## منابع رسمی برای بازبینی دوره‌ای
+- قواعد اصلی نویسنده: https://mohsentavoosi.com/en/p-en/automate-internal-links-en/
