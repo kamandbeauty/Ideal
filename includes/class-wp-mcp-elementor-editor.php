@@ -20,7 +20,12 @@ final class WP_MCP_Elementor_Editor {
         $column=self::schema(array('widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>10),'width'=>array('type'=>'integer','minimum'=>10,'maximum'=>100)),array('widgets'));
         $section=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('root_start','root_end','inside_start','inside_end','before','after')),'anchor_id'=>$eid,'columns'=>array('type'=>'array','items'=>$column,'minItems'=>1,'maxItems'=>4),'gap'=>array('type'=>'integer','minimum'=>0,'maximum'=>80),'background'=>$color,'padding'=>$size);
         $copy=self::schema(array('id'=>$id,'expected_sha256'=>$hash,'source_id'=>$id,'source_sha256'=>$hash,'section_id'=>$eid,'position'=>array('type'=>'string','enum'=>array('root_start','root_end'))),array('id','expected_sha256','source_id','source_sha256','section_id','position'));
+        $template_id=array('type'=>'string','pattern'=>'^[a-f0-9]{32}$');
         return array(
+            array('wp_elementor_save_section_template','Save an eligible root section/container of an editable page into the private same-site reusable section library. No page changes.',self::schema(array('source_id'=>$id,'source_sha256'=>$hash,'section_id'=>$eid,'name'=>array('type'=>'string','maxLength'=>120),'category'=>array('type'=>'string','enum'=>array('hero','services','products','categories','cta','faq','contact','other'))),array('source_id','source_sha256','section_id','name')),false),
+            array('wp_elementor_list_section_templates','List private reusable section snapshots with names, categories and hashes. Administrator only.',self::schema(array()),true),
+            array('wp_elementor_insert_section_template','Insert a previously saved same-site section snapshot using fresh IDs. Published pages require native preview and administrator approval.',self::schema(array('id'=>$id,'expected_sha256'=>$hash,'template_id'=>$template_id,'template_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('root_start','root_end'))),array('id','expected_sha256','template_id','template_sha256','position')),false),
+            array('wp_elementor_delete_section_template','Remove one explicitly selected library snapshot. Existing pages using the snapshot are not modified.',self::schema(array('template_id'=>$template_id,'template_sha256'=>$hash),array('template_id','template_sha256')),false),
             array('wp_elementor_copy_section','Copy an eligible native root section/container between pages of this site, regenerate element IDs and preserve destination content. Published targets require preview approval.', $copy,false),
             array('wp_elementor_insert_columns','Insert a native responsive flexbox row with one to four child containers and native widgets. Mobile columns stack; published pages require review.',self::schema($section,array('id','expected_sha256','position','columns')),false),
             array('wp_elementor_edit_widget','Update selected native widget settings, move, duplicate or delete a leaf widget. Published pages require separate browser approval.',self::schema($edit,array('id','expected_sha256','widget_id','operation')),false),
@@ -388,6 +393,60 @@ final class WP_MCP_Elementor_Editor {
         foreach($node['elements']??array() as $c)$children[]=self::clone_section_node($c,$seen,$new,$widgets,$depth+1);
         $node['elements']=$children;return $node;
     }
+    private static function library_cap(){
+        if(!self::available()||is_multisite()||!current_user_can('manage_options')||!current_user_can('edit_pages'))throw new Exception('Single-site Elementor administrator required.');
+    }
+    private static function library_index(){
+        $r=get_option('wp_mcp_section_library',array());
+        if(!is_array($r)||count($r)>40)throw new Exception('Invalid section library index.');
+        return $r;
+    }
+    private static function library_load($id,$hash){
+        self::library_cap();
+        if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid template ID.');
+        $index=self::library_index();$r=$index[$id]??null;
+        $node=get_option('wp_mcp_section_template_'.$id);
+        if(!is_array($r)||!is_array($node)||!hash_equals($r['sha256'],$hash)||!hash_equals($r['sha256'],hash('sha256',serialize($node))))throw new Exception('Template missing or changed.');
+        return array($r,$node);
+    }
+    private static function library_dispatch($n,$a){
+        self::library_cap();
+        if($n==='wp_elementor_list_section_templates')return array('templates'=>array_values(self::library_index()),'limit'=>40,'scope'=>'private_same_site_section_snapshots');
+        $lock='wp_mcp_section_library_lock';if(!add_option($lock,time(),'',false))throw new Exception('Library operation busy.');
+        try{
+            $index=self::library_index();
+            if($n==='wp_elementor_delete_section_template'){
+                list($r,$node)=self::library_load($a['template_id'],$a['template_sha256']);
+                $id=$r['template_id'];unset($index[$id]);
+                if(!update_option('wp_mcp_section_library',$index,false))throw new Exception('Library index update failed.');
+                delete_option('wp_mcp_section_template_'.$id);
+                return array('template_id'=>$id,'deleted'=>true,'pages_changed'=>false);
+            }
+            if($n!=='wp_elementor_save_section_template')throw new Exception('Unknown library operation.');
+            if(count($index)>=40)throw new Exception('Library limit reached.');
+            $name=trim(sanitize_text_field($a['name']));if($name===''||strlen($name)>480)throw new Exception('Template name required.');
+            $category=$a['category']??'other';if(!in_array($category,array('hero','services','products','categories','cta','faq','contact','other'),true))throw new Exception('Unsupported template category.');
+            $source=self::page($a['source_id']);if($source->post_password!=='')throw new Exception('Protected source not eligible.');
+            $raw=self::raw($source->ID);if(!hash_equals(hash('sha256',$raw),$a['source_sha256']))throw new Exception('Source layout changed.');
+            $node=null;foreach(self::tree($raw) as $v)if($v['id']===$a['section_id']){$node=$v;break;}
+            if(!$node||!in_array($node['elType'],array('section','container'),true))throw new Exception('Select an existing root section/container.');
+            // Run the same supported-widget and settings validation as native
+            // section copying. Store a detached, validated tree snapshot.
+            $seen=array();$new=array();$widgets=array();$node=self::clone_section_node($node,$seen,$new,$widgets);
+            if(strlen(serialize($node))>200000)throw new Exception('Template exceeds 200 KiB.');
+            $id=bin2hex(random_bytes(16));
+            $r=array('template_id'=>$id,'name'=>$name,'category'=>$category,'source_id'=>(int)$source->ID,'source_section_id'=>$a['section_id'],'sha256'=>hash('sha256',serialize($node)),'elements'=>count($new),'widgets'=>count($widgets),'created'=>gmdate('c'));
+            if(!add_option('wp_mcp_section_template_'.$id,$node,'',false))throw new Exception('Cannot save template.');
+            $index[$id]=$r;
+            if(!update_option('wp_mcp_section_library',$index,false)){delete_option('wp_mcp_section_template_'.$id);throw new Exception('Cannot update library index.');}
+            return $r;
+        }finally{delete_option($lock);}
+    }
+    private static function template_plan($tree,$a){
+        list($r,$node)=self::library_load($a['template_id'],$a['template_sha256']);
+        $plan=self::insert_cloned_section($tree,$a,$node);
+        $plan['operation']='insert_section_template';return $plan;
+    }
     private static function copy_plan($tree,$a){
         if(!current_user_can('manage_options'))throw new Exception('Administrator permission required to copy sections.');
         $source=self::page($a['source_id']);
@@ -396,6 +455,9 @@ final class WP_MCP_Elementor_Editor {
         if(!hash_equals(hash('sha256',$raw),$a['source_sha256']))throw new Exception('Source layout changed.');
         $node=null;foreach(self::tree($raw) as $n)if($n['id']===$a['section_id']){$node=$n;break;}
         if(!$node||!in_array($node['elType'],array('section','container'),true))throw new Exception('Select an existing root section/container.');
+        return self::insert_cloned_section($tree,$a,$node);
+    }
+    private static function insert_cloned_section($tree,$a,$node){
         $seen=array();self::walk($tree,$seen,0);$new=array();$widgets=array();$copy=self::clone_section_node($node,$seen,$new,$widgets);
         if($a['position']==='root_start')array_unshift($tree,$copy);elseif($a['position']==='root_end')$tree[]=$copy;else throw new Exception('Unsupported position.');
         $check=array();self::walk($tree,$check,0);$encoded=wp_json_encode($tree);
@@ -479,6 +541,7 @@ final class WP_MCP_Elementor_Editor {
         }catch(Throwable $e){wp_trash_post($draft);throw $e;}
     }
     public static function dispatch($n,$a){
+        if(in_array($n,array('wp_elementor_list_section_templates','wp_elementor_save_section_template','wp_elementor_delete_section_template'),true))return self::library_dispatch($n,$a);
         if($n==='wp_elementor_shop_status')return WP_MCP_Elementor_Shop::theme_status();
         if($n==='wp_elementor_widget_options')return self::widget_options();
         if($n==='wp_elementor_get_proposal')return self::summary(self::load($a['proposal_id']));
@@ -492,11 +555,11 @@ final class WP_MCP_Elementor_Editor {
             if(strlen(wp_json_encode($node))>100000)throw new Exception('Widget settings too large.');
             return array('id'=>$id,'layout_sha256'=>hash('sha256',$raw),'widget'=>$node);
         }
-        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget','wp_elementor_insert_columns','wp_elementor_copy_section'),true))throw new Exception('Unknown Elementor tool.');
+        if(!in_array($n,array('wp_elementor_insert_widgets','wp_elementor_edit_widget','wp_elementor_insert_columns','wp_elementor_copy_section','wp_elementor_insert_section_template'),true))throw new Exception('Unknown Elementor tool.');
         return self::locked($id,function()use($id,$a,$n){
             $p=self::page($id);$raw=self::raw($id);
             if(!hash_equals(hash('sha256',$raw),$a['expected_sha256']))throw new Exception('Page layout changed. Read the outline again.');
-            $plan=$n==='wp_elementor_copy_section'?self::copy_plan(self::tree($raw),$a):($n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):($n==='wp_elementor_insert_columns'?self::columns_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a)));
+            $plan=$n==='wp_elementor_insert_section_template'?self::template_plan(self::tree($raw),$a):($n==='wp_elementor_copy_section'?self::copy_plan(self::tree($raw),$a):($n==='wp_elementor_edit_widget'?self::edit_plan(self::tree($raw),$a):($n==='wp_elementor_insert_columns'?self::columns_plan(self::tree($raw),$a):self::plan(self::tree($raw),$a))));
             if($p->post_status==='publish')return self::make_preview($p,$plan,$raw);
             try{$saved=self::verified_save($id,$raw,$plan,'draft');}
             catch(Throwable $e){

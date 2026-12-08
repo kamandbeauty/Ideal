@@ -101,6 +101,21 @@ check_mcp_elementor(get_post_meta($id,'_elementor_data',true)===$source_raw,'Sou
 $copy_args['expected_sha256']=hash('sha256',get_post_meta($cid,'_elementor_data',true));$copy_args['source_sha256']=str_repeat('0',64);$blocked=false;
 try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_copy_section',$copy_args);}catch(Exception $e){$blocked=true;}
 check_mcp_elementor($blocked,'Stale section source rejected');
+$template=WP_MCP_Elementor_Editor::dispatch('wp_elementor_save_section_template',array('source_id'=>$id,'source_sha256'=>hash('sha256',$source_raw),'section_id'=>'abc12345','name'=>'سکشن آزمایشی خدمات','category'=>'services'));
+$list=WP_MCP_Elementor_Editor::dispatch('wp_elementor_list_section_templates',array());
+check_mcp_elementor(in_array($template['template_id'],array_column($list['templates'],'template_id'),true)&&$template['category']==='services','Reusable native section saved in private library');
+$before_template=get_post_meta($cid,'_elementor_data',true);
+$args=array('id'=>$cid,'expected_sha256'=>hash('sha256',$before_template),'template_id'=>$template['template_id'],'template_sha256'=>$template['sha256'],'position'=>'root_start');
+$result=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_section_template',$args);
+$after_template=json_decode(get_post_meta($cid,'_elementor_data',true),true);
+check_mcp_elementor($result['state']==='draft_updated'&&count($after_template)===3&&array_slice($after_template,1)===json_decode($before_template,true)&&$after_template[0]['id']!==$after_template[2]['id'],'Library insertion preserves destination and generates unique IDs');
+$live_before=get_post_meta($live,'_elementor_data',true);
+$args['id']=$live;$args['expected_sha256']=hash('sha256',$live_before);
+$result=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_section_template',$args);
+check_mcp_elementor($result['state']==='pending'&&get_post_meta($live,'_elementor_data',true)===$live_before,'Library insert on published page creates preview only');
+wp_delete_post($result['draft_id'],true);
+$deleted=WP_MCP_Elementor_Editor::dispatch('wp_elementor_delete_section_template',array('template_id'=>$template['template_id'],'template_sha256'=>$template['sha256']));
+check_mcp_elementor($deleted['deleted']&&json_decode(get_post_meta($cid,'_elementor_data',true),true)===$after_template,'Removing library snapshot does not modify existing pages');
 $subscriber=get_user_by('login','mcp-test-subscriber');if(!$subscriber)throw new RuntimeException('Subscriber fixture missing.');
 wp_set_current_user($subscriber->ID);$blocked=false;
 try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$live));}catch(Exception $e){$blocked=true;}

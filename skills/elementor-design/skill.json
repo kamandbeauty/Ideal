@@ -2,7 +2,7 @@
   "id": "elementor-design",
   "title": "طراحی حرفه‌ای المنتور",
   "description": "گردش کار تخصصی طراحی حرفه‌ای المنتور",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
@@ -18,7 +18,11 @@
     "wp_elementor_edit_widget",
     "wp_elementor_insert_columns",
     "wp_elementor_get_proposal",
-    "wp_elementor_copy_section"
+    "wp_elementor_copy_section",
+    "wp_elementor_save_section_template",
+    "wp_elementor_list_section_templates",
+    "wp_elementor_insert_section_template",
+    "wp_elementor_delete_section_template"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 90,
