@@ -7,15 +7,25 @@ vi.mock('../src/printDocument',()=>({printDocument:mocks.print}));
 vi.mock('@capacitor/core',()=>({Capacitor:{isNativePlatform:()=>false}}));
 afterEach(()=>{cleanup();mocks.print.mockClear()});
 describe('isolated financial document printing',()=>{
+ it('selects a thermal paper width and preserves the document until afterprint',async()=>{
+  render(<FinancialPrint title="رسید پرداخت" buildingName="آفتاب"><p>۱۰۰۰ تومان</p></FinancialPrint>);
+  fireEvent.change(screen.getByRole('combobox'),{target:{value:'thermal58'}});
+  fireEvent.click(screen.getByRole('button',{name:'چاپ / ذخیره PDF'}));
+  await waitFor(()=>expect(document.body.querySelector('.print-thermal58')).not.toBeNull());
+  await waitFor(()=>expect(mocks.print).toHaveBeenCalledWith('رسید پرداخت','thermal58'));
+  fireEvent(window,new Event('afterprint'));
+  await waitFor(()=>expect(document.body.querySelector('.print-document-root')).toBeNull());
+ });
  it('mounts the selected document outside application layout and removes it after printing',async()=>{
   const {container}=render(<div><span>Private application navigation</span><FinancialPrint title="فاکتور خرید" buildingName="آفتاب" number="A-1"><p>مبلغ ۱۰۰۰ تومان</p></FinancialPrint></div>);
   fireEvent.click(screen.getByRole('button',{name:'چاپ / ذخیره PDF'}));
+  await waitFor(()=>expect(document.body.querySelector('.print-document-root')).not.toBeNull());
   const root=document.body.querySelector('.print-document-root');
   expect(root?.parentElement).toBe(document.body);
   expect(container.querySelector('.invoice-print-sheet')).toBeNull();
   expect(root?.textContent).toContain('A-1');
   expect(root?.textContent).not.toContain('Private application navigation');
-  await waitFor(()=>expect(mocks.print).toHaveBeenCalledWith('فاکتور خرید'));
+  await waitFor(()=>expect(mocks.print).toHaveBeenCalledWith('فاکتور خرید','a4'));
   fireEvent(window,new Event('afterprint'));
   await waitFor(()=>expect(document.body.querySelector('.print-document-root')).toBeNull());
   expect(document.body.classList.contains('printing-document')).toBe(false);
