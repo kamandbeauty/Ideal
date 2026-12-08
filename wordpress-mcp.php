@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -11,12 +11,13 @@
 if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
+require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';
 WP_MCP_OAuth::boot();
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.3.0';
+    const VERSION = '0.4.0';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
@@ -60,7 +61,9 @@ final class WordPress_MCP_Bridge {
             $error = $identity ? 'insufficient_scope' : 'invalid_token';
             if (WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>$error),$identity ? 403 : 401,array('WWW-Authenticate'=>WP_MCP_OAuth::challenge($scope,$error),'Cache-Control'=>'no-store'));
         } elseif (is_user_logged_in()) {
-            return self::call_tool($id,$params);
+            $response = self::call_tool($id,$params);
+            $response->header('Cache-Control','no-store');
+            return $response;
         } else {
             $error = 'invalid_token';
         }
@@ -127,11 +130,13 @@ final class WordPress_MCP_Bridge {
             $tools[] = self::tool('wc_update_product_stock', 'Set absolute quantity or stock status for untracked stock.', array('type'=>'object','properties'=>array('id'=>$id,'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'status'=>array('type'=>'string','enum'=>array('instock','outofstock','onbackorder'))),'required'=>array('id')));
         }
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
+        foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
     private static function tool($name, $description, $schema) {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
+        $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $annotations = array(
             'title' => $description,
             'readOnlyHint' => $read_only,
@@ -161,6 +166,8 @@ final class WordPress_MCP_Bridge {
             $schema['additionalProperties'] = false;
             $valid = rest_validate_value_from_schema($args, $schema, 'arguments');
             if (is_wp_error($valid)) throw new Exception($valid->get_error_message());
+            $args = rest_sanitize_value_from_schema($args,$schema,'arguments');
+            if (is_wp_error($args)) throw new Exception($args->get_error_message());
             $data = self::dispatch($name, $args);
             return self::rpc_result($id, array('content' => array(array('type' => 'text', 'text' => wp_json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))), 'structuredContent' => array('result' => $data), 'isError' => false));
         } catch (Throwable $e) {
@@ -169,6 +176,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Store_Tools::supports($name)) return WP_MCP_Store_Tools::dispatch($name,$a);
         $type = isset($a['type']) && in_array($a['type'], array('post', 'page'), true) ? $a['type'] : 'post';
         switch ($name) {
             case 'wp_list_content':
@@ -214,8 +222,8 @@ final class WordPress_MCP_Bridge {
                 $m = get_post(absint(isset($a['id']) ? $a['id'] : 0)); if (!$m || $m->post_type !== 'attachment') throw new Exception('Media item not found.'); return self::media_data($m);
             case 'wp_list_users':
                 if (!current_user_can('list_users')) self::deny();
-                $users = get_users(array('number' => self::limit($a), 'search' => isset($a['search']) ? '*' . esc_attr($a['search']) . '*' : '', 'fields' => array('ID', 'display_name', 'user_login', 'user_email', 'roles')));
-                return array_map(function($u) { return array('id' => (int) $u->ID, 'name' => $u->display_name, 'username' => $u->user_login, 'email' => $u->user_email, 'roles' => $u->roles); }, $users);
+                $users = get_users(array('number' => self::limit($a), 'search' => isset($a['search']) ? '*' . esc_attr($a['search']) . '*' : '', 'fields' => 'all'));
+                return array_map(function($u) { return array('id' => (int) $u->ID, 'name' => $u->display_name, 'username' => $u->user_login, 'roles' => $u->roles); }, $users);
             case 'wp_site_info':
                 return array('name'=>get_bloginfo('name'),'url'=>home_url('/'),'locale'=>get_locale(),'wordpress'=>get_bloginfo('version'),'woocommerce'=>defined('WC_VERSION') ? WC_VERSION : null,'currency'=>function_exists('get_woocommerce_currency') ? get_woocommerce_currency() : null);
             case 'wc_list_products':
