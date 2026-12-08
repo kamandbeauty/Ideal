@@ -79,10 +79,7 @@ public class SplashActivity extends AppCompatActivity {
                     SplashActivity.this.runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            checkStartupRegion();else{
-                                    checkAccount();
-                                }
-                            }
+                            checkStartupRegion();
                         }
                     });
                 }
@@ -165,10 +162,7 @@ public class SplashActivity extends AppCompatActivity {
                     SplashActivity.this.runOnUiThread(new Runnable() {
                         @Override
                         public void run() {
-                            checkStartupRegion();else{
-                                    checkAccount();
-                                }
-                            }
+                            checkStartupRegion();
 
                         }
                     });
