@@ -292,6 +292,21 @@ try{
  await as(managerB);
  assert.equal((await q('select id from public.rental_charge_postings where building_id=$1',[rentalBuilding])).length,0);
 
+ // Print settings and document notes must follow the same building and invoice access rules.
+ await as(managerA);
+ const ownInvoice=(await q("select id from public.invoices where building_id=$1 and period_id=$2 and unit_id=$3 and responsibility='resident'",[buildingA,nextPeriod,unitA1]))[0].id;
+ await q("insert into public.building_print_profiles(building_id,phone,notes,show_qr) values($1,'02100000000','Fixture print note',true)",[buildingA]);
+ await q("insert into public.invoice_print_notes(building_id,invoice_id,notes) values($1,$2,'Fixture invoice override')",[buildingA,ownInvoice]);
+ await as(incoming);
+ assert.equal((await q("select notes from public.building_print_profiles where building_id=$1",[buildingA]))[0].notes,'Fixture print note');
+ assert.equal((await q("select notes from public.invoice_print_notes where invoice_id=$1",[ownInvoice]))[0].notes,'Fixture invoice override');
+ assert.equal((await q("update public.building_print_profiles set notes='Unauthorized' where building_id=$1 returning building_id",[buildingA])).length,0);
+ assert.equal((await q("update public.invoice_print_notes set notes='Unauthorized' where invoice_id=$1 returning invoice_id",[ownInvoice])).length,0);
+ await as(managerB);
+ assert.equal((await q("select * from public.building_print_profiles where building_id=$1",[buildingA])).length,0);
+ assert.equal((await q("select * from public.invoice_print_notes where invoice_id=$1",[ownInvoice])).length,0);
+ assert.equal((await q("select id from public.invoices where id=$1",[ownInvoice])).length,0);
+
  // Anonymous readers can only access the explicitly fictional catalog, never production tables.
  await db.exec('reset role');await db.exec('set role anon');
  const catalog=(await q('select public.list_demo_buildings() as data'))[0].data;
