@@ -4,7 +4,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:layoutDirection="rtl"
-    android:background="#292f39">
+    android:background="#14131D">
 
     <ScrollView
         android:layout_width="match_parent"
@@ -93,7 +93,7 @@
                                         android:gravity="center"
                                         android:text="ورود"
                                         android:textColor="@color/white"
-                                        android:textSize="16dp"
+                                        android:textSize="16sp"
                                         android:textStyle="bold" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -130,7 +130,7 @@
                                         android:gravity="center"
                                         android:text="ثبت نام"
                                         android:textColor="@color/white"
-                                        android:textSize="16dp"
+                                        android:textSize="16sp"
                                         android:textStyle="bold" />
                                 </LinearLayout>
                             </LinearLayout>
@@ -154,16 +154,16 @@
                     android:gravity="center"
                     android:text="@string/app_name"
                     android:textColor="@color/white"
-                    android:textSize="18dp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <RelativeLayout
                     android:id="@+id/relative_layout_login_activity_login_phone"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="36dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -182,7 +182,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -200,9 +200,9 @@
                 <RelativeLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="12dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -220,7 +220,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -241,9 +241,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="18dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/login_buttons_bg"
                     android:gravity="center"
                     android:paddingTop="8dp"
@@ -283,7 +283,7 @@
                     android:gravity="center"
                     android:text="فراموشی رمز عبور"
                     android:textColor="@color/white"
-                    android:textSize="18dp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -294,14 +294,14 @@
                     android:gravity="center"
                     android:text="لطفا شماره موبایل وارد شده در هنگام ثبت نام را وارد نمایید"
                     android:textColor="@color/white"
-                    android:textSize="12dp" />
+                    android:textSize="12sp" />
 
                 <RelativeLayout
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="10dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -320,7 +320,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -370,7 +370,7 @@
                     android:gravity="center"
                     android:text="@string/app_name"
                     android:textColor="@color/white"
-                    android:textSize="18dp"
+                    android:textSize="18sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -381,15 +381,15 @@
                     android:gravity="center"
                     android:text="لطفا شماره موبایل خود را جهت ثبت نام وارد نمایید"
                     android:textColor="@color/white"
-                    android:textSize="12dp" />
+                    android:textSize="12sp" />
 
                 <RelativeLayout
                     android:id="@+id/relative_layout_login_activity_register_phone"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="10dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -408,7 +408,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -443,9 +443,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="10dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/login_buttons_bg"
                     android:gravity="center"
                     android:paddingTop="8dp"
@@ -473,7 +473,7 @@
                     android:gravity="center"
                     android:text="لطفا کد تایید پیامک شده به شماره مورد نظر را وارد نمایید"
                     android:textColor="@color/colorAccent"
-                    android:textSize="15dp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <com.chaos.view.PinView
@@ -523,7 +523,7 @@
                             android:gravity="center"
                             android:text="ارسال مجدد کد بعد از : "
                             android:textColor="#DFDFDF"
-                            android:textSize="12dp"
+                            android:textSize="12sp"
                             android:textStyle="bold" />
 
                         <TextView
@@ -535,7 +535,7 @@
                             android:gravity="center"
                             android:text="00:00"
                             android:textColor="#F10000"
-                            android:textSize="14dp"
+                            android:textSize="14sp"
                             android:textStyle="bold" />
                     </LinearLayout>
 
@@ -549,7 +549,7 @@
                         android:gravity="center"
                         android:text="ارسال مجدد کد"
                         android:textColor="@color/colorPrimaryDark"
-                        android:textSize="14dp"
+                        android:textSize="14sp"
                         android:textStyle="bold" />
 
                 </LinearLayout>
@@ -564,7 +564,7 @@
                     android:text="تغییر شماره"
                     android:textColor="@color/white"
                     android:layout_marginTop="5dp"
-                    android:textSize="15dp"
+                    android:textSize="15sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -572,9 +572,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="8dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/login_buttons_bg"
                     android:gravity="center"
                     android:paddingTop="8dp"
@@ -600,15 +600,15 @@
                     android:gravity="center"
                     android:text="رمز عبور مورد نظر خود را وارد نمایید"
                     android:textColor="@color/white"
-                    android:textSize="12dp" />
+                    android:textSize="12sp" />
 
                 <RelativeLayout
                     android:id="@+id/edit_text_password_register_acitivty"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="12dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -626,7 +626,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -645,9 +645,9 @@
                     android:id="@+id/edit_text_password_confirm_register_acitivty"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="12dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/border_redius_cornwe">
 
                     <EditText
@@ -665,7 +665,7 @@
                         android:paddingBottom="12dp"
                         android:textAlignment="textStart"
                         android:textColor="@color/black"
-                        android:textColorHint="@color/green_bg_light"
+                        android:textColorHint="#666070"
                         android:textCursorDrawable="@drawable/cursor_color"
                         android:textDirection="ltr"
                         android:textSize="14sp" />
@@ -685,9 +685,9 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:layout_gravity="center"
-                    android:layout_marginLeft="62dp"
+                    android:layout_marginStart="24dp"
                     android:layout_marginTop="18.7dp"
-                    android:layout_marginRight="62dp"
+                    android:layout_marginEnd="24dp"
                     android:background="@drawable/login_buttons_bg"
                     android:gravity="center"
                     android:paddingTop="8dp"
