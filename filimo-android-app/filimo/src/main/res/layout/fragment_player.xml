@@ -49,7 +49,12 @@
             android:id="@+id/relative_layout_subtitles_dialog"
             android:layout_width="match_parent"
             android:layout_height="match_parent">
-            <include layout="@layout/dialog_subtitles"/>
+            <include
+                android:id="@+id/subtitle_panel"
+                layout="@layout/dialog_subtitles"
+                android:layout_width="360dp"
+                android:layout_height="match_parent"
+                android:layout_alignParentRight="true" />
         </RelativeLayout>
     </RelativeLayout>
 </layout>
