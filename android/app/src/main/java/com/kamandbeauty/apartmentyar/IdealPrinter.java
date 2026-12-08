@@ -18,11 +18,15 @@ public class IdealPrinter extends Plugin {
     @PluginMethod
     public void print(PluginCall call) {
         String name = call.getString("name", "Apartment-yar");
+        String format = call.getString("format", "a4");
         getActivity().runOnUiThread(() -> {
             try {
                 PrintManager manager = (PrintManager) getActivity().getSystemService(Context.PRINT_SERVICE);
                 if (manager == null) { call.reject("Printing service is unavailable"); return; }
-                PrintAttributes attributes = new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build();
+                PrintAttributes.MediaSize media = PrintAttributes.MediaSize.ISO_A4;
+                if ("thermal58".equals(format)) media = new PrintAttributes.MediaSize("ROLL58", "58 mm receipt", 2283, 7874);
+                if ("thermal80".equals(format)) media = new PrintAttributes.MediaSize("ROLL80", "80 mm receipt", 3150, 7874);
+                PrintAttributes attributes = new PrintAttributes.Builder().setMediaSize(media).setColorMode("a4".equals(format) ? PrintAttributes.COLOR_MODE_COLOR : PrintAttributes.COLOR_MODE_MONOCHROME).build();
                 PrintDocumentAdapter delegate = getBridge().getWebView().createPrintDocumentAdapter(name);
                 PrintDocumentAdapter adapter = new PrintDocumentAdapter() {
                     @Override public void onStart() { delegate.onStart(); }
