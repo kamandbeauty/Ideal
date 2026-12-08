@@ -81,7 +81,7 @@ final class WP_MCP_Rank_Math {
     }
     public static function dispatch($n,$a){
         self::cap();
-        if($n==='rank_math_status')return array('version'=>RANK_MATH_VERSION,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
+        if($n==='rank_math_status')return array('version'=>RANK_MATH_VERSION,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'registration_setup_required'=>is_callable(array('\\RankMath\\Helper','is_invalid_registration'))?\RankMath\Helper::is_invalid_registration():null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
         if($n==='rank_math_get_seo')return self::state($a);
         if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!($route=self::route()))throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
         $key='wp_mcp_rank_math_lock_'.($a['object_type']==='post'?'post':'term').'_'.$a['id'];
