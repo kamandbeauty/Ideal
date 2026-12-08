@@ -2,7 +2,14 @@
 if(!defined('ABSPATH')||wp_get_environment_type()!=='local'||!defined('RANK_MATH_VERSION')||defined('WPSEO_VERSION'))throw new RuntimeException('Disposable Rank Math-only site required.');
 function rm_assert($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "OK: $msg\n";}
 $admin=get_user_by('login','mcp-test-admin');wp_set_current_user($admin->ID);
-$status=WP_MCP_Rank_Math::dispatch('rank_math_status',array());rm_assert($status['native_write_route'],'Actual Rank Math native route available');
+$status=WP_MCP_Rank_Math::dispatch('rank_math_status',array());if(!$status['native_write_route']){
+    $diagnostic=array();
+    foreach(rest_get_server()->get_routes() as $path=>$handlers)if(strpos(strtolower($path),'/rankmath/')===0&&stripos($path,'meta')!==false){
+        foreach($handlers as $h)if(is_array($h)&&isset($h['callback'])){$cb=$h['callback'];$diagnostic[]=array('path'=>$path,'callback'=>is_array($cb)?array(is_object($cb[0])?get_class($cb[0]):$cb[0],$cb[1]):gettype($cb),'methods'=>$h['methods']??null);}
+    }
+    echo "Rank Math route diagnostic: ".wp_json_encode($diagnostic)."\n";
+}
+rm_assert($status['native_write_route'],'Actual Rank Math native route available: '.wp_json_encode($status));
 $id=wp_insert_post(array('post_title'=>'Rank Math fixture','post_status'=>'draft','post_type'=>'post'),true);
 update_post_meta($id,'rank_math_focus_keyword','old,secondary');update_post_meta($id,'rank_math_robots',array('noindex'));
 $a=array('id'=>$id,'object_type'=>'post');$b=WP_MCP_Rank_Math::dispatch('rank_math_get_seo',$a);

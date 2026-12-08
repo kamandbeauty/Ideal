@@ -16,9 +16,42 @@ final class WP_MCP_Rank_Math {
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
     private static function route(){
-        $r=rest_get_server()->get_routes()['/rankmath/v1/updateMetaBulk']??array();
-        foreach($r as $h)if(!empty($h['methods']['POST'])&&is_callable($h['callback']??null)&&is_callable($h['permission_callback']??null))return true;
-        return false;
+        // Match only the two known native editor routes, case-insensitively
+        // because installed REST registrations can differ in casing.
+        $routes=rest_get_server()->get_routes();
+        foreach(array('updatemetabulk','updatemeta') as $suffix){
+            foreach($routes as $path=>$handlers){
+                if(strtolower($path)!=='/rankmath/v1/'.$suffix)continue;
+                foreach($handlers as $h){
+                    if(!is_array($h)||empty($h['methods']['POST'])||!is_callable($h['callback']??null)||!is_callable($h['permission_callback']??null))continue;
+                    // Do not invoke a custom callback registered at that path.
+                    $cb=$h['callback'];
+                    $class=$suffix==='updatemetabulk'?'RankMath\Rest\Post':'RankMath\Rest\Shared';
+                    $method=$suffix==='updatemetabulk'?'update_bulk_meta':'update_metadata';
+                    if(!is_array($cb)||!is_object($cb[0])||get_class($cb[0])!==$class||$cb[1]!==$method)continue;
+                    return array('path'=>$path,'mode'=>$suffix==='updatemetabulk'?'bulk':'single');
+                }
+            }
+        }
+        return null;
+    }
+    private static function native_write($route,$a,$patch,$expected){
+        $req=new WP_REST_Request('POST',$route['path']);
+        if($route['mode']==='bulk'){
+            $req->set_body_params(array('rows'=>array((int)$a['id']=>$patch),'objectType'=>$a['object_type']));
+            return rest_do_request($req);
+        }
+        $meta=array();foreach($expected as $k=>$v)$meta['rank_math_'.$k]=$v;
+        $req->set_body_params(array('objectID'=>(int)$a['id'],'objectType'=>$a['object_type'],'meta'=>$meta));
+        // Rank Math's single editor endpoint replaces this filter inside its
+        // callback. Restore the request's original hook stack on exit.
+        global $wp_filter;
+        $saved=isset($wp_filter['is_protected_meta'])?clone $wp_filter['is_protected_meta']:null;
+        try{return rest_do_request($req);}
+        finally{
+            if($saved)$wp_filter['is_protected_meta']=$saved;
+            else unset($wp_filter['is_protected_meta']);
+        }
     }
     private static function cap(){
         if(!self::available()||!current_user_can('manage_options')||!\RankMath\Helper::has_cap('onpage_general'))throw new Exception('Rank Math administrator permission required.');
@@ -48,9 +81,9 @@ final class WP_MCP_Rank_Math {
     }
     public static function dispatch($n,$a){
         self::cap();
-        if($n==='rank_math_status')return array('version'=>RANK_MATH_VERSION,'native_write_route'=>self::route(),'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
+        if($n==='rank_math_status')return array('version'=>RANK_MATH_VERSION,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
         if($n==='rank_math_get_seo')return self::state($a);
-        if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!self::route())throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
+        if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!($route=self::route()))throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
         $key='wp_mcp_rank_math_lock_'.($a['object_type']==='post'?'post':'term').'_'.$a['id'];
         if(!add_option($key,time(),'',false))throw new Exception('SEO operation busy.');
         try{
@@ -67,9 +100,7 @@ final class WP_MCP_Rank_Math {
                 else throw new Exception('Unsupported field.');
             }
             if(!$patch)throw new Exception('No SEO fields supplied.');
-            $req=new WP_REST_Request('POST','/rankmath/v1/updateMetaBulk');
-            $req->set_body_params(array('rows'=>array((int)$a['id']=>$patch),'objectType'=>$a['object_type']));
-            $response=rest_do_request($req);
+            $response=self::native_write($route,$a,$patch,$expected);
             $after=self::state($a);$status=array();$undo=array();
             foreach($expected as $k=>$v){
                 $status[$k]=$after['fields'][$k]===$v?'verified':'readback_differs';
