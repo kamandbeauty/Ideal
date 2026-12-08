@@ -23,6 +23,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-yoast.php';
 require_once __DIR__ . '/includes/class-wp-mcp-builders.php';
 require_once __DIR__ . '/includes/class-wp-mcp-admin-tools.php';
 WP_MCP_Admin_Tools::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-batch.php';
+WP_MCP_Batch::boot();
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
@@ -145,7 +147,7 @@ final class WordPress_MCP_Bridge {
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
-        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
@@ -153,7 +155,7 @@ final class WordPress_MCP_Bridge {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill'),true);
-        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name);
+        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name);
         if ($extra) $read_only = $extra[3];
         $annotations = array(
             'title' => $description,
@@ -196,6 +198,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Batch::find($name)) return WP_MCP_Batch::dispatch($name,$a);
         if (WP_MCP_Admin_Tools::find($name)) return WP_MCP_Admin_Tools::dispatch($name,$a);
         if (WP_MCP_Builders::find($name)) return WP_MCP_Builders::dispatch($name,$a);
         if (WP_MCP_Yoast::find($name)) return WP_MCP_Yoast::dispatch($name,$a);

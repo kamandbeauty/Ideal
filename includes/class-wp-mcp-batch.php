@@ -1,0 +1,85 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Bounded, resumable per-site batches; explicit user identity and item-level results. */
+final class WP_MCP_Batch {
+    private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
+    public static function definitions(){
+        $id=array('type'=>'integer','minimum'=>1);$key=array('type'=>'string','pattern'=>'^[a-f0-9]{32}$');
+        $out=array(
+            array('wp_get_batch','Read status of a batch submitted by this authenticated user.',self::schema(array('job_id'=>$key),array('job_id')),true),
+            array('wp_cancel_batch','Cancel pending items in your batch; completed items are not rolled back.',self::schema(array('job_id'=>$key),array('job_id')),false),
+            array('wp_queue_article_schedule','Queue scheduling of up to 30 existing drafts, with explicit UTC dates.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'utc'=>array('type'=>'string','pattern'=>'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')),array('id','utc')))),array('items')),false)
+        );
+        if(function_exists('wc_get_product')){
+            $out[]=array('wc_queue_stock_batch','Queue absolute independent stock quantity updates; each item requires expected current quantity. Never adjusts parent-managed variation stock.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'expected_quantity'=>array('type'=>'integer'),'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000)),array('id','expected_quantity','quantity')))),array('items')),false);
+            $out[]=array('wc_queue_price_batch','Queue regular price updates in store currency with expected previous regular price. Existing sale price is preserved unless invalid, in which case item fails.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'expected_regular_price'=>array('type'=>'string','maxLength'=>24),'regular_price'=>array('type'=>'string','pattern'=>'^[0-9]{1,14}(\.[0-9]{1,6})?$')),array('id','expected_regular_price','regular_price')))),array('items')),false);
+        }
+        return $out;
+    }
+    public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
+    public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);}
+    private static function key($id){return 'wp_mcp_job_'.$id;}
+    private static function get($id){return get_option(self::key($id));}
+    private static function save($j){update_option(self::key($j['id']),$j,false);}
+    private static function check($j){if(!is_array($j)||$j['uid']!==get_current_user_id())throw new Exception('Job not found.');}
+    private static function lock($id){return add_option(self::key($id).'_lock',time(),'',false);}
+    private static function unlock($id){delete_option(self::key($id).'_lock');}
+    private static function schedule($id){return wp_schedule_single_event(time()+5,'wp_mcp_batch_tick',array($id),true);}
+    public static function dispatch($n,$a){
+        if($n==='wp_get_batch'||$n==='wp_cancel_batch'){
+            $j=self::get($a['job_id']);self::check($j);
+            if($n==='wp_get_batch')return self::summary($j);
+            if(!self::lock($j['id']))throw new Exception('Job busy; retry after current item.');
+            try{$j=self::get($a['job_id']);self::check($j);if(in_array($j['state'],array('queued','running'),true)){$j['state']='cancelled';self::save($j);wp_clear_scheduled_hook('wp_mcp_batch_tick',array($j['id']));}return self::summary($j);}
+            finally{self::unlock($a['job_id']);}
+        }
+        if($n==='wp_queue_article_schedule'){if(!current_user_can('publish_posts'))throw new Exception('Permission denied.');}
+        elseif(!current_user_can('edit_products'))throw new Exception('Permission denied.');
+        $seen=array();foreach($a['items'] as $i){if(isset($seen[$i['id']]))throw new Exception('Duplicate item ID.');$seen[$i['id']]=true;if(!current_user_can('edit_post',$i['id']))throw new Exception('Permission denied for item.');}
+        $id=bin2hex(random_bytes(16));$j=array('id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
+        if(!add_option(self::key($id),$j,'',false))throw new Exception('Could not persist job.');
+        $ok=self::schedule($id);
+        if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j);throw new Exception('Unable to schedule job.');}
+        return self::summary($j);
+    }
+    private static function summary($j){return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'results'=>$j['results'],'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');}
+    private static function process($kind,$a){
+        if($kind==='wp_queue_article_schedule')return WP_MCP_Editorial::dispatch('wp_schedule_post',$a);
+        if(!function_exists('wc_get_product')||!current_user_can('edit_products')||!current_user_can('edit_post',$a['id']))throw new Exception('Permission or WooCommerce unavailable.');
+        $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variation'),true))throw new Exception('Unsupported product.');
+        if($p->get_parent_id()&&!current_user_can('edit_post',$p->get_parent_id()))throw new Exception('Parent permission denied.');
+        if($kind==='wc_queue_stock_batch'){
+            if(!$p->managing_stock()||(method_exists($p,'get_stock_managed_by_id')&&(int)$p->get_stock_managed_by_id()!==$p->get_id()))throw new Exception('Independent stock tracking required.');
+            $old=$p->get_stock_quantity();if($old===null||(int)$old!==$a['expected_quantity']||(float)$old!==(float)(int)$old)throw new Exception('Stock changed or not an integer.');
+            // WooCommerce data-store update; expected value check is best effort, not an atomic compare-and-swap.
+            wc_update_product_stock($p,$a['quantity'],'set');
+            $p=wc_get_product($a['id']);return array('id'=>$p->get_id(),'stock_quantity'=>$p->get_stock_quantity());
+        }
+        if($kind==='wc_queue_price_batch'){
+            if((string)$p->get_regular_price('edit')!==$a['expected_regular_price'])throw new Exception('Regular price changed.');
+            $new=wc_format_decimal($a['regular_price'],wc_get_price_decimals());$sale=$p->get_sale_price('edit');
+            if($sale!==''&&(float)$sale>=(float)$new)throw new Exception('Existing sale must remain below regular price.');
+            $p->set_regular_price($new);$p->save();return array('id'=>$p->get_id(),'regular_price'=>$p->get_regular_price(),'price'=>$p->get_price(),'currency'=>get_woocommerce_currency());
+        }
+        throw new Exception('Unknown batch type.');
+    }
+    public static function tick($id){
+        if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id)||!self::lock($id))return;
+        $prior=get_current_user_id();
+        try{
+            $j=self::get($id);if(!is_array($j)||!in_array($j['state'],array('queued','running'),true))return;
+            if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j);return;}
+            wp_set_current_user($j['uid']);$j['state']='running';self::save($j);
+            $end=min(count($j['items']),$j['next']+3);
+            while($j['next']<$end){
+                $a=$j['items'][$j['next']];
+                try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
+                catch(Throwable $e){$j['results'][]=array('id'=>$a['id'],'ok'=>false,'error'=>$e->getMessage());}
+                $j['next']++;self::save($j);
+            }
+            if($j['next']>=count($j['items']))$j['state']='completed';
+            else{$ok=self::schedule($id);if(is_wp_error($ok)||!$ok)$j['state']='failed';}
+            self::save($j);
+        }finally{wp_set_current_user($prior);self::unlock($id);}
+    }
+}
