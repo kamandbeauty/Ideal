@@ -1,0 +1,13 @@
+{
+  "id": "ai-image-seo",
+  "title": "تصاویر هوش مصنوعی و سئو",
+  "description": "دریافت تصویر واقعی و درج در مقاله",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_upload_image",
+    "wp_update_image",
+    "wp_create_styled_article"
+  ]
+}

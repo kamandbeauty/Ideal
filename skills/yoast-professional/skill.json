@@ -1,0 +1,13 @@
+{
+  "id": "yoast-professional",
+  "title": "تنظیمات حرفه‌ای Yoast",
+  "description": "سئو نوشته‌ها، متا، سایت‌مپ، اسکیما و ایندکس",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [
+    "yoast"
+  ],
+  "required_tools": [
+    "yoast_status"
+  ]
+}

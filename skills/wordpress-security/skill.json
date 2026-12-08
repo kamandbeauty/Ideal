@@ -1,0 +1,11 @@
+{
+  "id": "wordpress-security",
+  "title": "امنیت وردپرس",
+  "description": "چک‌لیست امنیت، مجوز و به‌روزرسانی",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_site_info"
+  ]
+}

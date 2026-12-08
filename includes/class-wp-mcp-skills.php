@@ -34,11 +34,12 @@ final class WP_MCP_Skills {
             $min = $m['min_plugin_version'] ?? '0.5.0';
             if (!is_string($min) || !preg_match('/^\d+\.\d+\.\d+$/D',$min)) continue;
             $requires = $m['requires'] ?? array();
-            if (!is_array($requires) || array_diff($requires,array('woocommerce','elementor'))) continue;
+            if (!is_array($requires) || array_diff($requires,array('woocommerce','elementor','yoast'))) continue;
             $missing = array();
             if (version_compare(WordPress_MCP_Bridge::VERSION,$min,'<')) $missing[] = 'plugin_version';
             if (in_array('woocommerce',$requires,true) && !function_exists('wc_get_product')) $missing[] = 'woocommerce';
             if (in_array('elementor',$requires,true) && !did_action('elementor/loaded')) $missing[] = 'elementor';
+            if (in_array('yoast',$requires,true) && !defined('WPSEO_VERSION')) $missing[] = 'yoast';
             self::$catalog[$slug] = array('id'=>$slug,'title'=>$m['title'],'description'=>$m['description'],'version'=>$m['version'],'min_plugin_version'=>$min,'required_tools'=>array_values($tools),'missing_dependencies'=>$missing);
         }
         ksort(self::$catalog); return self::$catalog;

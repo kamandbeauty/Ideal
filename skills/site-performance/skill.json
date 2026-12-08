@@ -1,0 +1,11 @@
+{
+  "id": "site-performance",
+  "title": "افزایش سرعت سایت",
+  "description": "تصاویر، کش، Core Web Vitals",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_site_info"
+  ]
+}

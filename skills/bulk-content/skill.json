@@ -1,0 +1,13 @@
+{
+  "id": "bulk-content",
+  "title": "تولید محتوای گروهی",
+  "description": "تقویم محتوا و انتشار زمان‌بندی‌شده",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_list_content",
+    "wp_create_styled_article",
+    "wp_schedule_post"
+  ]
+}

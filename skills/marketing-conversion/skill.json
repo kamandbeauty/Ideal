@@ -1,0 +1,11 @@
+{
+  "id": "marketing-conversion",
+  "title": "بازاریابی و افزایش فروش",
+  "description": "پیام برند و بهبود نرخ تبدیل",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_get_content"
+  ]
+}

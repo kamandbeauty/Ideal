@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.5.1
+ * Version: 0.6.0
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -21,7 +21,7 @@ register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.5.1';
+    const VERSION = '0.6.0';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }

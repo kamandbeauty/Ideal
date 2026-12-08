@@ -1,0 +1,13 @@
+{
+  "id": "professional-article-layout",
+  "title": "چیدمان حرفه‌ای مقالات",
+  "description": "رنگ‌بندی، باکس، تصویر، جدول و CTA",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_create_styled_article",
+    "wp_find_internal_links",
+    "wp_upload_image"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "id": "ecommerce-design",
+  "title": "طراحی فروشگاه",
+  "description": "چیدمان فروشگاه و مسیر خرید",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [
+    "woocommerce"
+  ],
+  "required_tools": [
+    "wc_search_products",
+    "wc_list_product_categories"
+  ]
+}

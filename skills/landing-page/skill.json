@@ -1,0 +1,11 @@
+{
+  "id": "landing-page",
+  "title": "طراحی صفحات فرود",
+  "description": "صفحات فرود جذاب و قابل تبدیل",
+  "version": "1.0.0",
+  "min_plugin_version": "0.6.0",
+  "requires": [],
+  "required_tools": [
+    "wp_create_content"
+  ]
+}
