@@ -58,6 +58,7 @@ final class WP_MCP_Theme_Workspace {
     }
     private static function create($a){
         $slug=strtolower($a['slug']);$name=trim(sanitize_text_field($a['name']));
+        if(!wp_is_file_mod_allowed('theme'))throw new Exception('Theme file modifications disabled by site policy.');
         if(!preg_match('/^[a-z0-9][a-z0-9_-]{0,79}$/D',$slug)||$name===''||strpbrk($name,"\r\n")!==false||strpos($name,'*/')!==false||wp_get_theme($slug)->exists())throw new Exception('Choose a new valid theme slug and name.');
         if(count(self::list_owned())>=3)throw new Exception('Maximum three active workspaces per administrator.');
         $files=array();$skipped=array();$source=null;

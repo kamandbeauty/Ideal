@@ -38,7 +38,7 @@ final class WP_MCP_Operation_Review {
     public static function find($n){return $n==='wp_get_operation_review'?self::definitions()[0]:null;}
     public static function dispatch($n,$a){return self::summary(self::load($a['proposal_id']));}
     private static function decide($id,$decision){
-        self::cap();$lock=self::key($id).'_lock';
+        self::load($id);$lock=self::key($id).'_lock';
         if(!add_option($lock,time(),'',false))throw new Exception('Proposal busy or already attempted.');
         try{
             $r=self::load($id);

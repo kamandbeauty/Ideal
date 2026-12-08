@@ -1,0 +1,44 @@
+<?php
+if(!defined('ABSPATH')||wp_get_environment_type()!=='local')throw new RuntimeException('Disposable WordPress required.');
+function pkg_assert($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "OK: $msg\n";}
+$admin=get_user_by('login','mcp-test-admin');wp_set_current_user($admin->ID);
+require_once ABSPATH.'wp-admin/includes/plugin.php';
+$slug='mcp-ci-fixture';$key=$slug.'/'.$slug.'.php';$target='1.0.0';$fetches=0;
+if(file_exists(WP_PLUGIN_DIR.'/'.$slug))throw new RuntimeException('Fixture already exists.');
+if(!defined('FS_METHOD'))define('FS_METHOD','direct');
+$api=function($pre,$action,$args)use($slug,&$target){
+    if($action!=='plugin_information'||($args->slug??null)!==$slug)return $pre;
+    return (object)array('slug'=>$slug,'name'=>'MCP CI Fixture','version'=>$target,'requires'=>'6.2','requires_php'=>'7.4','download_link'=>'https://downloads.wordpress.org/plugin/'.$slug.'.'.$target.'.zip');
+};
+$download=function($reply,$package)use($slug,&$target,&$fetches){
+    if($package!=='https://downloads.wordpress.org/plugin/'.$slug.'.'.$target.'.zip')return $reply;
+    $fetches++;
+    $tmp=wp_tempnam($slug.'.zip');$zip=new ZipArchive();
+    if(!$tmp||$zip->open($tmp,ZipArchive::CREATE|ZipArchive::OVERWRITE)!==true)throw new RuntimeException('Fixture ZIP failed.');
+    $zip->addFromString($slug.'/'.$slug.'.php',"<?php\n/**\n * Plugin Name: MCP CI Fixture\n * Version: ".$target."\n */\nif(!defined('ABSPATH'))exit;\n");
+    $zip->close();return $tmp;
+};
+add_filter('plugins_api',$api,10,3);add_filter('upgrader_pre_download',$download,10,2);
+$review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAccessible(true);
+$info=WP_MCP_Plugin_Packages::dispatch('wp_plugin_directory_info',array('slug'=>$slug));
+pkg_assert($info['version']==='1.0.0'&&$fetches===0,'Official directory metadata fixture');
+$p=WP_MCP_Plugin_Packages::dispatch('wp_request_plugin_install',array('slug'=>$slug,'expected_version'=>'1.0.0'));
+pkg_assert($p['state']==='pending'&&!file_exists(WP_PLUGIN_DIR.'/'.$slug)&&$fetches===0,'Install proposal does not write or download');
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_plugins_cache(false);$installed=get_plugins();
+pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.0.0'&&!is_plugin_active($key)&&$fetches===1,'Native approved install succeeds without activation: '.wp_json_encode($r));
+$replay=false;try{$review->invoke(null,$p['proposal_id'],'approve');}catch(Exception $e){$replay=true;}
+pkg_assert($replay&&$fetches===1,'Install approval cannot be replayed');
+$target='1.1.0';
+$updates=(object)array('last_checked'=>time(),'checked'=>array($key=>'1.0.0'),'response'=>array($key=>(object)array('id'=>'w.org/plugins/'.$slug,'slug'=>$slug,'plugin'=>$key,'new_version'=>$target,'url'=>'https://wordpress.org/plugins/'.$slug.'/','package'=>'https://downloads.wordpress.org/plugin/'.$slug.'.'.$target.'.zip')),'no_update'=>array());
+set_site_transient('update_plugins',$updates);
+$p=WP_MCP_Plugin_Packages::dispatch('wp_request_plugin_update',array('slug'=>$slug,'plugin'=>$key,'installed_version'=>'1.0.0','target_version'=>$target));
+pkg_assert(get_plugins()[$key]['Version']==='1.0.0'&&$fetches===1,'Update proposal does not change installed version');
+$r=$review->invoke(null,$p['proposal_id'],'approve');
+wp_clean_plugins_cache(false);$installed=get_plugins();
+pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.1.0'&&!is_plugin_active($key)&&$fetches===2,'Native approved update verifies target version: '.wp_json_encode($r));
+remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
+require_once ABSPATH.'wp-admin/includes/file.php';
+WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete(WP_PLUGIN_DIR.'/'.$slug,true);
+wp_clean_plugins_cache(true);
+echo "Native plugin package tests complete with synthetic official metadata and ZIP; no external package downloaded.\n";
