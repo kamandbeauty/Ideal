@@ -59,6 +59,22 @@ jobs:
       - name: Run actual WordPress smoke tests
         run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
 
+      - name: Test atomic database mutex with parallel PHP workers
+        run: |
+          set -euo pipefail
+          test_dir=$(mktemp -d)
+          trap 'rm -rf -- "$test_dir"' EXIT
+          export MCP_LOCK_TEST_DIR="$test_dir"
+          export MCP_LOCK_TEST_KEY="wp_mcp_ci_parallel_$(date +%s)_$RANDOM"
+          MCP_LOCK_TEST_WORKER=1 wp eval-file "$GITHUB_WORKSPACE/tests/lock-concurrency.php" --path=/tmp/mcp-wp &
+          p1=$!
+          MCP_LOCK_TEST_WORKER=2 wp eval-file "$GITHUB_WORKSPACE/tests/lock-concurrency.php" --path=/tmp/mcp-wp &
+          p2=$!
+          wait "$p1"
+          wait "$p2"
+          test "$(cat "$test_dir"/1.result "$test_dir"/2.result | sort | tr '\n' ' ')" = "lost won "
+          echo "OK: exactly one independent worker acquired the shared lock"
+
       - name: Security negative tests (SQL injection, XSS, CSRF, SSRF)
         run: wp eval-file "$GITHUB_WORKSPACE/tests/security-negative.php" --path=/tmp/mcp-wp
 

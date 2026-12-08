@@ -46,9 +46,9 @@ final class WP_MCP_File_Transfer {
         $host=wp_parse_url($url,PHP_URL_HOST);
         $v4=@gethostbynamel($host);
         if(!is_array($v4)||!$v4)throw new Exception('Public image hostname could not be resolved.');
+        foreach($v4 as $ip)if(!self::public_address($ip))throw new Exception('Private or reserved image destination denied.');
         $v6=@dns_get_record($host,DNS_AAAA);
         if($v6===false)throw new Exception('Image hostname DNS verification failed.');
-        foreach($v4 as $ip)if(!self::public_address($ip))throw new Exception('Private or reserved image destination denied.');
         foreach($v6 as $record)if(isset($record['ipv6'])&&!self::public_address($record['ipv6']))throw new Exception('Private or reserved image destination denied.');
     }
     public static function dispatch($n,$a){
