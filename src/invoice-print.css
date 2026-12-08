@@ -2,7 +2,6 @@
 .invoice-print-error{display:block;color:#b42318}
 .print-document-root{position:fixed;left:-100000px;top:0;width:180mm;pointer-events:none;opacity:0}.invoice-print-sheet{display:block;color:#182019;background:#fff;font-family:Vazirmatn,Arial,sans-serif;font-size:11pt}
 @media print{
- @page{size:A4;margin:16mm}
  body.printing-document{display:block!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
  body.printing-document>*:not(.print-document-root){display:none!important}
  .print-document-root{display:block!important;position:static!important;width:auto!important;opacity:1!important;pointer-events:auto!important}
@@ -23,4 +22,61 @@
  .invoice-print-sheet td,.invoice-print-sheet th{overflow-wrap:anywhere;white-space:normal}
  .invoice-print-sheet h2,.invoice-print-sheet h3{break-after:avoid}
  .invoice-print-footer{display:flex;justify-content:space-between;margin-top:28px;padding-top:10px;border-top:1px solid #e4e7ec;color:#667085;font-size:9pt}
+}
+
+/* Shared reference-inspired green/gold stationery; compact monochrome thermal layouts. */
+.print-format-select{display:inline-flex!important;align-items:center;gap:8px;flex-wrap:wrap;margin:8px 8px 8px 0;font-size:12px}
+.print-format-select select{min-width:145px;width:auto!important}
+.print-profile-preview{direction:rtl;background:#fff;color:#152e23;border:1px solid #d5ded8;border-radius:8px;padding:20px;max-width:760px;margin:12px auto}
+.print-profile-preview .invoice-print-header,.invoice-print-sheet .invoice-print-header{position:relative;display:flex;align-items:center;justify-content:space-between;border-bottom:2px solid #b39450;min-height:75px;padding:10px 0 15px;overflow:hidden}
+.print-profile-preview .invoice-print-brand,.invoice-print-sheet .invoice-print-brand{display:flex;align-items:center;gap:12px;max-width:87%}
+.print-logo{width:64px;height:64px;object-fit:contain}
+.invoice-print-brand>span{display:grid;place-items:center;flex:none;width:48px;height:48px;border-radius:8px;background:#144c38;color:#fff;font-size:22px;font-weight:700}
+.invoice-print-brand b{display:block;color:#123e2e;font-size:18pt;line-height:1.55}.invoice-print-brand small{display:block;font-size:9pt;color:#485950}
+.print-contact{font-size:9pt;color:#37433d;line-height:1.6;overflow-wrap:anywhere}
+.print-header-decoration{position:absolute;left:0;top:0;width:38%;height:100%;background:linear-gradient(145deg,transparent 58%,#b39450 58%,#b39450 61%,#174b36 61%);z-index:0;pointer-events:none}
+.print-profile-preview .invoice-print-title,.invoice-print-sheet .invoice-print-title{text-align:center;margin:14px 0 8px}
+.invoice-print-title h1{font-size:15pt;display:inline-block;background:#174b36;color:white;border:1px solid #a68c4d;border-radius:24px;padding:5px 25px;margin:0;font-weight:700}
+.invoice-print-title bdi{display:block;font-size:9pt;margin-top:8px;color:#36453d}
+.print-authentication{display:flex;justify-content:space-between;align-items:end;gap:12px;margin:18px 0 10px;break-inside:avoid}
+.print-authentication>div{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:end;gap:4px;text-align:center;color:#233f33;font-size:9pt}
+.print-authentication img{width:100%;max-width:120px;height:75px;object-fit:contain;display:block}
+.print-signature{border-bottom:1px dotted #879389;min-height:72px;padding-bottom:5px}
+.print-stamp{min-height:72px}
+.print-qr{width:32mm;height:32mm;max-width:100%;background:white}
+.print-manager-notes{margin:12px 0;border:1px solid #b39450;border-radius:6px;padding:9px 12px;break-inside:auto}
+.print-manager-notes h2{color:#174b36;font-size:11pt;margin:0 0 5px}
+.print-manager-notes p{font-size:10pt;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+.document-viewer{max-width:850px;margin:24px auto;padding:24px}
+@media print{
+ .print-a4 .invoice-print-sheet{font-size:10pt;line-height:1.65}
+ .print-a4 .invoice-print-meta{gap:7px 15px;padding:12px 0}.print-a4 .invoice-print-meta div{padding:5px 8px;background:#f7f8f6;border:1px solid #d9e2dc;border-radius:5px}
+ .print-a4 .invoice-print-table{margin-top:10px}.print-a4 .invoice-print-table th,.print-a4 .invoice-print-table td{padding:5px 8px;border:1px solid #dce5df}
+ .print-a4 .invoice-print-table th{background:#e5eee7}
+ .print-a4 .invoice-print-total{padding:9px 14px;background:#174b36;color:#fff;border-radius:6px}
+ .print-a4 .invoice-print-total strong{font-size:17pt}.print-a4 .invoice-print-total>span{border-color:#b39450}
+ .print-a4 .invoice-print-lines{margin-top:12px}.print-a4 .invoice-print-lines h2{font-size:11pt;margin:0}
+ .print-a4 .invoice-print-footer{margin-top:12px;padding:8px 0;border-top:2px solid #b39450;border-bottom:4px solid #174b36}
+ .print-thermal80 .invoice-print-sheet,.print-thermal58 .invoice-print-sheet{font-size:9pt!important;line-height:1.5;color:#000!important;background:white!important;width:100%;margin:0;padding:0}
+ .print-thermal80 .invoice-print-sheet{max-width:74mm!important}.print-thermal58 .invoice-print-sheet{max-width:52mm!important;font-size:8pt!important}
+ .print-thermal80 .invoice-print-sheet *,.print-thermal58 .invoice-print-sheet *{color:#000!important;background:white!important;border-color:#000!important;box-shadow:none!important;text-shadow:none!important}
+ .print-thermal80 .print-header-decoration,.print-thermal58 .print-header-decoration{display:none!important}
+ .print-thermal80 .invoice-print-header,.print-thermal58 .invoice-print-header{min-height:0;padding:4px 0;border-bottom:1px dashed #000;justify-content:center;text-align:center}
+ .print-thermal80 .invoice-print-brand,.print-thermal58 .invoice-print-brand{max-width:100%;flex-direction:column;gap:2px}
+ .print-thermal80 .invoice-print-brand b,.print-thermal58 .invoice-print-brand b{font-size:12pt}.print-thermal80 .print-logo,.print-thermal58 .print-logo{width:36px;height:36px}
+ .print-thermal80 .invoice-print-title h1,.print-thermal58 .invoice-print-title h1{font-size:11pt;padding:2px 6px;border:0;border-bottom:1px solid #000;border-radius:0}
+ .print-thermal80 .invoice-print-meta,.print-thermal58 .invoice-print-meta{grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:7px 0}
+ .print-thermal80 .invoice-print-meta div,.print-thermal58 .invoice-print-meta div{padding:2px;border-bottom:1px dotted #000}
+ .print-thermal80 .invoice-print-total,.print-thermal58 .invoice-print-total{padding:5px;border:1px solid #000;border-radius:0;display:block;text-align:center}
+ .print-thermal80 .invoice-print-total strong,.print-thermal58 .invoice-print-total strong{font-size:13pt}.print-thermal80 .invoice-print-total>span,.print-thermal58 .invoice-print-total>span{border:0;padding:0}
+ .print-thermal80 .invoice-print-table,.print-thermal58 .invoice-print-table{margin-top:6px;width:100%;font-size:8pt}
+ .print-thermal80 .invoice-print-table td,.print-thermal80 .invoice-print-table th,.print-thermal58 .invoice-print-table td,.print-thermal58 .invoice-print-table th{padding:3px 1px;white-space:normal!important;border-bottom:1px dotted #000}
+ .print-thermal80 .invoice-print-lines,.print-thermal58 .invoice-print-lines{margin-top:9px}.print-thermal80 .invoice-print-lines h2,.print-thermal58 .invoice-print-lines h2{font-size:9pt}
+ .print-thermal58 .invoice-print-lines th:nth-child(2),.print-thermal58 .invoice-print-lines td:nth-child(2),.print-thermal58 .invoice-print-lines th:nth-child(3),.print-thermal58 .invoice-print-lines td:nth-child(3){display:none}
+ .print-thermal80 .print-authentication,.print-thermal58 .print-authentication{flex-wrap:wrap;gap:5px;margin:8px 0}
+ .print-thermal80 .print-authentication img,.print-thermal58 .print-authentication img{max-width:80px;height:44px;filter:grayscale(1)}
+ .print-thermal80 .print-qr-block,.print-thermal58 .print-qr-block{flex-basis:100%}.print-thermal80 .print-qr,.print-thermal58 .print-qr{width:30mm;height:30mm}
+ .print-thermal80 .print-manager-notes,.print-thermal58 .print-manager-notes{padding:4px;border-radius:0;margin:6px 0}
+ .print-thermal80 .print-manager-notes p,.print-thermal58 .print-manager-notes p{font-size:8pt}
+ .print-thermal80 .invoice-print-footer,.print-thermal58 .invoice-print-footer{display:block;text-align:center;margin-top:5px;padding:3px;font-size:7pt}
 }
