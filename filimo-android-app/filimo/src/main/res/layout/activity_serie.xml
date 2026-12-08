@@ -15,7 +15,7 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent"
             android:layout_above="@id/linear_layout_ads"
-            android:background="#ff1d1c22">
+            android:background="#14131D">
 
             <ImageView
                 android:id="@+id/image_view_activity_serie_background"
@@ -49,9 +49,9 @@
                                 android:layout_width="match_parent"
                                 android:layout_height="280dp"
                                 android:layout_marginTop="-10dp"
-                                app:cardBackgroundColor="#ff1d1c22"
+                                app:cardBackgroundColor="#14131D"
                                 app:cardCornerRadius="15dp"
-                                app:cardElevation="10dp">
+                                app:cardElevation="0dp">
 
 
                                 <RelativeLayout
@@ -79,7 +79,7 @@
                             android:id="@+id/report1"
                             android:layout_width="wrap_content"
                             android:layout_height="40dp"
-                            android:layout_alignParentLeft="true"
+                            android:layout_alignParentEnd="true"
                             android:background="@drawable/login_button_support_bg1"
                             android:drawableStart="@drawable/ic_email"
                             android:drawablePadding="10dp"
@@ -106,8 +106,8 @@
                                 android:layout_gravity="center_vertical"
                                 android:layout_marginStart="10dp"
                                 app:cardBackgroundColor="@color/gray"
-                                app:cardCornerRadius="5dp"
-                                app:cardElevation="5dp"
+                                app:cardCornerRadius="14dp"
+                                app:cardElevation="2dp"
                                 app:cardPreventCornerOverlap="false">
 
                                 <ImageView
@@ -138,7 +138,7 @@
                                     android:shadowDy="2"
                                     android:shadowRadius="2"
 
-                                    android:textSize="20dp"
+                                    android:textSize="23sp"
                                     android:textStyle="bold" />
 
                                 <LinearLayout
@@ -165,7 +165,7 @@
                                         android:shadowDy="2"
                                         android:shadowRadius="2"
 
-                                        android:textSize="13dp" />
+                                        android:textSize="13sp" />
 
 
                                 </LinearLayout>
@@ -190,9 +190,9 @@
                     <LinearLayout
                         android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_marginTop="-20dp"
+                        android:layout_marginTop="8dp"
                         android:orientation="vertical"
-                        android:padding="10dp">
+                        android:padding="16dp">
 
                         <RelativeLayout
                             android:layout_width="match_parent"
@@ -320,7 +320,8 @@
                             android:paddingBottom="0dp"
                             android:textColor="@color/white"
 
-                            android:textSize="16dp"
+                            android:textSize="15sp"
+                            android:lineSpacingExtra="4dp"
                             android:fontFamily="@font/sans"
                             android:lineSpacingExtra="7dp"
                             app:colorClickableText="@color/yellow"
@@ -373,7 +374,7 @@
                                     android:gravity="center"
                                     android:text="پیشنمایش"
 
-                                    android:textSize="11dp"
+                                    android:textSize="11sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
@@ -414,7 +415,7 @@
                                     android:gravity="center"
                                     android:text="اشتراک گذاری"
 
-                                    android:textSize="11dp"
+                                    android:textSize="11sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
@@ -456,7 +457,7 @@
                                     android:gravity="center"
                                     android:text="علاقه مندی"
 
-                                    android:textSize="11dp"
+                                    android:textSize="11sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
@@ -499,7 +500,7 @@
                                     android:gravity="center"
                                     android:text="امتیاز دهی"
 
-                                    android:textSize="11dp"
+                                    android:textSize="11sp"
                                     android:textStyle="bold" />
                             </LinearLayout>
                         </LinearLayout>
@@ -524,7 +525,7 @@
                                 android:padding="10dp"
                                 android:text="عوامل سازنده"
                                 android:textColor="@color/colorAccent"
-                                android:textSize="19dp"
+                                android:textSize="19sp"
                                 android:textStyle="bold" />
 
                             <RelativeLayout
@@ -560,7 +561,7 @@
                                 android:padding="10dp"
                                 android:text="فصل ها و قسمت ها"
                                 android:textColor="@color/colorAccent"
-                                android:textSize="19dp"
+                                android:textSize="19sp"
                                 android:textStyle="bold" />
 
                             <RelativeLayout
