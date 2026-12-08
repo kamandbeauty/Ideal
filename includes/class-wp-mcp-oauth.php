@@ -54,7 +54,7 @@ final class WP_MCP_OAuth {
      */
     public static function throttle($kind,$identity,$limit,$window=60){
         global $wpdb;
-        if(!in_array($kind,array('mcp','token','register','consent','image'),true))return false;
+        if(!in_array($kind,array('mcp','mcp_global','mcp_user','token','register','consent','image'),true))return false;
         $window=max(60,min(3600,(int)$window));$epoch=(int)floor(time()/$window);
         $bucket=hexdec(substr(hash_hmac('sha256',(string)$identity,wp_salt('auth')),0,3))%256;
         $key='wp_mcp_rate_'.$kind.'_'.$bucket;
@@ -235,7 +235,7 @@ final class WP_MCP_OAuth {
     }
     private static function response($body,$status=200) { return new WP_REST_Response($body,$status,array('Cache-Control'=>'no-store','Pragma'=>'no-cache')); }
     public static function token(WP_REST_Request $r) {
-        if (!self::enabled() || !is_ssl()) return self::response(array('error'=>'temporarily_unavailable'),503);
+        if (WP_MCP_Security_Policy::stopped() || !self::enabled() || !is_ssl()) return self::response(array('error'=>'temporarily_unavailable'),503);
         if(strlen($r->get_body())>16384)return self::response(array('error'=>'invalid_request'),400);
         if(!self::throttle('token',self::remote_address(),60))return new WP_REST_Response(array('error'=>'temporarily_unavailable'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
         $p = $r->get_body_params(); $c = self::cfg();
@@ -293,7 +293,7 @@ final class WP_MCP_OAuth {
         return self::response(array('access_token'=>$token,'refresh_token'=>$refresh,'token_type'=>'Bearer','expires_in'=>$ttl,'scope'=>implode(' ',$d['scopes'])));
     }
     public static function identity($header) {
-        if (!self::enabled() || !is_ssl() || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) return false;
+        if (WP_MCP_Security_Policy::stopped() || !self::enabled() || !is_ssl() || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) return false;
         $d = self::lookup('access',$m[1]);
         return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
     }

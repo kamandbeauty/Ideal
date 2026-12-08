@@ -7,6 +7,7 @@ final class WP_MCP_Image_Receiver {
         register_rest_route('wp-mcp/v1','/images',array('methods'=>'POST','permission_callback'=>array(__CLASS__,'authorize'),'callback'=>array(__CLASS__,'receive')));
     }
     private static function principal(WP_REST_Request $r){
+        if(WP_MCP_Security_Policy::stopped())return WP_MCP_Security_Policy::stop_error();
         if(!is_ssl())return new WP_Error('mcp_https_required','HTTPS required.',array('status'=>403));
         $origin=(string)$r->get_header('origin');
         if($origin!==''&&$origin!==WP_MCP_OAuth::issuer())return new WP_Error('mcp_origin','Origin denied.',array('status'=>403));
@@ -21,6 +22,7 @@ final class WP_MCP_Image_Receiver {
             return new WP_Error('mcp_auth','Authenticated write client required.',array('status'=>401));
         }
         if(!$uid||!user_can($uid,'upload_files'))return new WP_Error('mcp_permission','Upload permission required.',array('status'=>403));
+        if(!WP_MCP_Security_Policy::allows($uid,'wp_upload_image'))return new WP_Error('mcp_policy','Tool denied by owner policy.',array('status'=>403));
         return $uid;
     }
     public static function authorize(WP_REST_Request $r){

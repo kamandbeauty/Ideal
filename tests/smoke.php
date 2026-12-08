@@ -164,4 +164,15 @@ mcp_assert(!WP_MCP_Lock::release($lock),'Old owner cannot delete replacement loc
 mcp_assert($wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$lock))==='other-owner','Replacement lock preserved');
 delete_option($lock);
 mcp_assert(WP_MCP_Lock::acquire($lock)&&WP_MCP_Lock::release($lock),'Lock can be reacquired and released by its owner');
+update_option(WP_MCP_Security_Policy::STOP,'yes',false);
+try{
+    $stopped=mcp_http(mcp_request('ping'));
+    mcp_assert($stopped->get_status()===503,'Emergency stop blocks real REST MCP requests');
+    mcp_assert(is_wp_error(WP_MCP_Image_Receiver::authorize($upload_req)),'Emergency stop blocks multipart authorization');
+}finally{delete_option(WP_MCP_Security_Policy::STOP);}
+define('WP_MCP_ALLOWED_TOOLS_BY_USER',array($admin->ID=>array('wp_site_info')));
+mcp_assert(WP_MCP_Security_Policy::allows($admin->ID,'wp_site_info')&&!WP_MCP_Security_Policy::allows($admin->ID,'wp_create_content'),'Exact per-account tool policy restricts administrator');
+mcp_assert(!WP_MCP_Security_Policy::allows($sub,'wp_site_info'),'Unlisted account denied when policy is enabled');
+$policy_denied=mcp_http(mcp_request('tools/call',array('name'=>'wp_create_content','arguments'=>array('type'=>'post','title'=>'Policy denied fixture','content'=>'x'))));
+mcp_assert($policy_denied->get_status()===403&&!get_page_by_title('Policy denied fixture',OBJECT,'post'),'Policy blocks real REST mutation before dispatch');
 echo "Smoke test completed.\n";

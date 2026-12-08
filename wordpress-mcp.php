@@ -12,6 +12,8 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
 require_once __DIR__ . '/includes/class-wp-mcp-lock.php';
+require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
+WP_MCP_Security_Policy::boot();
 
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
 require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';
@@ -83,6 +85,7 @@ final class WordPress_MCP_Bridge {
     }
 
     public static function authorized(WP_REST_Request $request) {
+        if(WP_MCP_Security_Policy::stopped())return WP_MCP_Security_Policy::stop_error();
         if (!is_ssl()) return new WP_Error('mcp_https_required','HTTPS required.',array('status'=>403));
         $origin = (string) $request->get_header('origin');
         if ($origin !== '' && $origin !== WP_MCP_OAuth::issuer()) {
@@ -106,6 +109,8 @@ final class WordPress_MCP_Bridge {
         if (stripos($header,'Bearer') === 0) {
             $identity = WP_MCP_OAuth::identity($header);
             if ($identity && in_array($scope,$identity['scopes'],true)) {
+                $admit=WP_MCP_Security_Policy::admit($identity['uid'],$name);
+                if(is_wp_error($admit))return $admit;
                 $prior=get_current_user_id();$old=self::$delegation;
                 try{
                     wp_set_current_user($identity['uid']);
@@ -118,6 +123,8 @@ final class WordPress_MCP_Bridge {
             $error = $identity ? 'insufficient_scope' : 'invalid_token';
             if (WP_MCP_OAuth::enabled()) return new WP_REST_Response(array('error'=>$error),$identity ? 403 : 401,array('WWW-Authenticate'=>WP_MCP_OAuth::challenge($scope,$error),'Cache-Control'=>'no-store'));
         } elseif (is_user_logged_in()) {
+            $admit=WP_MCP_Security_Policy::admit(get_current_user_id(),$name);
+            if(is_wp_error($admit))return $admit;
             $response = self::call_tool($id,$params);
             $response->header('Cache-Control','no-store');
             return $response;
@@ -133,13 +140,14 @@ final class WordPress_MCP_Bridge {
     }
 
     public static function handle(WP_REST_Request $request) {
+        if(WP_MCP_Security_Policy::stopped())return WP_MCP_Security_Policy::stop_error();
         if ($request->get_method() === 'GET') {
             return new WP_REST_Response(null, 405, array('Allow' => 'POST'));
         }
         if ($request->get_method() === 'DELETE') { return new WP_REST_Response(null, 405, array('Allow'=>'POST')); }
 
         $principal=get_current_user_id()?'user:'.get_current_user_id():'ip:'.WP_MCP_OAuth::remote_address();
-        if(!WP_MCP_OAuth::throttle('mcp',$principal,180))return new WP_REST_Response(array('error'=>'rate_limit'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
+        if(!WP_MCP_OAuth::throttle('mcp_global','site',600)||!WP_MCP_OAuth::throttle('mcp',$principal,180))return new WP_REST_Response(array('error'=>'rate_limit'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
         $body_raw=$request->get_body();
         if(strlen($body_raw)>8*1024*1024)return new WP_REST_Response(array('error'=>'request_too_large'),413,array('Cache-Control'=>'no-store'));
         $content_type=strtolower(trim(explode(';',(string)$request->get_header('content-type'))[0]));

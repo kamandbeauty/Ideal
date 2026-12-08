@@ -98,11 +98,13 @@ final class WP_MCP_Batch {
         try{
             $j=self::get($id);if(!is_array($j)||!in_array($j['state'],array('queued','running'),true))return;
             if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j);return;}
+            if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
             if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
             if(isset($j['inflight'])){$j['state']='needs_review';self::save($j);return;}
             wp_set_current_user($j['uid']);$j['state']='running';self::save($j);
             $end=min(count($j['items']),$j['next']+3);
             while($j['next']<$end){
+                if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
                 if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'])){$j['state']='revoked';self::save($j);return;}
                 $a=$j['items'][$j['next']];
                 $j['inflight']=$j['next'];self::save($j);
