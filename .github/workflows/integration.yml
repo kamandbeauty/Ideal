@@ -35,7 +35,8 @@ jobs:
       - name: Check backup shell scripts
         run: |
           bash -n ops/backup.sh && bash -n ops/verify-backup.sh
-          python3 -m py_compile ops/send-image.py
+          python3 -m py_compile ops/send-image.py ops/check-mcp.py
+          python3 -m unittest discover -s tests -p test_preflight.py
       - name: Validate bundled skill guides
         run: python3 ops/check-skills.py
       - name: Create installable ZIP
@@ -45,10 +46,6 @@ jobs:
           cp -r includes assets skills /tmp/mcp-package/wordpress-mcp/
           cd /tmp/mcp-package
           zip -qr "${GITHUB_WORKSPACE}/wordpress-mcp.zip" wordpress-mcp
-      - uses: actions/upload-artifact@v4
-        with:
-          name: wordpress-mcp-installable-wp-${{ matrix.wordpress }}
-          path: wordpress-mcp.zip
       - name: Install disposable WordPress
         run: |
           mkdir -p /tmp/mcp-wp
@@ -113,3 +110,14 @@ jobs:
 
       - name: Test variable products and commerce approvals
         run: wp eval-file "$GITHUB_WORKSPACE/tests/woocommerce-admin.php" --path=/tmp/mcp-wp
+
+      - name: Verify installable archive after all tests pass
+        run: |
+          unzip -tq wordpress-mcp.zip
+          sha256sum wordpress-mcp.zip > wordpress-mcp.zip.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: wordpress-mcp-installable-wp-${{ matrix.wordpress }}
+          path: |
+            wordpress-mcp.zip
+            wordpress-mcp.zip.sha256
