@@ -72,6 +72,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
 
     private Activity mActivity;
     private String mUrl;
+    private boolean regionAuthorized;
     private DefaultTrackSelector qualitySelector;
     private int qualityLimit = 0;
     private Subtitle currentExternalSubtitle;
@@ -119,7 +120,12 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         resumeKey = ResumePolicy.key(account, bundle.getString("videoKind"), bundle.getInt("videoId", 0), isLive);
         long resumePosition = resumeKey == null ? 0L : resumePreferences.getLong(resumeKey, 0L);
         updateCastSessionAndSessionManager();
-        preparePlayer(null, Math.max(0L, resumePosition));
+        regionAuthorized = false;
+        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(mActivity, () -> {
+            if (mExoPlayer == null || mActivity.isFinishing()) return;
+            regionAuthorized = true;
+            preparePlayer(currentExternalSubtitle, Math.max(0L, resumePosition));
+        });
 
     }
 
@@ -308,6 +314,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         if (mExoPlayer == null) return;
         boolean autoPlay = mExoPlayer.getPlaybackState() == Player.STATE_IDLE || mExoPlayer.getPlayWhenReady();
         currentExternalSubtitle = subtitle;
+        if (!regionAuthorized) return;
 
 
 
@@ -704,6 +711,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     }
 
     public void release() {
+        regionAuthorized = false;
         playbackEndedListener = null;
         savePlaybackPosition();
         if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
