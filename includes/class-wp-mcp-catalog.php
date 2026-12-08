@@ -162,7 +162,7 @@ final class WP_MCP_Catalog {
         }
         if($n==='wc_duplicate_product'){
             $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variable'),true))throw new Exception('Simple or variable parent required.');
-            self::cap('edit_post',$p->get_id());self::cap('assign_product_terms');
+            self::cap('edit_post',$p->get_id());self::cap('assign_product_terms');self::cap(apply_filters('woocommerce_duplicate_product_capability','manage_woocommerce'));
             if($p->is_type('variable')&&count($p->get_children())>100)throw new Exception('Duplication limited to 100 variations.');
             if(!class_exists('WC_Admin_Duplicate_Product'))require_once WC_ABSPATH.'includes/admin/class-wc-admin-duplicate-product.php';
             $copy=(new WC_Admin_Duplicate_Product())->product_duplicate($p);

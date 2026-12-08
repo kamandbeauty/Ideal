@@ -143,15 +143,20 @@ final class WP_MCP_Commerce {
                 $m=self::method($z,$a['instance_id']);if($m->id!==$a['method']||empty($a['expected_sha256'])||!hash_equals(self::method_data($m)['sha256'],$a['expected_sha256']))throw new Exception('Shipping method changed.');
             }elseif(!isset($a['cost'],$a['title']))throw new Exception('New method requires cost and title.');
             if(!$write)return;
-            $new=!$m;
-            if($new){$iid=$z->add_shipping_method($a['method']);if(!$iid)throw new Exception('Could not create method.');$m=self::method(self::zone($a['zone_id']),$iid);}
-            $option=$m->get_instance_option_key();$settings=get_option($option,array());if(!is_array($settings))throw new Exception('Unsupported method settings.');
-            if(isset($a['cost']))$settings['cost']=self::money($a['cost']);if(isset($a['title']))$settings['title']=sanitize_text_field($a['title']);
-            update_option($option,$settings);
-            // Zone enablement is stored in the native zone data store.
-            $store=WC_Data_Store::load('shipping-zone');$store->update_shipping_method((int)$m->instance_id,'is_enabled',$a['enabled']?1:0);
+            // Use WooCommerce's own REST controller, scoped to this exact
+            // shipping method and the two allowlisted settings.
+            $route='/wc/v3/shipping/zones/'.(int)$a['zone_id'].'/methods'.($m?'/'.(int)$m->instance_id:'');
+            $req=new WP_REST_Request($m?'PUT':'POST',$route);
+            $body=array('enabled'=>$a['enabled']);if(!$m)$body['method_id']=$a['method'];
+            $settings=array();if(isset($a['cost']))$settings['cost']=self::money($a['cost']);if(isset($a['title']))$settings['title']=sanitize_text_field($a['title']);
+            if($settings)$body['settings']=$settings;
+            $req->set_body_params($body);$res=rest_do_request($req);
+            if($res->is_error())throw new Exception($res->as_error()->get_error_message());
+            $data=$res->get_data();$iid=(int)($data['instance_id']??$data['id']??0);
             WC_Cache_Helper::get_transient_version('shipping',true);
-            return self::method_data(self::method(self::zone($a['zone_id']),$m->instance_id));
+            $result=self::method_data(self::method(self::zone($a['zone_id']),$iid));
+            if($result['enabled']!==$a['enabled']||(isset($a['cost'])&&(float)$result['cost']!==(float)self::money($a['cost']))||(isset($a['title'])&&$result['title']!==sanitize_text_field($a['title'])))throw new Exception('Shipping readback differs; inspect WooCommerce settings.');
+            return $result;
         }
         if($n==='wc_request_gateway_toggle'){
             $gs=self::gateways();$g=$gs[$a['gateway_id']]??null;
