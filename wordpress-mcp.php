@@ -10,6 +10,8 @@
 
 if (!defined('ABSPATH')) { exit; }
 
+require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
+
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
 require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';
 require_once __DIR__ . '/includes/class-wp-mcp-skills.php';
@@ -239,9 +241,9 @@ final class WordPress_MCP_Bridge {
             if (!$schema) throw new Exception('Unknown or unavailable tool.');
             $schema['additionalProperties'] = false;
             $valid = rest_validate_value_from_schema($args, $schema, 'arguments');
-            if (is_wp_error($valid)) throw new Exception($valid->get_error_message());
+            if (is_wp_error($valid)) throw new WP_MCP_Public_Error('Tool arguments do not match the input schema.');
             $args = rest_sanitize_value_from_schema($args,$schema,'arguments');
-            if (is_wp_error($args)) throw new Exception($args->get_error_message());
+            if (is_wp_error($args)) throw new WP_MCP_Public_Error('Tool arguments could not be sanitized.');
             if (in_array($name,array('wp_update_content','wp_delete_content'),true) && !empty($args['id'])) {
                 $p=get_post($args['id']);
                 if ($p && $name==='wp_update_content' && isset($args['content']) && (get_post_meta($p->ID,'_elementor_data',true)||get_post_meta($p->ID,'_bricks_page_content_2',true)||get_post_meta($p->ID,'_et_pb_use_builder',true)==='on'||has_shortcode($p->post_content,'et_pb_section')||has_shortcode($p->post_content,'vc_row')||strpos($p->post_content,'<!-- wp:divi/')!==false)) throw new Exception('Use the native builder editor; generic content writes are blocked for detected builder pages.');
@@ -251,7 +253,7 @@ final class WordPress_MCP_Bridge {
             return self::rpc_result($id, array('content' => array(array('type' => 'text', 'text' => wp_json_encode($data, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES))), 'structuredContent' => array('result' => $data), 'isError' => false));
         } catch (Throwable $e) {
             if (get_current_user_id()) WP_MCP_Admin_Tools::log($name,false);
-            return self::rpc_result($id, array('content' => array(array('type' => 'text', 'text' => $e->getMessage())), 'isError' => true));
+            return self::rpc_result($id, array('content' => array(array('type' => 'text', 'text' => WP_MCP_Public_Error::message($e))), 'isError' => true));
         }
     }
 

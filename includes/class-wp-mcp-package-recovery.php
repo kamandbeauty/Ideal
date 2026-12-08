@@ -24,7 +24,7 @@ final class WP_MCP_Package_Recovery {
         if($kind&&!wp_is_file_mod_allowed($kind))throw new Exception('Package file modifications disabled.');
     }
     private static function inside($p,$root){return $p===$root||strpos($p,$root.DIRECTORY_SEPARATOR)===0;}
-    private static function root(){
+    private static function root($create=true){
         if(!defined('WP_MCP_RECOVERY_DIR')||!is_string(WP_MCP_RECOVERY_DIR)||!class_exists('ZipArchive'))throw new Exception('Configure a private WP_MCP_RECOVERY_DIR outside the web root and enable ZIP.');
         $root=realpath(WP_MCP_RECOVERY_DIR);
         if(!$root||!is_dir($root)||is_link(WP_MCP_RECOVERY_DIR)||!is_writable($root)||(fileperms($root)&0077)!==0)throw new Exception('Recovery directory must exist, be writable and have private 0700 permissions.');
@@ -32,8 +32,13 @@ final class WP_MCP_Package_Recovery {
         if(!empty($_SERVER['DOCUMENT_ROOT']))$public[]=realpath($_SERVER['DOCUMENT_ROOT']);
         foreach(array_filter($public) as $p)if($p!==DIRECTORY_SEPARATOR&& (self::inside($root,$p)||self::inside($p,$root)))throw new Exception('Recovery directory must be separate from public directories.');
         $dir=$root.DIRECTORY_SEPARATOR.'site-'.substr(hash('sha256',realpath(ABSPATH).'|'.home_url('/')),0,32);
-        if(!is_dir($dir)&&!mkdir($dir,0700))throw new Exception('Cannot create private site directory.');
-        if(is_link($dir)||realpath($dir)!==$dir||(fileperms($dir)&0077)!==0)throw new Exception('Unsafe private site directory.');
+        // A readiness check is observational. Only a write path may initialize storage.
+        if(is_link($dir))throw new Exception('Unsafe private site directory.');
+        if(!file_exists($dir)){
+            if(!$create)return $dir;
+            if(!mkdir($dir,0700))throw new Exception('Cannot create private site directory.');
+        }
+        if(!is_dir($dir)||realpath($dir)!==$dir||!is_writable($dir)||(fileperms($dir)&0077)!==0)throw new Exception('Unsafe private site directory.');
         return $dir;
     }
     private static function package($kind,$slug){
@@ -145,8 +150,8 @@ final class WP_MCP_Package_Recovery {
     public static function dispatch($n,$a){
         self::cap();
         if($n==='wp_package_recovery_status'){
-            try{self::root();$ready=true;}catch(Throwable $e){$ready=false;}
-            return array('ready'=>$ready,'requires_private_config'=>!$ready,'checkpoint_count'=>count(self::index()),'max_entries'=>self::MAX_FILES,'max_bytes'=>self::MAX_BYTES,'database_covered'=>false);
+            try{$dir=self::root(false);$ready=true;$initialized=is_dir($dir);}catch(Throwable $e){$ready=false;$initialized=false;}
+            return array('ready'=>$ready,'storage_initialized'=>$initialized,'requires_private_config'=>!$ready,'checkpoint_count'=>count(self::index()),'max_entries'=>self::MAX_FILES,'max_bytes'=>self::MAX_BYTES,'database_covered'=>false);
         }
         if($n==='wp_list_package_checkpoints')return array_values(self::index());
         if($n==='wp_get_package_fingerprint'){$p=self::package($a['kind'],$a['slug']);$s=self::scan($p['path']);unset($p['path'],$s['files']);return array_merge($p,$s);}
@@ -158,7 +163,7 @@ final class WP_MCP_Package_Recovery {
     public static function review_operation($kind,$a,$write){
         self::cap();
         $fn=function()use($kind,$a,$write){
-            $r=self::record($a['checkpoint_id']);$root=self::root();$zip=$root.'/'.$r['checkpoint_id'].'.zip';
+            $r=self::record($a['checkpoint_id']);$root=self::root(false);$zip=$root.'/'.$r['checkpoint_id'].'.zip';
             if(!is_file($zip)||is_link($zip)||!hash_equals($r['archive_sha256'],hash_file('sha256',$zip)))throw new Exception('Checkpoint integrity failed.');
             if($kind==='package_checkpoint_delete'){
                 if(!$write)return;

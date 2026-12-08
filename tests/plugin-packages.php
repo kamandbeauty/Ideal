@@ -8,6 +8,8 @@ if(file_exists(WP_PLUGIN_DIR.'/'.$slug))throw new RuntimeException('Fixture alre
 if(!defined('FS_METHOD'))define('FS_METHOD','direct');
 $recovery_dir=sys_get_temp_dir().'/mcp-package-recovery-'.bin2hex(random_bytes(8));mkdir($recovery_dir,0700);
 define('WP_MCP_RECOVERY_DIR',$recovery_dir);
+$status=WP_MCP_Package_Recovery::dispatch('wp_package_recovery_status',array());
+pkg_assert($status['ready']&&!$status['storage_initialized']&&count(scandir($recovery_dir))===2,'Read-only recovery status does not initialize storage');
 $api=function($pre,$action,$args)use($slug,&$target){
     if($action!=='plugin_information'||($args->slug??null)!==$slug)return $pre;
     return (object)array('slug'=>$slug,'name'=>'MCP CI Fixture','version'=>$target,'requires'=>'6.2','requires_php'=>'7.4','download_link'=>'https://downloads.wordpress.org/plugin/'.$slug.'.'.$target.'.zip');

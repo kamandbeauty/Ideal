@@ -30,6 +30,8 @@ final class WP_MCP_Operation_Review {
     }
     public static function stage($kind,$args){
         self::cap();
+        $encoded=wp_json_encode($args);
+        if(!is_string($encoded)||strlen($encoded)>65536)throw new Exception('Proposal exceeds 64 KiB.');
         self::execute($kind,$args,false);
         $id=bin2hex(random_bytes(16));$r=array('id'=>$id,'uid'=>get_current_user_id(),'kind'=>$kind,'args'=>$args,'created'=>time(),'expires'=>time()+1800,'state'=>'pending');
         if(!add_option(self::key($id),$r,'',false))throw new Exception('Cannot save proposal.');
@@ -48,6 +50,16 @@ final class WP_MCP_Operation_Review {
         if(!add_option($lock,time(),'',false))throw new Exception('Proposal busy or already attempted.');
         try{
             $r=self::load($id);
+            // An uncertain outcome is retained until its owner explicitly acknowledges
+            // reconciliation. Never retry effects or delete an executing record here.
+            if($decision==='reconcile'){
+                if($r['state']!=='needs_review')throw new Exception('Only uncertain completed attempts can be reconciled.');
+                $r['state']='reconciled';$r['reconciled_at']=time();
+                unset($r['args'],$r['result']);
+                if(!update_option(self::key($id),$r,false))throw new Exception('Could not save reconciliation.');
+                WP_MCP_Admin_Tools::log('review_reconcile',true);
+                return self::summary($r);
+            }
             if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
             if($decision==='deny'){$r['state']='denied';update_option(self::key($id),$r,false);return self::summary($r);}
             if($decision!=='approve')throw new Exception('Invalid decision.');
@@ -66,19 +78,40 @@ final class WP_MCP_Operation_Review {
         try{$r=self::load(isset($_GET['proposal_id'])&&is_string($_GET['proposal_id'])?wp_unslash($_GET['proposal_id']):'');}
         catch(Throwable $e){echo '<div class="wrap">Open the proposal review link.</div>';return;}
         $s=self::summary($r);
-        echo '<div class="wrap" dir="rtl"><h1>بررسی عملیات MCP همین سایت</h1><p>وضعیت: '.esc_html($s['state']).'</p><p>عملیات زیر ممکن است سایت را تغییر دهد. قبل از تأیید، نسخه پشتیبان و اثر عملیات را بررسی کنید.</p><pre dir="ltr" style="white-space:pre-wrap">'.esc_html(wp_json_encode(array('kind'=>$r['kind'],'arguments'=>$r['args']),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
+        echo '<div class="wrap" dir="rtl"><h1>بررسی عملیات MCP همین سایت</h1><p>وضعیت: '.esc_html($s['state']).'</p><p>عملیات زیر ممکن است سایت را تغییر دهد. قبل از تأیید، نسخه پشتیبان و اثر عملیات را بررسی کنید.</p><pre dir="ltr" style="white-space:pre-wrap">'.esc_html(wp_json_encode(array('kind'=>$r['kind'],'arguments'=>$r['args']??array()),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if($s['state']==='pending'){
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
             wp_nonce_field('wp_mcp_operation_'.$r['id']);echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';
+        }
+        if($s['state']==='needs_review'){
+            echo '<p>Inspect native WordPress state and verify the outcome before acknowledging reconciliation. This does not retry or undo the operation.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
+            wp_nonce_field('wp_mcp_operation_'.$r['id']);echo '<button class="button" name="decision" value="reconcile">تأیید بررسی نتیجه و بایگانی</button></form>';
         }
         echo '</div>';
     }
     public static function review(){
         try{$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('wp_mcp_operation_'.$id);self::decide($id,isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$id));exit;}
-        catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+        catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){
-        global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_operation_').'%'));
-        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-7*DAY_IN_SECONDS&&in_array($r['state']??'',array('applied','denied','pending'),true))delete_option($k);}
+        global $wpdb;
+        // Cursor by immutable option_id: retained uncertain records cannot starve
+        // later expired records. Bounded work per maintenance invocation.
+        $cursor=max(0,(int)get_option('wp_mcp_operation_cleanup_cursor',0));
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT option_id,option_name FROM {$wpdb->options} WHERE option_id > %d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500",$cursor,$wpdb->esc_like('wp_mcp_operation_').'%'),ARRAY_A);
+        if(!is_array($rows))return;
+        foreach($rows as $row){
+            $cursor=(int)$row['option_id'];$k=$row['option_name'];
+            if(!preg_match('/^wp_mcp_operation_[a-f0-9]{32}$/D',$k))continue;
+            $r=get_option($k);
+            if(!is_array($r)||!in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)||max((int)($r['expires']??0),(int)($r['reconciled_at']??0))>=time()-7*DAY_IN_SECONDS)continue;
+            $lock=$k.'_lock';
+            if(!add_option($lock,time(),'',false))continue;
+            try{
+                $r=get_option($k);
+                if(is_array($r)&&in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-7*DAY_IN_SECONDS)delete_option($k);
+            }finally{delete_option($lock);}
+        }
+        update_option('wp_mcp_operation_cleanup_cursor',count($rows)<500?0:$cursor,false);
     }
 }

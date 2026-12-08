@@ -37,3 +37,10 @@ These are design/code observations, not proof of correct behavior for every conf
 6. Obtain an independent human security review before a public stable release.
 
 The current review does not authorize or certify production deployment.
+
+## Follow-up hardening
+
+- MCP-S04: general tool error boundary now returns only exact reviewed fixed messages or a generic failure; schema validation no longer relays arbitrary input/provider errors. Remaining specialized asynchronous and browser error paths need separate review. This intentionally reduces detail for unclassified errors.
+- MCP-S05: proposal input capped at 64 KiB, bounded cursor-based cleanup avoids starvation, locks protect deletion, uncertain completed attempts may be acknowledged by their original administrator through the existing nonce-protected browser action without replay. Executing records and crash locks still require host-level manual reconciliation. Tests added.
+- MCP-S06: readiness checks and recovery proposal preflight no longer create private directories; initialization occurs on checkpoint creation. Test added.
+- CI for these changes is not yet verified. No live security test or independent third-party certification performed.
