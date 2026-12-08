@@ -9,11 +9,24 @@ A small WordPress plugin that exposes a permission-aware, stateless MCP endpoint
 3. Create a dedicated WordPress user with only the capabilities needed, then create an **Application Password** under that user's profile. Do not use an administrator account unless its elevated permissions are genuinely required.
 4. The MCP endpoint is `https://your-site.example/wp-json/wp-mcp/v1/mcp` and requires an authenticated WordPress user. Require HTTPS; never put credentials in a URL or commit them to source control.
 
-### ChatGPT connection status
+### ChatGPT OAuth setup (0.3.0 prototype)
 
-The endpoint currently authenticates with WordPress REST authentication (for example, Application Passwords from clients that support HTTP Basic). ChatGPT custom MCP connections use ChatGPT's supported authentication setup, notably OAuth or no authentication; they do not provide a general field for a WordPress Basic username/password. Therefore **this prototype is not yet ready to connect directly to ChatGPT**. Do not make the WordPress endpoint anonymous to work around this.
+Opt-in authorization-code + PKCE S256 for a preconfigured public OAuth client (token auth method none). Dynamic registration, CIMD, refresh tokens and security audit are not implemented. Test on staging; prefer an established OAuth provider for high-risk deployments.
 
-To make it ChatGPT-ready, the next required piece is a standards-based OAuth authorization flow that authenticates a WordPress account and issues scoped, revocable tokens, or a trusted OAuth-capable gateway in front of the endpoint. This must be implemented and security-tested before publishing the server URL in ChatGPT. ChatGPT's write-action confirmation is client-side and depends on its app/workspace settings; the server must still enforce WordPress capabilities and must never treat the model's text as proof of approval.
+1. Install the entire plugin directory including includes/, visit WordPress admin to initialize the grants table and enable pretty permalinks.
+2. Require root-domain HTTPS WordPress, forwarding Authorization headers and routing /.well-known/oauth-authorization-server and /.well-known/oauth-protected-resource (including the MCP path suffix) to WordPress.
+3. In the ChatGPT custom MCP setup, choose a preconfigured public OAuth client if supported. Use the exact client ID and callback supplied by the setup. Add to wp-config.php before its final stop-editing comment:
+
+```php
+define('WP_MCP_OAUTH_CLIENT_ID', 'YOUR_REGISTERED_CLIENT_ID');
+define('WP_MCP_OAUTH_REDIRECT_URI', 'YOUR_EXACT_HTTPS_CALLBACK_URI');
+```
+
+4. Settings → WordPress MCP displays the endpoint and OAuth status. Authorize using a dedicated low-privilege WordPress user. Scope wp:read permits reads; wp:write permits writes within the user's WordPress capabilities.
+5. Tokens expire after one hour; reconnect when required. An administrator may revoke all authorization codes and access tokens in Settings → WordPress MCP.
+6. Before production, test anonymous calls, invalid/expired/revoked tokens, wrong scopes, wrong PKCE verifier, code replay, and low-privilege accounts.
+
+ChatGPT account compatibility and the live OAuth flow remain unverified. Legacy Application Password authentication is still supported; anonymous discovery never authorizes tool execution.
 
 ## Tools
 
@@ -35,7 +48,7 @@ Available only when WooCommerce is active. The WordPress account must have produ
 - `wc_update_product_price`: update regular and/or sale price of a simple product or variation; prices are decimal strings in the configured store currency, and an empty sale price removes the discount.
 - `wc_update_product_stock`: set absolute quantity on an independently tracked simple product or variation, or set stock status on an untracked product. Parent-managed variations and unsupported product types are rejected for writes.
 
-Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. These tools do not yet provide bulk writes or order management. The OAuth connection described above remains unimplemented; live integration testing is required.
+Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. These tools do not yet provide bulk writes or order management. OAuth is now a preconfigured-client prototype; live integration testing is required.
 
 ## Scope and compatibility
 
