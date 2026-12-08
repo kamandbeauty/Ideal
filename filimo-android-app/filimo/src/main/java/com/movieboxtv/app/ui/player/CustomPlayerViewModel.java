@@ -86,9 +86,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         @Override public void run() {
             if (!regionForeground || mExoPlayer == null) return;
             if (regionAuthorized && !regionChecking) {
-                if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
-                    suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
-                } else if (!java.util.Objects.equals(regionNetwork, currentRegionNetwork())) {
+                if (!java.util.Objects.equals(regionNetwork, currentRegionNetwork())) {
                     // Stop the old stream immediately; verify the new route before loading again.
                     boolean wasPlaying = mExoPlayer.getPlayWhenReady();
                     regionResumePosition = Math.max(0L, mExoPlayer.getCurrentPosition());
@@ -547,10 +545,6 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     public void play() {
         if (mExoPlayer == null || !regionForeground || regionDialog != null) return;
         if (!regionAuthorized || !regionPrepared) { verifyRegion(true); return; }
-        if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
-            suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
-            return;
-        }
         mExoPlayer.setPlayWhenReady(true);
     }
 
