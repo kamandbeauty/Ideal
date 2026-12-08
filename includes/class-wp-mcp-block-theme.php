@@ -71,7 +71,7 @@ final class WP_MCP_Block_Theme {
                 nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('Content-Length: '.filesize($tmp));readfile($tmp);
             }finally{if(is_file($tmp))unlink($tmp);}
             exit;
-        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>400));}
+        }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_proposal_').'%'));

@@ -588,7 +588,7 @@ final class WP_MCP_Elementor_Editor {
             $r=self::load(isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'');check_admin_referer('mcp_elementor_'.$r['id']);
             self::decide($r['id'],isset($_POST['decision'])&&is_string($_POST['decision'])?wp_unslash($_POST['decision']):'');
             WP_MCP_Admin_Tools::log('elementor_browser_review',true);wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-elementor-review&proposal_id='.$r['id']));exit;
-        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+        }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     private static function decide($proposal_id,$decision){
         if(!current_user_can('manage_options')||!current_user_can('publish_pages'))throw new Exception('Permission denied.');

@@ -48,5 +48,29 @@ ws('wp_theme_workspace_discard',array('workspace_id'=>$draft['workspace_id']));
 $bad=$args;$bad['file']['download_url']='https://127.0.0.1/secret';
 $blocked=false;try{WP_MCP_File_Transfer::dispatch('wp_import_chatgpt_image',$bad);}catch(Exception $e){$blocked=true;}
 workspace_assert($blocked&&$fetches===1,'Private host rejected without download');
+foreach(array(
+    'http://files.oaiusercontent.com/sample.png',
+    'https://files.oaiusercontent.com.evil.example/sample.png',
+    'https://files.oaiusercontent.com@evil.example/sample.png',
+    'https://user:pass@files.oaiusercontent.com/sample.png',
+    'https://files.oaiusercontent.com:8443/sample.png',
+    'https://files.oaiusercontent.com/sample.png#fragment',
+    'https://[::1]/sample.png'
+) as $unsafe){
+    $bad=$args;$bad['file']['download_url']=$unsafe;$blocked=false;
+    try{WP_MCP_File_Transfer::dispatch('wp_import_chatgpt_image',$bad);}catch(Exception $e){$blocked=true;}
+    workspace_assert($blocked&&$fetches===1,'Ambiguous or nonallowlisted image URL denied before HTTP');
+}
+$redirect_seen=false;
+$redirect_mock=function($pre,$http_args,$url)use(&$redirect_seen){
+    $redirect_seen=($http_args['redirection']??null)===0&&($http_args['sslverify']??null)===true;
+    return array('headers'=>array('location'=>'https://127.0.0.1/secret'),'body'=>'','response'=>array('code'=>302,'message'=>'Found'),'cookies'=>array(),'filename'=>null);
+};
+add_filter('pre_http_request',$redirect_mock,20,3);
+$blocked=false;
+try{WP_MCP_File_Transfer::dispatch('wp_import_chatgpt_image',$args);}catch(Exception $e){$blocked=true;}
+remove_filter('pre_http_request',$redirect_mock,20);
+workspace_assert($blocked&&$redirect_seen,'Redirect response rejected and TLS verification requested');
+
 remove_filter('pre_http_request',$mock,10);wp_delete_attachment($id,true);
 echo "Single-site theme and file tests complete.\n";

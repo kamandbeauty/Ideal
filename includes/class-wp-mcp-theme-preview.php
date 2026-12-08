@@ -92,7 +92,7 @@ final class WP_MCP_Theme_Preview {
             }finally{delete_option($lock);}
             WP_MCP_Admin_Tools::log('css_browser_decision',true);
             wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-css&proposal_id='.$r['id']));exit;
-        }catch(Throwable $e){wp_die(esc_html($e->getMessage()),'',array('response'=>409));}
+        }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_css_').'%'));

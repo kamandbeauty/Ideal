@@ -201,7 +201,7 @@ final class WP_MCP_Theme_Workspace {
             require_once ABSPATH.'wp-admin/includes/file.php';$tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file unavailable.');
             self::package($r,$tmp);
             nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('X-Content-Type-Options: nosniff');header('Content-Length: '.filesize($tmp));readfile($tmp);unlink($tmp);exit;
-        }catch(Throwable $e){if($tmp&&is_file($tmp))unlink($tmp);wp_die(esc_html($e->getMessage()),'',array('response'=>400));}
+        }catch(Throwable $e){if($tmp&&is_file($tmp))unlink($tmp);wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_workspace_').'%'));
