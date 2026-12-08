@@ -169,6 +169,7 @@ final class WP_MCP_Builders {
                 $old=$p->post_content;if(!hash_equals(hash('sha256',$old),$a['expected_sha256']))throw new Exception('Content changed. Read the draft again.');
                 $new=$old."\n\n".self::gutenberg($a['items']);
                 if(strlen($new)>300000)throw new Exception('Layout exceeds supported size.');
+                WP_MCP_Content_Recovery::capture($id,'before_gutenberg_append');
                 $saved=wp_update_post(wp_slash(array('ID'=>$id,'post_content'=>$new)),true);
                 if(is_wp_error($saved))throw new Exception($saved->get_error_message());
                 $actual=get_post($id);

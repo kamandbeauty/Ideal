@@ -45,6 +45,7 @@ require_once __DIR__ . '/includes/class-wp-mcp-theme-workspace.php';
 WP_MCP_Theme_Workspace::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-file-transfer.php';
 require_once __DIR__ . '/includes/class-wp-mcp-site-settings.php';
+require_once __DIR__ . '/includes/class-wp-mcp-content-recovery.php';
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
@@ -187,7 +188,7 @@ final class WordPress_MCP_Bridge {
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         foreach (WP_MCP_Skills::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
-        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Block_Theme::definitions(),WP_MCP_Elementor_Editor::definitions(),WP_MCP_Catalog::definitions(),WP_MCP_Commerce::definitions(),WP_MCP_Integrations::definitions(),WP_MCP_Operation_Review::definitions(),WP_MCP_Plugin_Packages::definitions(),WP_MCP_Theme_Workspace::definitions(),WP_MCP_File_Transfer::definitions(),WP_MCP_Site_Settings::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
+        foreach (array_merge(WP_MCP_Editorial::definitions(),WP_MCP_Yoast::definitions(),WP_MCP_Builders::definitions(),WP_MCP_Admin_Tools::definitions(),WP_MCP_Batch::definitions(),WP_MCP_Theme_Preview::definitions(),WP_MCP_PageSpeed::definitions(),WP_MCP_Block_Theme::definitions(),WP_MCP_Elementor_Editor::definitions(),WP_MCP_Catalog::definitions(),WP_MCP_Commerce::definitions(),WP_MCP_Integrations::definitions(),WP_MCP_Operation_Review::definitions(),WP_MCP_Plugin_Packages::definitions(),WP_MCP_Theme_Workspace::definitions(),WP_MCP_File_Transfer::definitions(),WP_MCP_Site_Settings::definitions(),WP_MCP_Content_Recovery::definitions()) as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
         return $tools;
     }
 
@@ -195,7 +196,7 @@ final class WordPress_MCP_Bridge {
         $read_only = in_array($name, array('wp_list_content', 'wp_get_content', 'wp_list_categories', 'wp_list_media', 'wp_get_media', 'wp_list_users', 'wc_list_products', 'wc_get_product', 'wp_site_info'), true);
         $read_only = $read_only || in_array($name, WP_MCP_Store_Tools::read_only_names(), true);
         $read_only = $read_only || in_array($name,array('wp_list_skills','wp_get_skill','wp_check_skill'),true);
-        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Block_Theme::find($name) ?: WP_MCP_Elementor_Editor::find($name) ?: WP_MCP_Catalog::find($name) ?: WP_MCP_Commerce::find($name) ?: WP_MCP_Integrations::find($name) ?: WP_MCP_Operation_Review::find($name) ?: WP_MCP_Plugin_Packages::find($name) ?: WP_MCP_Theme_Workspace::find($name) ?: WP_MCP_File_Transfer::find($name) ?: WP_MCP_Site_Settings::find($name);
+        $extra = WP_MCP_Editorial::find($name) ?: WP_MCP_Yoast::find($name) ?: WP_MCP_Builders::find($name) ?: WP_MCP_Admin_Tools::find($name) ?: WP_MCP_Batch::find($name) ?: WP_MCP_Theme_Preview::find($name) ?: WP_MCP_PageSpeed::find($name) ?: WP_MCP_Block_Theme::find($name) ?: WP_MCP_Elementor_Editor::find($name) ?: WP_MCP_Catalog::find($name) ?: WP_MCP_Commerce::find($name) ?: WP_MCP_Integrations::find($name) ?: WP_MCP_Operation_Review::find($name) ?: WP_MCP_Plugin_Packages::find($name) ?: WP_MCP_Theme_Workspace::find($name) ?: WP_MCP_File_Transfer::find($name) ?: WP_MCP_Site_Settings::find($name) ?: WP_MCP_Content_Recovery::find($name);
         if ($extra) $read_only = $extra[3];
         $annotations = array(
             'title' => $description,
@@ -244,6 +245,7 @@ final class WordPress_MCP_Bridge {
     }
 
     private static function dispatch($name, $a) {
+        if (WP_MCP_Content_Recovery::find($name)) return WP_MCP_Content_Recovery::dispatch($name,$a);
         if (WP_MCP_Site_Settings::find($name)) return WP_MCP_Site_Settings::dispatch($name,$a);
         if (WP_MCP_File_Transfer::find($name)) return WP_MCP_File_Transfer::dispatch($name,$a);
         if (WP_MCP_Theme_Workspace::find($name)) return WP_MCP_Theme_Workspace::dispatch($name,$a);
@@ -288,12 +290,14 @@ final class WordPress_MCP_Bridge {
                 if (array_key_exists('content', $a)) $update['post_content'] = wp_kses_post($a['content']);
                 if (array_key_exists('excerpt', $a)) $update['post_excerpt'] = sanitize_textarea_field($a['excerpt']);
                 if (isset($a['status'])) { $update['post_status'] = self::status($a, $p->post_status); if (in_array($update['post_status'], array('publish','private'), true) && !current_user_can($pt === 'page' ? 'publish_pages' : 'publish_posts')) self::deny(); }
-                $r = wp_update_post($update, true); if (is_wp_error($r)) throw new Exception($r->get_error_message());
-                return self::content_data(get_post($r));
+                $checkpoint=WP_MCP_Content_Recovery::capture_supported($p->ID,'before_update');
+                $r = wp_update_post(wp_slash($update), true); if (is_wp_error($r)) throw new Exception($r->get_error_message());
+                return array_merge(self::content_data(get_post($r)),array('undo_checkpoint'=>$checkpoint['checkpoint_id']));
             case 'wp_delete_content':
                 $p = self::get_content($a); $pt = get_post_type($p);
                 if (!current_user_can($pt === 'page' ? 'delete_page' : 'delete_post', $p->ID)) self::deny();
-                $r = wp_trash_post($p->ID); if (!$r) throw new Exception('Could not move content to trash.'); return array('id' => $p->ID, 'trashed' => true);
+                $checkpoint=WP_MCP_Content_Recovery::capture_supported($p->ID,'before_trash');
+                $r = wp_trash_post($p->ID); if (!$r) throw new Exception('Could not move content to trash.'); return array('id' => $p->ID, 'trashed' => true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
             case 'wp_list_categories':
                 $tax = isset($a['taxonomy']) && $a['taxonomy'] === 'post_tag' ? 'post_tag' : 'category';
                 $terms = get_terms(array('taxonomy' => $tax, 'hide_empty' => false, 'number' => 100));
@@ -302,10 +306,10 @@ final class WordPress_MCP_Bridge {
             case 'wp_list_media':
                 if (!current_user_can('upload_files')) self::deny();
                 $items = get_posts(array('post_type' => 'attachment', 'post_status' => 'inherit', 'posts_per_page' => self::limit($a), 's' => isset($a['search']) ? sanitize_text_field($a['search']) : ''));
-                return array_map(array(__CLASS__, 'media_data'), $items);
+                return array_values(array_map(array(__CLASS__, 'media_data'),array_filter($items,function($m){return current_user_can('read_post',$m->ID)&&(!$m->post_parent||current_user_can('read_post',$m->post_parent));})));
             case 'wp_get_media':
                 if (!current_user_can('upload_files')) self::deny();
-                $m = get_post(absint(isset($a['id']) ? $a['id'] : 0)); if (!$m || $m->post_type !== 'attachment') throw new Exception('Media item not found.'); return self::media_data($m);
+                $m = get_post(absint(isset($a['id']) ? $a['id'] : 0)); if (!$m || $m->post_type !== 'attachment'||!current_user_can('read_post',$m->ID)||($m->post_parent&&!current_user_can('read_post',$m->post_parent))) throw new Exception('Media item not found or inaccessible.'); return self::media_data($m);
             case 'wp_list_users':
                 if (!current_user_can('list_users')) self::deny();
                 $users = get_users(array('number' => self::limit($a), 'search' => isset($a['search']) ? '*' . esc_attr($a['search']) . '*' : '', 'fields' => 'all'));

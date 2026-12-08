@@ -384,7 +384,13 @@ final class WP_MCP_Elementor_Editor {
         if(!$doc->save(array('elements'=>$tree)))throw new Exception('Elementor refused the save.');
         return self::raw($id);
     }
+    public static function validate_checkpoint($id,$raw){self::page($id);self::document($id);self::tree($raw);}
+    public static function restore_checkpoint($id,$raw){
+        self::validate_checkpoint($id,$raw);$saved=self::save($id,self::tree($raw));
+        if(self::normalize(self::tree($saved))!==self::normalize(self::tree($raw)))throw new Exception('Elementor checkpoint readback differs.');
+    }
     private static function verified_save($id,$before,$plan,$status){
+        if(get_post_meta($id,'_elementor_data',true))WP_MCP_Content_Recovery::capture($id,'before_elementor_save');
         $old=self::tree($before);$actual=self::save($id,$plan['tree']);$saved=self::tree($actual);
         $reduced=self::without($saved,array_fill_keys($plan['new_ids'],true));
         $valid=self::topology($saved)===self::topology($plan['tree']);
