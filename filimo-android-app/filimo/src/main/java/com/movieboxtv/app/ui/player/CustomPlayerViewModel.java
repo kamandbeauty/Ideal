@@ -161,6 +161,66 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         qualityLimit = height;
     }
 
+    public void showAudioTracks() {
+        if (qualitySelector == null || mExoPlayer == null || mActivity.isFinishing()) return;
+        com.google.android.exoplayer2.trackselection.MappingTrackSelector.MappedTrackInfo info =
+                qualitySelector.getCurrentMappedTrackInfo();
+        if (info == null) {
+            android.widget.Toast.makeText(mActivity, "ابتدا منتظر بارگذاری ویدئو بمانید", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        for (int renderer = 0; renderer < info.getRendererCount(); renderer++) {
+            if (info.getRendererType(renderer) != C.TRACK_TYPE_AUDIO) continue;
+            final int audioRenderer = renderer;
+            final TrackGroupArray groups = info.getTrackGroups(renderer);
+            if (groups.length == 0) continue;
+            ArrayList<String> names = new ArrayList<>();
+            ArrayList<int[]> indices = new ArrayList<>();
+            names.add("خودکار");
+            indices.add(null);
+            int selected = 0;
+            DefaultTrackSelector.SelectionOverride override =
+                    qualitySelector.getParameters().getSelectionOverride(renderer, groups);
+            for (int g = 0; g < groups.length; g++) {
+                com.google.android.exoplayer2.source.TrackGroup group = groups.get(g);
+                for (int t = 0; t < group.length; t++) {
+                    if (info.getTrackSupport(renderer, g, t) != com.google.android.exoplayer2.RendererCapabilities.FORMAT_HANDLED) continue;
+                    Format format = group.getFormat(t);
+                    String language = format.language;
+                    String name = language == null || language.isEmpty() || "und".equals(language)
+                            ? "صدای " + names.size()
+                            : new java.util.Locale(language).getDisplayLanguage(new java.util.Locale("fa"));
+                    if (format.channelCount > 0) name += " • " + format.channelCount + " کانال";
+                    names.add(name);
+                    indices.add(new int[]{g, t});
+                    if (override != null && override.groupIndex == g && override.containsTrack(t)) selected = names.size() - 1;
+                }
+            }
+            if (names.size() <= 1) continue;
+            new androidx.appcompat.app.AlertDialog.Builder(mActivity)
+                    .setTitle("انتخاب زبان و صدای فیلم")
+                    .setSingleChoiceItems(names.toArray(new String[0]), selected, (dialog, which) -> {
+                        if (qualitySelector != null && mExoPlayer != null &&
+                                qualitySelector.getCurrentMappedTrackInfo() == info) {
+                            DefaultTrackSelector.ParametersBuilder parameters = qualitySelector.buildUponParameters()
+                                    .clearSelectionOverrides(audioRenderer);
+                            if (which > 0) {
+                                int[] track = indices.get(which);
+                                parameters.setSelectionOverride(audioRenderer, groups,
+                                        new DefaultTrackSelector.SelectionOverride(track[0], track[1]));
+                            }
+                            qualitySelector.setParameters(parameters);
+                        }
+                        dialog.dismiss();
+                    }).setNegativeButton("بستن", null).show();
+            return;
+        }
+        android.widget.Toast.makeText(mActivity, "صدای قابل انتخاب دیگری موجود نیست", android.widget.Toast.LENGTH_SHORT).show();
+    }
+
+    private Runnable playbackEndedListener;
+    public void setPlaybackEndedListener(Runnable listener) { playbackEndedListener = listener; }
+
     public int getQualityLimit() {
         return qualityLimit;
     }
@@ -522,6 +582,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
             mExoPlayer.seekToDefaultPosition();
             mExoPlayer.setPlayWhenReady(false);
             isInProgress = false;
+            if (playbackEndedListener != null) playbackEndedListener.run();
         }
         if (playbackState ==  Player.STATE_BUFFERING ){
             isLoadingNow =  true;
@@ -561,6 +622,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     }
 
     public void release() {
+        playbackEndedListener = null;
         savePlaybackPosition();
         if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
         if (mExoPlayer != null) {
