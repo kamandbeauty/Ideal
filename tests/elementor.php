@@ -25,6 +25,13 @@ $new=$after[0]['elements'][0]['elements'][1];
 check_mcp_elementor($new['settings']['title_color']==='#167d9a'&&(int)$new['settings']['typography_font_size_mobile']['size']===22,'Native responsive typography and color persisted');
 $blocked=false;try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',$args);}catch(Exception $e){$blocked=true;}
 check_mcp_elementor($blocked,'Stale layout rejected');
+$options=WP_MCP_Elementor_Editor::dispatch('wp_elementor_widget_options',array());
+check_mcp_elementor(in_array('icon_box',array_column($options['widgets'],'kind'),true),'Native widget discovery');
+$outline=WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$id));
+$res=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$id,'expected_sha256'=>$outline['layout_sha256'],'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'icon_box','title'=>'Verified feature','text'=>'Native icon box','icon'=>'check'),array('kind'=>'progress','title'=>'Actual progress','percent'=>45,'text'=>'45 percent'))));
+$tree=json_decode(get_post_meta($id,'_elementor_data',true),true);
+check_mcp_elementor(in_array('icon-box',array_column($tree[0]['elements'][0]['elements'],'widgetType'),true)&&in_array('progress',array_column($tree[0]['elements'][0]['elements'],'widgetType'),true),'Native icon box and progress inserted');
+
 $container=array(array('id'=>'def12345','elType'=>'container','settings'=>array('content_width'=>'boxed','flex_direction'=>'column'),'isInner'=>false,'elements'=>array(array('id'=>'def12346','elType'=>'container','settings'=>array('flex_direction'=>'column'),'isInner'=>false,'elements'=>array(test_el_widget('def12347','Nested heading'))))));
 $cid=test_el_page($container);
 $outline=WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$cid));

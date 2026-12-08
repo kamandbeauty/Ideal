@@ -11,11 +11,12 @@ final class WP_MCP_Elementor_Editor {
         $txt=array('type'=>'string','maxLength'=>12000);$color=array('type'=>'string','pattern'=>'^#[0-9a-fA-F]{6}$');
         $size=array('type'=>'integer','minimum'=>0,'maximum'=>120);
         $style=self::schema(array('color'=>$color,'background'=>$color,'align'=>array('type'=>'string','enum'=>array('left','center','right','justify')),'font_size'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_tablet'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'font_size_mobile'=>array('type'=>'integer','minimum'=>10,'maximum'=>96),'padding'=>$size,'margin'=>$size,'radius'=>$size));
-        $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list')),
+        $item=self::schema(array('kind'=>array('type'=>'string','enum'=>array('heading','paragraph','image','button','spacer','divider','image_box','icon_list','gallery','image_carousel','icon_box','progress')),
             'text'=>$txt,'title'=>$txt,'level'=>array('type'=>'integer','enum'=>array(2,3,4)),'image_id'=>$id,'target_id'=>$id,'height'=>array('type'=>'integer','minimum'=>8,'maximum'=>120),
-            'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'style'=>$style),array('kind'));
+            'items'=>array('type'=>'array','items'=>array('type'=>'string','maxLength'=>500),'minItems'=>1,'maxItems'=>20),'image_ids'=>array('type'=>'array','items'=>$id,'minItems'=>1,'maxItems'=>20,'uniqueItems'=>true),'columns'=>array('type'=>'integer','minimum'=>1,'maximum'=>6),'percent'=>array('type'=>'integer','minimum'=>0,'maximum'=>100),'icon'=>array('type'=>'string','enum'=>array('check','star','heart','shield','truck','phone','clock','info')),'style'=>$style),array('kind'));
         $insert=array('id'=>$id,'expected_sha256'=>$hash,'position'=>array('type'=>'string','enum'=>array('inside_start','inside_end','before','after','root_start','root_end')),'anchor_id'=>$eid,'widgets'=>array('type'=>'array','items'=>$item,'minItems'=>1,'maxItems'=>20),'root_layout'=>array('type'=>'string','enum'=>array('auto','container','section')));
         return array(
+            array('wp_elementor_widget_options','Inspect available supported widgets and their style control names for this Elementor version.',self::schema(array()),true),
             array('wp_elementor_outline','Read the actual Elementor tree, nested container/column IDs, widget types, document hash and edit status. Paginated outline.',self::schema(array('id'=>$id,'offset'=>array('type'=>'integer','minimum'=>0),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>200)),array('id')),true),
             array('wp_elementor_insert_widgets','Insert native widgets at an exact anchor. Drafts are edited directly; published pages get a private preview draft and separate browser approval. Existing elements and page settings must be preserved.',self::schema($insert,array('id','expected_sha256','position','widgets')),false),
             array('wp_elementor_get_proposal','Read your Elementor live-page proposal status and review links.',self::schema(array('proposal_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$')),array('proposal_id')),true)
@@ -68,6 +69,29 @@ final class WP_MCP_Elementor_Editor {
     }
     private static function dimensions($v){return array('unit'=>'px','top'=>(string)$v,'right'=>(string)$v,'bottom'=>(string)$v,'left'=>(string)$v,'isLinked'=>true);}
     private static function slider($v){return array('unit'=>'px','size'=>$v,'sizes'=>array());}
+    private static function images($i){
+        $images=array();
+        foreach($i['image_ids']??array() as $id)$images[]=self::image(array('image_id'=>$id));
+        if(!$images)throw new Exception('Select at least one real media image with ALT.');
+        return $images;
+    }
+    private static function widget_options(){
+        if(!current_user_can('edit_pages'))throw new Exception('Permission denied.');
+        $map=array('heading'=>'heading','paragraph'=>'text-editor','image'=>'image','button'=>'button','spacer'=>'spacer','divider'=>'divider','image_box'=>'image-box','icon_list'=>'icon-list','gallery'=>'image-gallery','image_carousel'=>'image-carousel','icon_box'=>'icon-box','progress'=>'progress');
+        $rows=array();
+        foreach($map as $kind=>$type){
+            $w=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
+            if(!$w)continue;
+            $controls=array();
+            foreach($w->get_controls() as $key=>$c){
+                if(!is_array($c)||!isset($c['type'])||!in_array($c['type'],array('color','slider','dimensions','select','choose','font','number','switcher'),true))continue;
+                if(count($controls)>=120)break;
+                $controls[]=array('name'=>$key,'type'=>$c['type'],'responsive'=>isset($c['responsive']));
+            }
+            $rows[]=array('kind'=>$kind,'widget'=>$type,'controls'=>$controls);
+        }
+        return array('version'=>ELEMENTOR_VERSION,'widgets'=>$rows,'note'=>'Only the insertion tool schema allowlists writable settings; discovery does not grant arbitrary control writes.');
+    }
     private static function widget($i,&$seen){
         $kind=$i['kind'];$t=self::text($i['text']??'');$s=array();$type='';
         switch($kind){
@@ -82,10 +106,23 @@ final class WP_MCP_Elementor_Editor {
                 $type='icon-list';$s['icon_list']=array();
                 foreach($i['items']??array() as $v)$s['icon_list'][]=array('_id'=>self::uid($seen),'text'=>self::text($v),'selected_icon'=>array('value'=>'fas fa-check','library'=>'fa-solid'));
                 if(!$s['icon_list'])throw new Exception('Icon list needs items.');break;
+            case 'gallery':
+                $type='image-gallery';$s=array('wp_gallery'=>self::images($i),'gallery_columns'=>(string)($i['columns']??3),'thumbnail_size'=>'large');break;
+            case 'image_carousel':
+                $type='image-carousel';$s=array('carousel'=>self::images($i),'slides_to_show'=>(string)($i['columns']??3),'thumbnail_size'=>'large','autoplay'=>'no');break;
+            case 'icon_box':
+                $type='icon-box';$icons=array('check'=>'check','star'=>'star','heart'=>'heart','shield'=>'shield-alt','truck'=>'truck','phone'=>'phone','clock'=>'clock','info'=>'info-circle');
+                $icon=$icons[$i['icon']??'check']??'check';
+                $s=array('selected_icon'=>array('value'=>'fas fa-'.$icon,'library'=>'fa-solid'),'title_text'=>self::text($i['title']??''),'description_text'=>$t);
+                if(isset($i['target_id']))$s['link']=self::link($i);break;
+            case 'progress':
+                if(!isset($i['percent']))throw new Exception('Specify the real progress percentage.');
+                $type='progress';$s=array('title'=>self::text($i['title']??''),'percent'=>array('unit'=>'%','size'=>(int)$i['percent'],'sizes'=>array()),'inner_text'=>$t);break;
             default:throw new Exception('Unsupported widget type.');
         }
         $widget=\Elementor\Plugin::$instance->widgets_manager->get_widget_types($type);
         if(!$widget)throw new Exception('Widget not installed: '.$type);
+        foreach($s as $key=>$value)if(!$widget->get_controls($key))throw new Exception('Native control '.$key.' unavailable on '.$type.'.');
         // Elementor 4 separates style controls from the general control collection.
         // Request each exact registered key rather than assuming it is in get_controls().
         $style=$i['style']??array();
@@ -223,6 +260,7 @@ final class WP_MCP_Elementor_Editor {
         }catch(Throwable $e){wp_trash_post($draft);throw $e;}
     }
     public static function dispatch($n,$a){
+        if($n==='wp_elementor_widget_options')return self::widget_options();
         if($n==='wp_elementor_get_proposal')return self::summary(self::load($a['proposal_id']));
         $p=self::page($a['id']);$id=(int)$p->ID;$raw=self::raw($id);$tree=self::tree($raw);
         if($n==='wp_elementor_outline'){
