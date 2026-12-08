@@ -164,7 +164,7 @@ final class WP_MCP_Internal_Link_Engine {
                 $docs[$i]=self::parse($html);$tag++;
                 self::walk($docs[$i][1],$i,$nodes,$anchors,$tag,$heading,$order);
             }
-            if(count($nodes)>15000||count($anchors)>10000)self::invalid('Linking node budget exceeded.');
+            if(count($nodes)>15000||count($anchors)>10000||count($nodes)*count($keywords)>1500000)self::invalid('Linking node budget exceeded.');
             $counts=array();$kwcounts=array();$paragraphs=array();$rewritten=0;
             foreach($anchors as $a){
                 $node=$a['node'];if(!$node->hasAttribute('href'))continue;

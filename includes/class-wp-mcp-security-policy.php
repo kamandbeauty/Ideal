@@ -7,7 +7,7 @@ final class WP_MCP_Security_Policy {
         add_filter('rest_pre_dispatch',array(__CLASS__,'rest_gate'),-100,3);
         add_action('admin_menu',array(__CLASS__,'menu'));
         add_action('admin_post_wp_mcp_security_switch',array(__CLASS__,'switch_mode'));
-        foreach(array('wp_mcp_authorize','wp_mcp_css_decide','mcp_download_theme','wp_mcp_elementor_review','wp_mcp_theme_workspace_zip','wp_mcp_operation_review','wp_mcp_approve','wp_mcp_commerce_review') as $action){
+        foreach(array('wp_mcp_authorize','wp_mcp_css_decide','mcp_download_theme','wp_mcp_elementor_review','wp_mcp_theme_workspace_zip','wp_mcp_operation_review','wp_mcp_approve','wp_mcp_commerce_review','wp_mcp_internal_linking_save','wp_mcp_internal_linking_export') as $action){
             add_action('admin_post_'.$action,array(__CLASS__,'browser_gate'),-100);
         }
         add_action('admin_post_nopriv_wp_mcp_authorize',array(__CLASS__,'browser_gate'),-100);
