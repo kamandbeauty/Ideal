@@ -19,20 +19,33 @@ final class WP_MCP_Yoast {
         return $out;
     }
     private static function fields(){return array('seo_title'=>'title','meta_description'=>'metadesc','focus_keyphrase'=>'focuskw','og_title'=>'opengraph-title','og_description'=>'opengraph-description','twitter_title'=>'twitter-title','twitter_description'=>'twitter-description');}
+    private static function supported_fields($p){
+        $registered=get_registered_meta_keys('post',$p->post_type);$global=get_registered_meta_keys('post');
+        $map=self::abilities();$native=$map['yoast_update_post_seo_data']['schema']['properties']??array();
+        $pt=get_post_type_object($p->post_type);$rest=$pt&&$pt->show_in_rest&&post_type_supports($p->post_type,'custom-fields');
+        $out=array();
+        foreach(self::fields() as $k=>$v){
+            $key='_yoast_wpseo_'.$v;$reg=$registered[$key]??$global[$key]??null;
+            $n=array('og_title'=>'open_graph_title','og_description'=>'open_graph_description')[$k]??$k;
+            $out[$k]=array('rest'=>$rest&&$reg&&!empty($reg['show_in_rest'])&&current_user_can('edit_post_meta',$p->ID,$key),'native'=>isset($native[$n]));
+        }
+        foreach(array('schema_page_type','schema_article_type') as $k)$out[$k]=array('rest'=>false,'native'=>isset($native[$k]));
+        return $out;
+    }
     public static function definitions(){
         if(!defined('WPSEO_VERSION'))return array();
         $p=array('id'=>array('type'=>'integer','minimum'=>1));
         foreach(self::fields() as $k=>$v)$p[$k]=array('type'=>'string','maxLength'=>500);
         $out=array(
             array('yoast_status','Discover Yoast version, compatible native abilities and WordPress indexing configuration.',array('type'=>'object'),true),
-            array('yoast_get_basic_post_meta','Read basic stored Yoast SEO metadata for a post you can edit.',array('type'=>'object','properties'=>array('id'=>$p['id']),'required'=>array('id')),true),
+            array('yoast_get_basic_post_meta','Read stored Yoast SEO metadata and actual field availability for the default SEO workflow.',array('type'=>'object','properties'=>array('id'=>$p['id']),'required'=>array('id')),true),
             array('yoast_update_basic_post_meta','Set basic SEO metadata via Yoast registered WordPress REST fields. Unsupported fields are rejected.',array('type'=>'object','properties'=>$p,'required'=>array('id')),false)
         );
         foreach(self::abilities() as $name=>$a)$out[]=array($name,$a['ability']->get_description(),$a['schema'],$a['read']);
         return $out;
     }
     public static function find($name){foreach(self::definitions() as $d)if($d[0]===$name)return $d;return null;}
-    private static function meta_read($p){$out=array('id'=>$p->ID);foreach(self::fields() as $k=>$v)$out[$k]=get_post_meta($p->ID,'_yoast_wpseo_'.$v,true);return $out;}
+    private static function meta_read($p){$out=array('id'=>$p->ID);foreach(self::fields() as $k=>$v)$out[$k]=get_post_meta($p->ID,'_yoast_wpseo_'.$v,true);$out['supported_write_fields']=self::supported_fields($p);return $out;}
     private static function post($id){
         $p=get_post($id);
         if(!$p||!in_array($p->post_type,array('post','page','product'),true)||!current_user_can('edit_post',$p->ID)||(!current_user_can('wpseo_edit_advanced_metadata')&&!current_user_can('manage_options')))throw new Exception('Permission denied or unsupported post.');
@@ -52,7 +65,9 @@ final class WP_MCP_Yoast {
         $req=new WP_REST_Request('POST','/'.($pt->rest_namespace?:'wp/v2').'/'.($pt->rest_base?:$p->post_type).'/'.$p->ID);$req->set_body_params(array('meta'=>$meta));
         $res=rest_do_request($req);
         if($res->is_error())throw new Exception('Yoast REST update failed: '.$res->as_error()->get_error_message());
-        return self::meta_read($p);
+        $actual=self::meta_read($p);
+        foreach(self::fields() as $k=>$v)if(isset($meta['_yoast_wpseo_'.$v])&&(string)$actual[$k]!==$meta['_yoast_wpseo_'.$v])throw new Exception('Yoast metadata readback differs; inspect stored values before retrying.');
+        return $actual;
     }
     public static function dispatch($name,$a){
         if(!defined('WPSEO_VERSION'))throw new Exception('Yoast SEO unavailable.');
