@@ -1,0 +1,44 @@
+<?php
+if (!defined('ABSPATH')||wp_get_environment_type()!=='local')throw new RuntimeException('Disposable WordPress required.');
+function check_mcp_elementor($ok,$msg){if(!$ok)throw new RuntimeException($msg);echo "OK: $msg\n";}
+$admin=get_user_by('login','mcp-test-admin');wp_set_current_user($admin->ID);
+check_mcp_elementor(WP_MCP_Elementor_Editor::available(),'Real Elementor loaded: '.ELEMENTOR_VERSION);
+function test_el_page($layout,$status='draft'){
+    $id=wp_insert_post(array('post_type'=>'page','post_status'=>$status,'post_title'=>'MCP Elementor integration','post_author'=>get_current_user_id()),true);
+    if(is_wp_error($id))throw new RuntimeException($id->get_error_message());
+    $doc=\Elementor\Plugin::$instance->documents->get($id);$doc->set_is_built_with_elementor(true);
+    if(!$doc->save(array('elements'=>$layout)))throw new RuntimeException('Fixture creation failed.');
+    return $id;
+}
+function test_el_widget($id,$title){return array('id'=>$id,'elType'=>'widget','widgetType'=>'heading','settings'=>array('title'=>$title,'header_size'=>'h2'),'elements'=>array(),'isInner'=>false);}
+$classic=array(array('id'=>'abc12345','elType'=>'section','settings'=>array('layout'=>'boxed'),'isInner'=>false,'elements'=>array(array('id'=>'abc12346','elType'=>'column','settings'=>array('_column_size'=>100),'isInner'=>false,'elements'=>array(test_el_widget('abc12347','Existing heading'))))));
+$id=test_el_page($classic);
+$before=json_decode(get_post_meta($id,'_elementor_data',true),true);
+$outline=WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$id));
+check_mcp_elementor($outline['total']===3,'Classic section/column/widget outline');
+$args=array('id'=>$id,'expected_sha256'=>$outline['layout_sha256'],'position'=>'after','anchor_id'=>'abc12347','widgets'=>array(array('kind'=>'heading','text'=>'New heading','style'=>array('color'=>'#167d9a','font_size'=>32,'font_size_mobile'=>22)),array('kind'=>'paragraph','text'=>'New editable content')));
+$res=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',$args);
+$after=json_decode(get_post_meta($id,'_elementor_data',true),true);
+check_mcp_elementor($res['state']==='draft_updated'&&count($after[0]['elements'][0]['elements'])===3,'Insert two widgets at exact sibling position');
+check_mcp_elementor($after[0]['elements'][0]['elements'][0]===$before[0]['elements'][0]['elements'][0],'Original widget retained');
+$new=$after[0]['elements'][0]['elements'][1];
+check_mcp_elementor($new['settings']['title_color']==='#167d9a'&&(int)$new['settings']['typography_font_size_mobile']['size']===22,'Native responsive typography and color persisted');
+$blocked=false;try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',$args);}catch(Exception $e){$blocked=true;}
+check_mcp_elementor($blocked,'Stale layout rejected');
+$container=array(array('id'=>'def12345','elType'=>'container','settings'=>array('content_width'=>'boxed','flex_direction'=>'column'),'isInner'=>false,'elements'=>array(array('id'=>'def12346','elType'=>'container','settings'=>array('flex_direction'=>'column'),'isInner'=>false,'elements'=>array(test_el_widget('def12347','Nested heading'))))));
+$cid=test_el_page($container);
+$outline=WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$cid));
+$res=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$cid,'expected_sha256'=>$outline['layout_sha256'],'position'=>'inside_start','anchor_id'=>'def12346','widgets'=>array(array('kind'=>'heading','text'=>'First nested'))));
+$tree=json_decode(get_post_meta($cid,'_elementor_data',true),true);
+check_mcp_elementor($tree[0]['elements'][0]['elements'][0]['id']===$res['widget_ids'][0]&&$tree[0]['elements'][0]['elements'][1]['id']==='def12347','Nested flex container insertion at start');
+$live=test_el_page($classic,'publish');$raw=get_post_meta($live,'_elementor_data',true);
+$res=WP_MCP_Elementor_Editor::dispatch('wp_elementor_insert_widgets',array('id'=>$live,'expected_sha256'=>hash('sha256',$raw),'position'=>'inside_end','anchor_id'=>'abc12346','widgets'=>array(array('kind'=>'paragraph','text'=>'Preview only'))));
+check_mcp_elementor($res['state']==='pending'&&get_post_status($res['draft_id'])==='draft','Published page receives preview draft and proposal');
+check_mcp_elementor(get_post_meta($live,'_elementor_data',true)===$raw&&get_post_status($live)==='publish','Published source unchanged before approval');
+$subscriber=get_user_by('login','mcp-test-subscriber');if(!$subscriber)throw new RuntimeException('Subscriber fixture missing.');
+wp_set_current_user($subscriber->ID);$blocked=false;
+try{WP_MCP_Elementor_Editor::dispatch('wp_elementor_outline',array('id'=>$live));}catch(Exception $e){$blocked=true;}
+check_mcp_elementor($blocked,'Subscriber cannot read editable layout');
+wp_set_current_user($admin->ID);
+foreach(array($id,$cid,$live,$res['draft_id']) as $pid)wp_delete_post($pid,true);
+echo "Elementor integration complete.\n";

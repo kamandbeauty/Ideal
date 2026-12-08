@@ -62,3 +62,9 @@ jobs:
           test -n "$archive"
           bash ops/verify-backup.sh "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify
           rm -rf /tmp/mcp-test-backups /tmp/mcp-test-verify /tmp/mcp-test-identity
+
+      - name: Install real Elementor and test widget insertion
+        run: |
+          wp plugin install elementor --activate --path=/tmp/mcp-wp
+          wp plugin get elementor --field=version --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/elementor.php" --path=/tmp/mcp-wp
