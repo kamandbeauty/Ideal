@@ -1,0 +1,53 @@
+name: Filmaro WordPress CI
+on:
+  push:
+    branches:
+      - 'arena/163e71b5-ideal'
+    paths:
+      - 'filimo-android-app/wordpress/**'
+      - '.github/workflows/filmaro-wordpress-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: filmaro-wordpress-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci-only-password
+          MYSQL_DATABASE: wordpress
+          MYSQL_USER: wordpress
+          MYSQL_PASSWORD: wordpress-ci
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost"
+          --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: filimo-android-app/wordpress
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+      - name: PHP syntax check
+        run: find filimo-android-app/wordpress/filmaro -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Install disposable WordPress
+        run: |
+          wp core download --path=/tmp/filmaro-wp
+          wp config create --path=/tmp/filmaro-wp --dbname=wordpress --dbuser=wordpress --dbpass=wordpress-ci --dbhost=127.0.0.1:3306
+          wp core install --path=/tmp/filmaro-wp --url=http://localhost --title=Filmaro-CI --admin_user=ci-admin --admin_password="$(openssl rand -hex 24)" --admin_email=ci@example.test --skip-email
+          cp -R filimo-android-app/wordpress/filmaro /tmp/filmaro-wp/wp-content/plugins/
+          wp plugin activate filmaro --path=/tmp/filmaro-wp
+      - name: Catalog and follow integration tests
+        run: wp eval-file /tmp/filmaro-wp/wp-content/plugins/filmaro/tests/smoke.php --path=/tmp/filmaro-wp
