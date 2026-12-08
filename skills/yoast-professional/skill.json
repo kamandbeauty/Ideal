@@ -2,7 +2,7 @@
   "id": "yoast-professional",
   "title": "Yoast SEO",
   "description": "اجرای پیش‌فرض سئو برای ایجاد و ویرایش محتوا، محصولات و صفحات، با بازخوانی متا و خروجی واقعی",
-  "version": "3.0.0",
+  "version": "3.1.0",
   "min_plugin_version": "0.6.1",
   "requires": [
     "yoast"
@@ -11,7 +11,8 @@
     "yoast_status",
     "yoast_get_basic_post_meta",
     "yoast_update_basic_post_meta",
-    "wp_seo_output_audit"
+    "wp_seo_output_audit",
+    "yoast_apply_page_seo"
   ],
   "reviewed_on": "2026-12-08",
   "review_interval_days": 30,

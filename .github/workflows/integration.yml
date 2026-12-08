@@ -13,8 +13,10 @@ jobs:
         include:
           - wordpress: '6.9'
             woocommerce: '10.5.0'
+            yoast: '28.7'
           - wordpress: '7.0'
             woocommerce: 'latest'
+            yoast: '29.0'
     services:
       mysql:
         image: mysql:8.0
@@ -123,6 +125,12 @@ jobs:
             wp theme install "$theme" --activate --path=/tmp/mcp-wp
             wp eval-file "$GITHUB_WORKSPACE/tests/theme-portability.php" --path=/tmp/mcp-wp
           done
+
+      - name: Test real Yoast SEO metadata and Schema compatibility
+        run: |
+          wp plugin install wordpress-seo --version=${{ matrix.yoast }} --activate --path=/tmp/mcp-wp
+          wp plugin get wordpress-seo --field=version --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/yoast-integration.php" --path=/tmp/mcp-wp
 
       - name: Validate skill readiness and example schemas
         run: wp eval-file "$GITHUB_WORKSPACE/tests/skill-library.php" --path=/tmp/mcp-wp
