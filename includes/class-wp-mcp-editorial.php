@@ -106,9 +106,10 @@ final class WP_MCP_Editorial {
             self::cap('publish_posts');
             $dt=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z',$a['utc'],new DateTimeZone('UTC'));
             if(!$dt||$dt->format('Y-m-d\TH:i:s\Z')!==$a['utc']||$dt->getTimestamp()<time()+120)throw new Exception('Enter a valid UTC time at least two minutes in the future.');
+            $checkpoint=WP_MCP_Content_Recovery::capture($p->ID,'before_schedule');
             $gmt=$dt->format('Y-m-d H:i:s');$r=wp_update_post(wp_slash(array('ID'=>$p->ID,'post_status'=>'future','post_date_gmt'=>$gmt,'post_date'=>get_date_from_gmt($gmt))),true);
             if(is_wp_error($r))throw new Exception($r->get_error_message());
-            $saved=get_post($r);return array('id'=>$r,'status'=>$saved->post_status,'utc'=>$saved->post_date_gmt,'local'=>$saved->post_date,'cron_event'=>wp_next_scheduled('publish_future_post',array($r))?:null);
+            $saved=get_post($r);return array('id'=>$r,'status'=>$saved->post_status,'utc'=>$saved->post_date_gmt,'local'=>$saved->post_date,'cron_event'=>wp_next_scheduled('publish_future_post',array($r))?:null,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
         }
         if($name==='wp_article_seo_audit'){
             $p=self::post($a['id']);if(!class_exists('DOMDocument'))throw new Exception('PHP DOM extension required.');

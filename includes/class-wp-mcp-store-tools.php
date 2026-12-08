@@ -121,9 +121,11 @@ final class WP_MCP_Store_Tools {
             if (!$p || !in_array($p->post_type,array('post','page'),true)) throw new Exception('Post or page not found.');
             self::require_cap('edit_post',$p->ID);
             $image_id = (int)$a['image_id'];
+            if($image_id)self::image($image_id);
+            $checkpoint=WP_MCP_Content_Recovery::capture($p->ID,'before_featured_image');
             if ($image_id) { self::image($image_id); if ((int)get_post_thumbnail_id($p->ID) !== $image_id && !set_post_thumbnail($p->ID,$image_id)) throw new Exception('Unable to set featured image.'); }
             else delete_post_thumbnail($p->ID);
-            return array('id'=>$p->ID,'image_id'=>(int)get_post_thumbnail_id($p->ID));
+            return array('id'=>$p->ID,'image_id'=>(int)get_post_thumbnail_id($p->ID),'undo_checkpoint'=>$checkpoint['checkpoint_id']);
         }
         if (!function_exists('wc_get_product')) throw new Exception('WooCommerce unavailable.');
         if ($name === 'wc_list_customers') {

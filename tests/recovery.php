@@ -6,7 +6,7 @@ $review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAcc
 $dispatch=new ReflectionMethod('WordPress_MCP_Bridge','dispatch');$dispatch->setAccessible(true);
 function rt($n,$a=array()){return WP_MCP_Content_Recovery::dispatch($n,$a);}
 function st($n,$a=array()){return WP_MCP_Site_Settings::dispatch($n,$a);}
-function approved($p){global $review;return $review->invoke(null,$p['proposal_id'],'approve');}
+function approved($p){$review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAccessible(true);return $review->invoke(null,$p['proposal_id'],'approve');}
 function blocked($fn){try{$fn();return false;}catch(Throwable $e){return true;}}
 $id=wp_insert_post(array('post_title'=>'Recovery fixture','post_content'=>'Original body','post_excerpt'=>'Original excerpt','post_status'=>'publish','post_type'=>'post'),true);
 $before=rt('wp_get_content_checkpoint_state',array('id'=>$id));

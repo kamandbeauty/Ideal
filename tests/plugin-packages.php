@@ -45,6 +45,30 @@ $p=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpo
 pkg_assert(get_plugins()[$key]['Version']==='1.1.0','Package restore is staged, not applied');
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_plugins_cache(false);pkg_assert($r['state']==='applied'&&get_plugins()[$key]['Version']==='1.0.0'&&!is_plugin_active($key),'Whole plugin file rollback to original version: '.wp_json_encode($r));
+// Separate inactive theme fixture: verify deleted and changed files are restored
+// and files added after backup are removed.
+$theme_slug='mcp-ci-recovery-theme';$theme_path=get_theme_root().'/'.$theme_slug;
+if(file_exists($theme_path))throw new RuntimeException('Theme fixture exists.');
+mkdir($theme_path,0755);mkdir($theme_path.'/assets',0755);
+file_put_contents($theme_path.'/style.css',"/*\nTheme Name: MCP Recovery Theme\nVersion: 1.0.0\n*/\n");
+file_put_contents($theme_path.'/index.php',"<?php /* original theme index */");
+file_put_contents($theme_path.'/assets/old.txt','original bytes');
+wp_clean_themes_cache(true);
+$theme_checkpoint=WP_MCP_Package_Recovery::dispatch('wp_create_package_checkpoint',array('kind'=>'theme','slug'=>$theme_slug));
+file_put_contents($theme_path.'/index.php',"<?php /* changed theme index */");
+unlink($theme_path.'/assets/old.txt');file_put_contents($theme_path.'/assets/new.txt','new bytes');
+$state=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'theme','slug'=>$theme_slug));
+$stale=false;try{WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$theme_checkpoint['checkpoint_id'],'expected_sha256'=>$theme_checkpoint['sha256']));}catch(Exception $e){$stale=true;}
+pkg_assert($stale,'Stale package fingerprint rejected');
+$proposal=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$theme_checkpoint['checkpoint_id'],'expected_sha256'=>$state['sha256']));
+$r=$review->invoke(null,$proposal['proposal_id'],'approve');
+pkg_assert($r['state']==='applied'&&file_get_contents($theme_path.'/index.php')==="<?php /* original theme index */"&&file_get_contents($theme_path.'/assets/old.txt')==='original bytes'&&!file_exists($theme_path.'/assets/new.txt'),'Whole theme file rollback restores changed/deleted files and removes new files: '.wp_json_encode($r));
+$after=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'theme','slug'=>$theme_slug));
+pkg_assert($after['sha256']===$theme_checkpoint['sha256'],'Restored theme tree matches exact checkpoint fingerprint');
+$protected=false;try{WP_MCP_Package_Recovery::dispatch('wp_create_package_checkpoint',array('kind'=>'plugin','slug'=>'wordpress-mcp'));}catch(Exception $e){$protected=true;}
+pkg_assert($protected,'MCP executable self-restore blocked');
+require_once ABSPATH.'wp-admin/includes/file.php';
+WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete($theme_path,true);wp_clean_themes_cache(true);
 remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
 require_once ABSPATH.'wp-admin/includes/file.php';
 WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete(WP_PLUGIN_DIR.'/'.$slug,true);
