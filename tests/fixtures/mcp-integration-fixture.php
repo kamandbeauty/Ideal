@@ -10,7 +10,7 @@ add_action('wp_abilities_api_init',function(){
             'label'=>$name,'description'=>'Disposable integration fixture','category'=>'mcp-ci',
             'input_schema'=>array('type'=>'object','properties'=>array('value'=>array('type'=>'integer')),'required'=>array('value'),'additionalProperties'=>false),
             'output_schema'=>array('type'=>'object','properties'=>array('value'=>array('type'=>'integer')),'required'=>array('value')),
-            'execute_callback'=>function($input){return array('value'=>$input['value']);},
+            'execute_callback'=>function($input)use($name){if($name==='write-test')update_option('mcp_ci_ability_value',$input['value'],false);return array('value'=>$input['value']);},
             'permission_callback'=>function()use($name){return $name!=='permission-denied'&&current_user_can('manage_options');},
             'meta'=>array('show_in_rest'=>$name!=='internal-test','annotations'=>array('readonly'=>$name!=='write-test','destructive'=>false))
         ));
@@ -19,4 +19,8 @@ add_action('wp_abilities_api_init',function(){
 add_action('rest_api_init',function(){
     register_rest_route('mcp-ci/v1','/read',array('methods'=>'GET','permission_callback'=>function(){return current_user_can('manage_options');},'callback'=>function($r){return array('value'=>$r->get_param('value'),'context'=>$r->get_param('context'));}));
     register_rest_route('mcp-ci/v1','/denied',array('methods'=>'GET','permission_callback'=>'__return_false','callback'=>function(){return array('secret'=>'must not return');}));
+});
+
+add_action('rest_api_init',function(){
+    register_rest_route('mcp-ci/v1','/write',array('methods'=>'POST','permission_callback'=>function(){return current_user_can('manage_options');},'callback'=>function($r){update_option('mcp_ci_rest_value',(int)$r->get_param('value'),false);return new WP_REST_Response(array('ok'=>true),201);},'args'=>array('value'=>array('type'=>'integer','required'=>true))));
 });

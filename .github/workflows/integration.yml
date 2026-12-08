@@ -67,6 +67,9 @@ jobs:
           wp eval-file "$GITHUB_WORKSPACE/tests/connections.php" --path=/tmp/mcp-wp
           rm /tmp/mcp-wp/wp-content/mu-plugins/mcp-integration-fixture.php
 
+      - name: Test private theme workspaces and ChatGPT image parameters
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/site-workspaces.php" --path=/tmp/mcp-wp
+
       - name: Test encrypted backup round trip on disposable site
         run: |
           sudo apt-get update -qq

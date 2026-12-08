@@ -49,5 +49,22 @@ must_deny('wp_integration_run_read_ability',array('name'=>'mcp-ci/echo-read','in
 must_deny('wp_integration_run_read_ability',array('name'=>'mcp-ci/permission-denied','input_json'=>'{"value":7}'),'Native ability permission respected');
 must_deny('wp_integration_run_read_ability',array('name'=>'mcp-ci/write-test','input_json'=>'{"value":7}'),'Write ability not exposed as read');
 must_deny('wp_integration_run_read_ability',array('name'=>'mcp-ci/internal-test','input_json'=>'{"value":7}'),'Internal-only ability denied');
+define('WP_MCP_ALLOWED_REST_WRITES',array('POST /mcp-ci/v1/write','POST /wp-mcp/v1/mcp'));
+define('WP_MCP_ALLOWED_WRITE_ABILITIES',array('mcp-ci/write-test','mcp-ci/echo-read'));
+$review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAccessible(true);
+$proposal=integration_tool('wp_request_rest_write',array('route'=>'/mcp-ci/v1/write','method'=>'POST','body_json'=>'{"value":12}'));
+connection_assert($proposal['state']==='pending'&&get_option('mcp_ci_rest_value',false)===false,'REST write staged without side effects');
+$applied=$review->invoke(null,$proposal['proposal_id'],'approve');
+connection_assert($applied['state']==='applied'&&(int)get_option('mcp_ci_rest_value')===12,'Approved native REST write applied');
+$replay=false;try{$review->invoke(null,$proposal['proposal_id'],'approve');}catch(Exception $e){$replay=true;}
+connection_assert($replay,'Approved operation cannot be replayed');
+must_deny('wp_request_rest_write',array('route'=>'/mcp-ci/v1/write','method'=>'DELETE','body_json'=>'{}'),'Unlisted write method denied');
+must_deny('wp_request_rest_write',array('route'=>'/wp-mcp/v1/mcp','method'=>'POST','body_json'=>'{}'),'Recursive write denied');
+must_deny('wp_request_rest_write',array('route'=>'/mcp-ci/v1/write','method'=>'POST','body_json'=>'{"password":"secret"}'),'Secret-bearing write payload denied');
+$proposal=integration_tool('wp_request_ability_write',array('name'=>'mcp-ci/write-test','input_json'=>'{"value":15}'));
+connection_assert(get_option('mcp_ci_ability_value',false)===false,'Ability proposal has no side effect');
+$applied=$review->invoke(null,$proposal['proposal_id'],'approve');
+connection_assert($applied['state']==='applied'&&(int)get_option('mcp_ci_ability_value')===15,'Approved native Ability applied');
+must_deny('wp_request_ability_write',array('name'=>'mcp-ci/echo-read','input_json'=>'{"value":1}'),'Read ability cannot be invoked through write endpoint');
 $sub=get_user_by('login','mcp-test-subscriber');wp_set_current_user($sub->ID);must_deny('wp_list_allowed_integrations',array(),'Subscriber cannot discover owner allowlists');
 echo "Connection and integration tests complete; metadata network mocked, no real ChatGPT login.\n";

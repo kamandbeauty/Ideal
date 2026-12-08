@@ -77,7 +77,7 @@ final class WP_MCP_Theme_Workspace {
             }
             if(empty($files['style.css']))throw new Exception('Source stylesheet missing.');
             $css=base64_decode($files['style.css']['data'],true);
-            $css=preg_replace('/^(\s*(?:\*\s*)?Theme Name\s*:\s*).*$/mi','$1'.$name,$css,1,$changed);
+            $css=preg_replace_callback('/^(\s*(?:\*\s*)?Theme Name\s*:\s*).*$/mi',function($m)use($name){return $m[1].$name;},$css,1,$changed);
             if(!$changed)throw new Exception('Cannot locate theme name header.');
             $files['style.css']=self::file_record($css);
         }else{
