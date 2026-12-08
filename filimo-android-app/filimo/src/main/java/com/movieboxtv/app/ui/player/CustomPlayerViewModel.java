@@ -73,6 +73,112 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     private Activity mActivity;
     private String mUrl;
     private boolean regionAuthorized;
+    private boolean regionForeground;
+    private boolean regionChecking;
+    private boolean regionPrepared;
+    private int regionGeneration;
+    private long regionResumePosition;
+    private long regionLastCheck;
+    private android.net.Network regionNetwork;
+    private androidx.appcompat.app.AlertDialog regionDialog;
+    private final Handler regionHandler = new Handler(android.os.Looper.getMainLooper());
+    private final Runnable regionMonitor = new Runnable() {
+        @Override public void run() {
+            if (!regionForeground || mExoPlayer == null) return;
+            if (regionAuthorized && !regionChecking) {
+                if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
+                    suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
+                } else if (!java.util.Objects.equals(regionNetwork, currentRegionNetwork())
+                        || android.os.SystemClock.elapsedRealtime() - regionLastCheck >= 30000L) {
+                    verifyRegion(false);
+                }
+            }
+            regionHandler.postDelayed(this, 1000L);
+        }
+    };
+
+    private android.net.Network currentRegionNetwork() {
+        if (android.os.Build.VERSION.SDK_INT < 23) return null;
+        try {
+            android.net.ConnectivityManager cm = (android.net.ConnectivityManager)
+                    mActivity.getSystemService(android.content.Context.CONNECTIVITY_SERVICE);
+            return cm == null ? null : cm.getActiveNetwork();
+        } catch (RuntimeException ignored) { return null; }
+    }
+
+    public void enterRegionForeground() {
+        regionForeground = true;
+        regionHandler.removeCallbacks(regionMonitor);
+        if (!regionChecking && regionDialog == null && mExoPlayer != null) verifyRegion(!regionPrepared);
+        regionHandler.postDelayed(regionMonitor, 1000L);
+    }
+
+    public void leaveRegionForeground() {
+        regionForeground = false;
+        regionGeneration++;
+        regionChecking = false;
+        regionHandler.removeCallbacks(regionMonitor);
+        if (regionDialog != null) { regionDialog.dismiss(); regionDialog = null; }
+        if (mExoPlayer != null) pause();
+    }
+
+    private void verifyRegion(boolean startPlayback) {
+        if (regionChecking || !regionForeground || mExoPlayer == null) return;
+        regionChecking = true;
+        final int generation = ++regionGeneration;
+        final android.net.Network network = currentRegionNetwork();
+        com.movieboxtv.app.security.PlaybackRegion.check(mActivity, state -> {
+            if (generation != regionGeneration || !regionForeground || mExoPlayer == null) return;
+            regionChecking = false;
+            if (!java.util.Objects.equals(network, currentRegionNetwork())) {
+                suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.UNKNOWN);
+                return;
+            }
+            if (state != com.movieboxtv.app.security.PlaybackRegion.State.ALLOWED) {
+                suspendForRegion(state);
+                return;
+            }
+            regionAuthorized = true;
+            regionLastCheck = android.os.SystemClock.elapsedRealtime();
+            regionNetwork = network;
+            if (!regionPrepared) {
+                regionPrepared = true;
+                preparePlayer(currentExternalSubtitle, regionResumePosition);
+                mExoPlayer.setPlayWhenReady(startPlayback);
+            } else if (startPlayback) {
+                mExoPlayer.setPlayWhenReady(true);
+            }
+        });
+    }
+
+    private void suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State state) {
+        if (mExoPlayer == null) return;
+        regionGeneration++;
+        regionChecking = false;
+        if (regionPrepared) {
+            regionResumePosition = Math.max(0L, mExoPlayer.getCurrentPosition());
+            savePlaybackPosition();
+        }
+        regionAuthorized = false;
+        regionPrepared = false;
+        mExoPlayer.setPlayWhenReady(false);
+        mExoPlayer.stop(true);
+        isLoadingNow = false;
+        notifyPropertyChanged(BR.loaidingNow);
+        if (!regionForeground || regionDialog != null || mActivity.isFinishing()) return;
+        regionDialog = new androidx.appcompat.app.AlertDialog.Builder(mActivity)
+                .setTitle("محدودیت پخش")
+                .setMessage(state == com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED
+                        ? com.movieboxtv.app.security.PlaybackRegion.MESSAGE
+                        : "امکان بررسی موقعیت اینترنت وجود ندارد. اتصال اینترنت را بررسی کنید.")
+                .setCancelable(false)
+                .setPositiveButton("بررسی مجدد", (d,w) -> {
+                    regionDialog = null;
+                    verifyRegion(true);
+                })
+                .setNegativeButton("بازگشت", (d,w) -> mActivity.finish()).create();
+        regionDialog.show();
+    }
     private DefaultTrackSelector qualitySelector;
     private int qualityLimit = 0;
     private Subtitle currentExternalSubtitle;
@@ -121,11 +227,8 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         long resumePosition = resumeKey == null ? 0L : resumePreferences.getLong(resumeKey, 0L);
         updateCastSessionAndSessionManager();
         regionAuthorized = false;
-        com.movieboxtv.app.security.PlaybackRegion.requirePlayback(mActivity, () -> {
-            if (mExoPlayer == null || mActivity.isFinishing()) return;
-            regionAuthorized = true;
-            preparePlayer(currentExternalSubtitle, Math.max(0L, resumePosition));
-        });
+        regionPrepared = false;
+        regionResumePosition = Math.max(0L, resumePosition);
 
     }
 
@@ -429,7 +532,10 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         }
     }
     public void play() {
-        if (mExoPlayer == null) {
+        if (mExoPlayer == null || !regionForeground) return;
+        if (!regionAuthorized || !regionPrepared) { verifyRegion(true); return; }
+        if (com.movieboxtv.app.security.PlaybackRegion.vpnActive(mActivity)) {
+            suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State.BLOCKED);
             return;
         }
         mExoPlayer.setPlayWhenReady(true);
@@ -525,6 +631,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     }
 
     public void loadMedia(int position, boolean autoPlay) {
+        if (!regionAuthorized || !regionForeground || mExoPlayer == null) return;
         updateCastSessionAndSessionManager();
 
         if (mCastSession == null && mSessionManager != null) {
@@ -711,7 +818,9 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     }
 
     public void release() {
+        leaveRegionForeground();
         regionAuthorized = false;
+        regionPrepared = false;
         playbackEndedListener = null;
         savePlaybackPosition();
         if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
