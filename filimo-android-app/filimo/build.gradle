@@ -7,6 +7,12 @@ if (vodUri.scheme != 'https' || !vodUri.host || vodUri.userInfo || vodUri.query 
     throw new GradleException('VOD_API_URL must be an HTTPS base URL ending in /, without credentials, query or fragment.')
 }
 
+def regionUrl = providers.gradleProperty('VOD_REGION_URL').orElse('https://example.invalid/wp-json/filmaro/v1/playback-region').get()
+def regionUri = new URI(regionUrl)
+if (regionUri.scheme != 'https' || !regionUri.host || regionUri.userInfo || regionUri.query || regionUri.fragment || regionUrl.contains('"') || regionUrl.contains('\\')) {
+    throw new GradleException('VOD_REGION_URL must be an HTTPS endpoint without credentials, query or fragment.')
+}
+
 android {
     android.defaultConfig.vectorDrawables.setUseSupportLibrary(true)
     compileSdkVersion 35
@@ -20,6 +26,7 @@ android {
         vectorDrawables.useSupportLibrary = true
         renderscriptSupportModeEnabled true
         multiDexEnabled true
+        buildConfigField 'String', 'VOD_REGION_URL', '"' + regionUrl + '"'
         buildConfigField 'String', 'VOD_API_URL', '"' + vodApiUrl + '"'
         vectorDrawables {
             useSupportLibrary = true
