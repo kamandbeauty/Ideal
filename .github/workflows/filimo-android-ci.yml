@@ -34,11 +34,37 @@ jobs:
         with:
           packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
           log-accepted-android-sdk-licenses: 'false'
-      - name: Build and unit test
-        run: bash gradlew --no-daemon :filimo:assembleDebug :filimo:testDebugUnitTest :filimo:lintDebug
+      - name: Validate XML resources
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          failures = []
+          for root in (Path("filimo/src/main"), Path("boxed-seekbar/src/main")):
+              for path in root.rglob("*.xml"):
+                  try:
+                      ET.parse(path)
+                  except ET.ParseError as exc:
+                      failures.append(f"{path}: {exc}")
+          if failures:
+              raise SystemExit("\n".join(failures))
+          PY
+      - name: Assemble debug APK
+        run: bash gradlew --no-daemon :filimo:assembleDebug
       - name: Upload debug APK
         uses: actions/upload-artifact@v4
         with:
           name: filimo-debug
           path: filimo-android-app/filimo/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Unit tests and lint
+        run: bash gradlew --no-daemon :filimo:testDebugUnitTest :filimo:lintDebug
+      - name: Upload verification reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filimo-verification-reports
+          path: |
+            filimo-android-app/filimo/build/reports/
+            filimo-android-app/filimo/build/test-results/
+          if-no-files-found: ignore
