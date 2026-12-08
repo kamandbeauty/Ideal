@@ -19,6 +19,12 @@ final class WP_MCP_Builders {
             $out[]=array('wp_create_elementor_page','Create draft Elementor page using native editable widgets, not HTML widget.',array('type'=>'object','properties'=>$props,'required'=>array('title','items')),false);
             $out[]=array('wp_list_elementor_widgets','List registered Elementor widget names and titles.',array('type'=>'object'),true);
         }
+        if(defined('ELEMENTOR_PRO_VERSION')&&class_exists('\Elementor\Plugin')&&did_action('elementor/loaded')){
+            $out[]=array('wp_create_elementor_theme_part','Create a draft Elementor Pro header or footer document. No display conditions or live assignment.',array('type'=>'object','properties'=>array_merge($props,array('part'=>array('type'=>'string','enum'=>array('header','footer')))),'required'=>array('title','items','part')),false);
+        }
+        if(defined('WPB_VC_VERSION')&&shortcode_exists('vc_row')&&shortcode_exists('vc_column')&&shortcode_exists('vc_column_text')){
+            $out[]=array('wp_create_wpbakery_page','Create a draft using native WPBakery rows, columns, text and optional images.',array('type'=>'object','properties'=>$props,'required'=>array('title','items')),false);
+        }
         return $out;
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
@@ -73,9 +79,52 @@ final class WP_MCP_Builders {
         }
         return array(array('id'=>self::uid(),'elType'=>'section','settings'=>array('layout'=>'boxed'),'isInner'=>false,'elements'=>array(array('id'=>self::uid(),'elType'=>'column','settings'=>array('_column_size'=>100),'isInner'=>false,'elements'=>$widgets))));
     }
+    private static function wpbakery($items){
+        $body='';
+        foreach($items as $i){
+            $t=esc_html($i['text']??'');
+            // Literal brackets must never turn user text into arbitrary nested shortcodes.
+            $t=str_replace(array('[',']'),array('&#91;','&#93;'),$t);
+            switch($i['kind']){
+                case 'heading':
+                    $n=(int)($i['level']??2);$body.='[vc_column_text]<h'.$n.'>'.$t.'</h'.$n.'>[/vc_column_text]';break;
+                case 'paragraph':$body.='[vc_column_text]<p>'.$t.'</p>[/vc_column_text]';break;
+                case 'image':
+                    if(!shortcode_exists('vc_single_image'))throw new Exception('Native image element unavailable.');
+                    $m=self::img($i);if(get_post_meta($m['id'],'_wp_attachment_image_alt',true)!==$m['alt'])throw new Exception('Set media ALT first.');
+                    $body.='[vc_single_image image="'.(int)$m['id'].'" img_size="large"]';break;
+                case 'button':$body.='[vc_column_text]<p><a href="'.esc_url(self::url($i)).'">'.$t.'</a></p>[/vc_column_text]';break;
+                case 'spacer':
+                    if(!shortcode_exists('vc_empty_space'))throw new Exception('Native spacer unavailable.');
+                    $body.='[vc_empty_space height="'.(int)($i['height']??24).'px"]';break;
+                case 'divider':
+                    if(!shortcode_exists('vc_separator'))throw new Exception('Native separator unavailable.');
+                    $body.='[vc_separator]';break;
+            }
+        }
+        return '[vc_row][vc_column]'.$body.'[/vc_column][/vc_row]';
+    }
+    private static function theme_part($a){
+        self::cap('edit_theme_options');
+        if(!defined('ELEMENTOR_PRO_VERSION'))throw new Exception('Elementor Pro required.');
+        $pt=get_post_type_object('elementor_library');
+        if(!$pt||!current_user_can($pt->cap->create_posts))throw new Exception('Template creation permission required.');
+        $manager=\Elementor\Plugin::$instance->documents;
+        if(!is_callable(array($manager,'get_document_types'))||!is_callable(array($manager,'create'))||!isset($manager->get_document_types()[$a['part']]))throw new Exception('This Elementor Pro version does not expose the requested document type.');
+        $data=self::elementor($a['items']);
+        $doc=$manager->create($a['part'],array('post_type'=>'elementor_library','post_status'=>'draft','post_title'=>sanitize_text_field($a['title']),'post_author'=>get_current_user_id()));
+        if(is_wp_error($doc)||!is_object($doc)||!is_callable(array($doc,'get_main_id')))throw new Exception('Template creation failed.');
+        $id=(int)$doc->get_main_id();
+        try{
+            if(!$id||get_post_status($id)!=='draft'||get_post_type($id)!=='elementor_library'||!current_user_can('edit_post',$id))throw new Exception('Draft template verification failed.');
+            if(!is_callable(array($doc,'save'))||!$doc->save(array('elements'=>$data)))throw new Exception('Template save failed.');
+            if(get_post_status($id)!=='draft'||!get_post_meta($id,'_elementor_data',true))throw new Exception('Template persistence verification failed.');
+        }catch(Throwable $e){if($id&&current_user_can('delete_post',$id)&&get_post_status($id)==='draft')wp_trash_post($id);throw $e;}
+        return array('id'=>$id,'status'=>'draft','part'=>$a['part'],'edit_url'=>admin_url('post.php?post='.$id.'&action=elementor'),'assigned'=>false,'display_conditions'=>'Configure manually in Elementor Pro after review.');
+    }
     public static function dispatch($n,$a){
         self::cap('edit_pages');
-        if($n==='wp_builder_status')return array('gutenberg'=>function_exists('serialize_blocks'),'elementor'=>defined('ELEMENTOR_VERSION')?ELEMENTOR_VERSION:null,'elementor_pro'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'theme'=>wp_get_theme()->get('Name'),'supported_writes'=>array('native_gutenberg_draft','native_elementor_draft_when_available'),'other_builders'=>'not_supported');
+        if($n==='wp_builder_status')return array('gutenberg'=>function_exists('serialize_blocks'),'elementor'=>defined('ELEMENTOR_VERSION')?ELEMENTOR_VERSION:null,'elementor_pro'=>defined('ELEMENTOR_PRO_VERSION')?ELEMENTOR_PRO_VERSION:null,'block_theme'=>function_exists('wp_is_block_theme')&&wp_is_block_theme(),'theme'=>wp_get_theme()->get('Name'),'supported_writes'=>array('native_gutenberg_draft','native_elementor_draft_when_available'),'wpbakery'=>defined('WPB_VC_VERSION')?WPB_VC_VERSION:null,'divi_detected'=>defined('ET_BUILDER_VERSION'),'bricks_detected'=>defined('BRICKS_VERSION'),'other_builders'=>'WPBakery basic draft when available; other native write adapters pending');
         if($n==='wp_list_elementor_widgets'){
             $rows=array();foreach(\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $k=>$w)$rows[]=array('name'=>$k,'title'=>$w->get_title());return $rows;
         }
@@ -84,9 +133,11 @@ final class WP_MCP_Builders {
             if(is_string($raw)&&$raw!=='')return array('id'=>$p->ID,'builder'=>'elementor','layout_bytes'=>strlen($raw),'layout_sha256'=>hash('sha256',$raw),'elements'=>strlen($raw)<=150000?json_decode($raw,true):null);
             return array('id'=>$p->ID,'builder'=>has_blocks($p)?'gutenberg':'classic_or_other','blocks'=>strlen($p->post_content)<=150000?parse_blocks($p->post_content):null);
         }
+        if($n==='wp_create_elementor_theme_part')return self::theme_part($a);
         $title=sanitize_text_field($a['title']);if(!$title)throw new Exception('Title required.');
         $elementor=$n==='wp_create_elementor_page';
-        $data=$elementor?self::elementor($a['items']):self::gutenberg($a['items']);
+        $wpbakery=$n==='wp_create_wpbakery_page';
+        $data=$elementor?self::elementor($a['items']):($wpbakery?self::wpbakery($a['items']):self::gutenberg($a['items']));
         $id=wp_insert_post(wp_slash(array('post_type'=>'page','post_status'=>'draft','post_title'=>$title,'post_content'=>$elementor?'':$data,'post_author'=>get_current_user_id())),true);
         if(is_wp_error($id))throw new Exception($id->get_error_message());
         if($elementor){
@@ -98,6 +149,6 @@ final class WP_MCP_Builders {
                 if(get_post_status($id)!=='draft'||!get_post_meta($id,'_elementor_data',true))throw new Exception('Elementor save verification failed.');
             }catch(Throwable $e){wp_trash_post($id);throw new Exception('Draft creation failed and cleanup attempted: '.$e->getMessage());}
         }
-        return array('id'=>$id,'status'=>get_post_status($id),'builder'=>$elementor?'elementor':'gutenberg','edit_url'=>$elementor?admin_url('post.php?post='.$id.'&action=elementor'):get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id));
+        return array('id'=>$id,'status'=>get_post_status($id),'builder'=>$elementor?'elementor':($wpbakery?'wpbakery':'gutenberg'),'edit_url'=>$elementor?admin_url('post.php?post='.$id.'&action=elementor'):get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id));
     }
 }

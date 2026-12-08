@@ -120,3 +120,10 @@ On the designated hub only, configure WP_MCP_FLEET_SITES as an array in wp-confi
     ));
 
 The remote account needs read for identity and the relevant plugin/theme/admin capabilities for inventory and diagnostics. Limit privileges; do not reuse passwords. wp_fleet_list_sites shows configured entries; wp_fleet_check_sites checks up to five per call; wp_fleet_inventory checks one remote site. Requests are restricted to configured public HTTPS endpoints and a small read-only tool allowlist, with no redirects. Fleet writes and a centralized interactive dashboard remain unimplemented.
+
+### New theme, builder and recovery capabilities
+
+- wp_generate_block_theme creates a native WordPress block-theme ZIP proposal from validated design tokens. Includes theme.json, index, single, page, header and footer. Administrator downloads and installs manually on staging. No arbitrary PHP generation or automatic activation.
+- wp_create_elementor_theme_part creates a draft header/footer using the registered Elementor Pro document type, when compatible; display conditions are assigned manually. wp_create_wpbakery_page generates native rows/columns and supported elements when WPBakery is active. Both require live integration tests with the respective commercial plugins. Divi/Bricks and other builder write adapters are not implemented.
+- Set allow_approval_requests=true on an explicitly configured fleet site to submit up to five remote plugin-action requests. Each request must be approved by the same remote WordPress administrator account in that site's browser; no direct remote plugin writes. Individual results are returned.
+- Host-operated encrypted backup and integrity-check scripts are in ops/ (see ops/README.md). These are not remote MCP tools, and restoration is manual on staging. No actual backup of a user site was performed.

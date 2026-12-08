@@ -21,9 +21,11 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: mysqli, dom, mbstring, gd
+          extensions: mysqli, dom, mbstring, gd, zip
           tools: wp-cli
           coverage: none
+      - name: Check backup shell scripts
+        run: bash -n ops/backup.sh && bash -n ops/verify-backup.sh
       - name: Create installable ZIP
         run: |
           mkdir -p /tmp/mcp-package/wordpress-mcp

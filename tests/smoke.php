@@ -28,6 +28,13 @@ mcp_assert(WP_MCP_Theme_Preview::dispatch('wp_get_theme_css',array())['css']!=='
 $blocked=false;try{WP_MCP_Theme_Preview::dispatch('wp_create_css_preview',array('css'=>'@import "https://example.test/x.css";','mode'=>'replace'));}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'CSS external import blocked');
 mcp_assert(WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array())['mode']==='configured_read_only','fleet default read only');
+$theme=WP_MCP_Block_Theme::package(array('name'=>'MCP Test Theme','slug'=>'mcp-test-theme'));
+mcp_assert(isset($theme['templates/index.html'],$theme['parts/header.html'],$theme['parts/footer.html']),'native block theme files generated');
+mcp_assert(json_decode($theme['theme.json'],true)['version']===2,'valid theme JSON');
+$blocked=false;try{WP_MCP_Block_Theme::package(array('name'=>'Bad','slug'=>'../bad'));}catch(Exception $e){$blocked=true;}
+mcp_assert($blocked,'theme path traversal rejected');
+$blocked=false;try{WP_MCP_Block_Theme::package(array('name'=>'Bad','slug'=>'bad-theme','primary'=>'invalid'));}catch(Exception $e){$blocked=true;}
+mcp_assert($blocked,'invalid theme palette rejected');
 wp_set_current_user($sub);
 $blocked=false;try{WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array());}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'subscriber cannot access fleet');
