@@ -2,7 +2,7 @@
 /**
  * Plugin Name: WordPress MCP Bridge
  * Description: Exposes a permission-aware Model Context Protocol endpoint for managing WordPress content.
- * Version: 0.5.0
+ * Version: 0.5.1
  * Requires PHP: 7.4
  * Requires at least: 6.2
  * License: MIT
@@ -15,11 +15,13 @@ require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';
 require_once __DIR__ . '/includes/class-wp-mcp-skills.php';
 WP_MCP_OAuth::boot();
 WP_MCP_Skills::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-image-receiver.php';
+WP_MCP_Image_Receiver::boot();
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));
 
 final class WordPress_MCP_Bridge {
-    const VERSION = '0.5.0';
+    const VERSION = '0.5.1';
     const NS = 'wp-mcp/v1';
 
     public static function boot() { add_action('rest_api_init', array(__CLASS__, 'routes')); }
@@ -302,7 +304,7 @@ final class WordPress_MCP_Bridge {
     }
 
     public static function content_data($p) { return array('id' => (int) $p->ID, 'type' => $p->post_type, 'title' => get_the_title($p), 'content' => $p->post_content, 'excerpt' => $p->post_excerpt, 'status' => $p->post_status, 'url' => get_permalink($p), 'date' => $p->post_date_gmt, 'author' => (int) $p->post_author); }
-    public static function media_data($m) { return array('id' => (int) $m->ID, 'title' => get_the_title($m), 'url' => wp_get_attachment_url($m->ID), 'mimeType' => get_post_mime_type($m), 'alt' => get_post_meta($m->ID, '_wp_attachment_image_alt', true)); }
+    public static function media_data($m) { return array('id' => (int) $m->ID, 'title' => get_the_title($m), 'url' => wp_get_attachment_url($m->ID), 'mimeType' => get_post_mime_type($m), 'alt' => get_post_meta($m->ID, '_wp_attachment_image_alt', true), 'caption'=>$m->post_excerpt, 'description'=>$m->post_content); }
     private static function limit($a) { return max(1, min(50, isset($a['limit']) ? absint($a['limit']) : 20)); }
     private static function status($a, $fallback) { $s = isset($a['status']) ? sanitize_key($a['status']) : $fallback; if (!in_array($s, array('draft', 'publish', 'pending', 'private'), true)) throw new Exception('Invalid content status.'); return $s; }
     private static function deny() { throw new Exception('The authenticated WordPress user does not have permission to perform this action.'); }

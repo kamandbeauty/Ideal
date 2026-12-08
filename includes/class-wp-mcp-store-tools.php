@@ -17,8 +17,8 @@ final class WP_MCP_Store_Tools {
         $ids = array('type'=>'array','items'=>$id,'maxItems'=>30,'uniqueItems'=>true);
         $price = array('type'=>'string','pattern'=>'^[0-9]{1,14}(\.[0-9]{1,6})?$');
         $defs = array(
-            array('wp_upload_image','Upload a JPEG, PNG or WebP image from base64 data (maximum 5 MiB). No remote URL fetching.',self::schema(array('filename'=>$txt,'base64'=>array('type'=>'string','maxLength'=>6990512),'alt'=>$txt,'title'=>$txt),array('filename','base64')),false),
-            array('wp_update_image','Edit image title and alt text.',self::schema(array('id'=>$id,'title'=>$txt,'alt'=>$txt),array('id')),false),
+            array('wp_upload_image','Upload a JPEG, PNG or WebP image from base64 data (maximum 5 MiB). No remote URL fetching.',self::schema(array('filename'=>$txt,'base64'=>array('type'=>'string','maxLength'=>6990512),'alt'=>$txt,'title'=>$txt,'caption'=>$txt,'description'=>$html),array('filename','base64')),false),
+            array('wp_update_image','Edit image title and alt text.',self::schema(array('id'=>$id,'title'=>$txt,'alt'=>$txt,'caption'=>$txt,'description'=>$html),array('id')),false),
             array('wp_set_featured_image','Assign an existing image to a post or page. Use image_id zero to remove.',self::schema(array('id'=>$id,'image_id'=>array('type'=>'integer','minimum'=>0)),array('id','image_id')),false),
         );
         if (!function_exists('wc_get_product')) return $defs;
@@ -71,7 +71,7 @@ final class WP_MCP_Store_Tools {
             if (file_put_contents($tmp,$bytes) !== strlen($bytes)) throw new Exception('Cannot write temporary image.');
             unset($bytes);
             $file = array('name'=>$filename,'tmp_name'=>$tmp,'error'=>0,'size'=>filesize($tmp),'type'=>$info['mime']);
-            $id = media_handle_sideload($file,0,null,array('post_title'=>sanitize_text_field($a['title'] ?? pathinfo($filename,PATHINFO_FILENAME))));
+            $id = media_handle_sideload($file,0,null,array('post_title'=>sanitize_text_field($a['title'] ?? pathinfo($filename,PATHINFO_FILENAME)),'post_excerpt'=>sanitize_textarea_field($a['caption']??''),'post_content'=>sanitize_textarea_field($a['description']??'')));
             if (is_wp_error($id)) throw new Exception($id->get_error_message());
             if (isset($a['alt'])) update_post_meta($id,'_wp_attachment_image_alt',sanitize_text_field($a['alt']));
             return WordPress_MCP_Bridge::media_data(get_post($id));
@@ -108,8 +108,9 @@ final class WP_MCP_Store_Tools {
         if ($name === 'wp_upload_image') return self::upload($a);
         if ($name === 'wp_update_image') {
             self::require_cap('upload_files'); $p = self::image($a['id']); self::require_cap('edit_post',$p->ID);
-            if (isset($a['title'])) {
-                $r = wp_update_post(array('ID'=>$p->ID,'post_title'=>sanitize_text_field($a['title'])),true);
+            if (isset($a['title'])||isset($a['caption'])||isset($a['description'])) {
+                $fields=array('ID'=>$p->ID); foreach(array('title'=>'post_title','caption'=>'post_excerpt','description'=>'post_content') as $key=>$field) if(isset($a[$key])) $fields[$field]=sanitize_textarea_field($a[$key]);
+                $r = wp_update_post(wp_slash($fields),true);
                 if (is_wp_error($r)) throw new Exception($r->get_error_message());
             }
             if (isset($a['alt'])) update_post_meta($p->ID,'_wp_attachment_image_alt',sanitize_text_field($a['alt']));
