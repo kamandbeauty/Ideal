@@ -1,7 +1,8 @@
 <?php
 if (!defined('ABSPATH')) exit;
 final class WP_MCP_Editorial {
-    const PALETTES=array('ocean','emerald','violet','rose','amber','minimal');
+    const DEFAULT_PALETTE='javid';
+    const PALETTES=array('javid','javid-warm','ocean','emerald','violet','rose','amber','minimal');
     public static function boot(){add_action('wp_enqueue_scripts',array(__CLASS__,'styles'));}
     public static function styles(){
         $p=get_queried_object();
@@ -42,13 +43,17 @@ final class WP_MCP_Editorial {
     private static function rich($s){return wp_kses($s,array('strong'=>array(),'em'=>array(),'b'=>array(),'i'=>array(),'code'=>array(),'br'=>array()));}
     private static function text($b,$key){$s=trim($b[$key]??'');if($s==='')throw new Exception('Missing '.$key.' for '.$b['kind']);return $s;}
     public static function render($a){
-        $palette=$a['palette']??'ocean';if(!in_array($palette,self::PALETTES,true))throw new Exception('Unknown palette.');
+        $palette=$a['palette']??self::DEFAULT_PALETTE;if(!in_array($palette,self::PALETTES,true))throw new Exception('Unknown palette.');
         $dir=$a['direction']??(is_rtl()?'rtl':'ltr');if(!in_array($dir,array('rtl','ltr'),true))throw new Exception('Invalid direction.');
         $h='<div class="mcp-editorial mcp-editorial-'.$palette.'" dir="'.$dir.'">';
-        if(!empty($a['summary']))$h.='<aside class="mcp-callout mcp-summary"><strong>'.($dir==='rtl'?'خلاصه مقاله':'Article at a glance').'</strong><p>'.self::rich($a['summary']).'</p></aside>';
+        $heading_index=0;
+        if(!empty($a['summary']))$h.='<aside class="mcp-callout mcp-summary"><strong>'.($dir==='rtl'?(in_array($palette,array('javid','javid-warm'),true)?'نگاه سریع':'خلاصه مقاله'):'Article at a glance').'</strong><p>'.self::rich($a['summary']).'</p></aside>';
         foreach($a['blocks'] as $b){
             switch($b['kind']){
-                case 'heading':$n=($b['level']??2)===3?3:2;$h.='<h'.$n.'>'.esc_html(self::text($b,'title')).'</h'.$n.'>';break;
+                case 'heading':
+                    $n=($b['level']??2)===3?3:2;
+                    $class=$n===2?' class="mcp-heading-'.(($heading_index++%3)+1).'"':'';
+                    $h.='<h'.$n.$class.'>'.esc_html(self::text($b,'title')).'</h'.$n.'>';break;
                 case 'paragraph':
                     $h.='<p>'.self::rich(self::text($b,'text'));
                     if(!empty($b['target_id'])){$l=self::link($b['target_id']);$h.=' <a href="'.esc_url($l['url']).'">'.esc_html($b['anchor']??$l['title']).'</a>';}
@@ -94,7 +99,7 @@ final class WP_MCP_Editorial {
             $id=wp_insert_post(wp_slash(array('post_type'=>'post','post_status'=>'draft','post_title'=>$title,'post_content'=>$content,'post_excerpt'=>sanitize_textarea_field($a['excerpt']??''),'post_author'=>get_current_user_id())),true);
             if(is_wp_error($id))throw new Exception($id->get_error_message());
             if(!empty($a['featured_image_id']))set_post_thumbnail($id,$a['featured_image_id']);
-            return array('id'=>$id,'status'=>get_post_status($id),'edit_url'=>get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id),'palette'=>$a['palette']??'ocean','featured_image_id'=>(int)get_post_thumbnail_id($id),'format'=>'scoped_html');
+            return array('id'=>$id,'status'=>get_post_status($id),'edit_url'=>get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id),'palette'=>$a['palette']??self::DEFAULT_PALETTE,'featured_image_id'=>(int)get_post_thumbnail_id($id),'format'=>'scoped_html');
         }
         if($name==='wp_schedule_post'){
             $p=self::post($a['id']);if($p->post_type!=='post'||!in_array($p->post_status,array('draft','pending'),true))throw new Exception('Only draft/pending articles can be scheduled.');
