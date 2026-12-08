@@ -127,3 +127,7 @@ The remote account needs read for identity and the relevant plugin/theme/admin c
 - wp_create_elementor_theme_part creates a draft header/footer using the registered Elementor Pro document type, when compatible; display conditions are assigned manually. wp_create_wpbakery_page generates native rows/columns and supported elements when WPBakery is active. Both require live integration tests with the respective commercial plugins. Divi/Bricks and other builder write adapters are not implemented.
 - Set allow_approval_requests=true on an explicitly configured fleet site to submit up to five remote plugin-action requests. Each request must be approved by the same remote WordPress administrator account in that site's browser; no direct remote plugin writes. Individual results are returned.
 - Host-operated encrypted backup and integrity-check scripts are in ops/ (see ops/README.md). These are not remote MCP tools, and restoration is manual on staging. No actual backup of a user site was performed.
+
+### OAuth replay protection and media tests
+
+Rotated refresh tokens remain as hashed spent records until expiry. Reuse invalidates the entire token family, including its access tokens. Existing grants issued before this change require reconnection. Integration CI exercises PKCE token exchange with a seeded authorization code, scope escalation rejection, replay invalidation, real PNG sideload, featured image and article ALT inspection. Browser consent and native ChatGPT transport are not covered.

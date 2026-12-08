@@ -132,6 +132,20 @@ final class WP_MCP_OAuth {
         global $wpdb;
         return $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',hash('sha256',$value),$kind,time())) === 1;
     }
+    private static function family_active($d){
+        if(!is_array($d)||empty($d['family'])||!is_string($d['family']))return false;
+        $f=self::lookup('family',$d['family']);
+        return $f && $f['uid']===$d['uid'] && ($f['family_exp']??0)>time();
+    }
+    private static function revoke_family($d){
+        if(!is_array($d)||empty($d['family'])||!is_string($d['family']))return;
+        global $wpdb;
+        $wpdb->delete(self::table(),array('token_hash'=>hash('sha256',$d['family']),'kind'=>'family'));
+    }
+    private static function rotate($value){
+        global $wpdb;
+        return $wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET kind = %s WHERE token_hash = %s AND kind = %s AND expires > %d','spent',hash('sha256',$value),'refresh',time()))===1;
+    }
     public static function authorize() {
         nocache_headers();
         header('Referrer-Policy: no-referrer');
@@ -182,11 +196,20 @@ final class WP_MCP_OAuth {
         if (!hash_equals($c['client_id'],self::str($p,'client_id'))) return self::response(array('error'=>'invalid_client'),401);
         if($grant==='refresh_token'){
             $refresh=self::str($p,'refresh_token');$d=self::lookup('refresh',$refresh);
-            if(!$d||$d['client_id']!==$c['client_id']||($d['family_exp']??0)<=time())return self::response(array('error'=>'invalid_grant'),400);
+            if(!$d){
+                $spent=self::lookup('spent',$refresh);
+                if($spent)self::revoke_family($spent);
+                return self::response(array('error'=>'invalid_grant'),400);
+            }
+            if($d['client_id']!==$c['client_id']||($d['family_exp']??0)<=time()||!self::family_active($d))return self::response(array('error'=>'invalid_grant'),400);
             $resource=self::str($p,'resource');if($resource!==''&&$resource!==$d['resource'])return self::response(array('error'=>'invalid_target'),400);
             $requested=self::str($p,'scope');
             if($requested!==''){$scopes=self::scopes($requested);if(!$scopes||array_diff($scopes,$d['scopes']))return self::response(array('error'=>'invalid_scope'),400);$d['scopes']=$scopes;}
-            if(!self::consume($refresh,'refresh'))return self::response(array('error'=>'invalid_grant'),400);
+            if(!self::rotate($refresh)){
+                $spent=self::lookup('spent',$refresh);
+                if($spent)self::revoke_family($spent);
+                return self::response(array('error'=>'invalid_grant'),400);
+            }
             return self::issue_tokens($d);
         }
         $code = self::str($p,'code'); $v = self::str($p,'code_verifier');
@@ -197,12 +220,14 @@ final class WP_MCP_OAuth {
             || !hash_equals($d['challenge'],rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='))) return self::response(array('error'=>'invalid_grant'),400);
         if (!self::consume($code)) return self::response(array('error'=>'invalid_grant'),400);
         $d['family_exp']=time()+7*DAY_IN_SECONDS;
+        $d['family']=self::store('family',$d['uid'],array('family_exp'=>$d['family_exp']),7*DAY_IN_SECONDS);
+        if(!$d['family'])return self::response(array('error'=>'server_error'),500);
         return self::issue_tokens($d);
     }
     private static function issue_tokens($d){
         $ttl=min(3600,$d['family_exp']-time());
-        if($ttl<1)return self::response(array('error'=>'invalid_grant'),400);
-        $payload=array('scopes'=>$d['scopes'],'resource'=>$d['resource'],'client_id'=>$d['client_id'],'family_exp'=>$d['family_exp']);
+        if($ttl<1||!self::family_active($d))return self::response(array('error'=>'invalid_grant'),400);
+        $payload=array('scopes'=>$d['scopes'],'resource'=>$d['resource'],'client_id'=>$d['client_id'],'family_exp'=>$d['family_exp'],'family'=>$d['family']);
         $token=self::store('access',$d['uid'],$payload,$ttl);
         if(!$token)return self::response(array('error'=>'server_error'),500);
         $refresh=self::store('refresh',$d['uid'],$payload,$d['family_exp']-time());
@@ -212,7 +237,7 @@ final class WP_MCP_OAuth {
     public static function identity($header) {
         if (!self::enabled() || !is_ssl() || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) return false;
         $d = self::lookup('access',$m[1]);
-        return $d && $d['resource'] === self::resource() ? $d : false;
+        return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
     }
     public static function challenge($scope,$error='invalid_token') {
         return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';

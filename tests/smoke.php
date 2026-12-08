@@ -35,6 +35,45 @@ $blocked=false;try{WP_MCP_Block_Theme::package(array('name'=>'Bad','slug'=>'../b
 mcp_assert($blocked,'theme path traversal rejected');
 $blocked=false;try{WP_MCP_Block_Theme::package(array('name'=>'Bad','slug'=>'bad-theme','primary'=>'invalid'));}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'invalid theme palette rejected');
+// Real image bytes, native media sideload, metadata and article embedding.
+$im=imagecreatetruecolor(32,32);imagefill($im,0,0,imagecolorallocate($im,20,110,130));ob_start();imagepng($im);$png=ob_get_clean();imagedestroy($im);
+$media=WP_MCP_Store_Tools::dispatch('wp_upload_image',array('filename'=>'mcp-smoke-image.png','base64'=>base64_encode($png),'alt'=>'Turquoise test square','title'=>'Test image','caption'=>'Test caption'));
+mcp_assert(!empty($media['id'])&&wp_attachment_is_image($media['id']),'real PNG uploaded into media library');
+mcp_assert(get_post_meta($media['id'],'_wp_attachment_image_alt',true)==='Turquoise test square','image ALT persisted');
+$with_image=WP_MCP_Editorial::dispatch('wp_create_styled_article',array('title'=>'MCP image article','featured_image_id'=>$media['id'],'blocks'=>array(array('kind'=>'image','image_id'=>$media['id']))));
+mcp_assert((int)get_post_thumbnail_id($with_image['id'])===(int)$media['id'],'featured image assigned');
+$report=WP_MCP_Editorial::dispatch('wp_article_seo_audit',array('id'=>$with_image['id']));
+mcp_assert($report['images']===1&&empty($report['missing_alt']),'embedded image and ALT audit');
+$blocked=false;try{WP_MCP_Store_Tools::dispatch('wp_upload_image',array('filename'=>'bad.png','base64'=>base64_encode('not an image')));}catch(Exception $e){$blocked=true;}
+mcp_assert($blocked,'invalid image rejected');
+wp_delete_post($with_image['id'],true);wp_delete_attachment($media['id'],true);
+// Exercise token endpoint and refresh replay using a seeded PKCE code.
+// Browser consent and network-level OAuth remain separate integration tests.
+define('WP_MCP_OAUTH_CLIENT_ID','mcp-test-client');
+define('WP_MCP_OAUTH_REDIRECT_URI','https://client.example.test/callback');
+$_SERVER['HTTPS']='on';
+global $wp_rewrite;$wp_rewrite->set_permalink_structure('/%postname%/');
+WP_MCP_OAuth::install();
+mcp_assert(WP_MCP_OAuth::enabled(),'OAuth test configuration available');
+$verifier=str_repeat('a',64);
+$challenge=rtrim(strtr(base64_encode(hash('sha256',$verifier,true)),'+/','-_'),'=');
+$store=new ReflectionMethod('WP_MCP_OAuth','store');$store->setAccessible(true);
+$code=$store->invoke(null,'code',$admin->ID,array('challenge'=>$challenge,'scopes'=>array('wp:read'),'resource'=>WP_MCP_OAuth::resource(),'client_id'=>'mcp-test-client','redirect_uri'=>'https://client.example.test/callback'),300);
+$req=new WP_REST_Request('POST','/wp-mcp/v1/oauth-token');
+$params=array('grant_type'=>'authorization_code','client_id'=>'mcp-test-client','code'=>$code,'code_verifier'=>str_repeat('b',64),'resource'=>WP_MCP_OAuth::resource(),'redirect_uri'=>'https://client.example.test/callback');
+$req->set_body_params($params);mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'wrong PKCE rejected');
+$params['code_verifier']=$verifier;$req->set_body_params($params);
+$res=WP_MCP_OAuth::token($req);$tokens=$res->get_data();mcp_assert($res->get_status()===200&&!empty($tokens['refresh_token']),'PKCE exchange issues access and refresh');
+mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'authorization code replay rejected');
+$identity=WP_MCP_OAuth::identity('Bearer '.$tokens['access_token']);mcp_assert($identity&&$identity['scopes']===array('wp:read'),'access token scope preserved');
+$upload_req=new WP_REST_Request('POST','/wp-mcp/v1/images');$upload_req->set_header('Authorization','Bearer '.$tokens['access_token']);
+mcp_assert(is_wp_error(WP_MCP_Image_Receiver::authorize($upload_req)),'read token cannot upload image');
+$req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test-client','refresh_token'=>$tokens['refresh_token'],'scope'=>'wp:write'));
+mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh cannot expand scopes');
+$req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test-client','refresh_token'=>$tokens['refresh_token']));
+$res=WP_MCP_OAuth::token($req);$next=$res->get_data();mcp_assert($res->get_status()===200&&$next['refresh_token']!==$tokens['refresh_token'],'refresh token rotates');
+mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh replay rejected');
+mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$next['access_token']),'refresh replay revokes token family');
 wp_set_current_user($sub);
 $blocked=false;try{WP_MCP_Fleet::dispatch('wp_fleet_list_sites',array());}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'subscriber cannot access fleet');
