@@ -3,6 +3,7 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:background="@color/dark_gray"
     tools:context="com.movieboxtv.app.ui.fragments.HomeFragment">
     <RelativeLayout
         android:id="@+id/relative_layout_popular_f"
@@ -42,6 +43,7 @@
                     android:layout_height="match_parent"
                     android:clipChildren="false"
                     android:clipToPadding="false"
+                    android:paddingBottom="20dp"
                     android:visibility="gone" />
             </LinearLayout>
         </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
