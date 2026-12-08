@@ -20,4 +20,4 @@ wp_delete_post($id,true);
 $names=array_column(WordPress_MCP_Bridge::registered_tools(),'name');
 seo_assert(in_array('wp_seo_output_audit',$names,true),'SEO audit registered');
 $schema=WP_MCP_Skills::dispatch('wp_get_skill',array('id'=>'schema-markup'));
-seo_assert($schema['version']==='3.0.0'&&$schema['ready'],'Schema proactive skill available');
+seo_assert($schema['version']==='3.1.0'&&$schema['ready'],'Schema proactive skill available');

@@ -49,4 +49,12 @@ foreach(array('category','product_cat') as $tax){
     wp_set_current_user($admin->ID);wp_delete_term($tid,$tax);
 }
 
+$product=new WC_Product_Simple();$product->set_name('SEO product fixture');$product->set_sku('MCP-SEO-TEST');$product->set_status('publish');$product->set_regular_price('100');$product->set_stock_status('instock');$pid=$product->save();
+$html='<html><head><title>Product fixture</title><script type="application/ld+json">'.wp_json_encode(array('@context'=>'https://schema.org','@type'=>'Product','name'=>'Fixture','sku'=>'MCP-SEO-TEST','offers'=>array('@type'=>'Offer','price'=>'90','priceCurrency'=>get_woocommerce_currency(),'availability'=>'https://schema.org/OutOfStock'))).'</script></head><body><h1>Fixture</h1></body></html>';
+$mock=function($pre,$a,$url)use($html){return array('headers'=>array('content-type'=>'text/html; charset=UTF-8'),'body'=>$html,'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);};
+add_filter('pre_http_request',$mock,10,3);$audit=WP_MCP_SEO_Audit::dispatch('wp_seo_output_audit',array('id'=>$pid));remove_filter('pre_http_request',$mock,10);
+$review=$audit['woocommerce_schema_review'];
+yoast_assert($review['matched_products']===1&&$review['compared_offers']===1&&$review['state']==='review_differences'&&array_column($review['observations'],'field')===array('price','availability'),'Product Schema differences compared against real WooCommerce fixture');
+yoast_assert(wc_get_product($pid)->get_price()==='100'&&wc_get_product($pid)->get_stock_status()==='instock','Schema audit never changes product pricing or stock');
+wp_delete_post($pid,true);
 echo "Real Yoast integration version ".WPSEO_VERSION." complete; Google indexing not tested.\n";

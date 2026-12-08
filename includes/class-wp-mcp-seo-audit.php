@@ -14,6 +14,9 @@ final class WP_MCP_SEO_Audit {
         foreach($v as $x)if(is_string($x)&&strlen($x)<=160)$out[]=self::shorten($x);
         return array_values(array_unique($out));
     }
+    private static function scalar_field($v,$key){
+        return isset($v[$key])&&is_scalar($v[$key])?self::shorten($v[$key]):null;
+    }
     private static function walk($v,&$entities,&$count,$depth=0){
         if(!is_array($v)||$depth>32||++$count>10000)return;
         if(isset($v['@type'])&&count($entities)<200){
@@ -27,7 +30,19 @@ final class WP_MCP_SEO_Audit {
                 if($t==='BreadcrumbList')$keys=array('itemListElement');
                 foreach($keys as $k)if(!isset($v[$k])||$v[$k]===''||$v[$k]===array())$missing[]=$k;
             }
-            $entities[]=array('types'=>$types,'id'=>is_string($v['@id']??null)?self::shorten($v['@id']):null,'missing_review_fields'=>array_values(array_unique($missing)));
+            $entity=array('types'=>$types,'id'=>is_string($v['@id']??null)?self::shorten($v['@id']):null,'missing_review_fields'=>array_values(array_unique($missing)));
+            $short_types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$types);
+            if(array_intersect($short_types,array('Product','ProductGroup'))){
+                $entity['product']=array('sku'=>self::scalar_field($v,'sku'),'name'=>self::scalar_field($v,'name'),'productGroupID'=>self::scalar_field($v,'productGroupID'),'direct_offers'=>array());
+                $offers=$v['offers']??array();
+                if(is_array($offers)){
+                    if(isset($offers['@type'])||isset($offers['price'])||isset($offers['@id']))$offers=array($offers);
+                    foreach(array_slice($offers,0,20) as $o)if(is_array($o)){
+                        $entity['product']['direct_offers'][]=array('types'=>self::types($o['@type']??array()),'price'=>self::scalar_field($o,'price'),'priceCurrency'=>self::scalar_field($o,'priceCurrency'),'availability'=>self::scalar_field($o,'availability'),'lowPrice'=>self::scalar_field($o,'lowPrice'),'highPrice'=>self::scalar_field($o,'highPrice'));
+                    }
+                }
+            }
+            $entities[]=$entity;
         }
         foreach($v as $k=>$child)if(is_array($child))self::walk($child,$entities,$count,$depth+1);
     }
@@ -81,7 +96,44 @@ final class WP_MCP_SEO_Audit {
         }
         $p=get_post($a['id']);
         if(!$p||!current_user_can('edit_post',$p->ID)||!is_post_publicly_viewable($p)||$p->post_status!=='publish'||$p->post_password!=='')throw new Exception('An editable, public, published post is required; audit drafts after publication.');
-        return self::fetch(get_permalink($p),array('id'=>(int)$p->ID));
+        $result=self::fetch(get_permalink($p),array('id'=>(int)$p->ID));
+        if($p->post_type==='product'&&function_exists('wc_get_product')&&($product=wc_get_product($p->ID))&&($result['inspection']??'')==='complete_static_html')$result['woocommerce_schema_review']=self::compare_product($product,$result['schema']['entities']);
+        return $result;
+    }
+    /** Compare only unambiguous inline offers for a simple product with
+     * an exact nonempty SKU. Never infer a variation or resolve arbitrary URLs.
+     */
+    public static function compare_product($p,$entities){
+        $sku=(string)$p->get_sku();$type=$p->get_type();
+        $facts=array('product_id'=>$p->get_id(),'type'=>$type,'sku'=>$sku,'currency'=>get_woocommerce_currency(),'catalog_price'=>(string)$p->get_price(),'stock_status'=>$p->get_stock_status());
+        $review=array('facts'=>$facts,'matched_products'=>0,'compared_offers'=>0,'observations'=>array(),'scope'=>'Review hints only; storefront taxes, currency conversion, regional pricing, cache and variation-specific offers may legitimately differ.');
+        $groups=0;$products=0;
+        foreach($entities as $e){
+            $types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$e['types']);
+            if(in_array('ProductGroup',$types,true))$groups++;
+            if(!in_array('Product',$types,true))continue;
+            $products++;
+            if($sku===''||($e['product']['sku']??null)!==$sku)continue;
+            $review['matched_products']++;
+            if($type!=='simple')continue;
+            foreach($e['product']['direct_offers']??array() as $o){
+                $types=array_map(function($t){return preg_replace('~^https?://schema\.org/~','',$t);},$o['types']);
+                if(!in_array('Offer',$types,true))continue;
+                $review['compared_offers']++;
+                $n=$review['compared_offers'];
+                if($o['priceCurrency']!==null&&$o['priceCurrency']!==$facts['currency'])$review['observations'][]=array('offer'=>$n,'field'=>'currency','schema'=>$o['priceCurrency'],'store'=>$facts['currency'],'state'=>'review_difference');
+                if($o['priceCurrency']===$facts['currency']&&is_numeric($o['price'])&&is_numeric($facts['catalog_price'])&&abs((float)$o['price']-(float)$facts['catalog_price'])>0.00001)$review['observations'][]=array('offer'=>$n,'field'=>'price','schema'=>$o['price'],'store'=>$facts['catalog_price'],'state'=>'review_difference');
+                $avail=preg_replace('~^https?://schema\.org/~','',(string)$o['availability']);
+                $expected=array('instock'=>'InStock','outofstock'=>'OutOfStock','onbackorder'=>'BackOrder')[$facts['stock_status']]??null;
+                if($expected&&in_array($avail,array('InStock','OutOfStock','BackOrder'),true)&&$avail!==$expected)$review['observations'][]=array('offer'=>$n,'field'=>'availability','schema'=>$avail,'store'=>$expected,'state'=>'review_difference');
+            }
+        }
+        $review['product_entities']=$products;$review['product_group_entities']=$groups;
+        if(!$products&&!$groups)$review['state']='no_product_entity_detected';
+        elseif($type!=='simple')$review['state']='manual_variant_graph_review';
+        elseif($review['matched_products']!==1||!$review['compared_offers'])$review['state']='no_unambiguous_inline_offer_comparison';
+        else $review['state']=$review['observations']?'review_differences':'no_difference_in_compared_fields';
+        return $review;
     }
     private static function fetch($url,$identity){
         $u=wp_parse_url($url);$home=wp_parse_url(home_url('/'));

@@ -1,4 +1,4 @@
-# Schema — استاندارد خودکار داده ساختاریافته v3.0.0
+# Schema — استاندارد خودکار داده ساختاریافته v3.1.0
 
 ## محدوده و سازگاری
 در تمام ایجاد و بازطراحی محتوا، برگه، محصول و دسته‌بندی و تغییر مرتبط با سئو به‌صورت پیش‌فرض اجرا شود؛ درخواست جداگانه «اسکیما» لازم نیست. از گراف بومی Yoast، WooCommerce یا تولیدکننده معتبر موجود استفاده کن. wp_seo_output_audit بررسی واقعی HTML و JSON-LD منتشرشده را انجام می‌دهد؛ اعتبارسنج کامل Schema.org یا Rich Results Test گوگل نیست. منابع بررسی شده 2026-12-08. نوشتن تنها با ابزار بومی ثبت‌شده و مجوز لازم؛ در نبود آن پیشنهاد دقیق، نه تزریق دلخواه script.
@@ -40,3 +40,6 @@ JSON معتبر از نظر نحوی، نوع‌های مرتبط، شناسه �
 - https://developers.google.com/search/docs/appearance/structured-data/article
 - https://developers.google.com/search/docs/appearance/structured-data/product/
 - https://developers.google.com/search/blog/2023/08/howto-faq-changes
+
+## کنترل اسکیما فروشگاه و آرشیو
+wp_seo_output_audit برای محصول واقعی WooCommerce، گراف Product و ProductGroup و پیشنهادهای مستقیم Offer را استخراج می‌کند. فقط محصول ساده با SKU دقیق و غیرخالی را برای قیمت و ارز و موجودی مقایسه کن؛ قیمت کاتالوگ الزاماً قیمت نهایی با مالیات یا ارز نمایشی نیست. review_difference نشانه بررسی است، نه مجوز تغییر قیمت یا موجودی. برای محصولات متغیر بررسی دستی گراف و قیمت/موجودی هر variation لازم است؛ ساخت داده جعلی ممنوع. برای دسته‌ها و برچسب‌ها wp_seo_term_output_audit با taxonomy و term_id واقعی استفاده کن. نبود یک type در HTML محدود نشانه قطعی نبود آن در مرورگر نیست.
