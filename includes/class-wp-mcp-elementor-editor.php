@@ -152,6 +152,20 @@ final class WP_MCP_Elementor_Editor {
         $s=self::style_settings($type,$widget,$s,$i['style']??array());
         return array('id'=>self::uid($seen),'elType'=>'widget','widgetType'=>$type,'settings'=>$s?: (object)array(),'elements'=>array(),'isInner'=>false);
     }
+    private static function native_control($widget,$key){
+        $c=$widget->get_controls($key);
+        if(is_array($c)&&!empty($c))return $c;
+        // Elementor's advanced controls are registered in a separate common
+        // widget stack. Optimized markup selects a different common wrapper.
+        if(strpos($key,'_')!==0)return null;
+        $plugin=\Elementor\Plugin::$instance;
+        $common_name='common';
+        if($plugin->experiments->is_feature_active('e_optimized_markup')&&is_callable(array($widget,'has_widget_inner_wrapper'))&&!$widget->has_widget_inner_wrapper())$common_name='common-optimized';
+        $common=$plugin->widgets_manager->get_widget_types($common_name);
+        if(!$common)return null;
+        $c=$common->get_controls($key);
+        return is_array($c)&&!empty($c)?$c:null;
+    }
     private static function style_settings($type,$widget,$s,$style){
         // Elementor 4 separates style controls from the general control collection.
         // Request each exact registered key rather than assuming it is in get_controls().
@@ -163,7 +177,7 @@ final class WP_MCP_Elementor_Editor {
             elseif($k==='animation_delay'){$key='_animation_delay';$val=$v;}
             elseif($k==='shadow'){
                 $key='_box_shadow_box_shadow';$group='_box_shadow_box_shadow_type';
-                if(!$widget->get_controls($group))throw new Exception('Native shadow control unavailable.');
+                if(!self::native_control($widget,$group))throw new Exception('Native shadow control unavailable.');
                 $s[$group]=$v==='none'?'':'yes';
                 $levels=array('none'=>array(0,0),'soft'=>array(4,16),'medium'=>array(8,24),'strong'=>array(12,40));
                 $val=array('horizontal'=>0,'vertical'=>$levels[$v][0],'blur'=>$levels[$v][1],'spread'=>0,'color'=>'rgba(15,23,42,0.18)');
@@ -175,18 +189,18 @@ final class WP_MCP_Elementor_Editor {
             elseif(in_array($k,array('font_size','font_size_tablet','font_size_mobile','font_weight'),true)){
                 if(empty($m['typography']))throw new Exception('Typography is not supported on '.$type);
                 $prefix=$m['typography'];$group=$prefix.'_typography';$key=$prefix.'_'.$k;$val=$k==='font_weight'?$v:self::slider($v);
-                if(!$widget->get_controls($group))throw new Exception('Typography control unavailable.');
+                if(!self::native_control($widget,$group))throw new Exception('Typography control unavailable.');
                 $s[$group]='custom';
             }else{
                 $key=$m[$k]??null;if(!$key)throw new Exception('Style '.$k.' is not supported on '.$type);
                 $val=$k==='radius'?self::dimensions($v):$v;
             }
-            $registered=$widget->get_controls($key);
+            $registered=self::native_control($widget,$key);
             // New responsive control mode registers the base control once.
             // Device suffixes remain the documented serialized settings format.
             if(!$registered&&preg_match('/_(mobile|tablet)$/D',$key,$device)){
                 $base=substr($key,0,-strlen($device[0]));
-                $control=$widget->get_controls($base);
+                $control=self::native_control($widget,$base);
                 $devices=\Elementor\Plugin::$instance->breakpoints->get_active_devices_list();
                 if(is_array($control)&&array_key_exists('responsive',$control)&&in_array($device[1],$devices,true)){
                     $allowed=$control['responsive']['devices']??null;
