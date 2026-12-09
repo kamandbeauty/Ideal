@@ -26,8 +26,36 @@ try{
     sec_assert(in_array($id,array_column($found,'id'),true),'Control query finds fixture');
     $found=sec_data(sec_rpc('wp_list_content',array('type'=>'post','status'=>'draft','search'=>"' OR 1=1 -- ")));
     sec_assert(!in_array($id,array_column($found,'id'),true),'SQL metacharacters remain search data');
-    $bad=sec_rpc('wp_rest_read',array('route'=>"/wp/v2/posts/1 OR 1=1"));
+    $bad=sec_rpc('wp_integration_rest_read',array('route'=>"/wp/v2/posts/1 OR 1=1"));
     sec_assert($bad->get_data()['result']['isError']===true,'SQL-like REST route denied');
+    // Real native queries: verify special characters remain data and exact
+    // allowlists exclude recursive MCP routes irrespective of letter case.
+    global $wpdb;
+    foreach(array("x' OR 'x'='x","%_","x') UNION SELECT 1 -- ","x' /* comment */","x\\' OR 1=1 -- ") as $probe){
+        $found=sec_data(sec_rpc('wp_list_content',array('type'=>'post','status'=>'draft','search'=>$probe)));
+        sec_assert(!in_array($id,array_column($found,'id'),true)&&$wpdb->last_error==='','SQL search input remains bounded data');
+    }
+    foreach(array("1 OR 1=1","1; SELECT 1","1'","0") as $probe){
+        $bad=sec_rpc('wp_get_content',array('id'=>$probe));
+        sec_assert($bad->get_data()['result']['isError']===true,'Nonvalid content ID rejected');
+    }
+    define('WP_MCP_ALLOWED_REST_READS',array('/wp/v2/posts','/WP-MCP/v1/mcp'));
+    define('WP_MCP_ALLOWED_REST_WRITES',array('POST /WP-MCP/v1/mcp'));
+    $allow=WP_MCP_Integrations::dispatch('wp_list_allowed_integrations',array());
+    sec_assert($allow['rest_get_routes']===array('/wp/v2/posts')&&$allow['rest_write_routes']===array(),'Mixed-case MCP namespace excluded from native allowlists');
+    foreach(array('{"_method":"POST"}','{"context":"edit"}','{"rest_route":"/wp-mcp/v1/mcp"}','{"search":{"unexpected":"value"}}') as $probe){
+        $bad=sec_rpc('wp_integration_rest_read',array('route'=>'/wp/v2/posts','query_json'=>$probe));
+        sec_assert($bad->get_data()['result']['isError']===true,'Transport override or non-scalar REST query rejected');
+    }
+    $key='wp_mcp_ci_sql_'.bin2hex(random_bytes(6));$state=array('state'=>'pending','value'=>"literal \' OR 1=1 -- ");
+    add_option($key,$state,'',false);
+    try{
+        $next=array('state'=>'executing','value'=>"quote \' and percent % underscore _");
+        WP_MCP_Lock::transition($key,$state,$next);
+        sec_assert(WP_MCP_Lock::fresh_option($key)===$next,'CAS preserves SQL metacharacters in serialized data');
+        sec_assert(WP_MCP_Lock::fresh_option($key."' OR 1=1 -- ",null)===null,'Prepared state lookup does not select other rows');
+    }finally{delete_option($key);}
+
     wp_set_current_user($sub->ID);
     $bad=sec_rpc('wp_get_content',array('id'=>$id));
     sec_assert($bad->get_data()['result']['isError']===true,'Subscriber cannot read another account draft');

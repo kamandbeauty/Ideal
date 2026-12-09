@@ -21,7 +21,7 @@ final class WP_MCP_Security_Policy {
     }
     public static function stop_error(){return new WP_Error('mcp_emergency_stop','MCP is stopped by site security policy.',array('status'=>503));}
     public static function rest_gate($result,$server,$request){
-        if(strpos($request->get_route(),'/wp-mcp/v1/')===0&&self::stopped())return self::stop_error();
+        if(stripos($request->get_route(),'/wp-mcp/v1/')===0&&self::stopped())return self::stop_error();
         return $result;
     }
     public static function browser_gate(){if(self::stopped())wp_die('MCP is stopped by site security policy.','',array('response'=>503));}

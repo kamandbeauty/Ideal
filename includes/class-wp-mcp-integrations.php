@@ -28,7 +28,7 @@ final class WP_MCP_Integrations {
         // Exact literal paths only. No wildcards, URLs, query strings, encoded
         // paths, or access to the MCP endpoints themselves.
         $routes=self::config('WP_MCP_ALLOWED_REST_READS','~^/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){1,9}$~D');
-        return array_values(array_filter($routes,function($r){return strpos($r,'/wp-mcp/')!==0;}));
+        return array_values(array_filter($routes,function($r){return stripos($r,'/wp-mcp/')!==0;}));
     }
     private static function abilities(){return self::config('WP_MCP_ALLOWED_READ_ABILITIES','~^[a-z0-9-]+/[a-z0-9-]+$~D');}
     private static function decode($json,$object=false){
@@ -52,7 +52,7 @@ final class WP_MCP_Integrations {
     }
     private static function write_routes(){
         $r=self::config('WP_MCP_ALLOWED_REST_WRITES','~^(POST|PUT|PATCH|DELETE) /[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){1,9}$~D');
-        return array_values(array_filter($r,function($x){return strpos(explode(' ',$x,2)[1],'/wp-mcp/')!==0;}));
+        return array_values(array_filter($r,function($x){return stripos(explode(' ',$x,2)[1],'/wp-mcp/')!==0;}));
     }
     private static function write_abilities(){return self::config('WP_MCP_ALLOWED_WRITE_ABILITIES','~^[a-z0-9-]+/[a-z0-9-]+$~D');}
     private static function safe_payload($v,$depth=0){

@@ -1,0 +1,77 @@
+name: Browser and pinned TLS security regressions
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testpass
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, dom, mbstring, gd, zip, curl
+          tools: wp-cli
+          coverage: none
+      - name: Install disposable WordPress
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mcp-security-wp
+          wp core download --path=/tmp/mcp-security-wp --version=6.9
+          wp config create --path=/tmp/mcp-security-wp --dbname=wordpress --dbuser=root --dbpass=testpass --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local --path=/tmp/mcp-security-wp
+          wp core install --path=/tmp/mcp-security-wp --url=http://127.0.0.1:8080 --title=MCPBrowserTest --admin_user=mcp-test-admin --admin_password='test-only-password-123' --admin_email=test@example.test --skip-email
+          mkdir /tmp/mcp-security-wp/wp-content/plugins/wordpress-mcp
+          cp wordpress-mcp.php README.md /tmp/mcp-security-wp/wp-content/plugins/wordpress-mcp/
+          cp -r includes assets skills /tmp/mcp-security-wp/wp-content/plugins/wordpress-mcp/
+          wp plugin activate wordpress-mcp --path=/tmp/mcp-security-wp
+      - name: Test real TLS against a controlled resolver change
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          sudo cp /etc/hosts "$fixture/hosts"
+          trap 'sudo cp "$fixture/hosts" /etc/hosts; sudo ip addr del 93.184.216.34/32 dev lo || true; if test -f "$fixture/pid"; then sudo kill "$(cat "$fixture/pid")" || true; fi; rm -rf "$fixture"' EXIT
+          sudo ip addr add 93.184.216.34/32 dev lo
+          ip route get 93.184.216.34 | grep -q '^local '
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=mcp-rebind.test' -addext 'subjectAltName=DNS:mcp-rebind.test' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$fixture/key" -out "$fixture/cert"
+          cat "$fixture/cert" >> /tmp/mcp-security-wp/wp-includes/certificates/ca-bundle.crt
+          printf '\n93.184.216.34 mcp-rebind.test\n' | sudo tee -a /etc/hosts >/dev/null
+          export MCP_FIXTURE_PIN=$(php -r 'echo gethostbyname("mcp-rebind.test");')
+          test "$MCP_FIXTURE_PIN" = 93.184.216.34
+          sudo cp "$fixture/hosts" /etc/hosts
+          printf '\n127.0.0.1 mcp-rebind.test mcp-wrong.test\n' | sudo tee -a /etc/hosts >/dev/null
+          sudo sh -c 'echo $$ > "$1/pid"; exec python3 "$2/tests/fixtures/pinned-tls-server.py" "$1/cert" "$1/key"' sh "$fixture" "$GITHUB_WORKSPACE" > "$fixture/server.log" 2>&1 &
+          for i in $(seq 1 50); do if grep -q '^READY$' "$fixture/server.log"; then break; fi; sleep .2; done
+          grep -q '^READY$' "$fixture/server.log"
+          wp eval-file "$GITHUB_WORKSPACE/tests/pinned-tls.php" --path=/tmp/mcp-security-wp
+          grep -q '^93.184.216.34 /image$' "$fixture/server.log"
+          ! grep -q '^127.0.0.1 ' "$fixture/server.log"
+          echo "OK: no private fixture endpoint received an HTTP request"
+      - name: Test real browser XSS and CSRF
+        run: |
+          set -euo pipefail
+          python3 -m pip install playwright
+          python3 -m playwright install --with-deps chromium
+          wp eval-file "$GITHUB_WORKSPACE/tests/browser-security-seed.php" --path=/tmp/mcp-security-wp > /tmp/mcp-browser-fixture.json
+          php -S 127.0.0.1:8080 -t /tmp/mcp-security-wp >/tmp/mcp-browser-server.log 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for i in $(seq 1 50); do if curl -fsS http://127.0.0.1:8080/wp-login.php >/dev/null; then break; fi; sleep .2; done
+          python3 tests/browser-security.py /tmp/mcp-security-wp /tmp/mcp-browser-fixture.json
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: browser-security-server-log
+          path: /tmp/mcp-browser-server.log
