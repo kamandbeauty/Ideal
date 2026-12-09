@@ -49,6 +49,10 @@ final class WP_MCP_Rank_Math {
 		) );
 		return array(
 			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
+			array( 'rank_math_prepare_404_redirect', 'Prepare a same-site exact redirect from an existing native 404 record to a published editable post. Read-only; no redirect is saved.', self::schema( array(
+				'log_id' => $target['id'],
+				'destination_id' => $target['id'],
+			), array( 'log_id', 'destination_id' ) ), true ),
 			array( 'rank_math_list_redirects', 'Read native Rank Math redirect inventory with bounded pagination.', $page, true ),
 			array( 'rank_math_save_native_schema', 'Create or edit one draft article Schema through the native editor with readback.', self::schema( array(
 				'id' => $target['id'],
@@ -332,8 +336,59 @@ final class WP_MCP_Rank_Math {
 		}
 	}
 
+	/**
+	 * Prepare a bounded exact redirect proposal without mutating provider state.
+	 *
+	 * @param array $a Validated identifiers.
+	 * @return array Proposal for administrator review.
+	 */
+	private static function prepare_404_redirect( $a ) {
+		$monitor = '\\RankMath\\Monitor\\DB';
+		$redirects = '\\RankMath\\Redirections\\DB';
+		foreach ( array( '404-monitor' => '404_monitor', 'redirections' => 'redirections' ) as $module => $cap ) {
+			if ( ! call_user_func( array( '\\RankMath\\Helper', 'has_cap' ), $cap ) || ! call_user_func( array( '\\RankMath\\Helper', 'is_module_active' ), $module ) ) {
+				throw new Exception( 'Rank Math module or permission unavailable.' );
+			}
+		}
+		if ( ! is_callable( array( $monitor, 'get_logs' ) ) || ! is_callable( array( $redirects, 'match_redirections' ) ) ) {
+			throw new Exception( 'Rank Math module or permission unavailable.' );
+		}
+		$id = (int) $a['log_id'];
+		$result = call_user_func( array( $monitor, 'get_logs' ), array( 'ids' => array( $id ), 'limit' => 1 ) );
+		$row = $result['logs'][0] ?? null;
+		$raw = is_array( $row ) ? ( $row['uri'] ?? null ) : null;
+		if ( ! is_string( $raw ) || (int) ( $row['id'] ?? 0 ) !== $id || strlen( $raw ) > 512 || ! preg_match( '~^/?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?$~D', $raw ) ) {
+			throw new Exception( 'Unsupported 404 source path.' );
+		}
+		$source = trim( $raw, '/' );
+		$post = self::target( array( 'id' => (int) $a['destination_id'], 'object_type' => 'post' ) );
+		if ( 'publish' !== $post->post_status || ! is_post_publicly_viewable( $post ) ) {
+			throw new Exception( 'Published public destination required.' );
+		}
+		$url = get_permalink( $post );
+		$home = trailingslashit( home_url( '/' ) );
+		if ( ! is_string( $url ) || 0 !== strpos( $url, $home ) || 'https' !== wp_parse_url( $url, PHP_URL_SCHEME ) || wp_parse_url( $url, PHP_URL_QUERY ) !== null || wp_parse_url( $url, PHP_URL_FRAGMENT ) !== null ) {
+			throw new Exception( 'Same-site HTTPS permalink required.' );
+		}
+		$destination = trim( substr( $url, strlen( $home ) ), '/' );
+		if ( '' === $destination || $destination === $source || url_to_postid( $home . $source . '/' ) || call_user_func( array( $redirects, 'match_redirections' ), $source ) || call_user_func( array( $redirects, 'match_redirections' ), $destination ) ) {
+			throw new Exception( 'Redirect conflict or existing source requires review.' );
+		}
+		return array(
+			'log_id' => $id,
+			'source' => $source,
+			'destination' => $url,
+			'header_code' => 301,
+			'status' => 'proposal_only',
+			'scope' => 'Existing native redirects checked; verify live source and destination and other redirect providers before applying.',
+		);
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'rank_math_prepare_404_redirect' === $n ) {
+			return self::prepare_404_redirect( $a );
+		}
 		if ( 'rank_math_save_native_schema' === $n ) {
 			return self::save_schema( $a );
 		}
