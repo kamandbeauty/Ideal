@@ -117,7 +117,68 @@ final class WordPress_MCP_Bridge {
 	const PROTOCOLS            = array( '2025-11-25', '2025-06-18', '2025-03-26' );
 	private static $delegation = null;
 	public static function delegation(){return self::$delegation;}
-	public static function boot() { add_action( 'rest_api_init', array( __CLASS__, 'routes' ) ); }
+	public static function boot() {
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );
+		add_filter( 'rest_pre_serve_request', array( __CLASS__, 'serve_empty_notification' ), 10, 3 );
+	}
+
+	/**
+	 * Prevent WordPress from serializing an accepted MCP notification to JSON null.
+	 *
+	 * @param bool             $served   Whether another filter served the body.
+	 * @param WP_REST_Response $response Response to the request.
+	 * @param WP_REST_Request  $request  Current REST request.
+	 * @return bool Whether WordPress should skip writing the body.
+	 */
+	public static function serve_empty_notification( $served, WP_REST_Response $response, WP_REST_Request $request ) {
+		return $served || (
+			$request->get_route() === '/' . self::NS . '/mcp'
+			&& $request->get_method() === 'POST'
+			&& $response->get_status() === 202
+			&& $response->get_data() === null
+		);
+	}
+
+	/**
+	 * Determine whether a client accepts the JSON response this server provides.
+	 *
+	 * @param string $accept Accept header as received from the REST request.
+	 * @return bool Whether an applicable media range accepts JSON.
+	 */
+	private static function accepts_json( $accept ) {
+		if ( trim( $accept ) === '' ) {
+			return true;
+		}
+
+		$priorities   = array(
+			'*/*'              => 0,
+			'application/*'    => 1,
+			'application/json' => 2,
+		);
+		$best_rank    = -1;
+		$best_quality = 0.0;
+		foreach ( explode( ',', strtolower( $accept ) ) as $entry ) {
+			$parts = array_map( 'trim', explode( ';', $entry ) );
+			$range = array_shift( $parts );
+			if ( ! isset( $priorities[ $range ] ) ) {
+				continue;
+			}
+			$quality = 1.0;
+			foreach ( $parts as $part ) {
+				if ( preg_match( '/^q\s*=\s*(.*)$/D', $part, $match ) ) {
+					$quality = preg_match( '/^(?:0(?:\.[0-9]{0,3})?|1(?:\.0{0,3})?)$/D', $match[1] ) ? (float) $match[1] : 0.0;
+					break;
+				}
+			}
+			$rank = $priorities[ $range ];
+			if ( $rank > $best_rank || ( $rank === $best_rank && $quality > $best_quality ) ) {
+				$best_rank    = $rank;
+				$best_quality = $quality;
+			}
+		}
+
+		return $best_quality > 0;
+	}
 
 	public static function routes() {
 		register_rest_route(
@@ -238,18 +299,17 @@ return new WP_REST_Response( null, 405, array( 'Allow' => 'POST' ) ); }
 		$content_type = strtolower( trim( explode( ';', (string)$request->get_header( 'content-type' ) )[0] ) );
 		if ($content_type !== 'application/json') { return new WP_REST_Response( array( 'error' => 'unsupported_media_type' ), 415, array( 'Cache-Control' => 'no-store' ) );
         }
-		$accept = strtolower( (string)$request->get_header( 'accept' ) );
-		// Streamable HTTP clients may advertise both JSON and SSE; this stateless
-		// server returns JSON only. Wildcards and JSON-only legacy clients work.
-		if ($accept !== '' && strpos( $accept, 'application/json' ) === false && strpos( $accept, '*/*' ) === false && strpos( $accept, 'application/*' ) === false) { return new WP_REST_Response( array( 'error' => 'not_acceptable' ), 406 );
-        }
+		// This stateless server serves JSON, including to clients advertising SSE as well.
+		if ( ! self::accepts_json( (string) $request->get_header( 'accept' ) ) ) {
+			return new WP_REST_Response( array( 'error' => 'not_acceptable' ), 406, array( 'Vary' => 'Accept', 'Cache-Control' => 'no-store' ) );
+		}
 		$version = (string)$request->get_header( 'mcp-protocol-version' );
 		if ($version !== '' && ! in_array( $version, self::PROTOCOLS, true )) { return new WP_REST_Response( array( 'error' => 'unsupported_protocol_version' ), 400 );
         }
 		$decoded = json_decode( $body_raw, false, 64 );
 		if (json_last_error() !== JSON_ERROR_NONE) { return self::rpc_error( null, -32700, 'Parse error.' );
         }
-		if ( ! is_object( $decoded ) || ($decoded->jsonrpc ?? null) !== '2.0' || ! isset( $decoded->method ) || ! is_string( $decoded->method ) || $decoded->method === '' || (property_exists( $decoded, 'id' ) && ! is_string( $decoded->id ) && ! is_int( $decoded->id ) && $decoded->id !== null) || (isset( $decoded->params ) && ! is_object( $decoded->params ))) { return self::rpc_error( null, -32600, 'Invalid JSON-RPC request.' );
+		if ( ! is_object( $decoded ) || ($decoded->jsonrpc ?? null) !== '2.0' || ! isset( $decoded->method ) || ! is_string( $decoded->method ) || $decoded->method === '' || (property_exists( $decoded, 'id' ) && ! is_string( $decoded->id ) && ! is_int( $decoded->id ) && $decoded->id !== null) || (property_exists( $decoded, 'params' ) && ! is_object( $decoded->params ))) { return self::rpc_error( null, -32600, 'Invalid JSON-RPC request.' );
         }
 		$body = json_decode( $body_raw, true, 64 );$id = $body['id'] ?? null;$params = $body['params'] ?? array();
 		// Notifications must never trigger writes or produce a JSON-RPC response.
@@ -275,7 +335,7 @@ return new WP_REST_Response( null, 405, array( 'Allow' => 'POST' ) ); }
 			case 'ping':return self::rpc_result( $id, (object)array() );
 			case 'tools/list':return self::rpc_result( $id, array( 'tools' => self::tools() ) );
 			case 'tools/call':
-				if ( ! isset( $decoded->params->name ) || ! is_string( $decoded->params->name ) || (isset( $decoded->params->arguments ) && ! is_object( $decoded->params->arguments ))) { return self::rpc_error( $id, -32602, 'Invalid tool call parameters.' );
+				if ( ! isset( $decoded->params->name ) || ! is_string( $decoded->params->name ) || (property_exists( $decoded->params, 'arguments' ) && ! is_object( $decoded->params->arguments ))) { return self::rpc_error( $id, -32602, 'Invalid tool call parameters.' );
                 }
 				return self::authorize_tool( $request, $id, $params );
 			default:return self::rpc_error( $id, -32601, 'Method not found.' );

@@ -110,6 +110,23 @@ $list=mcp_http(mcp_request('tools/list'));mcp_assert(count($list->get_data()['re
 $bad=mcp_http(mcp_request('ping'),null,array('MCP-Protocol-Version'=>'1900-01-01'));mcp_assert($bad->get_status()===400,'Unknown MCP protocol header rejected');
 $bad=mcp_http(mcp_request('ping'),null,array('Content-Type'=>'text/plain'));mcp_assert($bad->get_status()===415,'Invalid content type rejected');
 $bad=mcp_http(mcp_request('ping'),null,array('Origin'=>'https://foreign.example.test'));mcp_assert($bad->get_status()===403,'Foreign origin rejected');
+foreach (array('application/json-seq', 'application/json;q=0, */*;q=1', 'text/event-stream') as $accept) {
+    $not_acceptable = mcp_http(mcp_request('ping'), null, array('Accept' => $accept));
+    mcp_assert($not_acceptable->get_status() === 406, 'MCP rejects an Accept header which excludes JSON');
+}
+foreach (array('application/*;q=0.5', 'text/event-stream, application/json;q=0.8', 'Application/JSON', '*/*') as $accept) {
+    $accepted = mcp_http(mcp_request('ping'), null, array('Accept' => $accept));
+    mcp_assert($accepted->get_status() === 200 && isset($accepted->get_data()['result']), 'MCP accepts a valid JSON media range');
+}
+$null_params = mcp_http(array('jsonrpc' => '2.0', 'method' => 'ping', 'id' => 11, 'params' => null));
+mcp_assert($null_params->get_data()['error']['code'] === -32600, 'Explicit null JSON-RPC params rejected');
+$null_arguments = mcp_http(mcp_request('tools/call', array('name' => 'wp_site_info', 'arguments' => null), 12));
+mcp_assert($null_arguments->get_data()['error']['code'] === -32602, 'Explicit null tool arguments rejected');
+$mcp_notice = new WP_REST_Request('POST', '/wp-mcp/v1/mcp');
+$other_notice = new WP_REST_Request('POST', '/unrelated/v1/foo');
+$empty_accepted = new WP_REST_Response(null, 202);
+mcp_assert(apply_filters('rest_pre_serve_request', false, $empty_accepted, $mcp_notice, rest_get_server()), 'MCP accepted notification produces no HTTP body');
+mcp_assert(!apply_filters('rest_pre_serve_request', false, $empty_accepted, $other_notice, rest_get_server()), 'Unrelated routes keep their normal HTTP body');
 $notification=array('jsonrpc'=>'2.0','method'=>'tools/call','params'=>array('name'=>'wp_create_content','arguments'=>array('type'=>'post','title'=>'MCP notification must not write','content'=>'x')));
 mcp_assert(mcp_http($notification)->get_status()===202&&!get_page_by_title('MCP notification must not write',OBJECT,'post'),'Notification cannot write');
 $bad=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>array('unexpected'=>true))));
