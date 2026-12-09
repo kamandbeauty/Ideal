@@ -358,7 +358,8 @@ final class WP_MCP_File_Transfer {
 			throw new Exception( 'File type denied by WordPress upload policy.' );
 		}
 		$fields = array( 'post_title' => sanitize_text_field( $a['title'] ?? $base ), 'post_excerpt' => sanitize_textarea_field( $a['caption'] ?? '' ), 'post_content' => sanitize_textarea_field( $a['description'] ?? '' ), 'post_status' => 'inherit', 'post_mime_type' => $mime );
-		$stored = wp_handle_sideload( array( 'name' => $name, 'tmp_name' => $tmp, 'size' => $size, 'error' => UPLOAD_ERR_OK, 'type' => $mime ), array( 'test_form' => false, 'mimes' => array( $allowed[ $mime ] => $mime ) ) );
+		$upload = array( 'name' => $name, 'tmp_name' => $tmp, 'size' => $size, 'error' => UPLOAD_ERR_OK, 'type' => $mime );
+		$stored = wp_handle_sideload( $upload, array( 'test_form' => false, 'mimes' => array( $allowed[ $mime ] => $mime ) ) );
 		if ( ! empty( $stored['error'] ) || empty( $stored['file'] ) || $mime !== ( $stored['type'] ?? null ) ) {
 			throw new Exception( 'Native document upload failed; inspect before retrying.' );
 		}
