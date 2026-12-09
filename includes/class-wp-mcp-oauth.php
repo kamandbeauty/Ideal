@@ -165,6 +165,15 @@ final class WP_MCP_OAuth {
 				}
 				$out[ $id ]['requests_per_minute'] = $config['requests_per_minute'];
 			}
+			foreach ( array( 'access_minutes' => 60, 'connection_days' => 7 ) as $field => $maximum ) {
+				if ( isset( $config[ $field ] ) ) {
+					if ( ! is_int( $config[ $field ] ) || $config[ $field ] < 1 || $config[ $field ] > $maximum ) {
+						unset( $out[ $id ] );
+						continue 2;
+					}
+					$out[ $id ][ $field ] = $config[ $field ];
+				}
+			}
 			if ( isset( $config['revision'] ) && is_string( $config['revision'] ) ) {
 				$out[ $id ]['revision'] = $config['revision'];
 			}
@@ -752,7 +761,8 @@ final class WP_MCP_OAuth {
 		if ( ! self::consume( $code ) ) {
 			return self::response( array( 'error' => 'invalid_grant' ), 400 );
 		}
-		$d['family_exp'] = time() + 7 * DAY_IN_SECONDS;
+		$family_ttl = ( $c['connection_days'] ?? 7 ) * DAY_IN_SECONDS;
+		$d['family_exp'] = time() + $family_ttl;
 		$d['family']     = self::store(
 			'family',
 			$d['uid'],
@@ -762,7 +772,7 @@ final class WP_MCP_OAuth {
 				'scopes'     => $d['scopes'],
 				'created'    => time(),
 ),
-			7 * DAY_IN_SECONDS
+			$family_ttl
 		);
 		if ( ! $d['family'] ) {
 			return self::response( array( 'error' => 'server_error' ), 500 );
@@ -770,7 +780,11 @@ final class WP_MCP_OAuth {
 		return self::issue_tokens( $d );
 	}
 	private static function issue_tokens( $d ) {
-		$ttl = min( 3600, $d['family_exp'] - time() );
+		$client = self::client_config( $d['client_id'] ?? '' );
+		if ( null === $client ) {
+			return self::response( array( 'error' => 'invalid_grant' ), 400 );
+		}
+		$ttl = min( ( $client['access_minutes'] ?? 60 ) * MINUTE_IN_SECONDS, $d['family_exp'] - time() );
 		if ( $ttl < 1 || ! self::family_active( $d ) || ! self::scopes( implode( ' ', $d['scopes'] ?? array() ) ) ) {
 			return self::response( array( 'error' => 'invalid_grant' ), 400 );
 		}
@@ -886,6 +900,17 @@ final class WP_MCP_OAuth {
 	/**
 	 * Render local client administration. Configuration constants are read-only.
 	 */
+	private static function render_client_activity( $id ) {
+		try {
+			$report = WP_MCP_Audit_Log::client_activity( $id, 0, 1 );
+			$event = $report['events'][0] ?? null;
+			$label = null === $event ? 'هنوز فعالیتی ثبت نشده' : ( $event['integrity_verified'] ? $event['time_utc'] : 'نیازمند بررسی صحت گزارش' );
+		} catch ( Throwable $e ) {
+			$label = 'گزارش در دسترس نیست';
+		}
+		echo '<p>آخرین فعالیت ثبت‌شده (' . esc_html( $id ) . '): <span dir="ltr">' . esc_html( $label ) . '</span></p>';
+	}
+
 	private static function client_settings_panel() {
 		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>مدیریت کلاینت‌های مستقل MCP</h2><p>کلاینت عمومی با PKCE و آدرس بازگشت دقیق HTTPS. تغییر تنظیمات اتصال‌های همان کلاینت را نامعتبر می‌کند.</p>';
 		$manual = defined( 'WP_MCP_OAUTH_CLIENTS' ) && is_array( WP_MCP_OAUTH_CLIENTS ) ? WP_MCP_OAUTH_CLIENTS : array();
@@ -893,11 +918,17 @@ final class WP_MCP_OAuth {
 		if ( ! is_array( $saved ) ) {
 			$saved = array();
 		}
+		$primary_id = self::cfg()['client_id'];
+		if ( '' !== $primary_id ) {
+			self::render_client_activity( $primary_id );
+		}
 		foreach ( array_slice( self::raw_clients(), 0, 30, true ) as $id => $config ) {
 			if ( ! is_array( $config ) ) {
 				continue;
 			}
 			echo '<p dir="ltr"><strong>' . esc_html( $id ) . '</strong> — ' . esc_html( isset( self::additional_clients()[ $id ] ) ? 'enabled' : ( ! empty( $config['pending_registration'] ) ? 'pending approval' : 'disabled/invalid' ) ) . ' — ' . esc_html( is_string( $config['redirect_uri'] ?? null ) ? $config['redirect_uri'] : '' ) . '</p>';
+			self::render_client_activity( (string) $id );
+			echo '<p>اعتبار توکن: ' . esc_html( (string) ( $config['access_minutes'] ?? 60 ) ) . ' دقیقه؛ اعتبار اتصال: ' . esc_html( (string) ( $config['connection_days'] ?? 7 ) ) . ' روز</p>';
 			if ( ! array_key_exists( $id, $manual ) ) {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="client_id" value="' . esc_attr( $id ) . '"><input type="hidden" name="operation" value="disable">';
 				wp_nonce_field( 'wp_mcp_client_settings' );
@@ -908,7 +939,7 @@ final class WP_MCP_OAuth {
 		echo '<p>ثبت پویای کلاینت: ' . esc_html( self::registration_enabled() ? 'فعال؛ نیازمند تأیید مدیر' : 'غیرفعال (WP_MCP_OAUTH_DCR)' ) . '</p><p>برای تأیید درخواست در انتظار، شناسه و callback ثبت‌شده را در فرم زیر وارد و مجوزها را انتخاب کنید.</p>';
 		echo '<h3>افزودن یا جایگزینی تنظیمات کلاینت</h3><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="operation" value="save">';
 		wp_nonce_field( 'wp_mcp_client_settings' );
-		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p><label>حد درخواست ابزار در دقیقه <input type="number" name="requests_per_minute" min="1" max="180" value="120" required></label></p><p>مجوزها:</p>';
+		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p><label>حد درخواست ابزار در دقیقه <input type="number" name="requests_per_minute" min="1" max="180" value="120" required></label></p><p><label>اعتبار توکن (دقیقه) <input type="number" name="access_minutes" min="1" max="60" value="60" required></label></p><p><label>اعتبار اتصال (روز) <input type="number" name="connection_days" min="1" max="7" value="7" required></label></p><p>مجوزها:</p>';
 		foreach ( self::supported_scopes() as $scope ) {
 			echo '<label style="display:block" dir="ltr"><input type="checkbox" name="scopes[]" value="' . esc_attr( $scope ) . '"> ' . esc_html( $scope ) . '</label>';
 		}
@@ -964,7 +995,12 @@ final class WP_MCP_OAuth {
 				if ( ! preg_match( '/^[0-9]{1,3}$/D', $quota ) || (int) $quota < 1 || (int) $quota > 180 ) {
 					throw new Exception( 'Invalid client request quota.' );
 				}
-				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ), 'requests_per_minute' => (int) $quota );
+				$access_minutes = self::str( $input, 'access_minutes' );
+				$connection_days = self::str( $input, 'connection_days' );
+				if ( ! preg_match( '/^[0-9]{1,2}$/D', $access_minutes ) || (int) $access_minutes < 1 || (int) $access_minutes > 60 || ! preg_match( '/^[1-7]$/D', $connection_days ) ) {
+					throw new Exception( 'Invalid client lifetime.' );
+				}
+				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ), 'requests_per_minute' => (int) $quota, 'access_minutes' => (int) $access_minutes, 'connection_days' => (int) $connection_days );
 			}
 			if ( count( $manual + $saved ) > 30 || ! update_option( 'wp_mcp_oauth_clients', $saved, false ) ) {
 				throw new Exception( 'Unable to save client registry.' );
