@@ -731,6 +731,12 @@ func _update_boss() -> void:
 			boss_title.text = Loc.t(boss.data.name_key)
 			boss_meter.set_fraction(boss.health_fraction(), true)
 			boss_value.text = Loc.percent(boss_meter.fraction)
+	if here:
+		var name: String = Loc.t(boss.data.name_key)
+		if boss_title.text != name:
+			boss_title.text = name
+			boss_meter.set_fraction(boss.health_fraction(), true)
+			boss_value.text = Loc.percent(boss_meter.fraction)
 	if here and not is_equal_approx(boss_meter.fraction, boss.health_fraction()):
 		boss_meter.set_fraction(boss.health_fraction())
 		boss_value.text = Loc.percent(boss_meter.fraction)

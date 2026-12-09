@@ -362,6 +362,7 @@ class TacticalRoute:
 	## A single operations chart, with six checkpoints per row and a continuous serpentine route.
 	var cleared: int = 0
 	var selected: int = 0
+	var completed_mask: int = 0
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -373,8 +374,9 @@ class TacticalRoute:
 			column = 5 - column
 		return Vector2(0.078 + float(column) * 0.116, 0.246 + float(row) * 0.163)
 
-	func set_progress(completed: int, chosen: int) -> void:
+	func set_progress(completed: int, chosen: int, mask: int = 0) -> void:
 		cleared = clampi(completed, 0, Campaign.count())
+		completed_mask = mask | ((1 << cleared) - 1)
 		selected = clampi(chosen, 0, Campaign.count() - 1)
 		queue_redraw()
 
@@ -395,7 +397,8 @@ class TacticalRoute:
 		for index: int in range(1, Campaign.count()):
 			var start: Vector2 = point(index - 1) * size
 			var finish: Vector2 = point(index) * size
-			var color: Color = UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else Color(UITheme.CYAN, 0.62))
+			var secured: bool = (completed_mask & (1 << index)) != 0 and (completed_mask & (1 << (index - 1))) != 0
+			var color: Color = UITheme.GREEN if secured else (UITheme.AMBER if index == cleared else Color(UITheme.CYAN, 0.62))
 			draw_line(start, finish, Color(0.01, 0.02, 0.02, 0.92), 9.0, true)
 			draw_line(start, finish, Color(color, 0.17), 8.0, true)
 			draw_line(start, finish, color, 3.0, true)

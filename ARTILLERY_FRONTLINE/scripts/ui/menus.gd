@@ -460,7 +460,7 @@ func _build_campaign() -> void:
 	stage = clampi(stage, 0, open - 1)
 	tactical_route = MenuWidgets.TacticalRoute.new()
 	_zone(tactical_route, Rect2(0.0, 0.0, 1.0, 1.0), "TacticalRoute")
-	tactical_route.set_progress(cleared, stage)
+	tactical_route.set_progress(cleared, stage, Profile.mission_mask())
 	var names: Array = []
 	for index: int in Campaign.count():
 		names.append(Loc.number(index + 1))
@@ -526,12 +526,12 @@ func _refresh_tactical_map() -> void:
 	var cleared: int = int(Profile.data.stats.stages_cleared)
 	var district: int = Campaign.district(stage)
 	map_page = district / 3 # Retained for old callers; the map itself never pages.
-	tactical_route.set_progress(cleared, stage)
+	tactical_route.set_progress(cleared, stage, Profile.mission_mask())
 	for index: int in region_labels.size():
 		region_labels[index].add_theme_color_override("font_color", UITheme.AMBER if index == district else UITheme.MUTED)
 	for index: int in stage_choices.buttons.size():
 		var button: Button = stage_choices.buttons[index]
-		var ink: Color = CYAN if index == stage else (UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else UITheme.MUTED))
+		var ink: Color = CYAN if index == stage else (UITheme.GREEN if Profile.mission_complete(index) else (UITheme.AMBER if index == cleared else UITheme.MUTED))
 		var fill: Color = Color(ink.darkened(0.76), 0.98)
 		for style_name: String in ["normal", "hover", "pressed", "disabled"]:
 			button.add_theme_stylebox_override(style_name, UITheme.button_plate(fill, ink, 4, 18))
@@ -549,7 +549,7 @@ func _refresh_tactical_map() -> void:
 		art = "res://assets/textures/branding/metro_district.png"
 	tactical_preview.texture = load(art)
 	stage_brief.text = stage_brief_for(stage)
-	tactical_progress.text = Loc.t("route_progress", [cleared, Campaign.count()])
+	tactical_progress.text = Loc.t("route_progress", [Profile.mission_count(), Campaign.count()])
 	region_label.text = Loc.t("region_page", [district + 1, 10]) + "\n" + Loc.t("choose_stage")
 
 # -- Armory ----------------------------------------------------------------------------

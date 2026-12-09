@@ -132,6 +132,31 @@ func run(t: TestContext) -> void:
 	t.check(not game.select_stage(-1) and not game.select_stage(stages), "the game refuses invalid stages")
 	menus.stage_choices._choose(0)
 
+	# Exercise the real endless-mode entry point before the campaign.
+	Profile.reset()
+	menus.show_main()
+	var survival_button: Button = _button(menus, Loc.t("survival"))
+	t.check(survival_button != null, "survival has a real menu action")
+	if survival_button != null:
+		survival_button.pressed.emit()
+		await t.frames(5)
+		t.check(game.mode == game.Mode.PLAYING and game.level.survival and game.level.director.wave_count() == 0, "survival starts a separate endless match")
+		var endless: WaveDirector = game.level.director
+		endless._start_wave(4)
+		endless.queue.clear()
+		endless._wave_cleared()
+		t.check(endless.phase == WaveDirector.Phase.INTERMISSION and endless.index == 4, "survival continues after its fifth wave")
+		_end(game, false, 5)
+		await t.frames(2)
+		t.equal(int(Profile.data.stats.survival_best_wave), 4, "survival result stores its own record")
+		t.equal(int(Profile.data.stats.stages_cleared), 0, "survival leaves campaign progress unchanged")
+		game.to_menu()
+		await t.frames(5)
+		t.check(not game.survival and menus.screen == "main", "return to campaign menu clears survival mode")
+	Profile.reset()
+	game.select_stage(0)
+	menus.show_arsenal()
+
 	# The first stage.
 	_begin(menus)
 	await t.frames(4)

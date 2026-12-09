@@ -31,6 +31,7 @@ const DEFAULTS: Dictionary = {
 		"kills": 0,
 		"headshots": 0,
 		"stages_cleared": 0,
+		"mission_mask": 0,
 		"survival_matches": 0,
 		"survival_best_wave": 0,
 		"survival_best_kills": 0,
@@ -123,12 +124,43 @@ func _sanitize() -> void:
 	if not GRENADES.has(settings.grenade):
 		settings.grenade = GRENADES[0]
 	data.stats.stages_cleared = clampi(int(data.stats.stages_cleared), 0, Campaign.count())
+	_sync_missions()
 	data.economy.coins = clampi(int(data.economy.coins), 0, 100000000)
 	for id: String in EQUIPMENT:
 		data.economy.upgrades[id] = clampi(int(data.economy.upgrades[id]), 0, MAX_UPGRADE)
 	settings.sensitivity = clampf(settings.sensitivity, 0.3, 2.5)
 	for key: String in ["master_volume", "sfx_volume", "music_volume"]:
 		settings[key] = clampf(settings[key], 0.0, 1.0)
+
+
+## Keep the contiguous prefix for old saves and next-objective selection.
+## A 30-bit mask also records victories played outside the usual sequence.
+func mission_mask() -> int:
+	var cap: int = (1 << Campaign.count()) - 1
+	var prefix: int = (1 << clampi(int(data.stats.stages_cleared), 0, Campaign.count())) - 1
+	return (clampi(int(data.stats.get("mission_mask", 0)), 0, cap) | prefix) & cap
+
+
+func mission_complete(index: int) -> bool:
+	return index >= 0 and index < Campaign.count() and (mission_mask() & (1 << index)) != 0
+
+
+func mission_count() -> int:
+	var count: int = 0
+	var mask: int = mission_mask()
+	for index: int in Campaign.count():
+		if mask & (1 << index):
+			count += 1
+	return count
+
+
+func _sync_missions() -> void:
+	var mask: int = mission_mask()
+	data.stats.mission_mask = mask
+	var next: int = 0
+	while next < Campaign.count() and (mask & (1 << next)) != 0:
+		next += 1
+	data.stats.stages_cleared = next
 
 
 func save() -> bool:
@@ -248,9 +280,11 @@ func record_match(stats: Dictionary) -> void:
 		totals.victories += 1
 	# The record is kept in waves of the whole siege, so that the second wave of stage 2 beats the third of stage 1.
 	totals.best_wave = maxi(totals.best_wave, int(stats.get("wave_overall", stats.get("wave", 0))))
-	# Winning the newest open stage opens the next one.
-	if stats.get("victory", false) and int(stats.get("stage", -1)) == int(totals.stages_cleared):
-		totals.stages_cleared = mini(int(totals.stages_cleared) + 1, Campaign.count())
+	# Every victory counts, even when the player starts on a later mission.
+	var mission: int = int(stats.get("stage", -1))
+	if stats.get("victory", false) and mission >= 0 and mission < Campaign.count():
+		totals.mission_mask = mission_mask() | (1 << mission)
+		_sync_missions()
 	totals.kills += int(stats.get("kills", 0))
 	totals.headshots += int(stats.get("headshots", 0))
 	if not save():

@@ -92,6 +92,19 @@ func run(t: TestContext) -> void:
 		Profile.record_match({"victory": true, "stage": stage, "wave": 3, "wave_overall": Campaign.waves(stage).waves_before + 3, "kills": 100})
 	t.equal(int(Profile.data.stats.stages_cleared), Campaign.count(), "and there is nothing past the last")
 
+	# Nonlinear play records every won mission without skipping the first unfinished one.
+	Profile.reset()
+	Profile.record_match({"victory": true, "stage": 2, "wave": 3})
+	t.check(Profile.mission_complete(2) and not Profile.mission_complete(0), "out-of-order mission is stored")
+	t.equal(Profile.mission_count(), 1, "unique mission wins are counted")
+	t.equal(int(Profile.data.stats.stages_cleared), 0, "next objective remains first unfinished mission")
+	Profile.record_match({"victory": true, "stage": 0, "wave": 3})
+	Profile.record_match({"victory": true, "stage": 1, "wave": 3})
+	t.equal(int(Profile.data.stats.stages_cleared), 3, "closing the gap advances through the earlier victory")
+	var saved_missions: Dictionary = Profile.data.duplicate(true)
+	Profile.adopt(saved_missions)
+	t.equal(Profile.mission_count(), 3, "mission records survive profile adoption")
+
 	# A save written before there were stages: the waves its player already got through are not asked for again.
 	Profile.adopt({"stats": {"matches": 6, "victories": 0, "best_wave": 5, "kills": 400, "headshots": 31}})
 	t.equal(int(Profile.data.stats.stages_cleared), 1, "an old save that reached wave 5 of the siege has the first stage behind it")

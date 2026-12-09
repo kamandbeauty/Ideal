@@ -299,8 +299,9 @@ func died(zombie: Zombie, headshot: bool) -> void:
 	else:
 		Sound.play_variant_at("zombie_death", 2, zombie.position + Vector3(0.0, zombie.data.height() * 0.7, 0.0),
 			6.0 + zombie.data.voice_volume_db, randf_range(0.88, 1.1) * zombie.data.voice_pitch)
-	if zombie == boss:
-		boss = null
+	if zombie.data.is_boss:
+		if zombie == boss:
+			_select_remaining_boss(zombie)
 		Events.boss_fell.emit(zombie)
 	# Too many bodies: the oldest one starts sinking now.
 	if corpses.size() > corpse_limit:
@@ -330,10 +331,18 @@ func entered_city(zombie: Zombie) -> void:
 	living -= 1
 	entered_total += 1
 	if zombie == boss:
-		boss = null
+		_select_remaining_boss(zombie)
 	if defense:
 		defense.apply_breach(zombie.data.breach_damage)
 	recycle(zombie)
+
+
+func _select_remaining_boss(excluded: Zombie) -> void:
+	boss = null
+	for candidate: Zombie in active:
+		if candidate != excluded and candidate.alive and candidate.data.is_boss:
+			boss = candidate
+			return
 
 
 func recycle(zombie: Zombie) -> void:
