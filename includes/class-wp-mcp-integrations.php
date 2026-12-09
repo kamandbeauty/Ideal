@@ -27,6 +27,22 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			), array( 'type' ) ), true ),
+			array( 'wp_get_custom_content', 'Read an exact owner-allowlisted custom post, including bounded editable fields and a state checksum. Administrator only.', self::schema( array(
+				'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+			), array( 'id' ) ), true ),
+			array( 'wp_create_custom_content', 'Create a draft in an explicitly owner-allowlisted native custom post type. Does not create types, protected metadata or builder layouts.', self::schema( array(
+				'type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_-]{1,20}$' ),
+				'title' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 500 ),
+				'content' => array( 'type' => 'string', 'maxLength' => 50000 ),
+				'excerpt' => array( 'type' => 'string', 'maxLength' => 2000 ),
+			), array( 'type', 'title' ) ), false ),
+			array( 'wp_update_custom_content', 'Update only the title, plain text body or excerpt of an allowlisted draft custom post. Requires current state checksum; never changes publication state or native builder data.', self::schema( array(
+				'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'title' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 500 ),
+				'content' => array( 'type' => 'string', 'maxLength' => 50000 ),
+				'excerpt' => array( 'type' => 'string', 'maxLength' => 2000 ),
+			), array( 'id', 'expected_sha256' ) ), false ),
 			array( 'wp_request_mcp_connection_revocation', 'Request revocation of one exact connection from wp_list_mcp_connections. Requires separate browser approval by the administrator; never submit tokens or token hashes.', self::schema( array(
 				'connection_ref' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'user_id' => array( 'type' => 'integer', 'minimum' => 1 ),
@@ -423,8 +439,130 @@ final class WP_MCP_Integrations {
 		return array( 'type' => $type, 'items' => $rows, 'page' => $page, 'limit' => $limit, 'has_more' => count( $query->posts ) > $limit, 'scope' => 'Authorized metadata only; no protected meta or raw content.' );
 	}
 
+	/** Read one allowlisted record without evaluating its content. */
+	private static function custom_post( $id, $edit = false ) {
+		$p = get_post( $id );
+		if ( ! $p instanceof WP_Post || ! self::custom_type_allowed( $p->post_type ) || ! WordPress_MCP_Bridge::can_read_content( $p ) || '' !== $p->post_password || ! in_array( $p->post_status, array( 'draft', 'pending', 'publish', 'private', 'future' ), true ) || ( $edit && ! current_user_can( 'edit_post', $p->ID ) ) ) {
+			throw new Exception( 'Custom content unavailable.' );
+		}
+		return $p;
+	}
+
+	/** Hash all exposed editable fields and identity without returning private metadata. */
+	private static function custom_record( $p ) {
+		$fields = array( 'id' => (int) $p->ID, 'type' => $p->post_type, 'status' => $p->post_status, 'title' => $p->post_title, 'content' => $p->post_content, 'excerpt' => $p->post_excerpt, 'modified_utc' => $p->post_modified_gmt );
+		$encoded = wp_json_encode( $fields );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 1048576 ) {
+			throw new Exception( 'Custom content exceeds read limit.' );
+		}
+		$fields['sha256'] = hash( 'sha256', $encoded );
+		$fields['can_edit'] = current_user_can( 'edit_post', $p->ID );
+		return $fields;
+	}
+
+	/** Restrict generic writes to explicitly enabled, ordinary text content types. */
+	private static function custom_write_allowed( $type ) {
+		$allowed = defined( 'WP_MCP_WRITABLE_CONTENT_TYPES' ) ? WP_MCP_WRITABLE_CONTENT_TYPES : array();
+		return self::custom_type_allowed( $type ) && is_array( $allowed ) && count( $allowed ) <= 50 && in_array( $type, $allowed, true ) && post_type_supports( $type, 'title' );
+	}
+
+	/** Sanitize supported fields; reject active markup, blocks and shortcodes. */
+	private static function custom_fields( $type, $a ) {
+		$fields = array();
+		foreach ( array( 'title' => 'post_title', 'content' => 'post_content', 'excerpt' => 'post_excerpt' ) as $key => $field ) {
+			if ( ! array_key_exists( $key, $a ) ) {
+				continue;
+			}
+			$support = 'content' === $key ? 'editor' : $key;
+			$value = $a[ $key ];
+			$max = 'content' === $key ? 50000 : ( 'title' === $key ? 500 : 2000 );
+			if ( ! post_type_supports( $type, $support ) || ! is_string( $value ) || strlen( $value ) > $max || preg_match( '/[<>\[\]]/', $value ) ) {
+				throw new Exception( 'Unsupported custom content field or markup.' );
+			}
+			$fields[ $field ] = 'title' === $key ? sanitize_text_field( $value ) : sanitize_textarea_field( $value );
+			if ( 'title' === $key && '' === $fields[ $field ] ) {
+				throw new Exception( 'Custom content title required.' );
+			}
+		}
+		if ( ! $fields ) {
+			throw new Exception( 'No custom content fields supplied.' );
+		}
+		return $fields;
+	}
+
+	/** Create native drafts only, with capability and stored-state checks. */
+	private static function create_custom( $a ) {
+		$type = $a['type'] ?? null;
+		if ( ! self::custom_write_allowed( $type ) ) {
+			throw new Exception( 'Custom content type not writable.' );
+		}
+		$object = get_post_type_object( $type );
+		if ( ! current_user_can( $object->cap->create_posts ) || ! current_user_can( $object->cap->edit_posts ) ) {
+			throw new Exception( 'Permission denied.' );
+		}
+		$fields = self::custom_fields( $type, $a );
+		$id = wp_insert_post( wp_slash( $fields + array( 'post_type' => $type, 'post_status' => 'draft', 'post_author' => get_current_user_id() ) ), true );
+		if ( is_wp_error( $id ) || ! $id ) {
+			throw new Exception( 'Native custom content creation failed; inspect before retrying.' );
+		}
+		$p = self::custom_post( $id, true );
+		$verified = 'draft' === $p->post_status && $type === $p->post_type;
+		foreach ( $fields as $key => $value ) {
+			$verified = $verified && $p->$key === $value;
+		}
+		return array( 'record' => self::custom_record( $p ), 'verified' => $verified, 'needs_review' => ! $verified );
+	}
+
+	/** Update only ordinary draft fields with a native revision and stale-state protection. */
+	private static function update_custom( $a ) {
+		$id = $a['id'];
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Content edit busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			$p = self::custom_post( $id, true );
+			$old = self::custom_record( $p );
+			if ( ! self::custom_write_allowed( $p->post_type ) || 'draft' !== $p->post_status || ! hash_equals( $old['sha256'], $a['expected_sha256'] ) || ! wp_revisions_enabled( $p ) || preg_match( '/[<>\[\]]/', $p->post_content ) || get_post_meta( $id, '_elementor_data', true ) || get_post_meta( $id, '_bricks_page_content_2', true ) || 'on' === get_post_meta( $id, '_et_pb_use_builder', true ) ) {
+				throw new Exception( 'Custom content changed or requires native editor and recovery.' );
+			}
+			$fields = self::custom_fields( $p->post_type, $a );
+			$revision = wp_save_post_revision( $id );
+			if ( is_wp_error( $revision ) || ! $revision ) {
+				throw new Exception( 'Native revision unavailable; update not started.' );
+			}
+			clean_post_cache( $id );
+			if ( ! hash_equals( $old['sha256'], self::custom_record( self::custom_post( $id, true ) )['sha256'] ) ) {
+				throw new Exception( 'Custom content changed; read again.' );
+			}
+			$result = wp_update_post( wp_slash( $fields + array( 'ID' => $id ) ), true );
+			if ( is_wp_error( $result ) || ! $result ) {
+				throw new Exception( 'Native custom content update failed; inspect before retrying.' );
+			}
+			clean_post_cache( $id );
+			$after = self::custom_post( $id, true );
+			$verified = $old['type'] === $after->post_type && 'draft' === $after->post_status;
+			foreach ( $fields as $key => $value ) {
+				$verified = $verified && $after->$key === $value;
+			}
+			return array( 'record' => self::custom_record( $after ), 'revision_id' => (int) $revision, 'verified' => $verified, 'needs_review' => ! $verified );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_get_custom_content' === $n ) {
+			return self::custom_record( self::custom_post( $a['id'] ) );
+		}
+		if ( 'wp_create_custom_content' === $n ) {
+			return self::create_custom( $a );
+		}
+		if ( 'wp_update_custom_content' === $n ) {
+			return self::update_custom( $a );
+		}
 		if ( 'wp_list_native_content_types' === $n ) {
 			return self::native_content_types();
 		}
