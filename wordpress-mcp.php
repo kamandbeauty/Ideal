@@ -119,6 +119,13 @@ final class WordPress_MCP_Bridge {
 
 	const PROTOCOLS            = array( '2025-11-25', '2025-06-18', '2025-03-26' );
 	private const INSTRUCTIONS = 'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. If Rank Math is the sole active SEO provider instead of Yoast, use rank_math_status, rank_math_get_seo and rank_math_apply_seo for supported ordinary metadata, followed by public output audit. Do not write to two SEO providers or invent business facts or change site-wide settings without explicit authorization. For relevant internal linking work, consult the internal-linking-smart skill, inspect the current rules and preview candidates; never enable or replace site-wide rules without administrator approval. For write tools send a unique idempotency_key (UTC YYYYMMDD followed by a hyphen and 32 lowercase random hexadecimal characters), and reuse exactly the same key and arguments after an uncertain network response; never invent a new key to retry an uncertain effect. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.';
+	// Request-scoped identity for resumable file sessions, never a raw token.
+	private static $media_principal = null;
+
+	public static function media_principal() {
+		return self::$media_principal;
+	}
+
 	private static $delegation = null;
 	public static function delegation() {
 		return self::$delegation;}
@@ -241,9 +248,11 @@ final class WordPress_MCP_Bridge {
 				}
 				$prior = get_current_user_id();
 				$old   = self::$delegation;
+				$old_media_principal = self::$media_principal;
 				try {
 					wp_set_current_user( $identity['uid'] );
 					self::$delegation = WP_MCP_OAuth::job_authority( $identity, $name );
+					self::$media_principal = hash_hmac( 'sha256', wp_json_encode( array( 'oauth', $identity['uid'], $identity['client_id'], $identity['family'] ) ), wp_salt( 'auth' ) . '|wp-mcp-media-principal-v1' );
 					$response         = self::call_tool( $id, $params );
 					$body = $response->get_data();
 					WP_MCP_Audit_Log::append_client( $identity['client_id'], $response->get_status() < 400 && isset( $body['result'] ) && empty( $body['result']['isError'] ) );
@@ -251,6 +260,7 @@ final class WordPress_MCP_Bridge {
 					return $response;
 				} finally {
 					self::$delegation = $old;
+					self::$media_principal = $old_media_principal;
 					wp_set_current_user( $prior );}
 			}
 			$error = $identity ? 'insufficient_scope' : 'invalid_token';
@@ -269,9 +279,15 @@ final class WordPress_MCP_Bridge {
 			if ( is_wp_error( $admit ) ) {
 				return $admit;
 			}
-			$response = self::call_tool( $id, $params );
-			$response->header( 'Cache-Control', 'no-store' );
-			return $response;
+			$old_media_principal = self::$media_principal;
+			try {
+				self::$media_principal = hash_hmac( 'sha256', 'wp-account:' . get_current_user_id(), wp_salt( 'auth' ) . '|wp-mcp-media-principal-v1' );
+				$response = self::call_tool( $id, $params );
+				$response->header( 'Cache-Control', 'no-store' );
+				return $response;
+			} finally {
+				self::$media_principal = $old_media_principal;
+			}
 		} else {
 			$error = 'invalid_token';
 		}
@@ -825,7 +841,14 @@ final class WordPress_MCP_Bridge {
 			if ( $write ) {
 				$request_key = $args['idempotency_key'] ?? null;
 				unset( $args['idempotency_key'] );
-				$ticket = WP_MCP_Receipt::begin( $name, $args, $request_key );
+				$receipt_args = $args;
+				if ( in_array( $name, array( 'wp_start_media_upload', 'wp_append_media_chunk', 'wp_finish_media_upload', 'wp_cancel_media_upload' ), true ) ) {
+					if ( ! is_string( self::$media_principal ) ) {
+						throw new Exception( 'Authenticated media session required.' );
+					}
+					$receipt_args['_media_principal'] = self::$media_principal;
+				}
+				$ticket = WP_MCP_Receipt::begin( $name, $receipt_args, $request_key );
 				if ( $ticket && ! $ticket['new'] ) {
 					$data = WP_MCP_Receipt::replay( $ticket );
 					return self::rpc_result(
