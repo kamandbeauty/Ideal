@@ -362,7 +362,6 @@ class TacticalRoute:
 	## A single operations chart, with six checkpoints per row and a continuous serpentine route.
 	var cleared: int = 0
 	var selected: int = 0
-	var points: PackedVector2Array = PackedVector2Array()
 
 	func _init() -> void:
 		mouse_filter = Control.MOUSE_FILTER_IGNORE

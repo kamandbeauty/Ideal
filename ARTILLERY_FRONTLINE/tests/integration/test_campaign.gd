@@ -177,6 +177,10 @@ func run(t: TestContext) -> void:
 	t.check(onward != null and onward.size.y >= UITheme.TOUCH - 0.5, "NEXT STAGE is offered, a full touch target high")
 	t.check(_button(menus, Loc.t("restart")) != null and _button(menus, Loc.t("main_menu")) != null, "beside AGAIN and MAIN MENU")
 	onward.pressed.emit()
+	await t.frames(5)
+	t.check(game.mode == game.Mode.MENU and menus.screen == "campaign" and game.stage == 1, "victory advances the selected checkpoint on the tactical map")
+	t.check(menus.tactical_route != null and menus.tactical_route.cleared == 1 and menus.tactical_route.selected == 1, "the route reflects the secured stage and new objective")
+	_begin(menus)
 	await t.frames(4)
 	level = game.level
 	t.check(game.mode == game.Mode.PLAYING and game.stage == 1 and level.stage == 1, "it starts the second stage")
@@ -249,6 +253,9 @@ func run(t: TestContext) -> void:
 	await t.frames(2)
 	t.equal(int(Profile.data.stats.stages_cleared), 2, "winning the second stage opens the third")
 	_button(menus, Loc.t("next_stage")).pressed.emit()
+	await t.frames(5)
+	t.check(menus.screen == "campaign", "next mission opens the tactical route")
+	_begin(menus)
 	await t.frames(4)
 	level = game.level
 	var last: WaveSet = Campaign.waves(2)
@@ -263,6 +270,9 @@ func run(t: TestContext) -> void:
 	await t.frames(2)
 	t.check(menus.result_victory and menus.result_onward and game.won_onward, "winning the city leads to the hospital")
 	_button(menus, Loc.t("next_stage")).pressed.emit()
+	await t.frames(5)
+	t.check(menus.screen == "campaign", "next mission opens the tactical route")
+	_begin(menus)
 	await t.frames(4)
 	level = game.level
 	last = Campaign.waves(3)
@@ -281,6 +291,9 @@ func run(t: TestContext) -> void:
 	for index: int in range(4, stages):
 		t.check(menus.result_onward, "a later stage follows")
 		_button(menus, Loc.t("next_stage")).pressed.emit()
+		await t.frames(5)
+		t.check(menus.screen == "campaign" and menus.tactical_route.selected == index, "the next checkpoint is selected on the same route")
+		_begin(menus)
 		await t.frames(4)
 		level = game.level
 		last = Campaign.waves(index)

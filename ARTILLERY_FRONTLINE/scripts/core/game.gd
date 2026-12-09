@@ -150,10 +150,10 @@ func select_stage(index: int) -> bool:
 	return true
 
 
-## From the result screen of a stage that was won: straight on to the next one.
+## After a victory, return to the operations route at the next checkpoint.
 func next_stage() -> void:
-	if select_stage(stage + 1):
-		start_match()
+	if mode == Mode.RESULT and won_onward and not transitioning:
+		to_menu(true)
 
 
 ## Puts another gun on the mount. It is the player's for every match from now on, and the armory,
@@ -232,7 +232,7 @@ func resume() -> void:
 	hud.set_active(true)
 
 
-func to_menu() -> void:
+func to_menu(show_route: bool = false) -> void:
 	if transitioning:
 		return
 	if won_onward:
@@ -251,7 +251,10 @@ func to_menu() -> void:
 	transitioning = false
 	if ok:
 		_set_menu_world_idle()
-	menus.show_main()
+	if show_route and ok:
+		menus.show_campaign()
+	else:
+		menus.show_main()
 
 
 ## The approved menus have opaque backgrounds and a separate weapon preview.
