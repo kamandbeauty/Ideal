@@ -1,5 +1,5 @@
 <?php
-if (!defined('ABSPATH')) { exit;
+if ( ! defined('ABSPATH')) { exit;
 }
 
 /**
@@ -7,33 +7,35 @@ if (!defined('ABSPATH')) { exit;
  * Preconfigured client, rotating refresh tokens, HTTPS root-domain WP install.
  */
 final class WP_MCP_OAuth {
-    const READ = 'wp:read';
-    const WRITE = 'wp:write';
-    const CHATGPT_CLIENT = 'https://chatgpt.com/oauth/client.json';
-    const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
+	const READ = 'wp:read';
+	const WRITE = 'wp:write';
+	const CHATGPT_CLIENT = 'https://chatgpt.com/oauth/client.json';
+	const CHATGPT_REDIRECT = 'https://chatgpt.com/connector_platform_oauth_redirect';
 
-    public static function boot() {
-        add_action('rest_api_init', array(__CLASS__, 'routes'));
-        add_action('template_redirect', array(__CLASS__, 'discovery'), 0);
-        add_action('admin_post_wp_mcp_authorize', array(__CLASS__, 'authorize'));
-        add_action('admin_post_nopriv_wp_mcp_authorize', array(__CLASS__, 'authorize'));
-        add_action('admin_init', array(__CLASS__, 'install'));
-        add_action('admin_menu', array(__CLASS__, 'menu'));
-        add_action('admin_post_wp_mcp_revoke', array(__CLASS__, 'revoke'));
-        add_action('admin_post_wp_mcp_connection_settings',array(__CLASS__,'connection_settings'));
-        add_action('admin_post_wp_mcp_revoke_family',array(__CLASS__,'revoke_one'));
-        add_action('wp_mcp_oauth_cleanup', array(__CLASS__, 'cleanup'));
-    }
-    private static function table() { global $wpdb; return $wpdb->prefix . 'mcp_oauth_grants'; }
-    public static function install() {
-        if (!wp_next_scheduled('wp_mcp_oauth_cleanup')) { wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'wp_mcp_oauth_cleanup');
-        }
-        if (get_option('wp_mcp_oauth_db_version') === '1') { return;
-        }
-        global $wpdb;
-        require_once ABSPATH . 'wp-admin/includes/upgrade.php';
-        $table = self::table(); $collate = $wpdb->get_charset_collate();
-        dbDelta("CREATE TABLE $table (
+	public static function boot() {
+		add_action('rest_api_init', array(__CLASS__, 'routes'));
+		add_action('template_redirect', array(__CLASS__, 'discovery'), 0);
+		add_action('admin_post_wp_mcp_authorize', array(__CLASS__, 'authorize'));
+		add_action('admin_post_nopriv_wp_mcp_authorize', array(__CLASS__, 'authorize'));
+		add_action('admin_init', array(__CLASS__, 'install'));
+		add_action('admin_menu', array(__CLASS__, 'menu'));
+		add_action('admin_post_wp_mcp_revoke', array(__CLASS__, 'revoke'));
+		add_action('admin_post_wp_mcp_connection_settings',array(__CLASS__,'connection_settings'));
+		add_action('admin_post_wp_mcp_revoke_family',array(__CLASS__,'revoke_one'));
+		add_action('wp_mcp_oauth_cleanup', array(__CLASS__, 'cleanup'));
+	}
+	private static function table() { global $wpdb;
+return $wpdb->prefix . 'mcp_oauth_grants'; }
+	public static function install() {
+		if ( ! wp_next_scheduled('wp_mcp_oauth_cleanup')) { wp_schedule_event(time() + HOUR_IN_SECONDS, 'daily', 'wp_mcp_oauth_cleanup');
+		}
+		if (get_option('wp_mcp_oauth_db_version') === '1') { return;
+		}
+		global $wpdb;
+		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+		$table = self::table();
+$collate = $wpdb->get_charset_collate();
+		dbDelta("CREATE TABLE $table (
             token_hash char(64) NOT NULL,
             kind varchar(12) NOT NULL,
             user_id bigint unsigned NOT NULL,
@@ -43,432 +45,466 @@ final class WP_MCP_OAuth {
             KEY expires (expires),
             KEY user_id (user_id)
         ) $collate;");
-        if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table) {
-            update_option('wp_mcp_oauth_db_version', '1', false);
-        }
-    }
-    public static function cleanup() {
-        global $wpdb;
-        $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE expires <= %d', time()));
-    }
-    public static function deactivate() { wp_clear_scheduled_hook('wp_mcp_oauth_cleanup'); }
+		if ($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s', $wpdb->esc_like($table))) === $table) {
+			update_option('wp_mcp_oauth_db_version', '1', false);
+		}
+	}
+	public static function cleanup() {
+		global $wpdb;
+		$wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE expires <= %d', time()));
+	}
+	public static function deactivate() { wp_clear_scheduled_hook('wp_mcp_oauth_cleanup'); }
     /** Database-backed, fixed-window counters. Only trusted REMOTE_ADDR is used.
      * Fixed hashed buckets bound storage; collisions may conservatively throttle.
      */
     public static function throttle($kind,$identity,$limit,$window=60){
-        global $wpdb;
-        if(!in_array($kind,array('mcp','mcp_global','mcp_user','token','register','consent','image','stepup','stepup_enroll'),true)) { return false;
-        }
-        $window=max(60,min(3600,(int)$window));$epoch=(int)floor(time()/$window);
-        $bucket=hexdec(substr(hash_hmac('sha256',(string)$identity,wp_salt('auth')),0,3))%256;
-        $key='wp_mcp_rate_'.$kind.'_'.$bucket;
-        $prefix=$epoch.':';
-        // All counters live in the non-autoloaded options table. Atomic increment
-        // under the unique option_name index; no proxy headers are trusted.
-        $sql=$wpdb->prepare("INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no') ON DUPLICATE KEY UPDATE option_value=IF(SUBSTRING_INDEX(option_value,':',1)=%s,CONCAT(%s,LEAST(100000,CAST(SUBSTRING_INDEX(option_value,':',-1) AS UNSIGNED)+1)),%s)",$key,$prefix.'1',(string)$epoch,$prefix,$prefix.'1');
-        if($wpdb->query($sql)===false) { return false;
-        }
-        $value=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
-        return is_string($value)&&strpos($value,$prefix)===0&&(int)substr($value,strlen($prefix))<=$limit;
-    }
-    public static function remote_address(){return isset($_SERVER['REMOTE_ADDR'])&&filter_var($_SERVER['REMOTE_ADDR'],FILTER_VALIDATE_IP)?$_SERVER['REMOTE_ADDR']:'unknown';}
-    private static function chatgpt_mode(){
-        return !defined('WP_MCP_OAUTH_CLIENT_ID')&&!defined('WP_MCP_OAUTH_REDIRECT_URI')&&get_option('wp_mcp_chatgpt_cimd','no')==='yes';
-    }
-    private static function cfg() {
-        if(self::chatgpt_mode()) { return array('client_id'=>self::CHATGPT_CLIENT,'redirect_uri'=>self::CHATGPT_REDIRECT);
-        }
-        return array(
-            'client_id' => defined('WP_MCP_OAUTH_CLIENT_ID') ? (string) WP_MCP_OAUTH_CLIENT_ID : '',
-            'redirect_uri' => defined('WP_MCP_OAUTH_REDIRECT_URI') ? (string) WP_MCP_OAUTH_REDIRECT_URI : '',
-        );
-    }
+		global $wpdb;
+		if( ! in_array($kind,array('mcp','mcp_global','mcp_user','token','register','consent','image','stepup','stepup_enroll'),true)) { return false;
+		}
+		$window = max(60,min(3600,(int)$window));
+$epoch = (int)floor(time() / $window);
+		$bucket = hexdec(substr(hash_hmac('sha256',(string)$identity,wp_salt('auth')),0,3)) % 256;
+		$key = 'wp_mcp_rate_'.$kind.'_'.$bucket;
+		$prefix = $epoch.':';
+		// All counters live in the non-autoloaded options table. Atomic increment
+		// under the unique option_name index; no proxy headers are trusted.
+		$sql = $wpdb->prepare("INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no') ON DUPLICATE KEY UPDATE option_value=IF(SUBSTRING_INDEX(option_value,':',1)=%s,CONCAT(%s,LEAST(100000,CAST(SUBSTRING_INDEX(option_value,':',-1) AS UNSIGNED)+1)),%s)",$key,$prefix.'1',(string)$epoch,$prefix,$prefix.'1');
+		if($wpdb->query($sql) === false) { return false;
+		}
+		$value = $wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
+		return is_string($value) && strpos($value,$prefix) === 0 && (int)substr($value,strlen($prefix)) <= $limit;
+	}
+	public static function remote_address(){return isset($_SERVER['REMOTE_ADDR']) && filter_var($_SERVER['REMOTE_ADDR'],FILTER_VALIDATE_IP) ? $_SERVER['REMOTE_ADDR'] : 'unknown';}
+	private static function chatgpt_mode(){
+		return ! defined('WP_MCP_OAUTH_CLIENT_ID') && ! defined('WP_MCP_OAUTH_REDIRECT_URI') && get_option('wp_mcp_chatgpt_cimd','no') === 'yes';
+	}
+	private static function cfg() {
+		if(self::chatgpt_mode()) { return array('client_id' => self::CHATGPT_CLIENT,'redirect_uri' => self::CHATGPT_REDIRECT);
+		}
+		return array(
+			'client_id' => defined('WP_MCP_OAUTH_CLIENT_ID') ? (string) WP_MCP_OAUTH_CLIENT_ID : '',
+			'redirect_uri' => defined('WP_MCP_OAUTH_REDIRECT_URI') ? (string) WP_MCP_OAUTH_REDIRECT_URI : '',
+		);
+	}
     /** Restricted CIMD support: never fetch a caller-supplied URL.
      * Public-client PKCE only; the fixed HTTPS origin is administrator opt-in.
      */
     public static function valid_chatgpt_metadata($doc){
-        if(!is_array($doc)||($doc['client_id']??null)!==self::CHATGPT_CLIENT||!is_array($doc['redirect_uris']??null)||!in_array(self::CHATGPT_REDIRECT,$doc['redirect_uris'],true)) { return false;
-        }
-        $methods=$doc['token_endpoint_auth_methods_supported']??array($doc['token_endpoint_auth_method']??'client_secret_basic');
-        return is_array($methods)&&in_array('none',$methods,true);
-    }
-    private static function client_metadata_ready(){
-        if(!self::chatgpt_mode()) { return true;
-        }
-        if(get_transient('wp_mcp_chatgpt_metadata_ok')==='yes') { return true;
-        }
-        $r=wp_safe_remote_get(self::CHATGPT_CLIENT,array('timeout'=>8,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>32768,'headers'=>array('Accept'=>'application/json')));
-        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==200) { return false;
-        }
-        $doc=json_decode(wp_remote_retrieve_body($r),true,16);
-        if(!self::valid_chatgpt_metadata($doc)) { return false;
-        }
-        set_transient('wp_mcp_chatgpt_metadata_ok','yes',300);return true;
-    }
-    public static function issuer() { return untrailingslashit(home_url('/')); }
-    public static function resource() { return rest_url('wp-mcp/v1/mcp'); }
-    public static function metadata_url() { return rest_url('wp-mcp/v1/oauth-resource'); }
-    public static function enabled() {
-        $c = self::cfg(); $parts = wp_parse_url($c['redirect_uri']);
-        return $c['client_id'] !== '' && strlen($c['client_id']) <= 256
-            && is_array($parts) && isset($parts['scheme'], $parts['host']) && $parts['scheme'] === 'https'
-            && !isset($parts['fragment']) && !isset($parts['user']) && !isset($parts['pass'])
-            && wp_parse_url(self::issuer(), PHP_URL_SCHEME) === 'https'
-            && in_array(wp_parse_url(self::issuer(), PHP_URL_PATH), array(null, '', '/'), true)
-            && wp_parse_url(self::resource(), PHP_URL_SCHEME) === 'https'
-            && strpos(self::resource(), '?') === false
-            && get_option('wp_mcp_oauth_db_version') === '1';
-    }
-    public static function granular(){return defined('WP_MCP_GRANULAR_OAUTH')&&WP_MCP_GRANULAR_OAUTH===true;}
-    public static function tool_scope($name,$read_only){
-        return self::granular()?'wp:tool:'.$name:($read_only?self::READ:self::WRITE);
-    }
-    public static function supported_scopes(){
-        if(!self::granular()) { return array(self::READ,self::WRITE);
-        }
-        $scopes=array();
-        foreach(WordPress_MCP_Bridge::registered_tools() as $tool) { $scopes[]=self::tool_scope($tool['name'],$tool['annotations']['readOnlyHint']);
-        }
-        sort($scopes,SORT_STRING);
-        return array_values(array_unique($scopes));
-    }
-    private static function binding() {
-        $parts=array(self::cfg(),self::issuer(),self::resource());
-        // Preserve existing grants in legacy mode; strict mode never inherits
-        // a broad token or previously queued broad authority.
-        if(self::granular()) { $parts[]='exact-tool-scopes-v1';
-        }
-        if(defined('WP_MCP_OAUTH_POLICY_EPOCH')) { $parts[]=(string)WP_MCP_OAUTH_POLICY_EPOCH;
-        }
-        return hash('sha256',wp_json_encode($parts));
-    }
-    public static function routes() {
-        register_rest_route('wp-mcp/v1','/oauth-resource',array('methods'=>'GET','permission_callback'=>'__return_true','callback'=>array(__CLASS__,'resource_metadata')));
-        register_rest_route('wp-mcp/v1','/oauth-token',array('methods'=>'POST','permission_callback'=>'__return_true','callback'=>array(__CLASS__,'token')));
-    }
-    public static function resource_metadata() {
-        if (!self::enabled() || !is_ssl()) { return new WP_REST_Response(null, 404);
-        }
-        return new WP_REST_Response(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>self::supported_scopes(),'bearer_methods_supported'=>array('header')));
-    }
-    public static function discovery() {
-        $path = wp_parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
-        $resource_path = wp_parse_url(self::resource(), PHP_URL_PATH);
-        $protected_paths = array('/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource'.$resource_path);
-        if (in_array($path,$protected_paths,true)) {
-            if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
-            if (($_SERVER['REQUEST_METHOD']??'') !== 'GET') { status_header(405); exit; }
-            wp_send_json(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>self::supported_scopes(),'bearer_methods_supported'=>array('header')));
-        }
-        if ($path !== '/.well-known/oauth-authorization-server') { return;
-        }
-        if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
-        if (($_SERVER['REQUEST_METHOD']??'') !== 'GET') { status_header(405); exit; }
-        wp_send_json(array(
-            'issuer'=>self::issuer(),
-            'authorization_endpoint'=>admin_url('admin-post.php?action=wp_mcp_authorize','https'),
-            'token_endpoint'=>rest_url('wp-mcp/v1/oauth-token'),
-            'response_types_supported'=>array('code'),
-            'grant_types_supported'=>array('authorization_code','refresh_token'),
-            'code_challenge_methods_supported'=>array('S256'),
-            'token_endpoint_auth_methods_supported'=>array('none'),
-            'scopes_supported'=>self::supported_scopes(),
-            'authorization_response_iss_parameter_supported'=>true,
-            'client_id_metadata_document_supported'=>self::chatgpt_mode(),
-        ));
-    }
-    private static function scopes($value) {
-        if (!is_string($value) || strlen($value) > 8192) { return false;
-        }
-        $scopes = array_values(array_unique(preg_split('/ +/', trim($value), -1, PREG_SPLIT_NO_EMPTY)));
-        if (!$scopes || count($scopes)>250 || array_diff($scopes, self::supported_scopes())) { return false;
-        }
-        sort($scopes); return $scopes;
-    }
-    private static function str($input, $key) {
-        return isset($input[$key]) && is_string($input[$key]) ? $input[$key] : '';
-    }
-    private static function random() { return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='); }
-    private static function store($kind, $uid, $payload, $ttl) {
-        global $wpdb; $value = self::random();
-        $payload['binding'] = self::binding();
-        $ok = $wpdb->insert(self::table(), array('token_hash'=>hash('sha256',$value),'kind'=>$kind,'user_id'=>$uid,'expires'=>time()+$ttl,'payload'=>wp_json_encode($payload)));
-        return $ok === 1 ? $value : false;
-    }
-    private static function lookup($kind, $value) {
-        if (!is_string($value) || !preg_match('/^[A-Za-z0-9_-]{43}$/D', $value)) { return false;
-        }
-        global $wpdb;
-        $hash = hash('sha256',$value);
-        $row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',$hash,$kind,time()), ARRAY_A);
-        if (!$row) { return false;
-        }
-        $data = json_decode($row['payload'],true);
-        if (!is_array($data) || !isset($data['binding']) || !hash_equals(self::binding(),$data['binding'])) { return false;
-        }
-        $data['uid'] = (int)$row['user_id'];
-        if (!get_user_by('id',$data['uid']) || !user_can($data['uid'],'read')) { return false;
-        }
-        return $data;
-    }
-    private static function consume($value,$kind='code') {
-        global $wpdb;
-        return $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',hash('sha256',$value),$kind,time())) === 1;
-    }
-    private static function family_active($d){
-        if(!is_array($d)||empty($d['family'])||!is_string($d['family'])) { return false;
-        }
-        $f=self::lookup('family',$d['family']);
-        return $f && $f['uid']===$d['uid'] && ($f['family_exp']??0)>time() && (!isset($f['scopes'])||!array_diff($d['scopes']??array(),$f['scopes']));
-    }
-    private static function revoke_family($d){
-        if(!is_array($d)||empty($d['family'])||!is_string($d['family'])) { return;
-        }
-        global $wpdb;
-        $wpdb->delete(self::table(),array('token_hash'=>hash('sha256',$d['family']),'kind'=>'family'));
-    }
-    private static function rotate($value){
-        global $wpdb;
-        return $wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET kind = %s WHERE token_hash = %s AND kind = %s AND expires > %d','spent',hash('sha256',$value),'refresh',time()))===1;
-    }
-    public static function authorize() {
-        nocache_headers();
-        header('Referrer-Policy: no-referrer');
-        header('X-Frame-Options: DENY');
-        if (!self::enabled() || !is_ssl()) { wp_die('OAuth unavailable.', '', array('response'=>503));
-        }
-        $method=$_SERVER['REQUEST_METHOD']??'';
-        $post = $method === 'POST';
-        if (!$post && $method !== 'GET') { wp_die('Method not allowed.', '', array('response'=>405));
-        }
-        if(!self::throttle('consent',self::remote_address(),60)) { wp_die('Too many requests. Try again later.', '', array('response'=>429));
-        }
-        $input = wp_unslash($post ? $_POST : $_GET); $c = self::cfg();
-        $p = array();
-        foreach (array('client_id','redirect_uri','response_type','state','scope','resource','code_challenge','code_challenge_method') as $key) { $p[$key] = self::str($input,$key);
-        }
-        if (!hash_equals($c['client_id'],$p['client_id']) || !hash_equals($c['redirect_uri'],$p['redirect_uri'])) { wp_die('Invalid OAuth client or redirect.', '', array('response'=>400));
-        }
-        if(!self::client_metadata_ready()) { wp_die('Client metadata verification unavailable.', '', array('response'=>503));
-        }
-        $scopes = self::scopes($p['scope']);
-        if ($p['response_type'] !== 'code' || $p['resource'] !== self::resource() || !$scopes || $p['code_challenge_method'] !== 'S256' || !preg_match('/^[A-Za-z0-9_-]{43}$/D',$p['code_challenge']) || $p['state'] === '' || strlen($p['state']) > 1024) { wp_die('Invalid OAuth authorization request.', '', array('response'=>400));
-        }
-        $self_url = add_query_arg(array_map('rawurlencode',$p),admin_url('admin-post.php?action=wp_mcp_authorize','https'));
-        if (!is_user_logged_in()) {
-            if ($post) { wp_die('Sign in again.', '', array('response'=>401));
-            }
-            wp_safe_redirect(wp_login_url($self_url)); exit;
-        }
-        if (!current_user_can('read')) { wp_die('Access denied.', '', array('response'=>403));
-        }
-        $nonce_action = 'wp_mcp_consent_' . hash('sha256',wp_json_encode($p));
-        if ($post) {
-            check_admin_referer($nonce_action);
-            $result = array('state'=>$p['state'],'iss'=>self::issuer());
-            if (self::str($input,'decision') !== 'allow') {
-                $result['error'] = 'access_denied';
-            } else {
-                $code = self::store('code',get_current_user_id(),array('challenge'=>$p['code_challenge'],'scopes'=>$scopes,'resource'=>$p['resource'],'client_id'=>$p['client_id'],'redirect_uri'=>$p['redirect_uri']),300);
-                if (!$code) { wp_die('Unable to issue code.', '', array('response'=>503));
-                }
-                $result['code'] = $code;
-            }
-            // Redirect only to the exact administrator-configured HTTPS callback.
-            wp_redirect(add_query_arg(array_map('rawurlencode',$result),$c['redirect_uri']),303); exit;
-        }
-        echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>اتصال وردپرس</title><body><main style="max-width:560px;margin:60px auto;padding:24px;font-family:sans-serif">';
-        echo '<h1>اتصال به وردپرس</h1><p>سایت: '.esc_html(get_bloginfo('name')).'</p><p>حساب: '.esc_html(wp_get_current_user()->display_name).'</p>';
-        echo '<p>درخواست دسترسی: '.esc_html(implode('، ',$scopes)).'</p><p>دسترسی نوشتن امکان تغییر محتوای سایت یا محصولات را در حدود مجوزهای این حساب فراهم می‌کند.</p><p>برنامه: '.esc_html($p['client_id']).'</p>';
-        echo '<form method="post" action="'.esc_url(admin_url('admin-post.php?action=wp_mcp_authorize','https')).'">';
-        foreach ($p as $k=>$v) { echo '<input type="hidden" name="'.esc_attr($k).'" value="'.esc_attr($v).'">';
-        }
-        wp_nonce_field($nonce_action);
-        echo '<button name="decision" value="allow">تأیید اتصال</button> <button name="decision" value="deny">رد درخواست</button></form></main></body></html>'; exit;
-    }
-    private static function response($body,$status=200) { return new WP_REST_Response($body,$status,array('Cache-Control'=>'no-store','Pragma'=>'no-cache')); }
-    public static function token(WP_REST_Request $r) {
-        if (WP_MCP_Security_Policy::stopped() || !self::enabled() || !is_ssl()) { return self::response(array('error'=>'temporarily_unavailable'),503);
-        }
-        if(strlen($r->get_body())>16384) { return self::response(array('error'=>'invalid_request'),400);
-        }
-        if(!self::throttle('token',self::remote_address(),60)) { return new WP_REST_Response(array('error'=>'temporarily_unavailable'),429,array('Retry-After'=>'60','Cache-Control'=>'no-store'));
-        }
-        $p = $r->get_body_params(); $c = self::cfg();
-        $grant=self::str($p,'grant_type');
-        if (!in_array($grant,array('authorization_code','refresh_token'),true)) { return self::response(array('error'=>'unsupported_grant_type'),400);
-        }
-        if (!hash_equals($c['client_id'],self::str($p,'client_id'))||isset($p['client_secret'])||isset($p['client_assertion'])) { return self::response(array('error'=>'invalid_client'),401);
-        }
-        if(!self::client_metadata_ready()) { return self::response(array('error'=>'temporarily_unavailable'),503);
-        }
-        if($grant==='refresh_token'){
-            $refresh=self::str($p,'refresh_token');$d=self::lookup('refresh',$refresh);
-            if(!$d){
-                $spent=self::lookup('spent',$refresh);
-                if($spent) { self::revoke_family($spent);
-                }
-                return self::response(array('error'=>'invalid_grant'),400);
-            }
-            if($d['client_id']!==$c['client_id']||($d['family_exp']??0)<=time()||!self::family_active($d)) { return self::response(array('error'=>'invalid_grant'),400);
-            }
-            $resource=self::str($p,'resource');if($resource!==''&&$resource!==$d['resource']) { return self::response(array('error'=>'invalid_target'),400);
-            }
-            $requested=self::str($p,'scope');
-            if($requested!==''){$scopes=self::scopes($requested);if(!$scopes||array_diff($scopes,$d['scopes'])) { return self::response(array('error'=>'invalid_scope'),400);
-            }$d['scopes']=$scopes;}
-            if(!self::rotate($refresh)){
-                $spent=self::lookup('spent',$refresh);
-                if($spent) { self::revoke_family($spent);
-                }
-                return self::response(array('error'=>'invalid_grant'),400);
-            }
-            // Persist scope reduction on the family so previous access tokens
-            // and queued writes cannot retain permissions removed on refresh.
-            $family=self::lookup('family',$d['family']);
-            if(!$family) { return self::response(array('error'=>'invalid_grant'),400);
-            }
-            if(isset($family['scopes'])&&array_diff($d['scopes'],$family['scopes'])) { return self::response(array('error'=>'invalid_scope'),400);
-            }
-            if($requested!==''&&($family['scopes']??null)!==$d['scopes']){
-                global $wpdb;unset($family['uid']);$family['scopes']=$d['scopes'];
-                if($wpdb->update(self::table(),array('payload'=>wp_json_encode($family)),array('token_hash'=>hash('sha256',$d['family']),'kind'=>'family'))!==1){self::revoke_family($d);return self::response(array('error'=>'server_error'),500);}
-            }
-            return self::issue_tokens($d);
-        }
-        $code = self::str($p,'code'); $v = self::str($p,'code_verifier');
-        $d = self::lookup('code',$code);
-        if (!$d || !preg_match('/^[A-Za-z0-9._~-]{43,128}$/D',$v)
-            || $d['client_id'] !== $c['client_id'] || $d['redirect_uri'] !== self::str($p,'redirect_uri')
-            || $d['resource'] !== self::str($p,'resource')
-            || !hash_equals($d['challenge'],rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='))) { return self::response(array('error'=>'invalid_grant'),400);
-        }
-        if (!self::consume($code)) { return self::response(array('error'=>'invalid_grant'),400);
-        }
-        $d['family_exp']=time()+7*DAY_IN_SECONDS;
-        $d['family']=self::store('family',$d['uid'],array('family_exp'=>$d['family_exp'],'client_id'=>$d['client_id'],'scopes'=>$d['scopes'],'created'=>time()),7*DAY_IN_SECONDS);
-        if(!$d['family']) { return self::response(array('error'=>'server_error'),500);
-        }
-        return self::issue_tokens($d);
-    }
-    private static function issue_tokens($d){
-        $ttl=min(3600,$d['family_exp']-time());
-        if($ttl<1||!self::family_active($d)||!self::scopes(implode(' ',$d['scopes']??array()))) { return self::response(array('error'=>'invalid_grant'),400);
-        }
-        $payload=array('scopes'=>$d['scopes'],'resource'=>$d['resource'],'client_id'=>$d['client_id'],'family_exp'=>$d['family_exp'],'family'=>$d['family']);
-        $token=self::store('access',$d['uid'],$payload,$ttl);
-        if(!$token) { return self::response(array('error'=>'server_error'),500);
-        }
-        $refresh=self::store('refresh',$d['uid'],$payload,$d['family_exp']-time());
-        if(!$refresh){global $wpdb;$wpdb->delete(self::table(),array('token_hash'=>hash('sha256',$token)));return self::response(array('error'=>'server_error'),500);}
-        return self::response(array('access_token'=>$token,'refresh_token'=>$refresh,'token_type'=>'Bearer','expires_in'=>$ttl,'scope'=>implode(' ',$d['scopes'])));
-    }
-    public static function identity($header) {
-        if (WP_MCP_Security_Policy::stopped() || !self::enabled() || !is_ssl() || !preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) { return false;
-        }
-        $d = self::lookup('access',$m[1]);
-        return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
-    }
-    /** Persist only a one-way family identifier, never the bearer or refresh token. */
-    public static function job_authority($d,$tool=null){
-        if(self::granular()&&!in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true)) { return null;
-        }
-        $scope=self::granular()?self::tool_scope($tool,false):self::WRITE;
-        if(!self::family_active($d)||!in_array($scope,$d['scopes'],true)) { return null;
-        }
-        return array('family_hash'=>hash('sha256',$d['family']),'binding'=>self::binding(),'uid'=>(int)$d['uid'],'expires'=>(int)$d['family_exp'],'scope'=>$scope);
-    }
-    public static function job_active($a,$uid,$tool=null){
-        if(self::granular()&&!in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true)) { return false;
-        }
-        $scope=self::granular()?self::tool_scope($tool,false):self::WRITE;
-        if(self::granular()&&($a['scope']??null)!==$scope) { return false;
-        }
-        if(WP_MCP_Security_Policy::stopped()||!self::enabled()||!is_array($a)||($a['uid']??0)!==(int)$uid||($a['expires']??0)<=time()||!is_string($a['binding']??null)||!hash_equals(self::binding(),$a['binding'])||!preg_match('/^[a-f0-9]{64}$/D',$a['family_hash']??'')) { return false;
-        }
-        global $wpdb;
-        $row=$wpdb->get_row($wpdb->prepare('SELECT user_id,payload FROM '.self::table().' WHERE token_hash=%s AND kind=%s AND expires>%d',$a['family_hash'],'family',time()),ARRAY_A);
-        if(!$row||(int)$row['user_id']!==(int)$uid||!user_can($uid,'read')) { return false;
-        }
-        $p=json_decode($row['payload'],true);
-        return is_array($p)&&hash_equals(self::binding(),$p['binding']??'')&&($p['family_exp']??0)>time()&&isset($p['scopes'])&&in_array($scope,$p['scopes'],true);
-    }
-    public static function challenge($scope,$error='invalid_token') {
-        return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';
-    }
-    public static function menu() { add_options_page('WordPress MCP','WordPress MCP','manage_options','wp-mcp-oauth',array(__CLASS__,'settings')); }
-    public static function settings() {
-        if (!current_user_can('manage_options')) { return;
-        }
-        $enabled = self::enabled();
-        $https = wp_parse_url(self::resource(),PHP_URL_SCHEME) === 'https' && is_ssl();
-        $woo = function_exists('wc_get_product');
-        echo '<div class="wrap" dir="rtl" style="max-width:1100px;margin:24px auto;text-align:right"><h1 style="font-size:28px">مرکز مدیریت WordPress MCP</h1><p>اتصال امن ابزارهای هوش مصنوعی به وردپرس و ووکامرس</p>';
-        echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0">';
-        foreach (array(array('وضعیت OAuth',$enabled?'فعال':'نیازمند تنظیمات'),array('ارتباط HTTPS',$https?'فعال':'غیرفعال'),array('ووکامرس',$woo?'در دسترس':'نصب یا فعال نشده'),array('نسخه افزونه',WordPress_MCP_Bridge::VERSION)) as $card) {
-            echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:20px"><p>'.esc_html($card[0]).'</p><h2 style="margin:0">'.esc_html($card[1]).'</h2></div>';
-        }
-        echo '</div><div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>آدرس اتصال</h2><p>آدرس MCP را در تنظیمات برنامه متصل‌شونده وارد کنید.</p><input aria-label="MCP URL" readonly dir="ltr" style="width:100%;font-family:monospace" value="'.esc_attr(self::resource()).'" onclick="this.select()"><p>برای فعال کردن OAuth، مقادیر WP_MCP_OAUTH_CLIENT_ID و WP_MCP_OAUTH_REDIRECT_URI را مطابق مستندات در wp-config.php تنظیم کنید.</p><p>اتصال مستقیم ChatGPT هنوز نیازمند تست عملی است.</p></div>';
-        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال ساده ChatGPT</h2>';
-        if(defined('WP_MCP_OAUTH_CLIENT_ID')||defined('WP_MCP_OAUTH_REDIRECT_URI')) { echo '<p>تنظیمات wp-config.php اولویت دارند. برای استفاده از حالت خودکار ابتدا تنظیمات دستی را بررسی کنید.</p>';
-        } else{
-            echo '<p>حالت محدود CIMD فقط سند رسمی ChatGPT و callback ثابت آن را می‌پذیرد. فعال‌سازی یا غیرفعال‌سازی حالت اتصال، مجوزهای قبلی OAuth را باطل می‌کند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_connection_settings">';
-            wp_nonce_field('wp_mcp_connection_settings');
-            echo '<label><input type="checkbox" name="chatgpt_cimd" value="yes" '.checked(self::chatgpt_mode(),true,false).'> فعال‌سازی اتصال ChatGPT</label>';
-            submit_button('ذخیره تنظیمات اتصال');echo '</form>';
-        }
-        echo '<p dir="ltr">'.esc_html(self::CHATGPT_CLIENT).'</p><p dir="ltr">'.esc_html(self::CHATGPT_REDIRECT).'</p></div>';
-        self::connection_list();
-        global $wpdb;
-        $count = get_option('wp_mcp_oauth_db_version') === '1' ? $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table().' WHERE kind = %s AND expires > %d','access',time())) : null;
-        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null?'نامشخص':$count).'</p><p>توکن دسترسی حداکثر یک ساعت اعتبار دارد. تمدید چرخشی حداکثر تا هفت روز پس از ورود اولیه ممکن است. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
-        wp_nonce_field('wp_mcp_revoke'); submit_button('لغو تمام دسترسی‌های OAuth','delete'); echo '</form></div>';
-        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
-    }
-    public static function connection_settings(){
-        if(!current_user_can('manage_options')) { wp_die('Access denied.','',array('response'=>403));
-        }
-        check_admin_referer('wp_mcp_connection_settings');
-        if(defined('WP_MCP_OAUTH_CLIENT_ID')||defined('WP_MCP_OAUTH_REDIRECT_URI')) { wp_die('Manual configuration takes precedence.');
-        }
-        $mode=isset($_POST['chatgpt_cimd'])&&$_POST['chatgpt_cimd']==='yes'?'yes':'no';
-        if(get_option('wp_mcp_chatgpt_cimd','no')!==$mode){
-            global $wpdb;$wpdb->query('DELETE FROM '.self::table());
-            update_option('wp_mcp_chatgpt_cimd',$mode,false);delete_transient('wp_mcp_chatgpt_metadata_ok');
-        }
-        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));exit;
-    }
-    private static function connection_list(){
-        global $wpdb;
-        if(get_option('wp_mcp_oauth_db_version')!=='1') { return;
-        }
-        $rows=$wpdb->get_results($wpdb->prepare('SELECT token_hash,user_id,expires,payload FROM '.self::table().' WHERE kind=%s AND expires>%d ORDER BY expires DESC LIMIT 100','family',time()),ARRAY_A);
-        echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال‌های فعال (حداکثر ۱۰۰ مورد)</h2><table class="widefat striped"><thead><tr><th>حساب</th><th>کلاینت</th><th>مجوز</th><th>انقضا</th><th>عملیات</th></tr></thead><tbody>';
-        foreach($rows as $row){
-            $p=json_decode($row['payload'],true);
-            if(!is_array($p)||!hash_equals(self::binding(),$p['binding']??'')) { continue;
-            }
-            $u=get_user_by('id',(int)$row['user_id']);
-            echo '<tr><td>'.esc_html($u?$u->display_name:'حساب حذف‌شده').'</td><td dir="ltr">'.esc_html($p['client_id']??'legacy').'</td><td>'.esc_html(implode(', ',$p['scopes']??array())).'</td><td>'.esc_html(wp_date('Y-m-d H:i',(int)$row['expires'])).'</td><td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke_family"><input type="hidden" name="family_hash" value="'.esc_attr($row['token_hash']).'">';
-            wp_nonce_field('wp_mcp_revoke_family_'.$row['token_hash']);echo '<button class="button">لغو اتصال</button></form></td></tr>';
-        }
-        echo '</tbody></table></div>';
-    }
-    public static function revoke_one(){
-        if(!current_user_can('manage_options')) { wp_die('Access denied.','',array('response'=>403));
-        }
-        $hash=isset($_POST['family_hash'])&&is_string($_POST['family_hash'])?wp_unslash($_POST['family_hash']):'';
-        if(!preg_match('/^[a-f0-9]{64}$/D',$hash)) { wp_die('Invalid connection.');
-        }
-        check_admin_referer('wp_mcp_revoke_family_'.$hash);
-        global $wpdb;$wpdb->delete(self::table(),array('token_hash'=>$hash,'kind'=>'family'));
-        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));exit;
-    }
-    public static function revoke() {
-        if (!current_user_can('manage_options')) { wp_die('Access denied.', '', array('response'=>403));
-        }
-        check_admin_referer('wp_mcp_revoke');
-        global $wpdb; $wpdb->query('DELETE FROM '.self::table());
-        wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth')); exit;
-    }
+		if( ! is_array($doc) || ($doc['client_id'] ?? null) !== self::CHATGPT_CLIENT || ! is_array($doc['redirect_uris'] ?? null) || ! in_array(self::CHATGPT_REDIRECT,$doc['redirect_uris'],true)) { return false;
+		}
+		$methods = $doc['token_endpoint_auth_methods_supported'] ?? array($doc['token_endpoint_auth_method'] ?? 'client_secret_basic');
+		return is_array($methods) && in_array('none',$methods,true);
+	}
+	private static function client_metadata_ready(){
+		if( ! self::chatgpt_mode()) { return true;
+		}
+		if(get_transient('wp_mcp_chatgpt_metadata_ok') === 'yes') { return true;
+		}
+		$r = wp_safe_remote_get(self::CHATGPT_CLIENT,array('timeout' => 8,'redirection' => 0,'sslverify' => true,'limit_response_size' => 32768,'headers' => array('Accept' => 'application/json')));
+		if(is_wp_error($r) || wp_remote_retrieve_response_code($r) !== 200) { return false;
+		}
+		$doc = json_decode(wp_remote_retrieve_body($r),true,16);
+		if( ! self::valid_chatgpt_metadata($doc)) { return false;
+		}
+		set_transient('wp_mcp_chatgpt_metadata_ok','yes',300);
+return true;
+	}
+	public static function issuer() { return untrailingslashit(home_url('/')); }
+	public static function resource() { return rest_url('wp-mcp/v1/mcp'); }
+	public static function metadata_url() { return rest_url('wp-mcp/v1/oauth-resource'); }
+	public static function enabled() {
+		$c = self::cfg();
+$parts = wp_parse_url($c['redirect_uri']);
+		return $c['client_id'] !== '' && strlen($c['client_id']) <= 256
+			&& is_array($parts) && isset($parts['scheme'], $parts['host']) && $parts['scheme'] === 'https'
+			&& ! isset($parts['fragment']) && ! isset($parts['user']) && ! isset($parts['pass'])
+			&& wp_parse_url(self::issuer(), PHP_URL_SCHEME) === 'https'
+			&& in_array(wp_parse_url(self::issuer(), PHP_URL_PATH), array(null, '', '/'), true)
+			&& wp_parse_url(self::resource(), PHP_URL_SCHEME) === 'https'
+			&& strpos(self::resource(), '?') === false
+			&& get_option('wp_mcp_oauth_db_version') === '1';
+	}
+	public static function granular(){return defined('WP_MCP_GRANULAR_OAUTH') && WP_MCP_GRANULAR_OAUTH === true;}
+	public static function tool_scope($name,$read_only){
+		return self::granular() ? 'wp:tool:'.$name : ($read_only ? self::READ : self::WRITE);
+	}
+	public static function supported_scopes(){
+		if( ! self::granular()) { return array(self::READ,self::WRITE);
+		}
+		$scopes = array();
+		foreach(WordPress_MCP_Bridge::registered_tools() as $tool) { $scopes[] = self::tool_scope($tool['name'],$tool['annotations']['readOnlyHint']);
+		}
+		sort($scopes,SORT_STRING);
+		return array_values(array_unique($scopes));
+	}
+	private static function binding() {
+		$parts = array(self::cfg(),self::issuer(),self::resource());
+		// Preserve existing grants in legacy mode; strict mode never inherits
+		// a broad token or previously queued broad authority.
+		if(self::granular()) { $parts[] = 'exact-tool-scopes-v1';
+		}
+		if(defined('WP_MCP_OAUTH_POLICY_EPOCH')) { $parts[] = (string)WP_MCP_OAUTH_POLICY_EPOCH;
+		}
+		return hash('sha256',wp_json_encode($parts));
+	}
+	public static function routes() {
+		register_rest_route('wp-mcp/v1','/oauth-resource',array('methods' => 'GET','permission_callback' => '__return_true','callback' => array(__CLASS__,'resource_metadata')));
+		register_rest_route('wp-mcp/v1','/oauth-token',array('methods' => 'POST','permission_callback' => '__return_true','callback' => array(__CLASS__,'token')));
+	}
+	public static function resource_metadata() {
+		if ( ! self::enabled() || ! is_ssl()) { return new WP_REST_Response(null, 404);
+		}
+		return new WP_REST_Response(array('resource' => self::resource(),'authorization_servers' => array(self::issuer()),'scopes_supported' => self::supported_scopes(),'bearer_methods_supported' => array('header')));
+	}
+	public static function discovery() {
+		$path = wp_parse_url(isset($_SERVER['REQUEST_URI']) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH);
+		$resource_path = wp_parse_url(self::resource(), PHP_URL_PATH);
+		$protected_paths = array('/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource'.$resource_path);
+		if (in_array($path,$protected_paths,true)) {
+			if ( ! self::enabled() || ! is_ssl()) { status_header(404);
+exit; }
+			if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') { status_header(405);
+exit; }
+			wp_send_json(array('resource' => self::resource(),'authorization_servers' => array(self::issuer()),'scopes_supported' => self::supported_scopes(),'bearer_methods_supported' => array('header')));
+		}
+		if ($path !== '/.well-known/oauth-authorization-server') { return;
+		}
+		if ( ! self::enabled() || ! is_ssl()) { status_header(404);
+exit; }
+		if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'GET') { status_header(405);
+exit; }
+		wp_send_json(array(
+			'issuer' => self::issuer(),
+			'authorization_endpoint' => admin_url('admin-post.php?action=wp_mcp_authorize','https'),
+			'token_endpoint' => rest_url('wp-mcp/v1/oauth-token'),
+			'response_types_supported' => array('code'),
+			'grant_types_supported' => array('authorization_code','refresh_token'),
+			'code_challenge_methods_supported' => array('S256'),
+			'token_endpoint_auth_methods_supported' => array('none'),
+			'scopes_supported' => self::supported_scopes(),
+			'authorization_response_iss_parameter_supported' => true,
+			'client_id_metadata_document_supported' => self::chatgpt_mode(),
+		));
+	}
+	private static function scopes($value) {
+		if ( ! is_string($value) || strlen($value) > 8192) { return false;
+		}
+		$scopes = array_values(array_unique(preg_split('/ +/', trim($value), -1, PREG_SPLIT_NO_EMPTY)));
+		if ( ! $scopes || count($scopes) > 250 || array_diff($scopes, self::supported_scopes())) { return false;
+		}
+		sort($scopes);
+return $scopes;
+	}
+	private static function str($input, $key) {
+		return isset($input[$key]) && is_string($input[$key]) ? $input[$key] : '';
+	}
+	private static function random() { return rtrim(strtr(base64_encode(random_bytes(32)), '+/', '-_'), '='); }
+	private static function store($kind, $uid, $payload, $ttl) {
+		global $wpdb;
+$value = self::random();
+		$payload['binding'] = self::binding();
+		$ok = $wpdb->insert(self::table(), array('token_hash' => hash('sha256',$value),'kind' => $kind,'user_id' => $uid,'expires' => time() + $ttl,'payload' => wp_json_encode($payload)));
+		return $ok === 1 ? $value : false;
+	}
+	private static function lookup($kind, $value) {
+		if ( ! is_string($value) || ! preg_match('/^[A-Za-z0-9_-]{43}$/D', $value)) { return false;
+		}
+		global $wpdb;
+		$hash = hash('sha256',$value);
+		$row = $wpdb->get_row($wpdb->prepare('SELECT * FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',$hash,$kind,time()), ARRAY_A);
+		if ( ! $row) { return false;
+		}
+		$data = json_decode($row['payload'],true);
+		if ( ! is_array($data) || ! isset($data['binding']) || ! hash_equals(self::binding(),$data['binding'])) { return false;
+		}
+		$data['uid'] = (int)$row['user_id'];
+		if ( ! get_user_by('id',$data['uid']) || ! user_can($data['uid'],'read')) { return false;
+		}
+		return $data;
+	}
+	private static function consume($value,$kind='code') {
+		global $wpdb;
+		return $wpdb->query($wpdb->prepare('DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d',hash('sha256',$value),$kind,time())) === 1;
+	}
+	private static function family_active($d){
+		if( ! is_array($d) || empty($d['family']) || ! is_string($d['family'])) { return false;
+		}
+		$f = self::lookup('family',$d['family']);
+		return $f && $f['uid'] === $d['uid'] && ($f['family_exp'] ?? 0) > time() && ( ! isset($f['scopes']) || ! array_diff($d['scopes'] ?? array(),$f['scopes']));
+	}
+	private static function revoke_family($d){
+		if( ! is_array($d) || empty($d['family']) || ! is_string($d['family'])) { return;
+		}
+		global $wpdb;
+		$wpdb->delete(self::table(),array('token_hash' => hash('sha256',$d['family']),'kind' => 'family'));
+	}
+	private static function rotate($value){
+		global $wpdb;
+		return $wpdb->query($wpdb->prepare('UPDATE '.self::table().' SET kind = %s WHERE token_hash = %s AND kind = %s AND expires > %d','spent',hash('sha256',$value),'refresh',time())) === 1;
+	}
+	public static function authorize() {
+		nocache_headers();
+		header('Referrer-Policy: no-referrer');
+		header('X-Frame-Options: DENY');
+		if ( ! self::enabled() || ! is_ssl()) { wp_die('OAuth unavailable.', '', array('response' => 503));
+		}
+		$method = $_SERVER['REQUEST_METHOD'] ?? '';
+		$post = $method === 'POST';
+		if ( ! $post && $method !== 'GET') { wp_die('Method not allowed.', '', array('response' => 405));
+		}
+		if( ! self::throttle('consent',self::remote_address(),60)) { wp_die('Too many requests. Try again later.', '', array('response' => 429));
+		}
+		$input = wp_unslash($post ? $_POST : $_GET);
+$c = self::cfg();
+		$p = array();
+		foreach (array('client_id','redirect_uri','response_type','state','scope','resource','code_challenge','code_challenge_method') as $key) { $p[$key] = self::str($input,$key);
+		}
+		if ( ! hash_equals($c['client_id'],$p['client_id']) || ! hash_equals($c['redirect_uri'],$p['redirect_uri'])) { wp_die('Invalid OAuth client or redirect.', '', array('response' => 400));
+		}
+		if( ! self::client_metadata_ready()) { wp_die('Client metadata verification unavailable.', '', array('response' => 503));
+		}
+		$scopes = self::scopes($p['scope']);
+		if ($p['response_type'] !== 'code' || $p['resource'] !== self::resource() || ! $scopes || $p['code_challenge_method'] !== 'S256' || ! preg_match('/^[A-Za-z0-9_-]{43}$/D',$p['code_challenge']) || $p['state'] === '' || strlen($p['state']) > 1024) { wp_die('Invalid OAuth authorization request.', '', array('response' => 400));
+		}
+		$self_url = add_query_arg(array_map('rawurlencode',$p),admin_url('admin-post.php?action=wp_mcp_authorize','https'));
+		if ( ! is_user_logged_in()) {
+			if ($post) { wp_die('Sign in again.', '', array('response' => 401));
+			}
+			wp_safe_redirect(wp_login_url($self_url));
+exit;
+		}
+		if ( ! current_user_can('read')) { wp_die('Access denied.', '', array('response' => 403));
+		}
+		$nonce_action = 'wp_mcp_consent_' . hash('sha256',wp_json_encode($p));
+		if ($post) {
+			check_admin_referer($nonce_action);
+			$result = array('state' => $p['state'],'iss' => self::issuer());
+			if (self::str($input,'decision') !== 'allow') {
+				$result['error'] = 'access_denied';
+			} else {
+				$code = self::store('code',get_current_user_id(),array('challenge' => $p['code_challenge'],'scopes' => $scopes,'resource' => $p['resource'],'client_id' => $p['client_id'],'redirect_uri' => $p['redirect_uri']),300);
+				if ( ! $code) { wp_die('Unable to issue code.', '', array('response' => 503));
+				}
+				$result['code'] = $code;
+			}
+			// Redirect only to the exact administrator-configured HTTPS callback.
+			wp_redirect(add_query_arg(array_map('rawurlencode',$result),$c['redirect_uri']),303);
+exit;
+		}
+		echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>اتصال وردپرس</title><body><main style="max-width:560px;margin:60px auto;padding:24px;font-family:sans-serif">';
+		echo '<h1>اتصال به وردپرس</h1><p>سایت: '.esc_html(get_bloginfo('name')).'</p><p>حساب: '.esc_html(wp_get_current_user()->display_name).'</p>';
+		echo '<p>درخواست دسترسی: '.esc_html(implode('، ',$scopes)).'</p><p>دسترسی نوشتن امکان تغییر محتوای سایت یا محصولات را در حدود مجوزهای این حساب فراهم می‌کند.</p><p>برنامه: '.esc_html($p['client_id']).'</p>';
+		echo '<form method="post" action="'.esc_url(admin_url('admin-post.php?action=wp_mcp_authorize','https')).'">';
+		foreach ($p as $k => $v) { echo '<input type="hidden" name="'.esc_attr($k).'" value="'.esc_attr($v).'">';
+		}
+		wp_nonce_field($nonce_action);
+		echo '<button name="decision" value="allow">تأیید اتصال</button> <button name="decision" value="deny">رد درخواست</button></form></main></body></html>';
+exit;
+	}
+	private static function response($body,$status=200) { return new WP_REST_Response($body,$status,array('Cache-Control' => 'no-store','Pragma' => 'no-cache')); }
+	public static function token(WP_REST_Request $r) {
+		if (WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_ssl()) { return self::response(array('error' => 'temporarily_unavailable'),503);
+		}
+		if(strlen($r->get_body()) > 16384) { return self::response(array('error' => 'invalid_request'),400);
+		}
+		if( ! self::throttle('token',self::remote_address(),60)) { return new WP_REST_Response(array('error' => 'temporarily_unavailable'),429,array('Retry-After' => '60','Cache-Control' => 'no-store'));
+		}
+		$p = $r->get_body_params();
+$c = self::cfg();
+		$grant = self::str($p,'grant_type');
+		if ( ! in_array($grant,array('authorization_code','refresh_token'),true)) { return self::response(array('error' => 'unsupported_grant_type'),400);
+		}
+		if ( ! hash_equals($c['client_id'],self::str($p,'client_id')) || isset($p['client_secret']) || isset($p['client_assertion'])) { return self::response(array('error' => 'invalid_client'),401);
+		}
+		if( ! self::client_metadata_ready()) { return self::response(array('error' => 'temporarily_unavailable'),503);
+		}
+		if($grant === 'refresh_token'){
+			$refresh = self::str($p,'refresh_token');
+$d = self::lookup('refresh',$refresh);
+			if( ! $d){
+				$spent = self::lookup('spent',$refresh);
+				if($spent) { self::revoke_family($spent);
+				}
+				return self::response(array('error' => 'invalid_grant'),400);
+			}
+			if($d['client_id'] !== $c['client_id'] || ($d['family_exp'] ?? 0) <= time() || ! self::family_active($d)) { return self::response(array('error' => 'invalid_grant'),400);
+			}
+			$resource = self::str($p,'resource');
+if($resource !== '' && $resource !== $d['resource']) { return self::response(array('error' => 'invalid_target'),400);
+			}
+			$requested = self::str($p,'scope');
+			if($requested !== ''){$scopes = self::scopes($requested);
+if( ! $scopes || array_diff($scopes,$d['scopes'])) { return self::response(array('error' => 'invalid_scope'),400);
+			}$d['scopes'] = $scopes;}
+			if( ! self::rotate($refresh)){
+				$spent = self::lookup('spent',$refresh);
+				if($spent) { self::revoke_family($spent);
+				}
+				return self::response(array('error' => 'invalid_grant'),400);
+			}
+			// Persist scope reduction on the family so previous access tokens
+			// and queued writes cannot retain permissions removed on refresh.
+			$family = self::lookup('family',$d['family']);
+			if( ! $family) { return self::response(array('error' => 'invalid_grant'),400);
+			}
+			if(isset($family['scopes']) && array_diff($d['scopes'],$family['scopes'])) { return self::response(array('error' => 'invalid_scope'),400);
+			}
+			if($requested !== '' && ($family['scopes'] ?? null) !== $d['scopes']){
+				global $wpdb;
+unset($family['uid']);
+$family['scopes'] = $d['scopes'];
+				if($wpdb->update(self::table(),array('payload' => wp_json_encode($family)),array('token_hash' => hash('sha256',$d['family']),'kind' => 'family')) !== 1){self::revoke_family($d);
+return self::response(array('error' => 'server_error'),500);}
+			}
+			return self::issue_tokens($d);
+		}
+		$code = self::str($p,'code');
+$v = self::str($p,'code_verifier');
+		$d = self::lookup('code',$code);
+		if ( ! $d || ! preg_match('/^[A-Za-z0-9._~-]{43,128}$/D',$v)
+			|| $d['client_id'] !== $c['client_id'] || $d['redirect_uri'] !== self::str($p,'redirect_uri')
+			|| $d['resource'] !== self::str($p,'resource')
+			|| ! hash_equals($d['challenge'],rtrim(strtr(base64_encode(hash('sha256',$v,true)),'+/','-_'),'='))) { return self::response(array('error' => 'invalid_grant'),400);
+		}
+		if ( ! self::consume($code)) { return self::response(array('error' => 'invalid_grant'),400);
+		}
+		$d['family_exp'] = time() + 7 * DAY_IN_SECONDS;
+		$d['family'] = self::store('family',$d['uid'],array('family_exp' => $d['family_exp'],'client_id' => $d['client_id'],'scopes' => $d['scopes'],'created' => time()),7 * DAY_IN_SECONDS);
+		if( ! $d['family']) { return self::response(array('error' => 'server_error'),500);
+		}
+		return self::issue_tokens($d);
+	}
+	private static function issue_tokens($d){
+		$ttl = min(3600,$d['family_exp'] - time());
+		if($ttl < 1 || ! self::family_active($d) || ! self::scopes(implode(' ',$d['scopes'] ?? array()))) { return self::response(array('error' => 'invalid_grant'),400);
+		}
+		$payload = array('scopes' => $d['scopes'],'resource' => $d['resource'],'client_id' => $d['client_id'],'family_exp' => $d['family_exp'],'family' => $d['family']);
+		$token = self::store('access',$d['uid'],$payload,$ttl);
+		if( ! $token) { return self::response(array('error' => 'server_error'),500);
+		}
+		$refresh = self::store('refresh',$d['uid'],$payload,$d['family_exp'] - time());
+		if( ! $refresh){global $wpdb;
+$wpdb->delete(self::table(),array('token_hash' => hash('sha256',$token)));
+return self::response(array('error' => 'server_error'),500);}
+		return self::response(array('access_token' => $token,'refresh_token' => $refresh,'token_type' => 'Bearer','expires_in' => $ttl,'scope' => implode(' ',$d['scopes'])));
+	}
+	public static function identity($header) {
+		if (WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_ssl() || ! preg_match('/^Bearer ([A-Za-z0-9_-]{43})$/Di',$header,$m)) { return false;
+		}
+		$d = self::lookup('access',$m[1]);
+		return $d && $d['resource'] === self::resource() && self::family_active($d) ? $d : false;
+	}
+	/** Persist only a one-way family identifier, never the bearer or refresh token. */
+	public static function job_authority($d,$tool=null){
+		if(self::granular() && ! in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true)) { return null;
+		}
+		$scope = self::granular() ? self::tool_scope($tool,false) : self::WRITE;
+		if( ! self::family_active($d) || ! in_array($scope,$d['scopes'],true)) { return null;
+		}
+		return array('family_hash' => hash('sha256',$d['family']),'binding' => self::binding(),'uid' => (int)$d['uid'],'expires' => (int)$d['family_exp'],'scope' => $scope);
+	}
+	public static function job_active($a,$uid,$tool=null){
+		if(self::granular() && ! in_array($tool,array('wp_queue_article_schedule','wc_queue_stock_batch','wc_queue_price_batch'),true)) { return false;
+		}
+		$scope = self::granular() ? self::tool_scope($tool,false) : self::WRITE;
+		if(self::granular() && ($a['scope'] ?? null) !== $scope) { return false;
+		}
+		if(WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_array($a) || ($a['uid'] ?? 0) !== (int)$uid || ($a['expires'] ?? 0) <= time() || ! is_string($a['binding'] ?? null) || ! hash_equals(self::binding(),$a['binding']) || ! preg_match('/^[a-f0-9]{64}$/D',$a['family_hash'] ?? '')) { return false;
+		}
+		global $wpdb;
+		$row = $wpdb->get_row($wpdb->prepare('SELECT user_id,payload FROM '.self::table().' WHERE token_hash=%s AND kind=%s AND expires>%d',$a['family_hash'],'family',time()),ARRAY_A);
+		if( ! $row || (int)$row['user_id'] !== (int)$uid || ! user_can($uid,'read')) { return false;
+		}
+		$p = json_decode($row['payload'],true);
+		return is_array($p) && hash_equals(self::binding(),$p['binding'] ?? '') && ($p['family_exp'] ?? 0) > time() && isset($p['scopes']) && in_array($scope,$p['scopes'],true);
+	}
+	public static function challenge($scope,$error='invalid_token') {
+		return 'Bearer resource_metadata="'.self::metadata_url().'", scope="'.$scope.'", error="'.$error.'"';
+	}
+	public static function menu() { add_options_page('WordPress MCP','WordPress MCP','manage_options','wp-mcp-oauth',array(__CLASS__,'settings')); }
+	public static function settings() {
+		if ( ! current_user_can('manage_options')) { return;
+		}
+		$enabled = self::enabled();
+		$https = wp_parse_url(self::resource(),PHP_URL_SCHEME) === 'https' && is_ssl();
+		$woo = function_exists('wc_get_product');
+		echo '<div class="wrap" dir="rtl" style="max-width:1100px;margin:24px auto;text-align:right"><h1 style="font-size:28px">مرکز مدیریت WordPress MCP</h1><p>اتصال امن ابزارهای هوش مصنوعی به وردپرس و ووکامرس</p>';
+		echo '<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:16px;margin:24px 0">';
+		foreach (array(array('وضعیت OAuth',$enabled ? 'فعال' : 'نیازمند تنظیمات'),array('ارتباط HTTPS',$https ? 'فعال' : 'غیرفعال'),array('ووکامرس',$woo ? 'در دسترس' : 'نصب یا فعال نشده'),array('نسخه افزونه',WordPress_MCP_Bridge::VERSION)) as $card) {
+			echo '<div style="background:#fff;border:1px solid #dcdcde;border-radius:12px;padding:20px"><p>'.esc_html($card[0]).'</p><h2 style="margin:0">'.esc_html($card[1]).'</h2></div>';
+		}
+		echo '</div><div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>آدرس اتصال</h2><p>آدرس MCP را در تنظیمات برنامه متصل‌شونده وارد کنید.</p><input aria-label="MCP URL" readonly dir="ltr" style="width:100%;font-family:monospace" value="'.esc_attr(self::resource()).'" onclick="this.select()"><p>برای فعال کردن OAuth، مقادیر WP_MCP_OAUTH_CLIENT_ID و WP_MCP_OAUTH_REDIRECT_URI را مطابق مستندات در wp-config.php تنظیم کنید.</p><p>اتصال مستقیم ChatGPT هنوز نیازمند تست عملی است.</p></div>';
+		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال ساده ChatGPT</h2>';
+		if(defined('WP_MCP_OAUTH_CLIENT_ID') || defined('WP_MCP_OAUTH_REDIRECT_URI')) { echo '<p>تنظیمات wp-config.php اولویت دارند. برای استفاده از حالت خودکار ابتدا تنظیمات دستی را بررسی کنید.</p>';
+		} else{
+			echo '<p>حالت محدود CIMD فقط سند رسمی ChatGPT و callback ثابت آن را می‌پذیرد. فعال‌سازی یا غیرفعال‌سازی حالت اتصال، مجوزهای قبلی OAuth را باطل می‌کند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_connection_settings">';
+			wp_nonce_field('wp_mcp_connection_settings');
+			echo '<label><input type="checkbox" name="chatgpt_cimd" value="yes" '.checked(self::chatgpt_mode(),true,false).'> فعال‌سازی اتصال ChatGPT</label>';
+			submit_button('ذخیره تنظیمات اتصال');
+echo '</form>';
+		}
+		echo '<p dir="ltr">'.esc_html(self::CHATGPT_CLIENT).'</p><p dir="ltr">'.esc_html(self::CHATGPT_REDIRECT).'</p></div>';
+		self::connection_list();
+		global $wpdb;
+		$count = get_option('wp_mcp_oauth_db_version') === '1' ? $wpdb->get_var($wpdb->prepare('SELECT COUNT(*) FROM '.self::table().' WHERE kind = %s AND expires > %d','access',time())) : null;
+		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: '.esc_html($count === null ? 'نامشخص' : $count).'</p><p>توکن دسترسی حداکثر یک ساعت اعتبار دارد. تمدید چرخشی حداکثر تا هفت روز پس از ورود اولیه ممکن است. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke">';
+		wp_nonce_field('wp_mcp_revoke');
+submit_button('لغو تمام دسترسی‌های OAuth','delete');
+echo '</form></div>';
+		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
+	}
+	public static function connection_settings(){
+		if( ! current_user_can('manage_options')) { wp_die('Access denied.','',array('response' => 403));
+		}
+		check_admin_referer('wp_mcp_connection_settings');
+		if(defined('WP_MCP_OAUTH_CLIENT_ID') || defined('WP_MCP_OAUTH_REDIRECT_URI')) { wp_die('Manual configuration takes precedence.');
+		}
+		$mode = isset($_POST['chatgpt_cimd']) && $_POST['chatgpt_cimd'] === 'yes' ? 'yes' : 'no';
+		if(get_option('wp_mcp_chatgpt_cimd','no') !== $mode){
+			global $wpdb;
+$wpdb->query('DELETE FROM '.self::table());
+			update_option('wp_mcp_chatgpt_cimd',$mode,false);
+delete_transient('wp_mcp_chatgpt_metadata_ok');
+		}
+		wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));
+exit;
+	}
+	private static function connection_list(){
+		global $wpdb;
+		if(get_option('wp_mcp_oauth_db_version') !== '1') { return;
+		}
+		$rows = $wpdb->get_results($wpdb->prepare('SELECT token_hash,user_id,expires,payload FROM '.self::table().' WHERE kind=%s AND expires>%d ORDER BY expires DESC LIMIT 100','family',time()),ARRAY_A);
+		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال‌های فعال (حداکثر ۱۰۰ مورد)</h2><table class="widefat striped"><thead><tr><th>حساب</th><th>کلاینت</th><th>مجوز</th><th>انقضا</th><th>عملیات</th></tr></thead><tbody>';
+		foreach($rows as $row){
+			$p = json_decode($row['payload'],true);
+			if( ! is_array($p) || ! hash_equals(self::binding(),$p['binding'] ?? '')) { continue;
+			}
+			$u = get_user_by('id',(int)$row['user_id']);
+			echo '<tr><td>'.esc_html($u ? $u->display_name : 'حساب حذف‌شده').'</td><td dir="ltr">'.esc_html($p['client_id'] ?? 'legacy').'</td><td>'.esc_html(implode(', ',$p['scopes'] ?? array())).'</td><td>'.esc_html(wp_date('Y-m-d H:i',(int)$row['expires'])).'</td><td><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_revoke_family"><input type="hidden" name="family_hash" value="'.esc_attr($row['token_hash']).'">';
+			wp_nonce_field('wp_mcp_revoke_family_'.$row['token_hash']);
+echo '<button class="button">لغو اتصال</button></form></td></tr>';
+		}
+		echo '</tbody></table></div>';
+	}
+	public static function revoke_one(){
+		if( ! current_user_can('manage_options')) { wp_die('Access denied.','',array('response' => 403));
+		}
+		$hash = isset($_POST['family_hash']) && is_string($_POST['family_hash']) ? wp_unslash($_POST['family_hash']) : '';
+		if( ! preg_match('/^[a-f0-9]{64}$/D',$hash)) { wp_die('Invalid connection.');
+		}
+		check_admin_referer('wp_mcp_revoke_family_'.$hash);
+		global $wpdb;
+$wpdb->delete(self::table(),array('token_hash' => $hash,'kind' => 'family'));
+		wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));
+exit;
+	}
+	public static function revoke() {
+		if ( ! current_user_can('manage_options')) { wp_die('Access denied.', '', array('response' => 403));
+		}
+		check_admin_referer('wp_mcp_revoke');
+		global $wpdb;
+$wpdb->query('DELETE FROM '.self::table());
+		wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-oauth'));
+exit;
+	}
 }
