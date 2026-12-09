@@ -219,6 +219,9 @@ jobs:
           wp plugin get wordpress-seo --field=version --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/yoast-integration.php" --path=/tmp/mcp-wp
 
+      - name: Measure registry and site-info resource use
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/resource-profile.php" --path=/tmp/mcp-wp
+
       - name: Validate skill readiness and example schemas
         run: wp eval-file "$GITHUB_WORKSPACE/tests/skill-library.php" --path=/tmp/mcp-wp
 
