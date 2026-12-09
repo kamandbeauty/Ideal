@@ -18,7 +18,7 @@ final class WP_MCP_Site_Settings {
             array('wp_get_menu_locations','Read registered classic theme menu locations and their assignment hash.',self::schema(array()),true),
             array('wp_request_menu_assignment','Stage assigning or unassigning a classic menu in one registered theme location.',self::schema(array('location'=>$text,'menu_id'=>$zero,'expected_sha256'=>$hash),array('location','menu_id','expected_sha256')),false),
             array('wp_get_cache_status','Discover available cache integrations for this site, not a cache performance measurement.',self::schema(array()),true),
-            array('wp_request_cache_purge','Stage a site-scoped purge using a known native cache adapter; no Redis-wide flush, shell or file deletion.',self::schema(array('provider'=>array('type'=>'string','enum'=>array('wordpress_post','wp_rocket','litespeed','elementor')),'post_id'=>$id),array('provider')),false)
+            array('wp_request_cache_purge','Stage a site-scoped purge using a known native cache adapter; no Redis-wide flush, shell or file deletion.',self::schema(array('provider'=>array('type'=>'string','enum'=>array('wordpress_post','wp_rocket','litespeed','elementor','wp_super_cache')),'post_id'=>$id),array('provider')),false)
         );
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
@@ -49,7 +49,7 @@ final class WP_MCP_Site_Settings {
         return self::stamp(array('theme'=>get_stylesheet(),'registered'=>get_registered_nav_menus(),'assigned'=>get_nav_menu_locations(),'scope'=>'classic_navigation'));
     }
     private static function caches(){
-        return array('wordpress_post'=>true,'wp_rocket'=>function_exists('rocket_clean_domain'),'litespeed'=>has_action('litespeed_purge_all')!==false,'elementor'=>did_action('elementor/loaded')&&isset(\Elementor\Plugin::$instance->files_manager)&&is_callable(array(\Elementor\Plugin::$instance->files_manager,'clear_cache')));
+        return array('wordpress_post'=>true,'wp_rocket'=>function_exists('rocket_clean_domain'),'wp_super_cache'=>!is_multisite()&&function_exists('wp_cache_clear_cache'),'litespeed'=>has_action('litespeed_purge_all')!==false,'elementor'=>did_action('elementor/loaded')&&isset(\Elementor\Plugin::$instance->files_manager)&&is_callable(array(\Elementor\Plugin::$instance->files_manager,'clear_cache')));
     }
     private static function locked($name,$callback){
         $key='wp_mcp_site_setting_lock_'.hash('sha256',$name);if(!WP_MCP_Lock::acquire($key))throw new Exception('Another MCP edit is active.');
@@ -94,6 +94,7 @@ final class WP_MCP_Site_Settings {
                 if(!$write)return;
                 if($p==='wp_rocket')rocket_clean_domain();
                 elseif($p==='litespeed')do_action('litespeed_purge_all');
+                elseif($p==='wp_super_cache')wp_cache_clear_cache();
                 elseif($p==='elementor')\Elementor\Plugin::$instance->files_manager->clear_cache();
                 else throw new Exception('Unknown cache adapter.');
             }

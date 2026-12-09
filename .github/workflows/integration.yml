@@ -192,6 +192,8 @@ jobs:
           wp plugin get elementor --field=version --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/elementor.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/elementor-kit.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/linking-render-adapters.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/linking-cache-adapters.php" --path=/tmp/mcp-wp
 
       - name: Install WooCommerce and test shop widgets
         run: |

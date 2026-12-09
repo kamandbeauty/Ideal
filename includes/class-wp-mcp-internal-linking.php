@@ -12,9 +12,13 @@ final class WP_MCP_Internal_Linking {
         add_action('admin_menu',array(__CLASS__,'menu'));
         add_action('admin_post_wp_mcp_internal_linking_save',array(__CLASS__,'save'));
         add_action('admin_post_wp_mcp_internal_linking_export',array(__CLASS__,'export'));
+        add_action('wp',array(__CLASS__,'cache_policy'),0);
         add_action('template_redirect',array(__CLASS__,'begin'),1);
         add_filter('the_content',array(__CLASS__,'editor'),PHP_INT_MAX);
         add_filter('elementor/frontend/the_content',array(__CLASS__,'elementor_content'),PHP_INT_MAX);
+        // Trusted server-side provider integration only; main-content scope
+        // is still enforced. Never accept arbitrary hook names via MCP.
+        add_filter('wp_mcp_internal_linking_main_content',array(__CLASS__,'editor'),PHP_INT_MAX);
         add_filter('woocommerce_short_description',array(__CLASS__,'short_description'),PHP_INT_MAX);
         add_filter('get_the_archive_description',array(__CLASS__,'archive'),PHP_INT_MAX);
         add_filter('term_description',array(__CLASS__,'term_description'),PHP_INT_MAX,3);
@@ -46,7 +50,7 @@ final class WP_MCP_Internal_Linking {
     public static function dispatch($name,$a){
         self::cap();
         if($name==='wp_get_internal_linking'){
-            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>defined('WP_MCP_ALLOW_STORED_LINKS')&&WP_MCP_ALLOW_STORED_LINKS===true,'stored_content_mode'=>'explicit_per_post_review_only','cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
+            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>defined('WP_MCP_ALLOW_STORED_LINKS')&&WP_MCP_ALLOW_STORED_LINKS===true,'stored_content_mode'=>'explicit_per_post_review_only','cache_purge_required_on_change'=>true,'page_cache_policy'=>self::page_cache_allowed()?'host_opt_in':'request_bypass_default','frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
         }
         if($name==='wp_audit_orphan_content')return WP_MCP_Orphan_Content::scan($a['offset']??0,$a['limit']??20);
         if($name==='wp_suggest_internal_links')return self::suggest($a['id'],max(1,min(20,(int)($a['limit']??10))));
@@ -98,10 +102,11 @@ final class WP_MCP_Internal_Linking {
     }
     public static function purge_known_caches(){
         $result=array();
-        foreach(array('wp_rocket','litespeed') as $provider){
+        foreach(array('wp_rocket','litespeed','wp_super_cache') as $provider){
             try{
                 if($provider==='wp_rocket'&&!function_exists('rocket_clean_domain'))continue;
                 if($provider==='litespeed'&&has_action('litespeed_purge_all')===false)continue;
+                if($provider==='wp_super_cache'&&(is_multisite()||!function_exists('wp_cache_clear_cache')))continue;
                 $result[$provider]=WP_MCP_Site_Settings::review_operation('cache_purge',array('provider'=>$provider),true);
             }catch(Throwable $e){$result[$provider]=array('native_purge_invoked'=>false,'error'=>'Cache purge failed; clear manually.');}
         }
@@ -171,6 +176,21 @@ final class WP_MCP_Internal_Linking {
         nocache_headers();header('Content-Type: application/json; charset=utf-8');header('Content-Disposition: attachment; filename="mcp-internal-linking.json"');
         echo wp_json_encode(self::config(),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES);exit;
     }
+    private static function page_cache_allowed(){return defined('WP_MCP_LINKING_ALLOW_PAGE_CACHE')&&WP_MCP_LINKING_ALLOW_PAGE_CACHE===true;}
+    public static function cache_policy(){
+        if(self::page_cache_allowed()||is_admin()||wp_doing_ajax()||is_feed()||is_preview()||is_embed()||is_404()||is_search()||(defined('REST_REQUEST')&&REST_REQUEST))return;
+        try{$c=self::config();}catch(Throwable $e){return;}
+        if(!$c['enabled']||!$c['groups'])return;
+        if((is_front_page()||is_home())&&!$c['link_on_home'])return;
+        if(is_singular()){
+            $p=get_post(get_queried_object_id());
+            if(!$p||$p->post_status!=='publish'||$p->post_password!==''||!in_array($p->post_type,$c['post_types'],true)||in_array((int)$p->ID,$c['excluded_pages'],true))return;
+        }elseif(!(is_home()||is_archive()))return;
+        // Hint cooperative cache plugins early; pre-PHP cache hits require
+        // explicit exclusions or invalidation at the host/CDN.
+        if(!defined('DONOTCACHEPAGE'))define('DONOTCACHEPAGE',true);
+        nocache_headers();
+    }
     // Render adapter: only explicit main-content hooks; collect final output in page order.
     public static function begin(){
         if(is_admin()||wp_doing_ajax()||is_feed()||is_preview()||is_embed()||is_404()||is_search()||(defined('REST_REQUEST')&&REST_REQUEST)||WP_MCP_Security_Policy::stopped())return;
@@ -191,6 +211,7 @@ final class WP_MCP_Internal_Linking {
         }else return;
         self::$request=array('config'=>$c,'id'=>$id,'url'=>$url,'kind'=>$kind,'home'=>$home,'nonce'=>bin2hex(random_bytes(12)));
         self::$mark=0;self::$aborted=false;self::$areas=array();
+        if(!self::page_cache_allowed())nocache_headers();
         ob_start(array(__CLASS__,'finish'));
     }
     private static function marked($html,$kind,$post_id=0){
