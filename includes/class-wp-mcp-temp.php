@@ -1,4 +1,10 @@
 <?php
+/**
+ * Private temporary file leases and bounded cleanup.
+ *
+ * @package WordPress_MCP
+ */
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -6,18 +12,50 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class WP_MCP_Temp {
 	const MAX_LEASES       = 32;
 	const MIN_FREE         = 67108864;
+	/**
+	 * Request-owned open lease handles indexed by payload path.
+	 *
+	 * @var array<string, resource>
+	 */
 	private static $leases = array();
+	/**
+	 * Register the scheduled maintenance callback.
+	 *
+	 * @return void
+	 */
 	public static function boot() {
-		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
+		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
+	}
+	/**
+	 * Check canonical path containment at directory boundaries.
+	 *
+	 * @param string $p    Candidate path.
+	 * @param string $root Directory root.
+	 * @return bool
+	 */
 	private static function inside( $p, $root ) {
-		return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
+		return $p === $root || 0 === strpos( $p, $root . DIRECTORY_SEPARATOR );
+	}
+	/**
+	 * Verify private directory identity, permissions and ownership.
+	 *
+	 * @param string $p Directory path.
+	 * @return bool
+	 */
 	private static function private_dir( $p ) {
 		clearstatcache( true );
-		return is_dir( $p ) && ! is_link( $p ) && realpath( $p ) === $p && ( fileperms( $p ) & 0777 ) === 0700 && ( ! function_exists( 'posix_geteuid' ) || fileowner( $p ) === posix_geteuid() );
+		return is_dir( $p ) && ! is_link( $p ) && realpath( $p ) === $p && 0700 === ( fileperms( $p ) & 0777 ) && ( ! function_exists( 'posix_geteuid' ) || fileowner( $p ) === posix_geteuid() );
 	}
+	/**
+	 * Resolve the private per-site temporary directory.
+	 *
+	 * @param bool $create Whether creation is permitted.
+	 * @return string|null
+	 * @throws Exception If private temporary storage is unavailable.
+	 */
 	private static function root( $create ) {
 		$configured = defined( 'WP_MCP_TEMP_DIR' ) ? WP_MCP_TEMP_DIR : null;
-		if ( $configured !== null && ( ! is_string( $configured ) || ! self::private_dir( $configured ) ) ) {
+		if ( null !== $configured && ( ! is_string( $configured ) || ! self::private_dir( $configured ) ) ) {
 			throw new Exception( 'Private MCP temporary directory unavailable.' );
 		}
 		$base = realpath( $configured ?? sys_get_temp_dir() );
@@ -30,7 +68,7 @@ final class WP_MCP_Temp {
 			$public[] = realpath( $_SERVER['DOCUMENT_ROOT'] );
 		}
 		foreach ( array_filter( $public ) as $p ) {
-			if ( $p !== DIRECTORY_SEPARATOR && ( self::inside( $root, $p ) || self::inside( $p, $root ) ) ) {
+			if ( DIRECTORY_SEPARATOR !== $p && ( self::inside( $root, $p ) || self::inside( $p, $root ) ) ) {
 				throw new Exception( 'Private MCP temporary directory unavailable.' );
 			}
 		}
@@ -45,6 +83,13 @@ final class WP_MCP_Temp {
 		}
 		return $root;
 	}
+	/**
+	 * Acquire an exclusive nonblocking kernel lock on a verified file.
+	 *
+	 * @param string $path Lease path.
+	 * @param string $mode File open mode.
+	 * @return resource|false
+	 */
 	private static function handle( $path, $mode ) {
 		clearstatcache( true, $path );
 		if ( is_link( $path ) ) {
@@ -58,12 +103,19 @@ final class WP_MCP_Temp {
 		$a = fstat( $fh );
 		clearstatcache( true, $path );
 		$b = @lstat( $path );
-		if ( ! WP_MCP_Stable_File::regular( $a ) || ! WP_MCP_Stable_File::regular( $b ) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino'] || ( $b['mode'] & 0077 ) !== 0 || ! flock( $fh, LOCK_EX | LOCK_NB ) ) {
+		if ( ! WP_MCP_Stable_File::regular( $a ) || ! WP_MCP_Stable_File::regular( $b ) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino'] || 0 !== ( $b['mode'] & 0077 ) || ! flock( $fh, LOCK_EX | LOCK_NB ) ) {
 			fclose( $fh );
 			return false;
 		}
 		return $fh;
 	}
+	/**
+	 * Remove only recognized lease files while the caller owns the lock.
+	 *
+	 * @param string   $dir   Private lease directory.
+	 * @param resource $lease Locked lease handle.
+	 * @return bool
+	 */
 	private static function remove_dir( $dir, $lease ) {
 		// Never follow symlinks or recursively delete arbitrary contents.
 		if ( ! self::private_dir( $dir ) ) {
@@ -97,6 +149,12 @@ final class WP_MCP_Temp {
 		}
 		return @rmdir( $dir );
 	}
+	/**
+	 * Allocate a private payload under a retained lease.
+	 *
+	 * @return string
+	 * @throws Exception If private temporary storage is unavailable.
+	 */
 	public static function create() {
 		$root       = self::root( true );
 		$allocation = self::handle( $root . '/.allocation.lock', 'c+b' );
@@ -113,7 +171,7 @@ final class WP_MCP_Temp {
 				}
 			}
 			$free = @disk_free_space( $root );
-			if ( $free === false || $free < self::MIN_FREE ) {
+			if ( false === $free || $free < self::MIN_FREE ) {
 				throw new Exception( 'MCP temporary storage capacity reached.' );
 			}
 			$dir = $root . '/job-' . bin2hex( random_bytes( 16 ) );
@@ -134,10 +192,11 @@ final class WP_MCP_Temp {
 					throw new Exception( 'Cannot allocate temporary file.' );
 				}
 			} finally {
-				fclose( $fh );}
-				self::$leases[ $file ] = $lease;
-				$lease                 = null;
-				return $file;
+				fclose( $fh );
+			}
+			self::$leases[ $file ] = $lease;
+			$lease                 = null;
+			return $file;
 		} catch ( Throwable $e ) {
 			if ( is_resource( $lease ) ) {
 				self::remove_dir( $dir, $lease );
@@ -147,8 +206,15 @@ final class WP_MCP_Temp {
 			}
 			throw $e;
 		} finally {
-			fclose( $allocation );}
+			fclose( $allocation );
+		}
 	}
+	/**
+	 * Release a request-owned lease and attempt bounded cleanup.
+	 *
+	 * @param string $file Allocated payload path.
+	 * @return void
+	 */
 	public static function release( $file ) {
 		if ( ! isset( self::$leases[ $file ] ) ) {
 			return;
@@ -160,8 +226,14 @@ final class WP_MCP_Temp {
 				error_log( 'WordPress MCP: temporary lease needs cleanup.' );
 			}
 		} finally {
-			fclose( $lease );}
+			fclose( $lease );
+		}
 	}
+	/**
+	 * Scan bounded expired leases without stealing active kernel locks.
+	 *
+	 * @return void
+	 */
 	public static function cleanup() {
 		try {
 			$root = self::root( false );
@@ -189,7 +261,8 @@ final class WP_MCP_Temp {
 					$path = $dir . '/.lease';
 					if ( ! file_exists( $path ) && ! is_link( $path ) ) {
 						@rmdir( $dir );
-						continue;}
+						continue;
+					}
 					// Only dead owners have released the kernel lock. The
 					// timestamp limits retention, not whether a lock is active.
 					$lease = self::handle( $path, 'r+b' );
@@ -197,12 +270,14 @@ final class WP_MCP_Temp {
 						continue;
 					}
 					try {
-						self::remove_dir( $dir, $lease );} finally {
+						self::remove_dir( $dir, $lease );
+					} finally {
 						fclose( $lease );}
 				}
 			} finally {
 				fclose( $allocation );}
 		} catch ( Throwable $e ) {
-			error_log( 'WordPress MCP: temporary cleanup unavailable.' );}
+			error_log( 'WordPress MCP: temporary cleanup unavailable.' );
+		}
 	}
 }
