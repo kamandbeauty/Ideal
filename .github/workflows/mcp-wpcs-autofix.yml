@@ -56,16 +56,34 @@ jobs:
           before="$(mktemp)"
           trap 'rm -f "$before"' EXIT
           : > "$report/skipped.txt"
+          : > "$report/skipped-whitespace.txt"
           git diff --name-only -z > "$report/changed.z"
           while IFS= read -r -d '' file; do
             case "$file" in wordpress-mcp.php|includes/*.php) ;; *) echo "Unexpected edited path: $file"; exit 1 ;; esac
             git show "HEAD:$file" > "$before"
+            # Trim only whitespace tokens, never string, comment or HTML bytes.
+            php -r '
+              $path=$argv[1];
+              $output="";
+              foreach (token_get_all(file_get_contents($path)) as $token) {
+                if (is_array($token)) {
+                  $output .= $token[0] === T_WHITESPACE
+                    ? preg_replace("/[ \\t]+(?=\\r?\\n)/", "", $token[1])
+                    : $token[1];
+                } else {
+                  $output .= $token;
+                }
+              }
+              if (file_put_contents($path,$output) !== strlen($output)) exit(1);
+            ' "$file"
             if ! php -r '
               function significant_tokens($path) {
                 $out = array();
                 foreach (token_get_all(file_get_contents($path)) as $token) {
                   if (is_array($token)) {
-                    if ($token[0] !== T_WHITESPACE) $out[] = array($token[0], $token[1]);
+                    if ($token[0] !== T_WHITESPACE) {
+                      $out[] = $token[0] === T_LINE ? array($token[0], $token[1], $token[2]) : array($token[0], $token[1]);
+                    }
                   } else {
                     $out[] = $token;
                   }
@@ -78,10 +96,17 @@ jobs:
               git restore --source=HEAD -- "$file"
               continue
             fi
+            if ! git diff --check -- "$file"; then
+              printf '%s\n' "$file" >> "$report/skipped-whitespace.txt"
+              git restore --source=HEAD -- "$file"
+              continue
+            fi
             php -l "$file"
           done < "$report/changed.z"
           git diff --check
           git diff --stat > "$report/diff-stat.txt"
+          git diff --name-only > "$report/accepted.txt"
+          wc -l "$report/accepted.txt" "$report/skipped.txt" "$report/skipped-whitespace.txt"
           git diff --binary -- wordpress-mcp.php includes > "$report/candidate.patch"
           cat "$report/diff-stat.txt"
           test -s "$report/candidate.patch"
