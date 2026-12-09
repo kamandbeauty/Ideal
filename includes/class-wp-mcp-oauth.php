@@ -1050,7 +1050,7 @@ final class WP_MCP_OAuth {
 			return array( 'available' => false, 'connections' => array(), 'page' => $page, 'limit' => $limit );
 		}
 		global $wpdb;
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT user_id,expires,payload FROM %i WHERE kind=%s AND expires>%d ORDER BY expires DESC, token_hash ASC LIMIT %d OFFSET %d', self::table(), 'family', time(), $limit + 1, ( $page - 1 ) * $limit ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT token_hash,user_id,expires,payload FROM %i WHERE kind=%s AND expires>%d ORDER BY expires DESC, token_hash ASC LIMIT %d OFFSET %d', self::table(), 'family', time(), $limit + 1, ( $page - 1 ) * $limit ), ARRAY_A );
 		if ( ! is_array( $rows ) ) {
 			throw new Exception( 'Connection inventory unavailable.' );
 		}
@@ -1060,9 +1060,74 @@ final class WP_MCP_OAuth {
 			if ( ! self::valid_grant_binding( $data ) || ! get_user_by( 'id', (int) $row['user_id'] ) ) {
 				continue;
 			}
-			$items[] = array( 'user_id' => (int) $row['user_id'], 'client_id' => is_string( $data['client_id'] ?? null ) ? substr( $data['client_id'], 0, 256 ) : 'legacy', 'scopes' => array_values( array_intersect( self::supported_scopes(), is_array( $data['scopes'] ?? null ) ? $data['scopes'] : array() ) ), 'expires_utc' => gmdate( 'c', (int) $row['expires'] ) );
+			$items[] = array( 'connection_ref' => self::connection_ref( $row ), 'user_id' => (int) $row['user_id'], 'client_id' => is_string( $data['client_id'] ?? null ) ? substr( $data['client_id'], 0, 256 ) : 'legacy', 'scopes' => array_values( array_intersect( self::supported_scopes(), is_array( $data['scopes'] ?? null ) ? $data['scopes'] : array() ) ), 'expires_utc' => gmdate( 'c', (int) $row['expires'] ) );
 		}
-		return array( 'available' => self::enabled(), 'connections' => $items, 'page' => $page, 'limit' => $limit, 'has_more' => count( $rows ) > $limit, 'scope' => 'Current-binding unexpired grants on this page; no tokens, hashes or credentials. Revoke in the administrator dashboard.' );
+		return array( 'available' => self::enabled(), 'connections' => $items, 'page' => $page, 'limit' => $limit, 'has_more' => count( $rows ) > $limit, 'scope' => 'Current-binding unexpired grants; opaque review references, no token hashes or credentials.' );
+	}
+
+	/**
+	 * Derive a noncredential reference bound to this exact stored family state.
+	 *
+	 * @param array $row Stored grant row.
+	 * @return string
+	 */
+	private static function connection_ref( $row ) {
+		return hash_hmac( 'sha256', wp_json_encode( array( $row['token_hash'], (int) $row['user_id'], (int) $row['expires'], $row['payload'] ) ), wp_salt( 'auth' ) . '|wp-mcp-connection-review-v1' );
+	}
+
+	/**
+	 * Validate or execute a separately approved revocation of one exact family.
+	 *
+	 * @param array $args Reviewed connection selector.
+	 * @param bool $write Whether browser approval has been completed.
+	 * @return array|null
+	 */
+	public static function review_connection_revocation( $args, $write ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+		}
+		$ref = $args['connection_ref'] ?? null;
+		$uid = $args['user_id'] ?? null;
+		$client = $args['client_id'] ?? null;
+		$expiry = $args['expires_utc'] ?? null;
+		if ( ! is_string( $ref ) || ! preg_match( '/^[a-f0-9]{64}$/D', $ref ) || ! is_int( $uid ) || $uid < 1 || ! is_string( $client ) || '' === $client || strlen( $client ) > 256 || ! is_string( $expiry ) || strlen( $expiry ) !== 25 ) {
+			throw new Exception( 'Invalid connection selector.' );
+		}
+		$timestamp = strtotime( $expiry );
+		if ( false === $timestamp || gmdate( 'c', $timestamp ) !== $expiry || $timestamp <= time() ) {
+			throw new Exception( 'Connection expired or changed.' );
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT token_hash,user_id,expires,payload FROM %i WHERE kind=%s AND user_id=%d AND expires=%d LIMIT 101', self::table(), 'family', $uid, $timestamp ), ARRAY_A );
+		if ( ! is_array( $rows ) || '' !== $wpdb->last_error || count( $rows ) > 100 ) {
+			throw new Exception( 'Connection lookup unavailable.' );
+		}
+		$target = null;
+		foreach ( $rows as $row ) {
+			$data = json_decode( $row['payload'], true );
+			if ( self::valid_grant_binding( $data ) && $client === ( $data['client_id'] ?? 'legacy' ) && hash_equals( self::connection_ref( $row ), $ref ) ) {
+				$target = $row;
+				break;
+			}
+		}
+		if ( null === $target ) {
+			throw new Exception( 'Connection expired or changed.' );
+		}
+		if ( ! $write ) {
+			return null;
+		}
+		// Compare the exact reviewed row in the DELETE itself. A concurrent
+		// scope change or revocation invalidates the proposal instead of
+		// silently applying it to changed state.
+		$deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE token_hash=%s AND kind=%s AND user_id=%d AND expires=%d AND payload=%s AND expires>%d', self::table(), $target['token_hash'], 'family', $uid, $timestamp, $target['payload'], time() ) );
+		if ( 1 !== $deleted ) {
+			throw new Exception( 'Connection expired or changed.' );
+		}
+		$remaining = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE token_hash=%s AND kind=%s', self::table(), $target['token_hash'], 'family' ) );
+		if ( null === $remaining || '' !== $wpdb->last_error || 0 !== (int) $remaining ) {
+			throw new Exception( 'Connection revocation verification failed.' );
+		}
+		return array( 'client_id' => $client, 'user_id' => $uid, 'revoked' => true, 'verified' => true );
 	}
 
 	private static function connection_list() {
