@@ -92,7 +92,8 @@ final class WP_MCP_OAuth {
 		if ( self::chatgpt_mode() ) {
 			return array(
 				'client_id'    => self::CHATGPT_CLIENT,
-				'redirect_uri' => self::CHATGPT_REDIRECT);
+				'redirect_uri' => self::CHATGPT_REDIRECT,
+);
 		}
 		return array(
 			'client_id'    => defined( 'WP_MCP_OAUTH_CLIENT_ID' ) ? (string) WP_MCP_OAUTH_CLIENT_ID : '',
@@ -123,7 +124,8 @@ final class WP_MCP_OAuth {
 				'redirection'         => 0,
 				'sslverify'           => true,
 				'limit_response_size' => 32768,
-				'headers'             => array( 'Accept' => 'application/json' ))
+				'headers'             => array( 'Accept' => 'application/json' ),
+)
 		);
 		if ( is_wp_error( $r ) || wp_remote_retrieve_response_code( $r ) !== 200 ) {
 			return false;
@@ -188,7 +190,8 @@ final class WP_MCP_OAuth {
 			array(
 				'methods'             => 'GET',
 				'permission_callback' => '__return_true',
-				'callback'            => array( __CLASS__, 'resource_metadata' ))
+				'callback'            => array( __CLASS__, 'resource_metadata' ),
+)
 		);
 		register_rest_route(
 			'wp-mcp/v1',
@@ -196,7 +199,8 @@ final class WP_MCP_OAuth {
 			array(
 				'methods'             => 'POST',
 				'permission_callback' => '__return_true',
-				'callback'            => array( __CLASS__, 'token' ))
+				'callback'            => array( __CLASS__, 'token' ),
+)
 		);
 	}
 	public static function resource_metadata() {
@@ -208,7 +212,8 @@ final class WP_MCP_OAuth {
 				'resource'                 => self::resource(),
 				'authorization_servers'    => array( self::issuer() ),
 				'scopes_supported'         => self::supported_scopes(),
-				'bearer_methods_supported' => array( 'header' ))
+				'bearer_methods_supported' => array( 'header' ),
+)
 		);
 	}
 	public static function discovery() {
@@ -227,7 +232,8 @@ final class WP_MCP_OAuth {
 					'resource'                 => self::resource(),
 					'authorization_servers'    => array( self::issuer() ),
 					'scopes_supported'         => self::supported_scopes(),
-					'bearer_methods_supported' => array( 'header' ))
+					'bearer_methods_supported' => array( 'header' ),
+)
 			);
 		}
 		if ( $path !== '/.well-known/oauth-authorization-server' ) {
@@ -281,7 +287,8 @@ final class WP_MCP_OAuth {
 				'kind'       => $kind,
 				'user_id'    => $uid,
 				'expires'    => time() + $ttl,
-				'payload'    => wp_json_encode( $payload ))
+				'payload'    => wp_json_encode( $payload ),
+)
 		);
 		return $ok === 1 ? $value : false;
 	}
@@ -325,7 +332,8 @@ final class WP_MCP_OAuth {
 			self::table(),
 			array(
 				'token_hash' => hash( 'sha256', $d['family'] ),
-				'kind'       => 'family')
+				'kind'       => 'family',
+)
 		);
 	}
 	private static function rotate( $value ) {
@@ -379,7 +387,8 @@ final class WP_MCP_OAuth {
 			check_admin_referer( $nonce_action );
 			$result = array(
 				'state' => $p['state'],
-				'iss'   => self::issuer());
+				'iss'   => self::issuer(),
+);
 			if ( self::str( $input, 'decision' ) !== 'allow' ) {
 				$result['error'] = 'access_denied';
 			} else {
@@ -391,7 +400,8 @@ final class WP_MCP_OAuth {
 						'scopes'       => $scopes,
 						'resource'     => $p['resource'],
 						'client_id'    => $p['client_id'],
-						'redirect_uri' => $p['redirect_uri']),
+						'redirect_uri' => $p['redirect_uri'],
+),
 					300
 				);
 				if ( ! $code ) {
@@ -420,7 +430,8 @@ final class WP_MCP_OAuth {
 			$status,
 			array(
 				'Cache-Control' => 'no-store',
-				'Pragma'        => 'no-cache')
+				'Pragma'        => 'no-cache',
+)
 		); }
 	public static function token( WP_REST_Request $r ) {
 		if ( WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_ssl() ) {
@@ -435,7 +446,8 @@ final class WP_MCP_OAuth {
 				429,
 				array(
 					'Retry-After'   => '60',
-					'Cache-Control' => 'no-store')
+					'Cache-Control' => 'no-store',
+)
 			);
 		}
 		$p     = $r->get_body_params();
@@ -498,7 +510,8 @@ final class WP_MCP_OAuth {
 					array( 'payload' => wp_json_encode( $family ) ),
 					array(
 						'token_hash' => hash( 'sha256', $d['family'] ),
-						'kind'       => 'family')
+						'kind'       => 'family',
+)
 				) !== 1 ) {
 					self::revoke_family( $d );
 					return self::response( array( 'error' => 'server_error' ), 500 );}
@@ -525,7 +538,8 @@ final class WP_MCP_OAuth {
 				'family_exp' => $d['family_exp'],
 				'client_id'  => $d['client_id'],
 				'scopes'     => $d['scopes'],
-				'created'    => time()),
+				'created'    => time(),
+),
 			7 * DAY_IN_SECONDS
 		);
 		if ( ! $d['family'] ) {
@@ -543,7 +557,8 @@ final class WP_MCP_OAuth {
 			'resource'   => $d['resource'],
 			'client_id'  => $d['client_id'],
 			'family_exp' => $d['family_exp'],
-			'family'     => $d['family']);
+			'family'     => $d['family'],
+);
 		$token   = self::store( 'access', $d['uid'], $payload, $ttl );
 		if ( ! $token ) {
 			return self::response( array( 'error' => 'server_error' ), 500 );
@@ -559,7 +574,8 @@ final class WP_MCP_OAuth {
 				'refresh_token' => $refresh,
 				'token_type'    => 'Bearer',
 				'expires_in'    => $ttl,
-				'scope'         => implode( ' ', $d['scopes'] ))
+				'scope'         => implode( ' ', $d['scopes'] ),
+)
 		);
 	}
 	public static function identity( $header ) {
@@ -583,7 +599,8 @@ final class WP_MCP_OAuth {
 			'binding'     => self::binding(),
 			'uid'         => (int) $d['uid'],
 			'expires'     => (int) $d['family_exp'],
-			'scope'       => $scope);
+			'scope'       => $scope,
+);
 	}
 	public static function job_active( $a, $uid, $tool = null ) {
 		if ( self::granular() && ! in_array( $tool, array( 'wp_queue_article_schedule', 'wc_queue_stock_batch', 'wc_queue_price_batch' ), true ) ) {
@@ -693,7 +710,8 @@ final class WP_MCP_OAuth {
 			self::table(),
 			array(
 				'token_hash' => $hash,
-				'kind'       => 'family')
+				'kind'       => 'family',
+)
 		);
 		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
 		exit;

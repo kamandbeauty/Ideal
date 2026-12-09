@@ -78,9 +78,9 @@ final class WP_MCP_Operation_Monitor {
 			throw new Exception( 'Invalid monitor filter.' );
 		}
 		global $wpdb;
-		$where = $wpdb->prepare( "option_name LIKE %s", $wpdb->esc_like( $s[0] ) . '%' );
+		$where = $wpdb->prepare( 'option_name LIKE %s', $wpdb->esc_like( $s[0] ) . '%' );
 		if ( $before ) {
-			$where .= $wpdb->prepare( " AND option_id<%d", $before );
+			$where .= $wpdb->prepare( ' AND option_id<%d', $before );
 		}
 		// Select only names and sizes first: never fetch a large unbounded batch payload.
 		$rows = $wpdb->get_results( "SELECT option_id,option_name,OCTET_LENGTH(option_value) AS bytes FROM {$wpdb->options} WHERE $where ORDER BY option_id DESC LIMIT 101", ARRAY_A );
@@ -102,7 +102,7 @@ final class WP_MCP_Operation_Monitor {
 				continue;
 			}
 			if ( (int) $r['bytes'] > 65536 ) {
-				$skipped++;
+				++$skipped;
 				continue;}
 			$eligible[ $r['option_name'] ] = $id;
 		}
@@ -120,13 +120,13 @@ final class WP_MCP_Operation_Monitor {
 			foreach ( $chunk as $name => $id ) {
 				$raw = $raw_by_name[ $name ] ?? null;
 				if ( ! is_string( $raw ) ) {
-					$skipped++;
+					++$skipped;
 					continue;}
 				$record = @unserialize( $raw, array( 'allowed_classes' => false ) );
 				$item   = self::row( $type, $id, $record, $generation );
 				unset( $record, $raw );
 				if ( ! $item ) {
-					$skipped++;
+					++$skipped;
 					continue;}
 				$attention = in_array( $item['state'], array( 'needs_review', 'executing', 'failed', 'revoked', 'security_stopped', 'unknown' ), true ) || $item['inflight'] || ( self::is_journal( $type ) && in_array( $item['state'], array( 'prepared', 'running', 'pending' ), true ) );
 				if ( $filter === 'attention' && ! $attention || $filter === 'terminal' && ( $attention || in_array( $item['state'], array( 'queued', 'running', 'pending' ), true ) ) ) {

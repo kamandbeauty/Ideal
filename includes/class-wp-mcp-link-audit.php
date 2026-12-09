@@ -141,7 +141,7 @@ final class WP_MCP_Link_Audit {
 			foreach ( $dom->getElementsByTagName( 'a' ) as $node ) {
 				$candidate = self::candidate( $node->getAttribute( 'href' ), $url, $excluded );
 				if ( ! $candidate || $candidate === $url ) {
-					$skipped++;
+					++$skipped;
 					continue;}
 				if ( isset( $urls[ $candidate ] ) ) {
 					continue;

@@ -321,7 +321,8 @@ final class WordPress_MCP_Bridge {
 				406,
 				array(
 					'Vary'          => 'Accept',
-					'Cache-Control' => 'no-store' )
+					'Cache-Control' => 'no-store',
+				)
 			);
 		}
 		$version = (string) $request->get_header( 'mcp-protocol-version' );

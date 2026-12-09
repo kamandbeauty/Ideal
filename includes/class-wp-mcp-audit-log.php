@@ -78,7 +78,7 @@ final class WP_MCP_Audit_Log {
 			throw new Exception( 'Administrator permission required.' );
 		}
 		global $wpdb;
-		$rows = $wpdb->get_results( "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM " . self::table() . " ORDER BY id DESC LIMIT 200", ARRAY_A );
+		$rows = $wpdb->get_results( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM ' . self::table() . ' ORDER BY id DESC LIMIT 200', ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Audit log unavailable.' );
 		}
@@ -108,9 +108,9 @@ final class WP_MCP_Audit_Log {
 		$table = self::table();
 		$sql   = "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table";
 		if ( $before > 0 ) {
-			$sql .= $wpdb->prepare( " WHERE id<%d", $before );
+			$sql .= $wpdb->prepare( ' WHERE id<%d', $before );
 		}
-		$rows = $wpdb->get_results( $sql . " ORDER BY id DESC LIMIT 201", ARRAY_A );
+		$rows = $wpdb->get_results( $sql . ' ORDER BY id DESC LIMIT 201', ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Audit log unavailable.' );
 		}
@@ -236,6 +236,6 @@ final class WP_MCP_Audit_Log {
 		}
 		global $wpdb;
 		// Bounded retention; no deletion interface is exposed to MCP.
-		$wpdb->query( $wpdb->prepare( "DELETE FROM " . self::table() . " WHERE occurred_at<%d ORDER BY occurred_at ASC LIMIT 5000", time() - 90 * DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE occurred_at<%d ORDER BY occurred_at ASC LIMIT 5000', time() - 90 * DAY_IN_SECONDS ) );
 	}
 }

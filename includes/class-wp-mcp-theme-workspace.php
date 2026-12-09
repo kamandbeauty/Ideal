@@ -513,7 +513,7 @@ final class WP_MCP_Theme_Workspace {
 				if ( ! self::text_path( $path ) || $f['bytes'] > 262144 || ( $prefix !== '' && strpos( $path, $prefix ) !== 0 ) ) {
 					continue;
 				}
-				$scanned++;
+				++$scanned;
 				$data = base64_decode( $f['data'], true );
 				if ( ! is_string( $data ) ) {
 					continue;

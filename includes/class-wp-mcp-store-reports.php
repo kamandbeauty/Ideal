@@ -134,9 +134,9 @@ final class WP_MCP_Store_Reports {
 			if ( ! $o || ! $o->is_paid() || ! current_user_can( 'edit_shop_order', $id ) ) {
 				continue;
 			}
-			$order_count++;
+			++$order_count;
 			if ( $o->get_total_refunded() > 0 ) {
-				$refunds++;
+				++$refunds;
 			}
 			foreach ( $o->get_items( 'line_item' ) as $item ) {
 				if ( ++$line_count > 15000 ) {
@@ -225,12 +225,12 @@ final class WP_MCP_Store_Reports {
 				continue;
 			}
 			if ( $p->get_stock_managed_by_id() !== $p->get_id() ) {
-				$shared++;
+				++$shared;
 				continue;}
 			if ( ! $p->managing_stock() || $p->get_stock_quantity() === null ) {
-				$untracked++;
+				++$untracked;
 				continue;}
-			$checked++;
+			++$checked;
 			$threshold = wc_get_low_stock_amount( $p );
 			if ( $p->get_stock_quantity() <= $threshold ) {
 				$rows[] = array(

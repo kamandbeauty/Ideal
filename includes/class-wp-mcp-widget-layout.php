@@ -131,7 +131,7 @@ final class WP_MCP_Widget_Layout {
 				if ( is_array( $ids ) ) {
 					foreach ( $ids as $v ) {
 						if ( $v === $id ) {
-									$count++;
+									++$count;
 						}
 					}
 				}

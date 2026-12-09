@@ -422,7 +422,7 @@ final class WP_MCP_Editorial {
 				}
 				$missing     = array();
 				$image_count = 0;foreach ( $doc->getElementsByTagName( 'img' ) as $img ) {
-					$image_count++;
+					++$image_count;
 					if ( trim( $img->getAttribute( 'alt' ) ) === '' ) {
 						$missing[] = $img->getAttribute( 'src' );
 					}
