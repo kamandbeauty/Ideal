@@ -141,3 +141,6 @@ Pinned external GitHub Actions and MySQL/Redis service images to immutable revis
 
 ## Managed step-up enrollment and recovery
 Host-allowlisted self-enrollment requires HTTPS, password, nonce, authenticated session and rate limits. Sodium secretbox encrypts each account-bound seed with a host-held key; confirmation and recovery consumption use exact CAS. No active password-only reset, and host-configured secrets retain precedence. Recovery codes are 96-bit random values stored as HMAC only; ten are displayed once. Local tests cover session/expiry, ciphertext binding, replay, recovery single use and active reset denial. Browser login MFA and host identity proof remain external. No live credentials are configured.
+
+## Browser security dashboard
+Administrator-only, read-only bounded audit browsing with per-page statistics and separate integrity failures, filters and cursor pagination, plus local configuration checks. Test covers changed signed record, success filtering, cursor and subscriber denial. No global totals or evidence-completeness claims, no raw payload or secret exposure.

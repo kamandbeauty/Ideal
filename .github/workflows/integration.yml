@@ -103,6 +103,9 @@ jobs:
       - name: Test encrypted authenticator enrollment and one-time recovery codes
         run: wp eval-file "$GITHUB_WORKSPACE/tests/totp-enrollment.php" --path=/tmp/mcp-wp
 
+      - name: Test audit dashboard filters, cursor and integrity display
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/security-dashboard.php" --path=/tmp/mcp-wp
+
       - name: Test exact per-tool OAuth scopes and queue authority
         run: wp eval-file "$GITHUB_WORKSPACE/tests/granular-oauth.php" --path=/tmp/mcp-wp
 

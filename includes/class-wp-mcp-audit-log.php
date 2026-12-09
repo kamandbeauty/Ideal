@@ -56,6 +56,33 @@ final class WP_MCP_Audit_Log {
         }
         return $out;
     }
+    /** Read a bounded chronological page; statistics describe that page only. */
+    public static function dashboard_page($before,$days,$uid,$outcome,$tool){
+        if(!current_user_can('manage_options'))throw new Exception('Administrator permission required.');
+        if(!is_int($before)||$before<0||!in_array($days,array(1,7,30,90),true)||!is_int($uid)||$uid<0||!in_array($outcome,array('all','success','failure','invalid'),true)||!is_string($tool)||($tool!==''&&!preg_match('/^[a-zA-Z0-9_]{1,96}$/D',$tool)))throw new Exception('Invalid audit filter.');
+        global $wpdb;
+        $table=self::table();$sql="SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table";
+        if($before>0)$sql.=$wpdb->prepare(" WHERE id<%d",$before);
+        $rows=$wpdb->get_results($sql." ORDER BY id DESC LIMIT 201",ARRAY_A);
+        if(!is_array($rows)||$wpdb->last_error!=='')throw new Exception('Audit log unavailable.');
+        $more=count($rows)>200;if($more)array_pop($rows);
+        $next=$more?(int)end($rows)['id']:0;
+        $counts=array('scanned'=>count($rows),'success'=>0,'failure'=>0,'invalid'=>0,'in_window'=>0);
+        $events=array();$cutoff=time()-$days*DAY_IN_SECONDS;
+        foreach($rows as $r){
+            $valid=is_string($r['signature'])&&hash_equals(self::signature($r),$r['signature']);
+            if(!$valid)$counts['invalid']++;
+            if((int)$r['occurred_at']<$cutoff&&$valid)continue;
+            $counts['in_window']++;
+            if($valid)$counts[(int)$r['success']?'success':'failure']++;
+            // Invalid signatures never masquerade as verified successes.
+            if($uid&&(int)$r['user_id']!==$uid)continue;
+            if($tool!==''&&$tool!==$r['tool'])continue;
+            if($outcome!=='all'&&$outcome!==(!$valid?'invalid':((int)$r['success']?'success':'failure')))continue;
+            $events[]=array('id'=>(int)$r['id'],'time'=>gmdate('Y-m-d H:i:s',(int)$r['occurred_at']),'user_id'=>(int)$r['user_id'],'tool'=>is_string($r['tool'])?substr($r['tool'],0,96):'invalid','success'=>(bool)$r['success'],'verified'=>$valid);
+        }
+        return array('counts'=>$counts,'events'=>$events,'next'=>$next);
+    }
     private static function export_day($day,$after,$limit){
         global $wpdb;
         $date=DateTimeImmutable::createFromFormat('!Y-m-d',$day,new DateTimeZone('UTC'));
