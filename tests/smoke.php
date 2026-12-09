@@ -138,6 +138,36 @@ $templates = mcp_http(mcp_request('resources/templates/list'))->get_data()['resu
 mcp_assert($templates['resourceTemplates'] === array(), 'No dynamic resource templates are advertised');
 $cursor = mcp_http(mcp_request('prompts/list', array('cursor' => 'next')))->get_data();
 mcp_assert($cursor['error']['code'] === -32602, 'Invalid catalog cursor rejected');
+function mcp_modern($method, $params = array(), $headers = array(), $token = null, $version = '2026-07-28') {
+    $params['_meta'] = (object) array(
+        'io.modelcontextprotocol/protocolVersion' => $version,
+        'io.modelcontextprotocol/clientCapabilities' => (object) array(),
+    );
+    return mcp_http(mcp_request($method, $params, 'mcp-2026'), $token, array_replace(array('MCP-Protocol-Version' => $version, 'Mcp-Method' => $method), $headers));
+}
+$modern = mcp_modern('server/discover');
+$modern_discovery = $modern->get_data()['result'];
+mcp_assert($modern->get_status() === 200 && $modern->get_data()['id'] === 'mcp-2026' && $modern_discovery['resultType'] === 'complete' && in_array('2026-07-28', $modern_discovery['supportedVersions'], true) && isset($modern_discovery['_meta']['io.modelcontextprotocol/serverInfo']), 'Sessionless discovery includes supported versions, status and server identity');
+$modern = mcp_modern('tools/list');
+mcp_assert($modern->get_status() === 200 && $modern->get_data()['result']['resultType'] === 'complete' && count($modern->get_data()['result']['tools']) > 30, 'Sessionless clients can discover tools without initialize');
+$modern = mcp_modern('prompts/get', array('name' => 'audit_public_page'), array('Mcp-Name' => '=?base64?' . base64_encode('audit_public_page') . '?='));
+mcp_assert($modern->get_status() === 200 && $modern->get_data()['result']['messages'][0]['role'] === 'user', 'Sessionless name header supports its encoded form');
+$modern = mcp_modern('resources/read', array('uri' => 'wordpress-mcp://guides/not-bundled'), array('Mcp-Name' => 'wordpress-mcp://guides/not-bundled'));
+mcp_assert($modern->get_status() === 400 && $modern->get_data()['error']['code'] === -32602, 'Modern unknown resource uses the current error code');
+$modern = mcp_modern('server/discover', array(), array(), null, '2027-01-01');
+mcp_assert($modern->get_status() === 400 && $modern->get_data()['error']['code'] === -32022 && in_array('2025-11-25', $modern->get_data()['error']['data']['supported'], true), 'Future version receives structured compatibility choices');
+$modern = mcp_modern('initialize');
+mcp_assert($modern->get_status() === 404 && $modern->get_data()['error']['code'] === -32601, 'Initialize is not a sessionless method');
+$modern = mcp_modern('ping', array(), array('MCP-Protocol-Version' => ''));
+mcp_assert($modern->get_status() === 400 && $modern->get_data()['error']['code'] === -32020, 'Modern metadata requires a version header');
+$modern = mcp_http(mcp_request('ping', array('_meta' => (object) array('io.modelcontextprotocol/protocolVersion' => '2026-07-28'))), null, array('MCP-Protocol-Version' => '2026-07-28', 'Mcp-Method' => 'ping'));
+mcp_assert($modern->get_status() === 400 && $modern->get_data()['error']['code'] === -32602, 'Modern clients declare capabilities on each request');
+$modern = mcp_modern('prompts/get', array('name' => 'audit_public_page'), array('Mcp-Name' => 'plan_safe_update'));
+mcp_assert($modern->get_status() === 400 && $modern->get_data()['error']['code'] === -32020, 'Modern routing metadata must match the selected prompt');
+foreach (array('2025-03-26','2025-06-18','2025-11-25') as $legacy_version) {
+    $legacy = mcp_http(mcp_request('initialize', array_replace($valid_init_params, array('protocolVersion' => $legacy_version))));
+    mcp_assert($legacy->get_status() === 200 && $legacy->get_data()['result']['protocolVersion'] === $legacy_version && !isset($legacy->get_data()['result']['resultType']), 'Legacy handshake remains unchanged: ' . $legacy_version);
+}
 $list=mcp_http(mcp_request('tools/list'));mcp_assert(count($list->get_data()['result']['tools'])>30,'REST MCP tool discovery');
 $bad=mcp_http(mcp_request('ping'),null,array('MCP-Protocol-Version'=>'1900-01-01'));mcp_assert($bad->get_status()===400,'Unknown MCP protocol header rejected');
 $bad=mcp_http(mcp_request('ping'),null,array('Content-Type'=>'text/plain'));mcp_assert($bad->get_status()===415,'Invalid content type rejected');
@@ -176,6 +206,14 @@ $missing_image=WP_MCP_Image_Receiver::receive($upload_req);
 mcp_assert(is_wp_error($missing_image)&&$missing_image->get_error_code()==='mcp_image'&&get_current_user_id()===0,'Multipart validation failure restores prior identity');
 $read=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>(object)array())),$write_tokens['access_token']);
 mcp_assert($read->get_status()===200&&!$read->get_data()['result']['isError']&&get_current_user_id()===0,'Bearer tool call restores request user');
+$modern_args = array('type' => 'post', 'title' => 'پیش‌نویس تست نشست‌ندار', 'content' => 'این متن فقط برای آزمون محلی است.', 'status' => 'draft');
+$modern = mcp_modern('tools/call', array('name' => 'wp_create_content', 'arguments' => $modern_args), array('Mcp-Name' => 'wp_create_content'), $write_tokens['access_token']);
+$created = $modern->get_data()['result'];
+$created_id = $created['structuredContent']['result']['id'] ?? 0;
+mcp_assert($modern->get_status() === 200 && $created['resultType'] === 'complete' && !$created['isError'] && get_post_status($created_id) === 'draft' && get_post($created_id)->post_title === $modern_args['title'] && get_current_user_id() === 0, 'Authorized modern write creates only an unpublished Persian draft and restores identity');
+$modern = mcp_modern('tools/call', array('name' => 'wp_get_content', 'arguments' => array('id' => $created_id)), array('Mcp-Name' => 'wp_get_content'), $write_tokens['access_token']);
+mcp_assert($modern->get_status() === 200 && $modern->get_data()['result']['structuredContent']['result']['content'] === $modern_args['content'], 'A separate modern read confirms the stored draft');
+wp_delete_post($created_id, true);
 $queued=mcp_http(mcp_request('tools/call',array('name'=>'wp_queue_article_schedule','arguments'=>array('items'=>array(array('id'=>$draft,'utc'=>$utc))))),$write_tokens['access_token']);
 $result=$queued->get_data()['result'];
 mcp_assert(!$result['isError']&&$result['structuredContent']['result']['state']==='queued','OAuth bound queue submitted through REST');
@@ -189,6 +227,9 @@ mcp_assert(get_option('wp_mcp_job_'.$job_id)['state']==='revoked'&&get_post_stat
 wp_clear_scheduled_hook('wp_mcp_batch_tick',array($job_id));wp_delete_post($draft,true);
 $denied=mcp_http(mcp_request('tools/call',array('name'=>'wp_site_info','arguments'=>(object)array())),$write_tokens['access_token']);
 mcp_assert($denied->get_status()===401,'Revoked bearer rejected by actual REST route');
+$modern = mcp_modern('tools/call', array('name' => 'wp_site_info'), array('Mcp-Name' => 'wp_site_info'), $write_tokens['access_token']);
+mcp_assert($modern->get_status() === 401, 'Revoked bearer remains denied in the sessionless transport');
+
 $limited=true;for($i=0;$i<4;$i++)$limited=WP_MCP_OAuth::throttle('register','CI unique test identity',3);
 mcp_assert(!$limited,'Atomic rate limiter rejects fourth request');
 $upload_limit=true;for($i=0;$i<4;$i++)$upload_limit=WP_MCP_OAuth::throttle('image','CI unique upload identity',3);

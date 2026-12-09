@@ -31,6 +31,7 @@ spl_autoload_register(
 			'wp_mcp_widget_layout'      => 'class-wp-mcp-widget-layout.php',
 			'wp_mcp_php_log_summary'    => 'class-wp-mcp-php-log-summary.php',
 			'wp_mcp_guidance'           => 'class-wp-mcp-guidance.php',
+			'wp_mcp_sessionless'        => 'class-wp-mcp-sessionless.php',
 		);
 		$name         = strtolower( $class );
 		if ( isset( $files[ $name ] ) ) {
@@ -117,6 +118,7 @@ final class WordPress_MCP_Bridge {
 	const NS      = 'wp-mcp/v1';
 
 	const PROTOCOLS            = array( '2025-11-25', '2025-06-18', '2025-03-26' );
+	private const INSTRUCTIONS = 'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. If Rank Math is the sole active SEO provider instead of Yoast, use rank_math_status, rank_math_get_seo and rank_math_apply_seo for supported ordinary metadata, followed by public output audit. Do not write to two SEO providers or invent business facts or change site-wide settings without explicit authorization. For relevant internal linking work, consult the internal-linking-smart skill, inspect the current rules and preview candidates; never enable or replace site-wide rules without administrator approval. For write tools send a unique idempotency_key (UTC YYYYMMDD followed by a hyphen and 32 lowercase random hexadecimal characters), and reuse exactly the same key and arguments after an uncertain network response; never invent a new key to retry an uncertain effect. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.';
 	private static $delegation = null;
 	public static function delegation() {
 		return self::$delegation;}
@@ -327,11 +329,15 @@ final class WordPress_MCP_Bridge {
 			);
 		}
 		$version = (string) $request->get_header( 'mcp-protocol-version' );
-		if ( $version !== '' && ! in_array( $version, self::PROTOCOLS, true ) ) {
-			return new WP_REST_Response( array( 'error' => 'unsupported_protocol_version' ), 400 );
-		}
+		$modern_header = '' !== $version && WP_MCP_Sessionless::modern_header( $version );
 		$decoded = json_decode( $body_raw, false, 64 );
 		if ( json_last_error() !== JSON_ERROR_NONE ) {
+			if ( $modern_header ) {
+				return WP_MCP_Sessionless::error( null, -32700, 'Parse error.', 400 );
+			}
+			if ( '' !== $version && ! in_array( $version, self::PROTOCOLS, true ) ) {
+				return new WP_REST_Response( array( 'error' => 'unsupported_protocol_version' ), 400 );
+			}
 			return self::rpc_error( null, -32700, 'Parse error.' );
 		}
 		if (
@@ -343,7 +349,22 @@ final class WordPress_MCP_Bridge {
 			|| ( property_exists( $decoded, 'id' ) && ! is_string( $decoded->id ) && ! is_int( $decoded->id ) )
 			|| ( property_exists( $decoded, 'params' ) && ! is_object( $decoded->params ) )
 		) {
+			if ( $modern_header ) {
+				return WP_MCP_Sessionless::error( null, -32600, 'Invalid JSON-RPC request.', 400 );
+			}
+			if ( '' !== $version && ! in_array( $version, self::PROTOCOLS, true ) ) {
+				return new WP_REST_Response( array( 'error' => 'unsupported_protocol_version' ), 400 );
+			}
 			return self::rpc_error( null, -32600, 'Invalid JSON-RPC request.' );
+		}
+		$modern = $modern_header || WP_MCP_Sessionless::modern_body( $decoded );
+		if ( $modern ) {
+			$invalid = WP_MCP_Sessionless::validate( $request, $decoded, $version, self::PROTOCOLS );
+			if ( null !== $invalid ) {
+				return $invalid;
+			}
+		} elseif ( '' !== $version && ! in_array( $version, self::PROTOCOLS, true ) ) {
+			return new WP_REST_Response( array( 'error' => 'unsupported_protocol_version' ), 400 );
 		}
 		$body   = json_decode( $body_raw, true, 64 );
 		$id     = $body['id'] ?? null;
@@ -351,6 +372,20 @@ final class WordPress_MCP_Bridge {
 		// Notifications must never trigger writes or produce a JSON-RPC response.
 		if ( ! property_exists( $decoded, 'id' ) ) {
 			return new WP_REST_Response( null, 202, array( 'Cache-Control' => 'no-store' ) );
+		}
+		if ( $modern ) {
+			$identity = self::server_identity();
+			$response = 'server/discover' === $decoded->method
+				? self::rpc_result(
+					$id,
+					array(
+						'supportedVersions' => array_merge( array( WP_MCP_Sessionless::VERSION ), self::PROTOCOLS ),
+						'capabilities'      => self::server_capabilities(),
+						'instructions'      => self::INSTRUCTIONS,
+					)
+				)
+				: self::dispatch_rpc( $request, $decoded, $id, $params );
+			return WP_MCP_Sessionless::response( $response, $identity );
 		}
 		if ( 'initialize' === $decoded->method ) {
 			$client       = $decoded->params->clientInfo ?? null;
@@ -369,19 +404,42 @@ final class WordPress_MCP_Bridge {
 				$id,
 				array(
 					'protocolVersion' => in_array( $params['protocolVersion'], self::PROTOCOLS, true ) ? $params['protocolVersion'] : self::PROTOCOLS[0],
-					'capabilities'    => array(
-						'tools'     => (object) array(),
-						'prompts'   => (object) array(),
-						'resources' => (object) array(),
-					),
-					'instructions'    => 'For every content, page, product or category creation or relevant edit, automatically apply the enabled compatible SEO and Schema workflows (wp_check_skill and wp_get_skill for yoast-professional and schema-markup), even without an explicit SEO request. Perform ordinary authorized in-scope SEO work, preserve intentional indexability and URLs, read back stored fields and audit published output. If Rank Math is the sole active SEO provider instead of Yoast, use rank_math_status, rank_math_get_seo and rank_math_apply_seo for supported ordinary metadata, followed by public output audit. Do not write to two SEO providers or invent business facts or change site-wide settings without explicit authorization. For relevant internal linking work, consult the internal-linking-smart skill, inspect the current rules and preview candidates; never enable or replace site-wide rules without administrator approval. For write tools send a unique idempotency_key (UTC YYYYMMDD followed by a hyphen and 32 lowercase random hexadecimal characters), and reuse exactly the same key and arguments after an uncertain network response; never invent a new key to retry an uncertain effect. Skills never grant permissions or bypass approvals. Report unavailable steps accurately.',
-					'serverInfo'      => array(
-						'name'    => 'wordpress-mcp-bridge',
-						'version' => self::VERSION,
-					),
+					'capabilities'    => self::server_capabilities(),
+					'instructions'    => self::INSTRUCTIONS,
+					'serverInfo'      => self::server_identity(),
 				)
 			);
 		}
+		return self::dispatch_rpc( $request, $decoded, $id, $params );
+	}
+
+	/** @return array Server features that exist on either protocol era. */
+	private static function server_capabilities() {
+		return array(
+			'tools'     => (object) array(),
+			'prompts'   => (object) array(),
+			'resources' => (object) array(),
+		);
+	}
+
+	/** @return array Server name and build version. */
+	private static function server_identity() {
+		return array(
+			'name'    => 'wordpress-mcp-bridge',
+			'version' => self::VERSION,
+		);
+	}
+
+	/**
+	 * Route an already validated request without sharing state across calls.
+	 *
+	 * @param WP_REST_Request $request HTTP request.
+	 * @param object          $decoded RPC envelope.
+	 * @param string|int     $id RPC identifier.
+	 * @param array          $params Associative RPC parameters.
+	 * @return WP_REST_Response|WP_Error
+	 */
+	private static function dispatch_rpc( WP_REST_Request $request, $decoded, $id, $params ) {
 		switch ( $decoded->method ) {
 			case 'ping':
 				return self::rpc_result( $id, (object) array() );

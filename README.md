@@ -79,7 +79,7 @@ The Persian RTL dashboard shows OAuth configuration, HTTPS, WooCommerce availabi
 
 ## Scope and compatibility
 
-The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. It currently does not implement taxonomy mutation, user mutation, resources, prompts, or server-initiated notifications. Requires WordPress 6.2+ and PHP 7.4+.
+The endpoint implements MCP JSON-RPC initialization, ping, tool discovery, and tool calls using stateless JSON responses. This initial transport milestone predates the native management and static guidance features documented below. Requires WordPress 6.2+ and PHP 7.4+.
 
 Application Password authentication requires HTTPS on production sites. The normal WordPress REST authentication stack must be enabled; security plugins or hosting firewalls may restrict REST API access. The endpoint path is `wp-json/wp-mcp/v1/mcp` (or the equivalent `?rest_route=/wp-mcp/v1/mcp` on sites without pretty permalinks).
 
@@ -170,7 +170,7 @@ Customer-facing gateway title and description are editable by approval only when
 
 ### Transport and queued-write hardening
 
-The stateless MCP endpoint validates JSON-RPC envelopes, protocol headers, content type, Accept and an 8 MiB request cap. It negotiates Streamable HTTP protocol versions 2025-03-26, 2025-06-18 and 2025-11-25; no legacy SSE or session support. Notifications do not perform tool writes. Database-backed bounded rate counters apply to MCP, OAuth token and consent requests; users behind a shared proxy may share a quota. For actual denial-of-service protection configure web-server limits too. OAuth tool calls restore the prior WordPress request identity. New queued writes require OAuth write authority and store only a family hash and expiry; revoked families stop subsequent items. Application Password users use synchronous tools. Old unbound queued jobs stop rather than execute. Already completed items and native scheduled publication are not undone by token revocation. In-flight records require manual reconciliation; no automatic retry. CI tests real registered WordPress REST routes with synthetic credentials; this is not a native ChatGPT connection or browser OAuth test.
+The stateless MCP endpoint validates JSON-RPC envelopes, protocol headers, content type, Accept and an 8 MiB request cap. It retains handshake compatibility for 2025-03-26, 2025-06-18 and 2025-11-25 and also supports the 2026-07-28 sessionless JSON path documented below. Notifications do not perform tool writes. Database-backed bounded rate counters apply to MCP, OAuth token and consent requests; users behind a shared proxy may share a quota. For actual denial-of-service protection configure web-server limits too. OAuth tool calls restore the prior WordPress request identity. New queued writes require OAuth write authority and store only a family hash and expiry; revoked families stop subsequent items. Application Password users use synchronous tools. Old unbound queued jobs stop rather than execute. Already completed items and native scheduled publication are not undone by token revocation. In-flight records require manual reconciliation; no automatic retry. CI tests real registered WordPress REST routes with synthetic credentials; this is not a native ChatGPT connection or browser OAuth test.
 
 ### Simplified ChatGPT connection and native integrations
 
@@ -344,7 +344,21 @@ one fixed verification guide. These are public, bundled guidance under the
 same discovery gate as the existing tool descriptions, not site data or
 filesystem paths. They cannot invoke a tool, grant a capability or approve a
 change. The catalogs have one page and no subscriptions or change notifications.
-This does not add sessionless MCP or certify display in the ChatGPT UI.
+This does not certify display in the ChatGPT UI.
 
 Protocol references: [Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
 and [Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources).
+
+### Sessionless MCP (2026-07-28)
+
+The same endpoint supports synchronous JSON requests without `initialize`.
+Modern clients send protocol version and capabilities in `params._meta` with
+matching HTTP method, name/URI (where applicable) and version headers. Use
+`server/discover` for current features and supported versions. Modern tools use
+the same permission checks, OAuth scopes, review requirements and write receipts
+as legacy clients. Legacy initialization remains unchanged.
+
+The bridge does not advertise SSE subscriptions, multi-round-trip input requests,
+or custom parameter headers. Real ChatGPT OAuth and file transfer remain
+separate staging checks. See [Streamable HTTP](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)
+and [Discovery](https://modelcontextprotocol.io/specification/2026-07-28/server/discover).
