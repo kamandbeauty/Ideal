@@ -23,6 +23,7 @@ final class WP_MCP_OAuth {
 		add_action( 'admin_post_wp_mcp_revoke', array( __CLASS__, 'revoke' ) );
 		add_action( 'admin_post_wp_mcp_connection_settings', array( __CLASS__, 'connection_settings' ) );
 		add_action( 'admin_post_wp_mcp_revoke_family', array( __CLASS__, 'revoke_one' ) );
+		add_action( 'admin_post_wp_mcp_client_settings', array( __CLASS__, 'save_client_settings' ) );
 		add_action( 'wp_mcp_oauth_cleanup', array( __CLASS__, 'cleanup' ) );
 	}
 	private static function table() {
@@ -94,8 +95,17 @@ final class WP_MCP_OAuth {
 	 *
 	 * @return array Validated client map.
 	 */
+	private static function raw_clients() {
+		$manual = defined( 'WP_MCP_OAUTH_CLIENTS' ) ? WP_MCP_OAUTH_CLIENTS : array();
+		$saved = get_option( 'wp_mcp_oauth_clients', array() );
+		if ( ! is_array( $manual ) || ! is_array( $saved ) ) {
+			return array();
+		}
+		return $manual + $saved;
+	}
+
 	private static function additional_clients() {
-		$raw = defined( 'WP_MCP_OAUTH_CLIENTS' ) ? WP_MCP_OAUTH_CLIENTS : array();
+		$raw = self::raw_clients();
 		if ( ! is_array( $raw ) || count( $raw ) > 30 ) {
 			return array();
 		}
@@ -127,6 +137,9 @@ final class WP_MCP_OAuth {
 			$scopes = array_values( array_unique( $scopes ) );
 			sort( $scopes, SORT_STRING );
 			$out[ $id ] = array( 'client_id' => $id, 'redirect_uri' => $url, 'scopes' => $scopes );
+			if ( isset( $config['revision'] ) && is_string( $config['revision'] ) ) {
+				$out[ $id ]['revision'] = $config['revision'];
+			}
 		}
 		return $out;
 	}
@@ -748,6 +761,7 @@ final class WP_MCP_OAuth {
 			echo '</form>';
 		}
 		echo '<p dir="ltr">' . esc_html( self::CHATGPT_CLIENT ) . '</p><p dir="ltr">' . esc_html( self::CHATGPT_REDIRECT ) . '</p></div>';
+		self::client_settings_panel();
 		self::connection_list();
 		global $wpdb;
 		$count = get_option( 'wp_mcp_oauth_db_version' ) === '1' ? $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE kind = %s AND expires > %d', self::table(), 'access', time() ) ) : null;
@@ -757,6 +771,97 @@ final class WP_MCP_OAuth {
 		echo '</form></div>';
 		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px"><h2>امکانات مدیریت</h2><p>محتوا و صفحات، کتابخانه تصاویر، محصولات و موجودی، قیمت‌گذاری، سفارش‌ها و مشتریان.</p><p>هر ابزار بر اساس نقش و مجوزهای حساب وردپرس محدود می‌شود. از یک حساب اختصاصی با حداقل سطح دسترسی استفاده کنید.</p></div></div>';
 	}
+	/**
+	 * Render local client administration. Configuration constants are read-only.
+	 */
+	private static function client_settings_panel() {
+		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>مدیریت کلاینت‌های مستقل MCP</h2><p>کلاینت عمومی با PKCE و آدرس بازگشت دقیق HTTPS. تغییر تنظیمات اتصال‌های همان کلاینت را نامعتبر می‌کند.</p>';
+		$manual = defined( 'WP_MCP_OAUTH_CLIENTS' ) && is_array( WP_MCP_OAUTH_CLIENTS ) ? WP_MCP_OAUTH_CLIENTS : array();
+		$saved = get_option( 'wp_mcp_oauth_clients', array() );
+		if ( ! is_array( $saved ) ) {
+			$saved = array();
+		}
+		foreach ( array_slice( self::raw_clients(), 0, 30, true ) as $id => $config ) {
+			if ( ! is_array( $config ) ) {
+				continue;
+			}
+			echo '<p dir="ltr"><strong>' . esc_html( $id ) . '</strong> — ' . esc_html( isset( self::additional_clients()[ $id ] ) ? 'enabled' : 'disabled/invalid' ) . ' — ' . esc_html( is_string( $config['redirect_uri'] ?? null ) ? $config['redirect_uri'] : '' ) . '</p>';
+			if ( ! array_key_exists( $id, $manual ) ) {
+				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="client_id" value="' . esc_attr( $id ) . '"><input type="hidden" name="operation" value="disable">';
+				wp_nonce_field( 'wp_mcp_client_settings' );
+				WP_MCP_Step_Up::field();
+				echo '<button class="button">غیرفعال‌سازی</button></form>';
+			}
+		}
+		echo '<h3>افزودن یا جایگزینی تنظیمات کلاینت</h3><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="operation" value="save">';
+		wp_nonce_field( 'wp_mcp_client_settings' );
+		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p>مجوزها:</p>';
+		foreach ( self::supported_scopes() as $scope ) {
+			echo '<label style="display:block" dir="ltr"><input type="checkbox" name="scopes[]" value="' . esc_attr( $scope ) . '"> ' . esc_html( $scope ) . '</label>';
+		}
+		WP_MCP_Step_Up::field();
+		submit_button( 'ذخیره و فعال‌سازی کلاینت' );
+		echo '</form></div>';
+	}
+
+	/**
+	 * Save a reviewed local public client without changing the primary client.
+	 */
+	public static function save_client_settings() {
+		if ( ! current_user_can( 'manage_options' ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+			wp_die( 'Access denied.', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( 'wp_mcp_client_settings' );
+		WP_MCP_Step_Up::require_code();
+		$input = wp_unslash( $_POST );
+		$id = self::str( $input, 'client_id' );
+		$operation = self::str( $input, 'operation' );
+		$manual = defined( 'WP_MCP_OAUTH_CLIENTS' ) ? WP_MCP_OAUTH_CLIENTS : array();
+		if ( ! is_array( $manual ) || ! preg_match( '~^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$~D', $id ) || $id === self::cfg()['client_id'] || array_key_exists( $id, $manual ) || ! in_array( $operation, array( 'save', 'disable' ), true ) ) {
+			wp_die( 'Invalid or protected client.', '', array( 'response' => 400 ) );
+		}
+		$key = 'wp_mcp_oauth_clients_lock';
+		if ( ! WP_MCP_Lock::acquire( $key ) ) {
+			wp_die( 'Client registry busy.', '', array( 'response' => 409 ) );
+		}
+		try {
+			$saved = WP_MCP_Lock::fresh_option( 'wp_mcp_oauth_clients', array() );
+			if ( ! is_array( $saved ) ) {
+				throw new Exception( 'Invalid client registry.' );
+			}
+			if ( 'disable' === $operation ) {
+				if ( ! isset( $saved[ $id ] ) ) {
+					throw new Exception( 'Unknown client.' );
+				}
+				$saved[ $id ]['enabled'] = false;
+				$saved[ $id ]['revision'] = bin2hex( random_bytes( 16 ) );
+			} else {
+				$url = self::str( $input, 'redirect_uri' );
+				$parts = wp_parse_url( $url );
+				$scopes = $input['scopes'] ?? null;
+				if ( strlen( $url ) > 2048 || preg_match( '/[\x00-\x20\x7f\\\\]/', $url ) || ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? null ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) || isset( $parts['query'] ) || ! is_array( $scopes ) || ! $scopes || count( $scopes ) > 250 ) {
+					throw new Exception( 'Invalid client redirect or scopes.' );
+				}
+				foreach ( $scopes as $scope ) {
+					if ( ! is_string( $scope ) || ! in_array( $scope, self::supported_scopes(), true ) ) {
+						throw new Exception( 'Invalid client scope.' );
+					}
+				}
+				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ) );
+			}
+			if ( count( $manual + $saved ) > 30 || ! update_option( 'wp_mcp_oauth_clients', $saved, false ) ) {
+				throw new Exception( 'Unable to save client registry.' );
+			}
+			WP_MCP_Admin_Tools::log( 'oauth_client_settings', true );
+		} catch ( Throwable $e ) {
+			WP_MCP_Lock::release( $key );
+			wp_die( 'Client settings rejected.', '', array( 'response' => 409 ) );
+		}
+		WP_MCP_Lock::release( $key );
+		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
+		exit;
+	}
+
 	public static function connection_settings() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'Access denied.', '', array( 'response' => 403 ) );
