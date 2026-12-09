@@ -43,7 +43,14 @@ final class WP_MCP_Rank_Math {
 				),
 			)
 		);
+		$page = self::schema( array(
+			'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+			'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+		) );
 		return array(
+			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
+			array( 'rank_math_list_redirects', 'Read native Rank Math redirect inventory with bounded pagination.', $page, true ),
+			array( 'rank_math_get_native_schema', 'Read stored native Schema for an editable post; no changes.', self::schema( array( 'id' => $target['id'] ), array( 'id' ) ), true ),
 			array( 'rank_math_status', 'Discover installed Rank Math compatibility and conflicting active SEO providers.', self::schema( array() ), true ),
 			array( 'rank_math_get_seo', 'Read Rank Math SEO fields, bounded advanced metadata for review, and a current ordinary-edit state hash for one editable post or term.', self::schema( $target, array( 'id', 'object_type' ) ), true ),
 			array(
@@ -202,8 +209,66 @@ final class WP_MCP_Rank_Math {
 			'indexability_hash'               => hash( 'sha256', serialize( $sensitive ) ),
 		);
 	}
+	/**
+	 * Read a bounded page using the installed provider's own data API.
+	 *
+	 * @param string $name Tool name.
+	 * @param array $a Validated arguments.
+	 * @return array Filtered provider records.
+	 */
+	private static function native_inventory( $name, $a ) {
+		$is_404 = 'rank_math_list_404' === $name;
+		$module = $is_404 ? '404-monitor' : 'redirections';
+		$cap = $is_404 ? '404_monitor' : 'redirections';
+		$class = $is_404 ? '\\RankMath\\Monitor\\DB' : '\\RankMath\\Redirections\\DB';
+		$method = $is_404 ? 'get_logs' : 'get_redirections';
+		if ( ! call_user_func( array( '\\RankMath\\Helper', 'has_cap' ), $cap ) || ! is_callable( array( '\\RankMath\\Helper', 'is_module_active' ) ) || ! call_user_func( array( '\\RankMath\\Helper', 'is_module_active' ), $module ) || ! is_callable( array( $class, $method ) ) ) {
+			throw new Exception( 'Rank Math module or permission unavailable.' );
+		}
+		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+		$data = call_user_func( array( $class, $method ), array( 'paged' => $page, 'limit' => $limit, 'orderby' => $is_404 ? 'times_accessed' : 'id', 'order' => 'DESC' ) );
+		$rows = array();
+		foreach ( array_slice( $data[ $is_404 ? 'logs' : 'redirections' ] ?? array(), 0, $limit ) as $row ) {
+			if ( ! is_array( $row ) ) {
+				continue;
+			}
+			$item = array();
+			$keys = $is_404 ? array( 'id', 'uri', 'times_accessed', 'accessed' ) : array( 'id', 'sources', 'url_to', 'header_code', 'status', 'hits', 'last_accessed' );
+			foreach ( $keys as $key ) {
+				$value = $row[ $key ] ?? null;
+				if ( 'uri' === $key || 'url_to' === $key ) {
+					$value = is_string( $value ) ? substr( preg_split( '/[?#]/', $value, 2 )[0], 0, 2048 ) : null;
+				}
+				if ( 'sources' === $key ) {
+					// Source rules may contain sensitive query parameters; omit raw patterns.
+					$value = null;
+				}
+				$item[ $key ] = is_scalar( $value ) ? $value : null;
+			}
+			$rows[] = $item;
+		}
+		return array( 'page' => $page, 'limit' => $limit, 'count' => (int) ( $data['count'] ?? 0 ), 'records' => $rows, 'scope' => 'Read-only; sensitive request details and raw redirect sources omitted.' );
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( in_array( $n, array( 'rank_math_list_404', 'rank_math_list_redirects' ), true ) ) {
+			return self::native_inventory( $n, $a );
+		}
+		if ( 'rank_math_get_native_schema' === $n ) {
+			$id = (int) $a['id'];
+			self::target( array( 'id' => $id, 'object_type' => 'post' ) );
+			if ( ! call_user_func( array( '\\RankMath\\Helper', 'has_cap' ), 'onpage_snippet' ) || ! is_callable( array( '\\RankMath\\Schema\\DB', 'get_schemas' ) ) ) {
+				throw new Exception( 'Rank Math module or permission unavailable.' );
+			}
+			$schemas = call_user_func( array( '\\RankMath\\Schema\\DB', 'get_schemas' ), $id, 'postmeta', true );
+			$json = wp_json_encode( $schemas );
+			if ( ! is_array( $schemas ) || ! is_string( $json ) || strlen( $json ) > 65536 ) {
+				throw new Exception( 'Response too large; request fewer items.' );
+			}
+			return array( 'id' => $id, 'schemas' => $schemas, 'sha256' => hash( 'sha256', serialize( $schemas ) ), 'scope' => 'Stored native Schema; not rendered Google validation.' );
+		}
 		if ( $n === 'rank_math_status' ) {
 			return array(
 				'version'                     => defined( 'RANK_MATH_VERSION' ) ? RANK_MATH_VERSION : null,
