@@ -106,6 +106,9 @@ final class WP_MCP_Content_Recovery {
                 if(!wp_untrash_post($id))throw new Exception('Untrash failed.');
             }
             $patch=$target['fields'];$patch['ID']=$id;
+            // Drafts with zero GMT date otherwise get today's local date
+            // from wp_update_post(), defeating exact checkpoint readback.
+            $patch['edit_date']=true;
             $r=wp_update_post(wp_slash($patch),true);if(is_wp_error($r)||!$r)throw new Exception('Native content restore failed.');
             foreach(array('_thumbnail_id','_wp_page_template') as $k){
                 if(array_key_exists($k,$target['meta']))update_post_meta($id,$k,wp_slash($target['meta'][$k]));

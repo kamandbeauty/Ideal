@@ -66,7 +66,7 @@ final class WP_MCP_Stored_Links {
                 $key='wp_mcp_stored_links_'.$proposal;
                 $j=array('uid'=>get_current_user_id(),'id'=>$id,'state'=>'executing','undo_checkpoint'=>$undo['checkpoint_id'],'before_sha256'=>$p['before_sha256'],'after_sha256'=>$p['preview_sha256'],'backup_sha256'=>$a['backup_sha256'],'created'=>time());
                 if(!add_option($key,$j,'',false)||WP_MCP_Lock::fresh_option($key)!==$j)throw new Exception('Stored links journal unavailable.');
-                $result=wp_update_post(wp_slash(array('ID'=>$id,'post_content'=>$p['preview_html'])),true);
+                $result=wp_update_post(wp_slash(array('ID'=>$id,'post_content'=>$p['preview_html'],'edit_date'=>true)),true);
                 clean_post_cache($id);
                 $after=get_post($id);
                 if(is_wp_error($result)||!$result||!$after||!hash_equals($p['preview_sha256'],hash('sha256',$after->post_content)))throw new Exception('Stored links readback differs; inspect checkpoint.');

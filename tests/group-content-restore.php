@@ -7,10 +7,10 @@ $ids=array();$items=array();$proposals=array();
 function gr_stage($items){return WP_MCP_Content_Recovery::dispatch('wp_request_group_content_restore',array('items'=>$items));}
 try{
     for($i=0;$i<2;$i++){
-        $id=wp_insert_post(array('post_type'=>'post','post_status'=>'draft','post_title'=>'Group original '.$i,'post_content'=>'Original group body '.$i),true);
+        $id=wp_insert_post(array('post_type'=>'post','post_status'=>'draft','post_title'=>'Group original '.$i,'post_content'=>'Original group body '.$i,'post_date'=>'2025-01-01 09:00:00','post_date_gmt'=>'0000-00-00 00:00:00'),true);
         if(is_wp_error($id))throw new RuntimeException('Fixture creation failed.');
         $ids[]=$id;$cp=WP_MCP_Content_Recovery::capture($id);
-        wp_update_post(array('ID'=>$id,'post_title'=>'Group changed '.$i));
+        wp_update_post(array('ID'=>$id,'post_title'=>'Group changed '.$i,'edit_date'=>true,'post_date'=>'2025-02-01 09:00:00','post_date_gmt'=>'0000-00-00 00:00:00'));
         $state=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$id));
         $items[]=array('id'=>$id,'checkpoint_id'=>$cp['checkpoint_id'],'expected_sha256'=>$state['sha256']);
     }
@@ -29,6 +29,7 @@ try{
     $p=gr_stage($items);$proposals[]=$p['proposal_id'];
     $r=$decide->invoke(null,$p['proposal_id'],'approve');
     gr_assert($r['state']==='applied'&&get_post($ids[0])->post_title==='Group original 0'&&get_post($ids[1])->post_title==='Group original 1','Approved group restored both originals');
+    gr_assert(get_post($ids[0])->post_date==='2025-01-01 09:00:00'&&get_post($ids[1])->post_date==='2025-01-01 09:00:00','Draft local date preserved across checkpoint restoration');
     $j=$r['group_journal'];
     gr_assert($j['state']==='completed'&&count($j['items'])===2&&$j['items'][$ids[0]]['state']==='restored'&&!empty($j['items'][$ids[1]]['undo']),'Durable per-item journal contains undo checkpoints');
     // Restore pre-group state with the recorded undo checkpoints.
