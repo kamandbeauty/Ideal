@@ -43,6 +43,11 @@ final class WP_MCP_Integrations {
 				'content' => array( 'type' => 'string', 'maxLength' => 50000 ),
 				'excerpt' => array( 'type' => 'string', 'maxLength' => 2000 ),
 			), array( 'id', 'expected_sha256' ) ), false ),
+			array( 'wp_request_custom_content_status', 'Request native publish, trash or restore of one explicitly writable custom content record. Requires current record checksum and separate administrator browser approval. Restore always returns to draft; no permanent deletion.', self::schema( array(
+				'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'action' => array( 'type' => 'string', 'enum' => array( 'publish', 'trash', 'restore' ) ),
+			), array( 'id', 'expected_sha256', 'action' ) ), false ),
 			array( 'wp_request_mcp_connection_revocation', 'Request revocation of one exact connection from wp_list_mcp_connections. Requires separate browser approval by the administrator; never submit tokens or token hashes.', self::schema( array(
 				'connection_ref' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'user_id' => array( 'type' => 'integer', 'minimum' => 1 ),
@@ -428,7 +433,7 @@ final class WP_MCP_Integrations {
 		}
 		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
 		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
-		$query = new WP_Query( array( 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'posts_per_page' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'ignore_sticky_posts' => true, 'update_post_meta_cache' => false, 'update_post_term_cache' => false ) );
+		$query = new WP_Query( array( 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future', 'trash' ), 'posts_per_page' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'ignore_sticky_posts' => true, 'update_post_meta_cache' => false, 'update_post_term_cache' => false ) );
 		$rows = array();
 		foreach ( array_slice( $query->posts, 0, $limit ) as $post ) {
 			if ( ! $post instanceof WP_Post || $type !== $post->post_type || ! WordPress_MCP_Bridge::can_read_content( $post ) ) {
@@ -442,7 +447,7 @@ final class WP_MCP_Integrations {
 	/** Read one allowlisted record without evaluating its content. */
 	private static function custom_post( $id, $edit = false ) {
 		$p = get_post( $id );
-		if ( ! $p instanceof WP_Post || ! self::custom_type_allowed( $p->post_type ) || ! WordPress_MCP_Bridge::can_read_content( $p ) || '' !== $p->post_password || ! in_array( $p->post_status, array( 'draft', 'pending', 'publish', 'private', 'future' ), true ) || ( $edit && ! current_user_can( 'edit_post', $p->ID ) ) ) {
+		if ( ! $p instanceof WP_Post || ! self::custom_type_allowed( $p->post_type ) || ! WordPress_MCP_Bridge::can_read_content( $p ) || '' !== $p->post_password || ! in_array( $p->post_status, array( 'draft', 'pending', 'publish', 'private', 'future', 'trash' ), true ) || ( $edit && ! current_user_can( 'edit_post', $p->ID ) ) ) {
 			throw new Exception( 'Custom content unavailable.' );
 		}
 		return $p;
@@ -552,8 +557,85 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Reviewed lifecycle operations; never permanently delete custom records. */
+	public static function review_custom_status( $a, $write ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		$action = $a['action'] ?? null;
+		$expected = $a['expected_sha256'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || ! in_array( $action, array( 'publish', 'trash', 'restore' ), true ) || ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) ) {
+			throw new Exception( 'Invalid custom content lifecycle request.' );
+		}
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Content edit busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			$p = self::custom_post( $id, true );
+			$before = self::custom_record( $p );
+			if ( ! self::custom_write_allowed( $p->post_type ) || ! hash_equals( $before['sha256'], $expected ) ) {
+				throw new Exception( 'Custom content changed or is not writable.' );
+			}
+			$object = get_post_type_object( $p->post_type );
+			if ( ! $object ) {
+				throw new Exception( 'Custom content type unavailable.' );
+			}
+			if ( 'publish' === $action ) {
+				if ( ! in_array( $p->post_status, array( 'draft', 'pending' ), true ) || ! current_user_can( $object->cap->publish_posts ) || ! is_post_type_viewable( $object ) || '' === trim( $p->post_title ) ) {
+					throw new Exception( 'Custom content publication unavailable.' );
+				}
+				$target = 'publish';
+			} elseif ( 'trash' === $action ) {
+				if ( 'trash' === $p->post_status || ! current_user_can( 'delete_post', $id ) || ! defined( 'EMPTY_TRASH_DAYS' ) || EMPTY_TRASH_DAYS < 1 ) {
+					throw new Exception( 'Recoverable trash operation unavailable.' );
+				}
+				$target = 'trash';
+			} else {
+				if ( 'trash' !== $p->post_status || ! current_user_can( 'delete_post', $id ) ) {
+					throw new Exception( 'Custom content restore unavailable.' );
+				}
+				$target = 'draft';
+			}
+			if ( ! $write ) {
+				return null;
+			}
+			if ( 'publish' === $action ) {
+				$result = wp_update_post( array( 'ID' => $id, 'post_status' => 'publish' ), true );
+			} elseif ( 'trash' === $action ) {
+				$result = wp_trash_post( $id );
+			} else {
+				// Explicitly restore as draft even if a provider normally restores
+				// the previous public status. Remove our scoped filter afterwards.
+				$force_draft = static function ( $status, $post_id ) use ( $id ) {
+					return (int) $post_id === $id ? 'draft' : $status;
+				};
+				add_filter( 'wp_untrash_post_status', $force_draft, PHP_INT_MAX, 2 );
+				try {
+					$result = wp_untrash_post( $id );
+				} finally {
+					remove_filter( 'wp_untrash_post_status', $force_draft, PHP_INT_MAX );
+				}
+			}
+			if ( is_wp_error( $result ) || ! $result ) {
+				throw new Exception( 'Native lifecycle operation failed; inspect before retrying.' );
+			}
+			clean_post_cache( $id );
+			$after = self::custom_post( $id, true );
+			if ( $target !== $after->post_status || $before['type'] !== $after->post_type || $before['title'] !== $after->post_title || $before['content'] !== $after->post_content || $before['excerpt'] !== $after->post_excerpt ) {
+				throw new Exception( 'Custom content lifecycle readback differed; inspect before retrying.' );
+			}
+			return array( 'id' => $id, 'previous_status' => $before['status'], 'record' => self::custom_record( $after ), 'verified' => true, 'permanent_deletion' => false );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_request_custom_content_status' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'custom_content_status', $a );
+		}
 		if ( 'wp_get_custom_content' === $n ) {
 			return self::custom_record( self::custom_post( $a['id'] ) );
 		}
