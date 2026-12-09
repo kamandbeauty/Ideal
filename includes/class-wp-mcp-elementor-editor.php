@@ -787,11 +787,11 @@ final class WP_MCP_Elementor_Editor {
 		}
 		$widget = \Elementor\Plugin::$instance->widgets_manager->get_widget_types( $type );
 		if ( ! $widget ) {
-			throw new Exception( 'Widget not installed: ' . $type );
+			throw new Exception( 'Widget not installed.' );
 		}
 		foreach ( $s as $key => $value ) {
 			if ( ! $widget->get_controls( $key ) ) {
-				throw new Exception( 'Native control ' . $key . ' unavailable on ' . $type . '.' );
+				throw new Exception( 'Native widget control unavailable.' );
 			}
 		}
 		$s = self::style_settings( $type, $widget, $s, $i['style'] ?? array() );
@@ -899,7 +899,7 @@ final class WP_MCP_Elementor_Editor {
 						$val = $v;
 					} elseif ( in_array( $k, array( 'font_size', 'font_size_tablet', 'font_size_mobile', 'font_weight' ), true ) ) {
 						if ( empty( $m['typography'] ) ) {
-							throw new Exception( 'Typography is not supported on ' . $type );
+							throw new Exception( 'Widget typography is not supported.' );
 						}
 						$prefix = $m['typography'];
 						$group  = $prefix . '_typography';
@@ -912,7 +912,7 @@ final class WP_MCP_Elementor_Editor {
 					} else {
 						$key = $m[ $k ] ?? null;
 						if ( ! $key ) {
-							throw new Exception( 'Style ' . $k . ' is not supported on ' . $type );
+							throw new Exception( 'Widget style is not supported.' );
 						}
 						$val = $k === 'radius' ? self::dimensions( $v ) : $v;
 					}
@@ -931,7 +931,7 @@ final class WP_MCP_Elementor_Editor {
 						}
 					}
 					if ( ! $registered ) {
-						throw new Exception( 'Control ' . $key . ' unavailable in installed Elementor version.' );
+						throw new Exception( 'Control unavailable in installed Elementor version.' );
 					}
 					$s[ $key ] = $val;
 		}
@@ -1233,7 +1233,7 @@ final class WP_MCP_Elementor_Editor {
 			}
 			$key = $map[ $type ][ $k ] ?? null;
 			if ( ! $key || ! $widget->get_controls( $key ) ) {
-				throw new Exception( 'Unsupported setting ' . $k . ' for ' . $type );
+				throw new Exception( 'Unsupported widget setting.' );
 			}
 			if ( $k === 'product_ids' || $k === 'category_ids' ) {
 				$ids = $k === 'product_ids' ? WP_MCP_Elementor_Shop::product_ids( $v ) : WP_MCP_Elementor_Shop::category_ids( $v );
@@ -1739,7 +1739,7 @@ final class WP_MCP_Elementor_Editor {
 			true
 		);
 		if ( is_wp_error( $draft ) ) {
-			throw new Exception( $draft->get_error_message() );
+			throw new Exception( 'Draft creation failed.' );
 		}
 		try {
 			foreach ( array( '_elementor_page_settings', '_wp_page_template', '_thumbnail_id' ) as $key ) {
@@ -1835,7 +1835,7 @@ final class WP_MCP_Elementor_Editor {
 					try {
 						self::save( $id, self::tree( $raw ) );} catch ( Throwable $restore ) {
 							throw new Exception( 'Draft save and restoration failed; inspect Elementor revisions.' );}
-						throw new Exception( 'Draft save rejected; restoration attempted: ' . $e->getMessage() );
+						throw new Exception( 'Draft save rejected; restoration attempted.' );
 					}
 					return array(
 						'id'            => $id,
