@@ -94,8 +94,12 @@ final class WP_MCP_Image_Receiver {
 			'filename' => sanitize_file_name( $f['name'] ),
 			'base64'   => base64_encode( $bytes ),
 		);
+		$digest = hash( 'sha256', $bytes );
 		unset( $bytes );
 		$p = $r->get_body_params();
+		if ( isset( $p['expected_sha256'] ) && ( ! is_string( $p['expected_sha256'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $p['expected_sha256'] ) || ! hash_equals( $digest, $p['expected_sha256'] ) ) ) {
+			return new WP_Error( 'mcp_digest', 'Uploaded image SHA-256 mismatch.', array( 'status' => 400 ) );
+		}
 		foreach ( array( 'alt', 'title', 'caption', 'description' ) as $k ) {
 			if ( isset( $p[ $k ] ) ) {
 				if ( ! is_string( $p[ $k ] ) || strlen( $p[ $k ] ) > 20000 ) {
@@ -114,6 +118,15 @@ final class WP_MCP_Image_Receiver {
 				return new WP_REST_Response( WP_MCP_Receipt::replay( $ticket ), 409, array( 'Cache-Control' => 'no-store' ) );
 			}
 			$result = WP_MCP_Store_Tools::dispatch( 'wp_upload_image', $data );
+			// Native WordPress may retain an unscaled original or use offloaded
+			// storage. Report unavailable/mismatched readback, not a false match.
+			$result['transfer'] = 'multipart_image_bytes';
+			$result['source_sha256'] = $digest;
+			try {
+				$result['local_verification'] = WP_MCP_File_Transfer::dispatch( 'wp_verify_media_file', array( 'id' => (int) $result['id'], 'expected_sha256' => $digest ) );
+			} catch ( Throwable $verification_error ) {
+				$result['local_verification'] = array( 'verified_local_bytes' => false, 'matches_expected' => null, 'reason' => 'readback_unavailable' );
+			}
 			WP_MCP_Receipt::finish( $ticket, $result );
 			return new WP_REST_Response( $result, 201, array( 'Cache-Control' => 'no-store' ) );
 		} catch ( Throwable $e ) {
