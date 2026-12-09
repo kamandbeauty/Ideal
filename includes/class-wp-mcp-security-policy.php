@@ -85,14 +85,14 @@ final class WP_MCP_Security_Policy {
 			wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'wp_mcp_security_switch' );
-		$mode = $_POST['mode'] ?? '';
+		$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? wp_unslash( $_POST['mode'] ) : '';
 		if ( ! in_array( $mode, array( 'stop', 'resume' ), true ) ) {
 			wp_die( 'Invalid mode.', '', array( 'response' => 400 ) );
 		}
-		if ( $mode === 'resume' ) {
+		if ( 'resume' === $mode ) {
 			WP_MCP_Step_Up::require_code();
 		}
-		$value = $mode === 'stop' ? 'yes' : 'no';
+		$value = 'stop' === $mode ? 'yes' : 'no';
 		update_option( self::STOP, $value, false );
 		global $wpdb;
 		$saved = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", self::STOP ) );
