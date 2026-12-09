@@ -3,6 +3,7 @@
 Read-only; no credentials on command line, no row contents printed.
 """
 import argparse
+import hashlib
 import os
 import re
 import subprocess
@@ -26,17 +27,33 @@ def snapshot(db):
         raise RuntimeError("Unexpected table inventory")
     out={}
     for t in tables:
-        # Exact native schema plus row count and engine's extended checksum.
-        # A NULL checksum is never accepted as equivalent evidence.
-        schema=run(db,"SHOW CREATE TABLE "+chr(96)+t+chr(96))
-        count=run(db,"SELECT COUNT(*) FROM "+chr(96)+t+chr(96))
-        checksum=run(db,"CHECKSUM TABLE "+chr(96)+t+chr(96)+" EXTENDED").split("\t")[-1]
-        if not count.isdigit() or not checksum.isdigit():
-            raise RuntimeError("Unsupported table verification")
-        # InnoDB can choose a different next auto-increment counter on import;
-        # logical schema and actual rows are the comparison scope.
-        schema=re.sub(r" AUTO_INCREMENT=[0-9]+","",schema)
-        out[t]=(schema,count,checksum)
+        # Compare logical metadata, not SHOW CREATE TABLE formatting or
+        # storage-engine-dependent physical checksum values.
+        predicate="TABLE_SCHEMA=DATABASE() AND TABLE_NAME='"+t+"'"
+        meta=run(db,"SELECT ENGINE,TABLE_COLLATION FROM information_schema.TABLES WHERE "+predicate)
+        columns=run(db,"SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE "+predicate+" ORDER BY ORDINAL_POSITION").splitlines()
+        if not columns or len(columns)>256 or any(not re.fullmatch(r"[A-Za-z0-9_]{1,64}",c) for c in columns):
+            raise RuntimeError("Unexpected column inventory")
+        colmeta=run(db,"SELECT ORDINAL_POSITION,COLUMN_NAME,COLUMN_TYPE,IS_NULLABLE,IF(COLUMN_DEFAULT IS NULL,'N',CONCAT('V',HEX(CAST(COLUMN_DEFAULT AS BINARY)))),EXTRA,IFNULL(CHARACTER_SET_NAME,''),IFNULL(COLLATION_NAME,''),IFNULL(GENERATION_EXPRESSION,'') FROM information_schema.COLUMNS WHERE "+predicate+" ORDER BY ORDINAL_POSITION")
+        idxmeta=run(db,"SELECT INDEX_NAME,NON_UNIQUE,SEQ_IN_INDEX,IFNULL(COLUMN_NAME,''),IFNULL(SUB_PART,''),IFNULL(COLLATION,''),INDEX_TYPE,IS_VISIBLE,IFNULL(EXPRESSION,'') FROM information_schema.STATISTICS WHERE "+predicate+" ORDER BY INDEX_NAME,SEQ_IN_INDEX")
+        ident=chr(96)+t+chr(96)
+        count=run(db,"SELECT COUNT(*) FROM "+ident)
+        if not count.isdigit() or int(count)>100000:
+            raise RuntimeError("Fixture table exceeds row budget")
+        # Each field has an explicit NULL/value marker; hex gives an
+        # unambiguous representation even for NULs, tabs and multiline SQL.
+        parts=[]
+        for c in columns:
+            quoted=chr(96)+c+chr(96)
+            parts.append("IF("+quoted+" IS NULL,'N',CONCAT('V',HEX(CAST("+quoted+" AS BINARY))))")
+        expr="CONCAT_WS(':',"+",".join(parts)+")"
+        rows=run(db,"SELECT SHA2("+expr+",256) FROM "+ident).splitlines()
+        if len(rows)!=int(count) or any(not re.fullmatch(r"[0-9a-f]{64}",r) for r in rows):
+            raise RuntimeError("Fixture row digest unavailable")
+        # Stable multiset comparison, independent of physical row order and
+        # preserving duplicate rows. Only hashes leave the SQL server.
+        digest=hashlib.sha256(("\n".join(sorted(rows))).encode("ascii")).hexdigest()
+        out[t]=(meta,colmeta,idxmeta,count,digest)
     return out
 
 def main():
@@ -53,9 +70,11 @@ def main():
         raise RuntimeError("Restored table inventory differs")
     changed=[t for t in source if source[t]!=restored[t]]
     if changed:
-        print("Mismatch in table(s): "+", ".join(changed),file=sys.stderr)
+        labels=("engine/collation","columns","indexes","count","row digest")
+        for t in changed:
+            print("Mismatch in "+t+": "+", ".join(label for i,label in enumerate(labels) if source[t][i]!=restored[t][i]),file=sys.stderr)
         return 1
-    print("OK: all "+str(len(source))+" base tables match schema, row count and extended checksum")
+    print("OK: all "+str(len(source))+" base tables match logical schema, row count and SHA256 row multiset")
     return 0
 
 if __name__=="__main__":
