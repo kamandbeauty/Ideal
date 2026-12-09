@@ -1,119 +1,210 @@
 <?php
-if (!defined('ABSPATH')) exit;
+if ( ! defined( 'ABSPATH' )) exit;
 /** Narrow adapter around the installed Rank Math editor's native bulk-meta route. */
 final class WP_MCP_Rank_Math {
-    private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
-    private static function available(){return defined('RANK_MATH_VERSION')&&is_callable(array('\\RankMath\\Helper','has_cap'));}
-    public static function definitions(){
-        if(!self::available())return array();
-        $target=array('id'=>array('type'=>'integer','minimum'=>1),'object_type'=>array('type'=>'string','enum'=>array('post','term')));
-        $fields=self::schema(array('title'=>array('type'=>'string','maxLength'=>500),'description'=>array('type'=>'string','maxLength'=>500),'primary_focus_keyword'=>array('type'=>'string','maxLength'=>120)));
-        return array(
-            array('rank_math_status','Discover installed Rank Math compatibility and conflicting active SEO providers.',self::schema(array()),true),
-            array('rank_math_get_seo','Read ordinary Rank Math SEO fields and a current state hash for one editable post or term.',self::schema($target,array('id','object_type')),true),
-            array('rank_math_apply_seo','Update ordinary in-scope SEO through native Rank Math REST editor, exact target and current hash. Preserves omitted fields and indexability. Does not modify Schema settings.',self::schema(array_merge($target,array('expected_sha256'=>array('type'=>'string','pattern'=>'^[a-f0-9]{64}$'),'fields'=>$fields,'audit_published'=>array('type'=>'boolean'))),array('id','object_type','expected_sha256','fields')),false)
-        );
-    }
-    public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
-    private static function route(){
-        // Match only the two known native editor routes, case-insensitively
-        // because installed REST registrations can differ in casing.
-        $routes=rest_get_server()->get_routes();
-        foreach(array('updatemetabulk','updatemeta') as $suffix){
-            foreach($routes as $path=>$handlers){
-                if(strtolower($path)!=='/rankmath/v1/'.$suffix)continue;
-                foreach($handlers as $h){
-                    if(!is_array($h)||empty($h['methods']['POST'])||!is_callable($h['callback']??null)||!is_callable($h['permission_callback']??null))continue;
-                    // Do not invoke a custom callback registered at that path.
-                    $cb=$h['callback'];
-                    $class=$suffix==='updatemetabulk'?'RankMath\Rest\Post':'RankMath\Rest\Shared';
-                    $method=$suffix==='updatemetabulk'?'update_bulk_meta':'update_metadata';
-                    if(!is_array($cb)||!is_object($cb[0])||get_class($cb[0])!==$class||$cb[1]!==$method)continue;
-                    return array('path'=>$path,'mode'=>$suffix==='updatemetabulk'?'bulk':'single');
-                }
-            }
-        }
-        return null;
-    }
-    private static function native_write($route,$a,$patch,$expected){
-        $req=new WP_REST_Request('POST',$route['path']);
-        if($route['mode']==='bulk'){
-            $req->set_body_params(array('rows'=>array((int)$a['id']=>$patch),'objectType'=>$a['object_type']));
-            return rest_do_request($req);
-        }
-        $meta=array();foreach($expected as $k=>$v)$meta['rank_math_'.$k]=$v;
-        $req->set_body_params(array('objectID'=>(int)$a['id'],'objectType'=>$a['object_type'],'meta'=>$meta));
-        // Rank Math's single editor endpoint replaces this filter inside its
-        // callback. Restore the request's original hook stack on exit.
-        global $wp_filter;
-        $saved=isset($wp_filter['is_protected_meta'])?clone $wp_filter['is_protected_meta']:null;
-        try{return rest_do_request($req);}
-        finally{
-            if($saved)$wp_filter['is_protected_meta']=$saved;
-            else unset($wp_filter['is_protected_meta']);
-        }
-    }
-    private static function cap(){
-        if(!self::available()||!current_user_can('manage_options')||!call_user_func(array('\\RankMath\\Helper','has_cap'),'onpage_general'))throw new Exception('Rank Math administrator permission required.');
-    }
-    private static function target($a){
-        $id=(int)$a['id'];
-        if($a['object_type']==='post'){
-            $p=get_post($id);
-            if(!$p||!in_array($p->post_type,array('post','page','product'),true)||!current_user_can('edit_post',$id)||$p->post_password!==''||in_array($p->post_status,array('trash','auto-draft'),true))throw new Exception('Editable supported post required.');
-            return $p;
-        }
-        if($a['object_type']==='term'){
-            $t=get_term($id);$tax=$t&&!is_wp_error($t)?get_taxonomy($t->taxonomy):null;
-            if(!$tax||!in_array($t->taxonomy,array('category','post_tag','product_cat','product_tag'),true)||!$tax->public||!current_user_can('edit_term',$id)||!current_user_can($tax->cap->edit_terms))throw new Exception('Editable public category/tag required.');
-            return $t;
-        }
-        throw new Exception('Invalid target type.');
-    }
-    private static function state($a){
-        $obj=self::target($a);$id=(int)$a['id'];$post=$a['object_type']==='post';
-        $fn=$post?'get_post_meta':'get_term_meta';
-        $fields=array();
-        foreach(array('title','description','focus_keyword') as $k)$fields[$k]=(string)$fn($id,'rank_math_'.$k,true);
-        $context=$post?array($obj->post_title,$obj->post_content,$obj->post_status,$obj->post_name,$obj->post_modified_gmt):array($obj->name,$obj->description,$obj->slug,$obj->parent);
-        $sensitive=array($fn($id,'rank_math_canonical_url',true),$fn($id,'rank_math_robots',true));
-        return array('id'=>$id,'object_type'=>$a['object_type'],'fields'=>$fields,'primary_focus_keyword_supported'=>$post,'sha256'=>hash('sha256',serialize(array($context,$fields,$sensitive))),'indexability_hash'=>hash('sha256',serialize($sensitive)));
-    }
-    public static function dispatch($n,$a){
-        self::cap();
-        if($n==='rank_math_status')return array('version'=>defined('RANK_MATH_VERSION')?RANK_MATH_VERSION:null,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'registration_setup_required'=>is_callable(array('\\RankMath\\Helper','is_invalid_registration'))?call_user_func(array('\\RankMath\\Helper','is_invalid_registration')):null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
-        if($n==='rank_math_get_seo')return self::state($a);
-        if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!($route=self::route()))throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
-        $key='wp_mcp_rank_math_lock_'.($a['object_type']==='post'?'post':'term').'_'.$a['id'];
-        if(!WP_MCP_Lock::acquire($key))throw new Exception('SEO operation busy.');
-        try{
-            $before=self::state($a);if(!hash_equals($before['sha256'],$a['expected_sha256']))throw new Exception('SEO or content changed; read again.');
-            $patch=array();$expected=array();
-            foreach($a['fields'] as $k=>$v){
-                if(!is_string($v)||strlen($v)>2000)throw new Exception('Invalid SEO field.');
-                $v=sanitize_text_field($v);
-                if($k==='primary_focus_keyword'){
-                    if($a['object_type']!=='post'||strpos($v,',')!==false)throw new Exception('Single primary post keyword required; category keywords unsupported by this adapter.');
-                    $keywords=explode(',',$before['fields']['focus_keyword']);$keywords[0]=$v;
-                    $patch['focus_keyword']=$v;$expected['focus_keyword']=implode(',',$keywords);
-                }elseif(in_array($k,array('title','description'),true)){$patch[$k]=$v;$expected[$k]=$v;}
-                else throw new Exception('Unsupported field.');
-            }
-            if(!$patch)throw new Exception('No SEO fields supplied.');
-            $response=self::native_write($route,$a,$patch,$expected);
-            $after=self::state($a);$status=array();$undo=array();
-            foreach($expected as $k=>$v){
-                $status[$k]=$after['fields'][$k]===$v?'verified':'readback_differs';
-                if($before['fields'][$k]!==$after['fields'][$k])$undo[$k==='focus_keyword'?'primary_focus_keyword':$k]=$k==='focus_keyword'?explode(',',$before['fields'][$k])[0]:$before['fields'][$k];
-            }
-            $r=array('stored'=>$after,'field_status'=>$status,'undo_fields'=>$undo,'undo_expected_sha256'=>$after['sha256'],'native_error_or_uncertain'=>$response->is_error()||$before['indexability_hash']!==$after['indexability_hash'],'audit'=>array('inspection'=>'not_requested'));
-            if(!empty($a['audit_published'])){
-                try{
-                    if($a['object_type']==='post')$r['audit']=WP_MCP_SEO_Audit::dispatch('wp_seo_output_audit',array('id'=>$a['id']));
-                    else{$t=self::target($a);$r['audit']=WP_MCP_SEO_Audit::dispatch('wp_seo_term_output_audit',array('term_id'=>$t->term_id,'taxonomy'=>$t->taxonomy));}
-                }catch(Throwable $e){$r['audit']=array('inspection'=>'unavailable_or_unpublished');}
-            }
-            return $r;
-        }finally{WP_MCP_Lock::release($key);}
-    }
+	private static function schema($p,$r=array()){return array(
+'type' => 'object',
+'properties' => $p,
+'required' => $r,
+'additionalProperties' => false
+);}
+	private static function available(){return defined( 'RANK_MATH_VERSION' ) && is_callable( array( '\\RankMath\\Helper', 'has_cap' ) );}
+	public static function definitions(){
+		if ( ! self::available())return array();
+		$target = array(
+'id' => array(
+'type' => 'integer',
+'minimum' => 1
+),
+'object_type' => array(
+'type' => 'string',
+'enum' => array( 'post', 'term' )
+)
+);
+		$fields = self::schema(
+			array(
+			'title' => array(
+			'type' => 'string',
+			'maxLength' => 500
+			),
+			'description' => array(
+			'type' => 'string',
+			'maxLength' => 500
+			),
+			'primary_focus_keyword' => array(
+			'type' => 'string',
+			'maxLength' => 120
+			)
+			)
+		);
+		return array(
+			array( 'rank_math_status', 'Discover installed Rank Math compatibility and conflicting active SEO providers.', self::schema( array() ), true ),
+			array( 'rank_math_get_seo', 'Read ordinary Rank Math SEO fields and a current state hash for one editable post or term.', self::schema( $target, array( 'id', 'object_type' ) ), true ),
+			array(
+'rank_math_apply_seo',
+'Update ordinary in-scope SEO through native Rank Math REST editor, exact target and current hash. Preserves omitted fields and indexability. Does not modify Schema settings.',
+self::schema(
+	array_merge(
+		$target,
+		array(
+		'expected_sha256' => array(
+		'type' => 'string',
+		'pattern' => '^[a-f0-9]{64}$'
+					),
+		'fields' => $fields,
+		'audit_published' => array( 'type' => 'boolean' )
+					)
+	),
+	array( 'id', 'object_type', 'expected_sha256', 'fields' )
+),
+false
+)
+		);
+	}
+	public static function find($n){foreach (self::definitions() as $d)if ($d[0] === $n)return $d;return null;}
+	private static function route(){
+		// Match only the two known native editor routes, case-insensitively
+		// because installed REST registrations can differ in casing.
+		$routes = rest_get_server()->get_routes();
+		foreach ( array( 'updatemetabulk', 'updatemeta' ) as $suffix ) {
+			foreach ( $routes as $path => $handlers ) {
+				if (strtolower( $path ) !== '/rankmath/v1/' . $suffix)continue;
+				foreach ( $handlers as $h ) {
+					if ( ! is_array( $h ) || empty( $h['methods']['POST'] ) || ! is_callable( $h['callback'] ?? null ) || ! is_callable( $h['permission_callback'] ?? null ))continue;
+					// Do not invoke a custom callback registered at that path.
+					$cb     = $h['callback'];
+					$class  = $suffix === 'updatemetabulk' ? 'RankMath\Rest\Post' : 'RankMath\Rest\Shared';
+					$method = $suffix === 'updatemetabulk' ? 'update_bulk_meta' : 'update_metadata';
+					if ( ! is_array( $cb ) || ! is_object( $cb[0] ) || get_class( $cb[0] ) !== $class || $cb[1] !== $method)continue;
+					return array(
+'path' => $path,
+'mode' => $suffix === 'updatemetabulk' ? 'bulk' : 'single'
+);
+				}
+			}
+		}
+		return null;
+	}
+	private static function native_write($route,$a,$patch,$expected){
+		$req = new WP_REST_Request( 'POST', $route['path'] );
+		if ( $route['mode'] === 'bulk' ) {
+			$req->set_body_params(
+				array(
+				'rows' => array( (int)$a['id'] => $patch ),
+				'objectType' => $a['object_type']
+				)
+			);
+			return rest_do_request( $req );
+		}
+		$meta = array();foreach ($expected as $k => $v)$meta['rank_math_' . $k] = $v;
+		$req->set_body_params(
+			array(
+			'objectID' => (int)$a['id'],
+			'objectType' => $a['object_type'],
+			'meta' => $meta
+			)
+		);
+		// Rank Math's single editor endpoint replaces this filter inside its
+		// callback. Restore the request's original hook stack on exit.
+		global $wp_filter;
+		$saved = isset( $wp_filter['is_protected_meta'] ) ? clone $wp_filter['is_protected_meta'] : null;
+		try {
+return rest_do_request( $req );} finally {
+			if ($saved)$wp_filter['is_protected_meta'] = $saved;
+			else unset( $wp_filter['is_protected_meta'] );
+		}
+	}
+	private static function cap(){
+		if ( ! self::available() || ! current_user_can( 'manage_options' ) || ! call_user_func( array( '\\RankMath\\Helper', 'has_cap' ), 'onpage_general' ))throw new Exception( 'Rank Math administrator permission required.' );
+	}
+	private static function target($a){
+		$id = (int)$a['id'];
+		if ( $a['object_type'] === 'post' ) {
+			$p = get_post( $id );
+			if ( ! $p || ! in_array( $p->post_type, array( 'post', 'page', 'product' ), true ) || ! current_user_can( 'edit_post', $id ) || $p->post_password !== '' || in_array( $p->post_status, array( 'trash', 'auto-draft' ), true ))throw new Exception( 'Editable supported post required.' );
+			return $p;
+		}
+		if ( $a['object_type'] === 'term' ) {
+			$t = get_term( $id );$tax = $t && ! is_wp_error( $t ) ? get_taxonomy( $t->taxonomy ) : null;
+			if ( ! $tax || ! in_array( $t->taxonomy, array( 'category', 'post_tag', 'product_cat', 'product_tag' ), true ) || ! $tax->public || ! current_user_can( 'edit_term', $id ) || ! current_user_can( $tax->cap->edit_terms ))throw new Exception( 'Editable public category/tag required.' );
+			return $t;
+		}
+		throw new Exception( 'Invalid target type.' );
+	}
+	private static function state($a){
+		$obj = self::target( $a );$id = (int)$a['id'];$post = $a['object_type'] === 'post';
+		$fn     = $post ? 'get_post_meta' : 'get_term_meta';
+		$fields = array();
+		foreach (array( 'title', 'description', 'focus_keyword' ) as $k)$fields[$k] = (string)$fn( $id, 'rank_math_' . $k, true );
+		$context   = $post ? array( $obj->post_title, $obj->post_content, $obj->post_status, $obj->post_name, $obj->post_modified_gmt ) : array( $obj->name, $obj->description, $obj->slug, $obj->parent );
+		$sensitive = array( $fn( $id, 'rank_math_canonical_url', true ), $fn( $id, 'rank_math_robots', true ) );
+		return array(
+'id' => $id,
+'object_type' => $a['object_type'],
+'fields' => $fields,
+'primary_focus_keyword_supported' => $post,
+'sha256' => hash( 'sha256', serialize( array( $context, $fields, $sensitive ) ) ),
+'indexability_hash' => hash( 'sha256', serialize( $sensitive ) )
+);
+	}
+	public static function dispatch($n,$a){
+		self::cap();
+		if ($n === 'rank_math_status')return array(
+'version' => defined( 'RANK_MATH_VERSION' ) ? RANK_MATH_VERSION : null,
+'native_write_route' => self::route() !== null,
+'native_write_mode' => self::route()['mode'] ?? null,
+'registration_setup_required' => is_callable( array( '\\RankMath\\Helper', 'is_invalid_registration' ) ) ? call_user_func( array( '\\RankMath\\Helper', 'is_invalid_registration' ) ) : null,
+'yoast_conflict' => defined( 'WPSEO_VERSION' ),
+'supported_scope' => 'title, description, primary post keyword; public category/tag title and description'
+);
+		if ($n === 'rank_math_get_seo')return self::state( $a );
+		if ($n !== 'rank_math_apply_seo' || defined( 'WPSEO_VERSION' ) || ! ($route = self::route()))throw new Exception( 'Rank Math writer unavailable or conflicting SEO provider active.' );
+		$key = 'wp_mcp_rank_math_lock_' . ($a['object_type'] === 'post' ? 'post' : 'term') . '_' . $a['id'];
+		if ( ! WP_MCP_Lock::acquire( $key ))throw new Exception( 'SEO operation busy.' );
+		try {
+			$before = self::state( $a );if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ))throw new Exception( 'SEO or content changed; read again.' );
+			$patch = array();$expected = array();
+			foreach ( $a['fields'] as $k => $v ) {
+				if ( ! is_string( $v ) || strlen( $v ) > 2000)throw new Exception( 'Invalid SEO field.' );
+				$v = sanitize_text_field( $v );
+				if ( $k === 'primary_focus_keyword' ) {
+					if ($a['object_type'] !== 'post' || strpos( $v, ',' ) !== false)throw new Exception( 'Single primary post keyword required; category keywords unsupported by this adapter.' );
+					$keywords = explode( ',', $before['fields']['focus_keyword'] );$keywords[0] = $v;
+					$patch['focus_keyword'] = $v;$expected['focus_keyword'] = implode( ',', $keywords );
+				} elseif ( in_array( $k, array( 'title', 'description' ), true ) ) {
+$patch[$k] = $v;$expected[$k] = $v;} else throw new Exception( 'Unsupported field.' );
+			}
+			if ( ! $patch)throw new Exception( 'No SEO fields supplied.' );
+			$response = self::native_write( $route, $a, $patch, $expected );
+			$after    = self::state( $a );$status = array();$undo = array();
+			foreach ( $expected as $k => $v ) {
+				$status[$k] = $after['fields'][$k] === $v ? 'verified' : 'readback_differs';
+				if ($before['fields'][$k] !== $after['fields'][$k])$undo[$k === 'focus_keyword' ? 'primary_focus_keyword' : $k] = $k === 'focus_keyword' ? explode( ',', $before['fields'][$k] )[0] : $before['fields'][$k];
+			}
+			$r = array(
+'stored' => $after,
+'field_status' => $status,
+'undo_fields' => $undo,
+'undo_expected_sha256' => $after['sha256'],
+'native_error_or_uncertain' => $response->is_error() || $before['indexability_hash'] !== $after['indexability_hash'],
+'audit' => array( 'inspection' => 'not_requested' )
+);
+			if ( ! empty( $a['audit_published'] ) ) {
+				try {
+					if ($a['object_type'] === 'post')$r['audit'] = WP_MCP_SEO_Audit::dispatch( 'wp_seo_output_audit', array( 'id' => $a['id'] ) );
+					else {
+$t = self::target( $a );$r['audit'] = WP_MCP_SEO_Audit::dispatch(
+	'wp_seo_term_output_audit',
+	array(
+	'term_id' => $t->term_id,
+	'taxonomy' => $t->taxonomy
+					)
+);}
+				} catch ( Throwable $e ) {
+$r['audit'] = array( 'inspection' => 'unavailable_or_unpublished' );}
+			}
+			return $r;
+		} finally {
+WP_MCP_Lock::release( $key );}
+	}
 }
