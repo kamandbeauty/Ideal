@@ -734,6 +734,8 @@ func _add_weapon_thumbnails(choices: MenuWidgets.Choices, ids: Array, image_heig
 	for index: int in ids.size():
 		var path: String = "res://assets/textures/branding/weapons/%s.png" % ids[index]
 		if not ResourceLoader.exists(path):
+			path = upgrade_photo_path(String(ids[index]))
+		if not ResourceLoader.exists(path):
 			continue
 		if choices.glyphs[index] != null:
 			choices.glyphs[index].visible = false
@@ -890,8 +892,11 @@ func _refresh_equipment(rebuild_preview: bool) -> void:
 		upgrade_photo.texture = load(upgrade_photo_path(equipment_id))
 
 
-## Alternate explosive variants share the family portrait; selection and stats remain distinct.
+## Prefer the actual model render of each item; family portraits are only a fallback.
 static func upgrade_photo_path(id: String) -> String:
+	var render: String = "res://assets/textures/branding/weapons/stand_%s_cutout.png" % id
+	if ResourceLoader.exists(render):
+		return render
 	var portrait: String = {"heavy_rpg": "rpg_launcher", "blast_grenade": "frag_grenade"}.get(id, id)
 	var cutout: String = "res://assets/textures/branding/weapons/stand_%s_cutout.png" % portrait
 	var image: String = "res://assets/textures/branding/weapons/stand_%s.jpg" % portrait
