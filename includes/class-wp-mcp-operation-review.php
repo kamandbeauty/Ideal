@@ -28,6 +28,8 @@ final class WP_MCP_Operation_Review {
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
 		switch ( $kind ) {
+			case 'oauth_connection_revoke':
+				return WP_MCP_OAuth::review_connection_revocation( $args, $write );
 			case 'rest_write':
 			case 'ability_write':
 				return WP_MCP_Integrations::review_operation( $kind, $args, $write );
