@@ -367,7 +367,7 @@ final class WP_MCP_Admin_Tools {
 							if ( $a['action'] === 'activate' ) {
 								$err = activate_plugin( $a['plugin'], '', false );
 								if ( is_wp_error( $err ) ) {
-									throw new Exception( $err->get_error_message() );
+									throw new Exception( 'Plugin activation failed.' );
 								}
 							} else {
 								deactivate_plugins( $a['plugin'], false, false );
@@ -464,7 +464,7 @@ final class WP_MCP_Admin_Tools {
 					self::cap( 'edit_theme_options' );
 					$id = wp_create_nav_menu( sanitize_text_field( $a['name'] ) );
 					if ( is_wp_error( $id ) ) {
-						throw new Exception( $id->get_error_message() );
+						throw new Exception( 'Menu creation failed.' );
 					}return array(
 						'id'       => $id,
 						'assigned' => false,
@@ -496,7 +496,7 @@ final class WP_MCP_Admin_Tools {
 							)
 						);
 						if ( is_wp_error( $id ) ) {
-							throw new Exception( $id->get_error_message() );
+							throw new Exception( 'Menu item save failed.' );
 						}return array(
 							'item_id' => $id,
 							'menu_id' => $menu->term_id,
@@ -520,7 +520,7 @@ final class WP_MCP_Admin_Tools {
 							}$r->set_query_params( $q );
 							$res = rest_do_request( $r );
 							if ( $res->is_error() ) {
-								throw new Exception( $res->as_error()->get_error_message() );
+								throw new Exception( 'Native REST read failed.' );
 							}$data = $res->get_data();
 							if ( strlen( wp_json_encode( $data ) ) > 300000 ) {
 								throw new Exception( 'Response too large; request fewer items.' );
@@ -572,7 +572,7 @@ final class WP_MCP_Admin_Tools {
 									)
 								);
 								if ( is_wp_error( $r ) ) {
-									throw new Exception( $r->get_error_message() );
+									throw new Exception( 'Site health request failed.' );
 								}$body = wp_remote_retrieve_body( $r );return array(
 									'url'                => $url,
 									'status'             => wp_remote_retrieve_response_code( $r ),
@@ -627,7 +627,7 @@ final class WP_MCP_Admin_Tools {
 											throw new Exception( 'Revisions disabled.' );
 										}$id = wp_save_post_revision( $p->ID );
 										if ( is_wp_error( $id ) ) {
-											throw new Exception( $id->get_error_message() );
+											throw new Exception( 'Revision creation failed.' );
 										}if ( ! $id ) {
 											$revs = wp_get_post_revisions( $p->ID, array( 'posts_per_page' => 1 ) );
 											$id   = $revs ? reset( $revs )->ID : 0;
@@ -699,7 +699,7 @@ final class WP_MCP_Admin_Tools {
 						true
 					);
 					if ( is_wp_error( $id ) ) {
-						throw new Exception( $id->get_error_message() );
+						throw new Exception( 'CSS proposal creation failed.' );
 					}return array(
 						'id'       => $id,
 						'status'   => 'draft_proposal_only',
