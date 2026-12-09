@@ -92,9 +92,15 @@ final class WP_MCP_Site_Settings {
             }else{
                 if(isset($a['post_id']))throw new Exception('This adapter is a site-wide purge; omit post_id.');
                 if(!$write)return;
-                if($p==='wp_rocket')rocket_clean_domain();
+                if($p==='wp_rocket'){
+                    $callback='rocket_clean_domain';if(!is_callable($callback))throw new Exception('Cache adapter unavailable.');
+                    call_user_func($callback);
+                }
                 elseif($p==='litespeed')do_action('litespeed_purge_all');
-                elseif($p==='wp_super_cache')wp_cache_clear_cache();
+                elseif($p==='wp_super_cache'){
+                    $callback='wp_cache_clear_cache';if(!is_callable($callback))throw new Exception('Cache adapter unavailable.');
+                    call_user_func($callback);
+                }
                 elseif($p==='elementor')\Elementor\Plugin::$instance->files_manager->clear_cache();
                 else throw new Exception('Unknown cache adapter.');
             }

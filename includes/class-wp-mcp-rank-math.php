@@ -3,7 +3,7 @@ if (!defined('ABSPATH')) exit;
 /** Narrow adapter around the installed Rank Math editor's native bulk-meta route. */
 final class WP_MCP_Rank_Math {
     private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
-    private static function available(){return defined('RANK_MATH_VERSION')&&class_exists('\RankMath\Helper');}
+    private static function available(){return defined('RANK_MATH_VERSION')&&is_callable(array('\\RankMath\\Helper','has_cap'));}
     public static function definitions(){
         if(!self::available())return array();
         $target=array('id'=>array('type'=>'integer','minimum'=>1),'object_type'=>array('type'=>'string','enum'=>array('post','term')));
@@ -54,7 +54,7 @@ final class WP_MCP_Rank_Math {
         }
     }
     private static function cap(){
-        if(!self::available()||!current_user_can('manage_options')||!\RankMath\Helper::has_cap('onpage_general'))throw new Exception('Rank Math administrator permission required.');
+        if(!self::available()||!current_user_can('manage_options')||!call_user_func(array('\\RankMath\\Helper','has_cap'),'onpage_general'))throw new Exception('Rank Math administrator permission required.');
     }
     private static function target($a){
         $id=(int)$a['id'];
@@ -81,7 +81,7 @@ final class WP_MCP_Rank_Math {
     }
     public static function dispatch($n,$a){
         self::cap();
-        if($n==='rank_math_status')return array('version'=>RANK_MATH_VERSION,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'registration_setup_required'=>is_callable(array('\\RankMath\\Helper','is_invalid_registration'))?\RankMath\Helper::is_invalid_registration():null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
+        if($n==='rank_math_status')return array('version'=>defined('RANK_MATH_VERSION')?RANK_MATH_VERSION:null,'native_write_route'=>self::route()!==null,'native_write_mode'=>self::route()['mode']??null,'registration_setup_required'=>is_callable(array('\\RankMath\\Helper','is_invalid_registration'))?call_user_func(array('\\RankMath\\Helper','is_invalid_registration')):null,'yoast_conflict'=>defined('WPSEO_VERSION'),'supported_scope'=>'title, description, primary post keyword; public category/tag title and description');
         if($n==='rank_math_get_seo')return self::state($a);
         if($n!=='rank_math_apply_seo'||defined('WPSEO_VERSION')||!($route=self::route()))throw new Exception('Rank Math writer unavailable or conflicting SEO provider active.');
         $key='wp_mcp_rank_math_lock_'.($a['object_type']==='post'?'post':'term').'_'.$a['id'];

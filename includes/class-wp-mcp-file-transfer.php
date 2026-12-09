@@ -56,6 +56,9 @@ final class WP_MCP_File_Transfer {
         // Recheck even the internal resolver result. No user-supplied IP option.
         if(!self::public_address($address)||!filter_var($address,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4))throw new Exception('Private or reserved image destination denied.');
         $host=strtolower(wp_parse_url($url,PHP_URL_HOST));
+        if(!defined('WPINC'))throw new Exception('Pinned HTTPS transport unavailable; use multipart upload instead.');
+        $ca=ABSPATH.WPINC.'/certificates/ca-bundle.crt';
+        if(!is_file($ca)||!is_readable($ca))throw new Exception('Pinned HTTPS transport unavailable; use multipart upload instead.');
         return array(
             CURLOPT_URL=>$url,
             CURLOPT_RESOLVE=>array($host.':443:'.$address),
@@ -72,7 +75,7 @@ final class WP_MCP_File_Transfer {
             CURLOPT_TIMEOUT=>15,
             CURLOPT_SSL_VERIFYPEER=>true,
             CURLOPT_SSL_VERIFYHOST=>2,
-            CURLOPT_CAINFO=>ABSPATH.WPINC.'/certificates/ca-bundle.crt',
+            CURLOPT_CAINFO=>$ca,
             CURLOPT_HTTPHEADER=>array('Accept: image/jpeg,image/png,image/webp'),
             CURLOPT_HTTPGET=>true,
             CURLOPT_NOSIGNAL=>true,

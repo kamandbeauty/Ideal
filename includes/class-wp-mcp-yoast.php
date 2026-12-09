@@ -21,8 +21,10 @@ final class WP_MCP_Yoast {
     private static function fields(){return array('seo_title'=>'title','meta_description'=>'metadesc','focus_keyphrase'=>'focuskw','og_title'=>'opengraph-title','og_description'=>'opengraph-description','twitter_title'=>'twitter-title','twitter_description'=>'twitter-description','schema_page_type'=>'schema_page_type','schema_article_type'=>'schema_article_type');}
     /** Read actual Yoast editor type options, never invent a Schema enum. */
     private static function schema_choices($p){
-        if(!is_callable(array('WPSEO_Meta','get_meta_field_defs')))return array();
-        $defs=WPSEO_Meta::get_meta_field_defs('schema',$p->post_type);$out=array();
+        $callback=array('WPSEO_Meta','get_meta_field_defs');
+        if(!is_callable($callback))return array();
+        $defs=call_user_func($callback,'schema',$p->post_type);$out=array();
+        if(!is_array($defs))return $out;
         foreach(array('schema_page_type','schema_article_type') as $k){
             $opts=$defs[$k]['options']??null;if(!is_array($opts))continue;
             $out[$k]=array_values(array_filter(array_keys($opts),function($v){return is_string($v)&&preg_match('/^[A-Za-z][A-Za-z0-9]{0,80}$/D',$v);}));
@@ -56,7 +58,9 @@ final class WP_MCP_Yoast {
         return $t;
     }
     private static function term_state($t){
-        $all=WPSEO_Taxonomy_Meta::get_term_meta((int)$t->term_id,$t->taxonomy);
+        $callback=array('WPSEO_Taxonomy_Meta','get_term_meta');
+        if(!is_callable($callback))throw new Exception('Native taxonomy metadata unavailable.');
+        $all=call_user_func($callback,(int)$t->term_id,$t->taxonomy);
         if(!is_array($all))throw new Exception('Native taxonomy metadata unavailable.');
         $url=get_term_link($t);$r=array('term_id'=>(int)$t->term_id,'taxonomy'=>$t->taxonomy,'name'=>$t->name,'url'=>is_wp_error($url)?null:$url,'fields'=>array(),'supported_fields'=>array());
         foreach(self::term_fields() as $k=>$key){
@@ -84,7 +88,11 @@ final class WP_MCP_Yoast {
             // Native Yoast validation can reset omitted canonical values.
             // Pass the complete prior native state with only allowlisted edits.
             $error=false;
-            if($patch!==$raw)try{WPSEO_Taxonomy_Meta::set_values((int)$t->term_id,$t->taxonomy,$patch);}catch(Throwable $e){$error=true;}
+            if($patch!==$raw)try{
+                $callback=array('WPSEO_Taxonomy_Meta','set_values');
+                if(!is_callable($callback))throw new Exception('Installed Yoast taxonomy metadata adapter unavailable.');
+                call_user_func($callback,(int)$t->term_id,$t->taxonomy,$patch);
+            }catch(Throwable $e){$error=true;}
             list($after,$actual)=self::term_state(self::term($a));$undo=array();$unexpected=array();
             foreach($expected as $k=>$v){
                 $status[$k]=$after['fields'][$k]===$v?($before['fields'][$k]===$v?'unchanged':'verified'):'readback_differs';

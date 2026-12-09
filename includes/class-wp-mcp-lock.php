@@ -56,6 +56,7 @@ final class WP_MCP_Lock {
     public static function maintenance($name,$callback){
         global $wpdb;
         if(!in_array($name,array('batch_cleanup','operation_cleanup','audit_cleanup','workspace_cleanup','receipt_cleanup','commerce_cleanup'),true)||!is_callable($callback)||isset(self::$maintenance[$name]))return false;
+        if(!defined('DB_NAME'))return false;
         $key='mcp:'.substr(hash('sha256',DB_NAME.'|'.$wpdb->options.'|'.$name),0,60);
         $session=$wpdb->get_var('SELECT CONNECTION_ID()');
         if($session===null||$wpdb->last_error!=='')return false;

@@ -197,8 +197,16 @@ final class WP_MCP_Catalog {
             $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variable'),true))throw new Exception('Simple or variable parent required.');
             self::cap('edit_post',$p->get_id());self::cap('assign_product_terms');self::cap(apply_filters('woocommerce_duplicate_product_capability','manage_woocommerce'));
             if($p->is_type('variable')&&count($p->get_children())>100)throw new Exception('Duplication limited to 100 variations.');
-            if(!class_exists('WC_Admin_Duplicate_Product'))require_once WC_ABSPATH.'includes/admin/class-wc-admin-duplicate-product.php';
-            $copy=(new WC_Admin_Duplicate_Product())->product_duplicate($p);
+            if(!class_exists('WC_Admin_Duplicate_Product')){
+                if(!defined('WC_ABSPATH'))throw new Exception('Native product duplication unavailable.');
+                $file=WC_ABSPATH.'includes/admin/class-wc-admin-duplicate-product.php';
+                if(!is_file($file)||!is_readable($file))throw new Exception('Native product duplication unavailable.');
+                require_once $file;
+            }
+            if(!class_exists('WC_Admin_Duplicate_Product'))throw new Exception('Native product duplication unavailable.');
+            $duplicator=new WC_Admin_Duplicate_Product();
+            if(!is_callable(array($duplicator,'product_duplicate')))throw new Exception('Native product duplication unavailable.');
+            $copy=$duplicator->product_duplicate($p);
             if(!$copy||$copy->get_status()!=='draft')throw new Exception('Draft duplication verification failed.');
             return array('id'=>$copy->get_id(),'source_id'=>$p->get_id(),'status'=>$copy->get_status(),'type'=>$copy->get_type(),'variation_count'=>count($copy->get_children()));
         }

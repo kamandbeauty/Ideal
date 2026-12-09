@@ -46,6 +46,7 @@ jobs:
           set -euo pipefail
           php -v
           wp eval-file "$GITHUB_WORKSPACE/tests/deferred-modules.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/incomplete-providers.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
