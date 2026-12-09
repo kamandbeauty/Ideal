@@ -1,0 +1,44 @@
+name: PHPStan and WordPress code standards
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
+        with:
+          php-version: '8.3'
+          extensions: mbstring, dom, xmlreader, tokenizer, mysqli, curl
+          coverage: none
+      - name: Resolve diagnostic-only dependencies without plugins or scripts
+        run: |
+          set -euo pipefail
+          mkdir -p quality-reports
+          composer --working-dir=qa update --no-interaction --no-plugins --no-scripts --prefer-dist
+          cp qa/composer.lock quality-reports/composer.lock
+          qa/vendor/bin/phpcs --config-set installed_paths "$GITHUB_WORKSPACE/qa/vendor/wp-coding-standards/wpcs,$GITHUB_WORKSPACE/qa/vendor/phpcsstandards/phpcsutils,$GITHUB_WORKSPACE/qa/vendor/phpcsstandards/phpcsextra"
+          qa/vendor/bin/phpcs -i
+      - name: Collect full diagnostic reports
+        run: |
+          set +e
+          qa/vendor/bin/phpstan analyse --configuration=qa/phpstan.neon --error-format=json --no-progress --memory-limit=512M >quality-reports/phpstan.json 2>quality-reports/phpstan.stderr
+          stan_status=$?
+          qa/vendor/bin/phpcs wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file=quality-reports/phpcs.json >quality-reports/phpcs.stdout 2>quality-reports/phpcs.stderr
+          cs_status=$?
+          composer --working-dir=qa audit --locked --format=json --no-interaction --no-plugins --no-scripts >quality-reports/composer-audit.json 2>quality-reports/composer-audit.stderr
+          audit_status=$?
+          printf '{"phpstan":%s,"phpcs":%s,"composer_audit":%s}\n' "$stan_status" "$cs_status" "$audit_status" >quality-reports/status.json
+          set -e
+          python3 ops/summarize-quality.py quality-reports | tee quality-reports/summary.json
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: php-quality-diagnostics
+          path: quality-reports/
+      - name: Require clean quality checks before treating this job as passing
+        run: python3 ops/summarize-quality.py quality-reports --require-clean
