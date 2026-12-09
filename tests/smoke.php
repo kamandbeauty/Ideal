@@ -98,13 +98,22 @@ mcp_assert($inventory['available']&&count($inventory['connections'])>0&&count($i
 $encoded=wp_json_encode($inventory);
 mcp_assert(strpos($encoded,$tokens['access_token'])===false&&strpos($encoded,$tokens['refresh_token'])===false&&strpos($encoded,hash('sha256',$identity['family']))===false&&strpos($encoded,$identity['family'])===false,'connection inventory excludes access refresh and family credentials');
 foreach($inventory['connections'] as $connection){
-    mcp_assert(array_keys($connection)===array('user_id','client_id','scopes','expires_utc'),'inventory exposes only reviewed metadata');
+    mcp_assert(array_keys($connection)===array('connection_ref','user_id','client_id','scopes','expires_utc')&&preg_match('/^[a-f0-9]{64}$/D',$connection['connection_ref']),'inventory exposes only reviewed metadata');
 }
 wp_set_current_user($sub);
 $denied=false;
 try{WP_MCP_Integrations::dispatch('wp_list_mcp_connections',array());}catch(Exception $e){$denied=true;}
 finally{wp_set_current_user($admin->ID);}
 mcp_assert($denied,'subscriber cannot read OAuth inventory');
+$selector=array_intersect_key($inventory['connections'][0],array_flip(array('connection_ref','user_id','client_id','expires_utc')));
+mcp_assert(WP_MCP_OAuth::review_connection_revocation($selector,false)===null,'exact connection can be reviewed without revoking it');
+$proposal=WP_MCP_Integrations::dispatch('wp_request_mcp_connection_revocation',$selector);
+mcp_assert($proposal['state']==='pending'&&WP_MCP_OAuth::identity('Bearer '.$tokens['access_token']),'MCP revocation proposal does not revoke active token');
+$wrong=$selector;$wrong['connection_ref']=str_repeat('0',64);
+$denied=false;
+try{WP_MCP_OAuth::review_connection_revocation($wrong,false);}catch(Exception $e){$denied=true;}
+mcp_assert($denied,'unmatched connection reference rejected');
+
 $upload_req=new WP_REST_Request('POST','/wp-mcp/v1/images');$upload_req->set_header('Authorization','Bearer '.$tokens['access_token']);
 mcp_assert(is_wp_error(WP_MCP_Image_Receiver::authorize($upload_req)),'read token cannot upload image');
 // Exercise the shared authorization gate for every declared write tool with
