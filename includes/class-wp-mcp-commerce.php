@@ -1021,7 +1021,7 @@ final class WP_MCP_Commerce {
 					);
 				}
 				$g =&$groups[ $cur ];
-$g['paid_orders']++;
+				$g['paid_orders']++;
 				$g['order_total']  += (float) $o->get_total();
 				$g['refund_total'] += (float) $o->get_total_refunded();
 				$g['shipping']     += (float) $o->get_shipping_total();

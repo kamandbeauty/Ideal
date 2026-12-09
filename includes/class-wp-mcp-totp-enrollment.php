@@ -249,7 +249,7 @@ final class WP_MCP_TOTP_Enrollment {
 				$secret = self::begin( $uid, $session, time() );
 				$body   = '<p>کلید ثبت‌نام را فقط در برنامه احراز هویت خود وارد کنید:</p><pre dir="ltr">' . esc_html( $secret ) . '</pre><p>نوع TOTP، شش رقم، SHA-1، بازه ۳۰ ثانیه. اعتبار ثبت‌نام ۱۰ دقیقه.</p>' . self::form( 'confirm' );
 			} elseif ( $mode === 'confirm' ) {
-				$code  = isset( $_POST['code'] ) && is_string( $_POST['code'] ) ? wp_unslash( $_POST['code'] ) : null;
+				$code = isset( $_POST['code'] ) && is_string( $_POST['code'] ) ? wp_unslash( $_POST['code'] ) : null;
 				if ( ! is_string( $code ) || ! preg_match( '/^[0-9]{6}$/D', $code ) ) {
 					throw new Exception( 'Invalid authenticator code.' );
 				}

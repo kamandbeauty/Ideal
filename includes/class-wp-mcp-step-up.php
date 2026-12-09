@@ -98,7 +98,7 @@ final class WP_MCP_Step_Up {
 		if ( ! is_string( $code ) || ! preg_match( '/^(?:[0-9]{6}|[a-f0-9]{24})$/D', $code ) ) {
 			$code = null;
 		}
-		$ok   = is_ssl() && ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
+		$ok = is_ssl() && ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
 		if ( ! $ok ) {
 			if ( $uid ) {
 				WP_MCP_Admin_Tools::log( 'step_up_denied', false );

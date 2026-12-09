@@ -10,8 +10,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Local, private temporary leases. Kernel locks, not lock-file existence, represent ownership. */
 final class WP_MCP_Temp {
-	const MAX_LEASES       = 32;
-	const MIN_FREE         = 67108864;
+	const MAX_LEASES = 32;
+	const MIN_FREE   = 67108864;
 	/**
 	 * Request-owned open lease handles indexed by payload path.
 	 *

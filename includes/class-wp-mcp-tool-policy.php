@@ -196,12 +196,12 @@ final class WP_MCP_Tool_Policy {
 		$uid = isset( $_POST['uid'] ) && is_string( $_POST['uid'] ) ? absint( $_POST['uid'] ) : 0;
 		try {
 			$revision = isset( $_POST['revision'] ) && is_string( $_POST['revision'] ) ? wp_unslash( $_POST['revision'] ) : '';
-			$mode = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? wp_unslash( $_POST['mode'] ) : '';
+			$mode     = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? wp_unslash( $_POST['mode'] ) : '';
 			if ( ! preg_match( '/^(?:initial|[a-f0-9]{32})$/D', $revision ) || ! in_array( $mode, array( 'enable', 'disable', 'save', 'remove' ), true ) ) {
 				throw new Exception( 'Invalid policy request.' );
 			}
 			$selected = isset( $_POST['tools'] ) ? wp_unslash( $_POST['tools'] ) : array();
-			$confirm = isset( $_POST['confirm_disable'] ) && is_string( $_POST['confirm_disable'] ) && 'yes' === wp_unslash( $_POST['confirm_disable'] );
+			$confirm  = isset( $_POST['confirm_disable'] ) && is_string( $_POST['confirm_disable'] ) && 'yes' === wp_unslash( $_POST['confirm_disable'] );
 			self::apply( $revision, $mode, $uid, $selected, $confirm );
 		} catch ( Throwable $e ) {
 			wp_die( 'Policy not saved. Reload the page and review permissions.', '', array( 'response' => 409 ) );}
