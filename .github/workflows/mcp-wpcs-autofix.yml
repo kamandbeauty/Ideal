@@ -131,29 +131,114 @@ jobs:
           name: mcp-wpcs-whitespace-candidate
           path: ${{ runner.temp }}/mcp-quality/
           if-no-files-found: warn
-      - name: Build separate review-only structural formatting patch
+      - name: Validate structural corrections against PHP 7.4 syntax tree
         if: success()
         shell: bash
         run: |
           report="$RUNNER_TEMP/mcp-quality"
-          # The verified whitespace changes are staged first. Structural fixes
-          # are never included in the automatic commit.
+          parser="$RUNNER_TEMP/mcp-parser"
+          mkdir -p "$parser"
+          printf '%s\n' '{"require":{"nikic/php-parser":"5.10.0"},"config":{"allow-plugins":false}}' > "$parser/composer.json"
+          composer --working-dir="$parser" install --no-interaction --prefer-dist --no-plugins --no-scripts
+          composer --working-dir="$parser" audit --no-interaction --format=json > "$report/parser-audit.json"
+          cp "$parser/composer.lock" "$report/parser-composer.lock"
+          cat > "$parser/compare.php" <<'PHP'
+          <?php
+          require __DIR__ . '/vendor/autoload.php';
+          function canonical($value) {
+              if ($value instanceof PhpParser\Node) {
+                  $result = array($value->getType());
+                  if ($value instanceof PhpParser\Node\Scalar\MagicConst\Line) {
+                      $result[] = $value->getStartLine();
+                  }
+                  foreach ($value->getSubNodeNames() as $name) {
+                      $result[$name] = canonical($value->$name);
+                  }
+                  return $result;
+              }
+              if (is_array($value)) {
+                  return array_map('canonical', $value);
+              }
+              return $value;
+          }
+          function preserved_tokens($source) {
+              $result = array();
+              foreach (token_get_all($source) as $token) {
+                  if (is_array($token) && in_array($token[0], array(T_COMMENT, T_DOC_COMMENT, T_INLINE_HTML, T_CONSTANT_ENCAPSED_STRING, T_ENCAPSED_AND_WHITESPACE, T_HALT_COMPILER), true)) {
+                      $result[] = array($token[0], $token[1]);
+                  }
+              }
+              return $result;
+          }
+          function same_structure($before, $after) {
+              $parser = (new PhpParser\ParserFactory())->createForVersion(PhpParser\PhpVersion::fromString('7.4'));
+              return preserved_tokens($before) === preserved_tokens($after)
+                  && canonical($parser->parse($before)) === canonical($parser->parse($after));
+          }
+          if (($argv[1] ?? '') === '--self-test') {
+              $cases = array(
+                  array('<?php if ($x) foo();', '<?php if ($x) { foo(); }', true),
+                  array('<?php $x=array(1,2);', '<?php $x=array(1,2,);', true),
+                  array('<?php if ($x) foo();', '<?php if (!$x) { foo(); }', false),
+                  array('<?php /** @tag a */ foo();', '<?php /** @tag b */ foo();', false),
+                  array('<?php echo "a";', '<?php echo "b";', false),
+                  array('<?php echo __LINE__;', "<?php\necho __LINE__;", false),
+              );
+              foreach ($cases as $case) {
+                  if (same_structure($case[0], $case[1]) !== $case[2]) exit(1);
+              }
+              exit(0);
+          }
+          try {
+              $before=file_get_contents($argv[1]);
+              $after=file_get_contents($argv[2]);
+              exit(is_string($before) && is_string($after) && same_structure($before,$after) ? 0 : 1);
+          } catch (Throwable $e) {
+              fwrite(STDERR,"Parser comparison failed\n");
+              exit(1);
+          }
+          PHP
+          php "$parser/compare.php" --self-test
           git add -- wordpress-mcp.php includes
           rc=0
           qa/wpcs/vendor/bin/phpcbf wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs=Generic.ControlStructures.InlineControlStructure,NormalizedArrays.Arrays.CommaAfterLast || rc=$?
           test "$rc" -le 2
-          git diff --binary -- wordpress-mcp.php includes > "$report/structural-review.patch"
-          git diff --stat -- wordpress-mcp.php includes > "$report/structural-review-stat.txt"
-          git restore --worktree -- wordpress-mcp.php includes
-          git diff --exit-code -- wordpress-mcp.php includes
-      - name: Upload separate structural proposal
+          git diff --name-only -z > "$report/structural-changed.z"
+          : > "$report/structural-rejected.txt"
+          : > "$report/structural-accepted.txt"
+          before="$(mktemp)"
+          trap 'rm -f "$before"' EXIT
+          while IFS= read -r -d '' file; do
+            case "$file" in wordpress-mcp.php|includes/*.php) ;; *) exit 1 ;; esac
+            git show ":$file" > "$before"
+            if ! php "$parser/compare.php" "$before" "$file" || ! php -l "$file" || ! git diff --check -- "$file"; then
+              printf '%s\n' "$file" >> "$report/structural-rejected.txt"
+              git restore --worktree -- "$file"
+              continue
+            fi
+            printf '%s\n' "$file" >> "$report/structural-accepted.txt"
+          done < "$report/structural-changed.z"
+          git diff --binary -- wordpress-mcp.php includes > "$report/structural-candidate.patch"
+          wc -l "$report/structural-accepted.txt" "$report/structural-rejected.txt"
+          rc=0
+          qa/wpcs/vendor/bin/phpcs wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file="$report/structural-after.json" || rc=$?
+          test "$rc" -le 3
+          php -r '
+            $a=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR)["totals"];
+            $b=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR)["totals"];
+            echo json_encode(array("before"=>$a,"after"=>$b)),PHP_EOL;
+            if ($b["errors"]+$b["warnings"] > $a["errors"]+$a["warnings"]) exit(1);
+          ' "$report/after.json" "$report/structural-after.json" | tee "$report/structural-comparison.json"
+      - name: Upload structural validation reports
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: mcp-wpcs-structural-review-only
-          path: ${{ runner.temp }}/mcp-quality/structural-review*
+          name: mcp-wpcs-structural-validated
+          path: |
+            ${{ runner.temp }}/mcp-quality/structural-*
+            ${{ runner.temp }}/mcp-quality/parser-*
           if-no-files-found: warn
-      - name: Commit verified whitespace candidate to this isolated branch only
+      - name: Commit validated formatting candidate to this isolated branch only
         if: success() && github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -163,7 +248,7 @@ jobs:
           if git diff --cached --quiet; then echo "No whitespace candidate to commit"; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git commit -m 'Apply token-equivalent WordPress formatting candidate'
+          git commit -m 'Apply guarded WordPress formatting candidate'
           gh auth setup-git
           git push origin HEAD:refs/heads/quality/mcp-wpcs-autofix-20261209
           git rev-parse HEAD
