@@ -88,6 +88,67 @@ final class WP_MCP_OAuth {
 	private static function chatgpt_mode() {
 		return ! defined( 'WP_MCP_OAUTH_CLIENT_ID' ) && ! defined( 'WP_MCP_OAUTH_REDIRECT_URI' ) && get_option( 'wp_mcp_chatgpt_cimd', 'no' ) === 'yes';
 	}
+	/**
+	 * Additional public clients are explicitly configured by the site owner.
+	 * No caller-supplied metadata URL is fetched.
+	 *
+	 * @return array Validated client map.
+	 */
+	private static function additional_clients() {
+		$raw = defined( 'WP_MCP_OAUTH_CLIENTS' ) ? WP_MCP_OAUTH_CLIENTS : array();
+		if ( ! is_array( $raw ) || count( $raw ) > 30 ) {
+			return array();
+		}
+		$out = array();
+		$primary = self::cfg();
+		foreach ( $raw as $id => $config ) {
+			if ( ! is_string( $id ) || ! preg_match( '~^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$~D', $id ) || $id === $primary['client_id'] || ! is_array( $config ) || true !== ( $config['enabled'] ?? false ) ) {
+				continue;
+			}
+			$url = $config['redirect_uri'] ?? null;
+			$scopes = $config['scopes'] ?? null;
+			if ( ! is_string( $url ) || strlen( $url ) > 2048 || preg_match( '/[\x00-\x20\x7f\\\\]/', $url ) || ! is_array( $scopes ) || ! $scopes || count( $scopes ) > 250 ) {
+				continue;
+			}
+			$parts = wp_parse_url( $url );
+			if ( ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? null ) || empty( $parts['host'] ) || isset( $parts['user'], $parts['pass'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) || isset( $parts['query'] ) ) {
+				continue;
+			}
+			$valid = true;
+			foreach ( $scopes as $scope ) {
+				if ( ! is_string( $scope ) || ! preg_match( '~^wp:(?:read|write|tool:[a-zA-Z0-9_-]+)$~D', $scope ) ) {
+					$valid = false;
+					break;
+				}
+			}
+			if ( ! $valid ) {
+				continue;
+			}
+			$scopes = array_values( array_unique( $scopes ) );
+			sort( $scopes, SORT_STRING );
+			$out[ $id ] = array( 'client_id' => $id, 'redirect_uri' => $url, 'scopes' => $scopes );
+		}
+		return $out;
+	}
+
+	/**
+	 * Resolve only an exact owner-configured identifier.
+	 *
+	 * @param string $id Client identifier.
+	 * @return array|null Client configuration.
+	 */
+	public static function client_config( $id ) {
+		if ( ! is_string( $id ) || '' === $id || strlen( $id ) > 256 ) {
+			return null;
+		}
+		$primary = self::cfg();
+		if ( hash_equals( $primary['client_id'], $id ) ) {
+			return $primary;
+		}
+		$clients = self::additional_clients();
+		return $clients[ $id ] ?? null;
+	}
+
 	private static function cfg() {
 		if ( self::chatgpt_mode() ) {
 			return array(
@@ -171,8 +232,12 @@ final class WP_MCP_OAuth {
 		sort( $scopes, SORT_STRING );
 		return array_values( array_unique( $scopes ) );
 	}
-	private static function binding() {
-		$parts = array( self::cfg(), self::issuer(), self::resource() );
+	private static function binding( $client_id = null ) {
+		$client = null === $client_id ? self::cfg() : self::client_config( $client_id );
+		if ( null === $client ) {
+			return '';
+		}
+		$parts = array( $client, self::issuer(), self::resource() );
 		// Preserve existing grants in legacy mode; strict mode never inherits
 		// a broad token or previously queued broad authority.
 		if ( self::granular() ) {
