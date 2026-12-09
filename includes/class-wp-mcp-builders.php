@@ -512,7 +512,7 @@ final class WP_MCP_Builders {
 				throw new Exception( 'Invalid gallery attachment.' );
 			}
 			$p = get_post( $id );
-			if ( ! $p instanceof WP_Post || 'attachment' !== $p->post_type || 'trash' === $p->post_status || ( $p->post_parent && ! WordPress_MCP_Bridge::can_read_content( get_post( $p->post_parent ) ) ) ) {
+			if ( ! $p instanceof WP_Post || 'attachment' !== $p->post_type || 'trash' === $p->post_status || ( $p->post_parent && ( ! ( $parent = get_post( $p->post_parent ) ) instanceof WP_Post || ! WordPress_MCP_Bridge::can_read_content( $parent ) ) ) ) {
 				throw new Exception( 'Gallery attachment unavailable.' );
 			}
 			$m = self::img( array( 'image_id' => $id ) );
