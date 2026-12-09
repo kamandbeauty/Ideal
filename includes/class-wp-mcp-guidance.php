@@ -18,7 +18,7 @@ final class WP_MCP_Guidance {
 	 */
 	private static function prompts() {
 		return array(
-			'audit_public_page' => array(
+			'audit_public_page'  => array(
 				'title'       => 'Audit a public page',
 				'description' => 'Review the published page, including its SEO and structured data, without changes.',
 				'text'        => 'Audit a public WordPress page in read-only mode. If no page is identified, ask which one. Check available tools, inspect the published output, and separate verified findings from checks that need an external service. Do not edit the site.',
@@ -28,7 +28,7 @@ final class WP_MCP_Guidance {
 				'description' => 'Plan a page using native editable elements of an available builder.',
 				'text'        => 'Plan an editable WordPress page. Inspect the active builder and its available native elements. Propose a responsive layout and an unpublished preview. Do not silently substitute a single HTML block, publish a page, or change global settings.',
 			),
-			'plan_safe_update'  => array(
+			'plan_safe_update'   => array(
 				'title'       => 'Plan a safe site update',
 				'description' => 'Identify backup, compatibility and verification steps before an update.',
 				'text'        => 'Prepare a read-only update plan for this WordPress site. Identify the target, review its current version and dependencies, and distinguish a reported backup from a verified restore. Explain the rollback boundary. Do not perform the update.',
@@ -67,7 +67,10 @@ final class WP_MCP_Guidance {
 			case 'resources/list':
 			case 'resources/templates/list':
 				if ( array_key_exists( 'cursor', $input ) ) {
-					return array( 'code' => -32602, 'message' => 'This catalog has no further pages.' );
+					return array(
+						'code'    => -32602,
+						'message' => 'This catalog has no further pages.',
+					);
 				}
 				if ( 'prompts/list' === $method ) {
 					$items = array();
@@ -94,7 +97,10 @@ final class WP_MCP_Guidance {
 					|| ! isset( $prompts[ $name ] )
 					|| ( array_key_exists( 'arguments', $input ) && ( ! is_object( $input['arguments'] ) || array() !== (array) $input['arguments'] ) )
 				) {
-					return array( 'code' => -32602, 'message' => 'Unknown prompt or unsupported arguments.' );
+					return array(
+						'code'    => -32602,
+						'message' => 'Unknown prompt or unsupported arguments.',
+					);
 				}
 				return array(
 					'result' => array(
@@ -102,7 +108,10 @@ final class WP_MCP_Guidance {
 						'messages'    => array(
 							array(
 								'role'    => 'user',
-								'content' => array( 'type' => 'text', 'text' => $prompts[ $name ]['text'] ),
+								'content' => array(
+									'type' => 'text',
+									'text' => $prompts[ $name ]['text'],
+								),
 							),
 						),
 					),
@@ -111,10 +120,16 @@ final class WP_MCP_Guidance {
 				$uri       = $input['uri'] ?? null;
 				$resources = self::resources();
 				if ( ! is_string( $uri ) || '' === $uri ) {
-					return array( 'code' => -32602, 'message' => 'A resource URI is required.' );
+					return array(
+						'code'    => -32602,
+						'message' => 'A resource URI is required.',
+					);
 				}
 				if ( ! isset( $resources[ $uri ] ) ) {
-					return array( 'code' => -32002, 'message' => 'Resource not found.' );
+					return array(
+						'code'    => -32002,
+						'message' => 'Resource not found.',
+					);
 				}
 				return array(
 					'result' => array(
@@ -128,6 +143,9 @@ final class WP_MCP_Guidance {
 					),
 				);
 		}
-		return array( 'code' => -32601, 'message' => 'Method not found.' );
+		return array(
+			'code'    => -32601,
+			'message' => 'Method not found.',
+		);
 	}
 }
