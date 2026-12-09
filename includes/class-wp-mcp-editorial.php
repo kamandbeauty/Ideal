@@ -198,7 +198,7 @@ final class WP_MCP_Editorial {
 	private static function text( $b, $key ) {
 		$s = trim( $b[ $key ] ?? '' );
 		if ( $s === '' ) {
-			throw new Exception( 'Missing ' . $key . ' for ' . $b['kind'] );
+			throw new Exception( 'Required editorial block field missing.' );
 		}return $s;}
 	public static function render( $a ) {
 		$palette = $a['palette'] ?? self::DEFAULT_PALETTE;
@@ -347,7 +347,7 @@ final class WP_MCP_Editorial {
 				true
 			);
 			if ( is_wp_error( $id ) ) {
-				throw new Exception( $id->get_error_message() );
+				throw new Exception( 'Editorial content creation failed.' );
 			}
 			if ( ! empty( $a['featured_image_id'] ) ) {
 				set_post_thumbnail( $id, $a['featured_image_id'] );
@@ -392,7 +392,7 @@ final class WP_MCP_Editorial {
 					true
 				);
 				if ( is_wp_error( $r ) ) {
-					throw new Exception( $r->get_error_message() );
+					throw new Exception( 'Editorial content update failed.' );
 				}
 				$saved = get_post( $r );return array(
 					'id'              => $r,
