@@ -1,8 +1,8 @@
-name: MCP whitespace-only standards candidate
+name: MCP guarded formatting on transport QA branch
 on:
   push:
     branches:
-      - quality/mcp-wpcs-autofix-20261209
+      - fix/mcp-transport-qa-20261209
     paths:
       - .github/workflows/mcp-wpcs-autofix.yml
 
@@ -10,12 +10,12 @@ permissions:
   contents: read
 
 concurrency:
-  group: mcp-wpcs-autofix-candidate
+  group: mcp-wpcs-autofix-transport-qa
   cancel-in-progress: false
 
 jobs:
   candidate:
-    if: github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
+    if: github.ref == 'refs/heads/fix/mcp-transport-qa-20261209'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
@@ -256,8 +256,8 @@ jobs:
             ${{ runner.temp }}/mcp-quality/structural-*
             ${{ runner.temp }}/mcp-quality/parser-*
           if-no-files-found: warn
-      - name: Commit validated formatting candidate to this isolated branch only
-        if: success() && github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
+      - name: Commit validated formatting candidate to transport QA branch only
+        if: success() && github.ref == 'refs/heads/fix/mcp-transport-qa-20261209'
         env:
           GH_TOKEN: ${{ github.token }}
         shell: bash
@@ -268,5 +268,5 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Apply guarded WordPress formatting candidate'
           gh auth setup-git
-          git push origin HEAD:refs/heads/quality/mcp-wpcs-autofix-20261209
+          git push origin HEAD:refs/heads/fix/mcp-transport-qa-20261209
           git rev-parse HEAD
