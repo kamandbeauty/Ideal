@@ -120,12 +120,18 @@ final class WP_MCP_Store_Tools {
             $p = get_post($a['id']);
             if (!$p || !in_array($p->post_type,array('post','page'),true)) throw new Exception('Post or page not found.');
             self::require_cap('edit_post',$p->ID);
+            $lock='wp_mcp_builder_lock_'.(int)$p->ID;if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+            try{
+            clean_post_cache($p->ID);$p=get_post($a['id']);
+            if(!$p||!in_array($p->post_type,array('post','page'),true))throw new Exception('Post or page not found.');
+            self::require_cap('edit_post',$p->ID);
             $image_id = (int)$a['image_id'];
             if($image_id)self::image($image_id);
             $checkpoint=WP_MCP_Content_Recovery::capture($p->ID,'before_featured_image');
             if ($image_id) { self::image($image_id); if ((int)get_post_thumbnail_id($p->ID) !== $image_id && !set_post_thumbnail($p->ID,$image_id)) throw new Exception('Unable to set featured image.'); }
             else delete_post_thumbnail($p->ID);
             return array('id'=>$p->ID,'image_id'=>(int)get_post_thumbnail_id($p->ID),'undo_checkpoint'=>$checkpoint['checkpoint_id']);
+            }finally{WP_MCP_Lock::release($lock);}
         }
         if (!function_exists('wc_get_product')) throw new Exception('WooCommerce unavailable.');
         if ($name === 'wc_list_customers') {
@@ -151,10 +157,24 @@ final class WP_MCP_Store_Tools {
             $o = wc_get_order($a['id']);
             if (!$o || $o->get_type() !== 'shop_order') throw new Exception('Order not found.');
             if ($name === 'wc_get_order') return self::order_summary($o,true);
-            if ($o->get_status() !== $a['expected_status']) throw new Exception('Order status has changed; read it again before updating.');
-            if (in_array($o->get_status(),array('refunded','failed','checkout-draft','trash'),true)) throw new Exception('This order state requires manual review.');
-            if ($o->get_status() !== $a['status'] && !$o->update_status($a['status'],'MCP authenticated status update.',true)) throw new Exception('Order update failed.');
-            return self::order_summary(wc_get_order($o->get_id()),true);
+            // Share the refund guard: order status hooks can change stock or payment state.
+            $guard='wp_mcp_refund_order_'.(int)$a['id'];
+            if(!WP_MCP_Lock::acquire($guard))throw new Exception('Another refund is executing or needs reconciliation.');
+            $attempted=false;$verified=false;
+            try{
+                $o=wc_get_order($a['id']);
+                if(!$o||$o->get_type()!=='shop_order')throw new Exception('Order not found.');
+                if ($o->get_status() !== $a['expected_status']) throw new Exception('Order status has changed; read it again before updating.');
+                if (in_array($o->get_status(),array('refunded','failed','checkout-draft','trash'),true)) throw new Exception('This order state requires manual review.');
+                if($o->get_status()!==$a['status']){
+                    $attempted=true;
+                    if(!$o->update_status($a['status'],'MCP authenticated status update.',true))throw new Exception('Order update failed.');
+                }
+                $fresh=wc_get_order($o->get_id());
+                if(!$fresh||$fresh->get_status()!==$a['status'])throw new Exception('Order update failed.');
+                $verified=true;
+                return self::order_summary($fresh,true);
+            }finally{if(!$attempted||$verified)WP_MCP_Lock::release($guard);}
         }
         self::require_cap('edit_products');
         if ($name === 'wc_search_products') {

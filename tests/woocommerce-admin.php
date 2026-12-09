@@ -169,6 +169,7 @@ try{commerce_tool('wc_list_payment_gateways');}catch(Exception $e){$blocked=true
 wc_mcp_assert($blocked,'Unauthorized commerce access blocked');
 echo "WooCommerce catalog and administration integration complete.\n";
 
+wp_set_current_user($admin->ID);
 $mutex_parent=new WC_Product_Variable();$mutex_parent->set_name('MCP mutex parent fixture');$mutex_parent->set_status('draft');$mutex_id=$mutex_parent->save();
 $mutex_child=new WC_Product_Variation();$mutex_child->set_parent_id($mutex_id);$mutex_child->set_regular_price('10');$mutex_child_id=$mutex_child->save();
 try{
@@ -183,3 +184,16 @@ try{
     if(WP_MCP_Lock::product($mutex_child_id,function(){return true;})!==true)throw new RuntimeException('Variation mutex did not release');
     echo "OK: parent, variation and direct product tools share one mutex\n";
 }finally{wp_delete_post($mutex_child_id,true);wp_delete_post($mutex_id,true);}
+
+$guard_order=wc_create_order();
+$guard_order->set_status('pending');$guard_order->save();
+$guard_key='wp_mcp_refund_order_'.$guard_order->get_id();
+try{
+    wc_mcp_assert(WP_MCP_Lock::acquire($guard_key),'Order guard fixture acquired');
+    try{
+        $blocked=false;
+        try{WP_MCP_Store_Tools::dispatch('wc_update_order_status',array('id'=>$guard_order->get_id(),'expected_status'=>'pending','status'=>'processing'));}
+        catch(Exception $e){$blocked=$e->getMessage()==='Another refund is executing or needs reconciliation.';}
+        wc_mcp_assert($blocked&&wc_get_order($guard_order->get_id())->get_status()==='pending','Order status write cannot overlap a guarded refund');
+    }finally{WP_MCP_Lock::release($guard_key);}
+}finally{$guard_order->delete(true);}

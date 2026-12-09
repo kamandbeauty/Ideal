@@ -329,6 +329,11 @@ final class WordPress_MCP_Bridge {
             case 'wp_update_content':
                 $p = self::get_content($a); $pt = get_post_type($p);
                 if (!current_user_can($pt === 'page' ? 'edit_page' : 'edit_post', $p->ID)) self::deny();
+                $lock='wp_mcp_builder_lock_'.(int)$p->ID;
+                if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+                try{
+                clean_post_cache($p->ID);$p=self::get_content($a);$pt=get_post_type($p);
+                if (!current_user_can($pt === 'page' ? 'edit_page' : 'edit_post', $p->ID)) self::deny();
                 $update = array('ID' => $p->ID);
                 if (array_key_exists('title', $a)) $update['post_title'] = sanitize_text_field($a['title']);
                 if (array_key_exists('content', $a)) $update['post_content'] = wp_kses_post($a['content']);
@@ -337,8 +342,14 @@ final class WordPress_MCP_Bridge {
                 $checkpoint=WP_MCP_Content_Recovery::capture_supported($p->ID,'before_update');
                 $r = wp_update_post(wp_slash($update), true); if (is_wp_error($r)) throw new Exception($r->get_error_message());
                 return array_merge(self::content_data(get_post($r)),array('undo_checkpoint'=>$checkpoint['checkpoint_id']));
+                }finally{WP_MCP_Lock::release($lock);}
             case 'wp_delete_content':
                 $p = self::get_content($a); $pt = get_post_type($p);
+                if (!current_user_can($pt === 'page' ? 'delete_page' : 'delete_post', $p->ID)) self::deny();
+                $lock='wp_mcp_builder_lock_'.(int)$p->ID;
+                if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+                try{
+                clean_post_cache($p->ID);$p=self::get_content($a);$pt=get_post_type($p);
                 if (!current_user_can($pt === 'page' ? 'delete_page' : 'delete_post', $p->ID)) self::deny();
                 // Core wp_trash_post permanently deletes when EMPTY_TRASH_DAYS is zero.
                 if (!defined('EMPTY_TRASH_DAYS') || (int) EMPTY_TRASH_DAYS < 1) throw new Exception('Trash is disabled; permanent deletion is not permitted by MCP.');
@@ -346,6 +357,7 @@ final class WordPress_MCP_Bridge {
                 $r = wp_trash_post($p->ID);
                 if (!$r || get_post_status($p->ID) !== 'trash') throw new Exception('Trash result not verified; inspect native content state before retrying.');
                 return array('id' => $p->ID, 'trashed' => true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
+                }finally{WP_MCP_Lock::release($lock);}
             case 'wp_list_categories':
                 $tax = isset($a['taxonomy']) && $a['taxonomy'] === 'post_tag' ? 'post_tag' : 'category';
                 $terms = get_terms(array('taxonomy' => $tax, 'hide_empty' => false, 'number' => 100));

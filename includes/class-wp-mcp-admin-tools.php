@@ -94,11 +94,14 @@ final class WP_MCP_Admin_Tools {
                 $r['state']='executing';WP_MCP_Lock::transition($key,$before,$r);$executing=$r;
                 $a=$r['args'];
                 if($r['type']==='restore'){
-                    $p=self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
+                    $content_lock='wp_mcp_builder_lock_'.(int)$a['id'];if(!WP_MCP_Lock::acquire($content_lock))throw new Exception('Content edit busy.');
+                    try{
+                    clean_post_cache((int)$a['id']);$p=self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
                     $state=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$p->ID));
                     if($state['builder']!=='native'||!isset($a['expected_sha256'])||!hash_equals($state['sha256'],$a['expected_sha256']))throw new Exception('Content changed or requires native builder checkpoint.');
                     WP_MCP_Content_Recovery::capture($p->ID,'before_legacy_revision_restore');
                     if(!wp_restore_post_revision($rev->ID))throw new Exception('Restore failed.');
+                    }finally{WP_MCP_Lock::release($content_lock);}
                 }elseif($r['type']==='plugin'){
                     $r['result']=WP_MCP_Package_Recovery::lock(function()use($a){
                         self::plugin_allowed($a);

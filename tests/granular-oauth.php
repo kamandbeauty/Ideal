@@ -67,6 +67,16 @@ try{
     granular_assert($new->get_status()===200&&!WP_MCP_OAuth::job_active($authority,$admin->ID,'wp_queue_article_schedule'),'Scope reduction revokes queued tool authority');
     WP_MCP_Batch::tick($jid);
     granular_assert(get_option('wp_mcp_job_'.$jid)['state']==='revoked'&&get_post_status($draft)==='draft','Revoked exact scope prevents scheduled effects');
+    // Simulate a durable in-flight marker from a process that exited before
+    // recording its outcome. Revocation must not disguise that uncertainty.
+    $key='wp_mcp_job_'.$jid;$saved=WP_MCP_Lock::fresh_option($key);
+    $interrupted=$saved;$interrupted['state']='running';$interrupted['inflight']=0;
+    WP_MCP_Lock::transition($key,$saved,$interrupted);
+    WP_MCP_Batch::tick($jid);
+    $uncertain=WP_MCP_Lock::fresh_option($key);
+    granular_assert($uncertain['state']==='needs_review'&&$uncertain['inflight']===0&&get_post_status($draft)==='draft','In-flight uncertainty survives revocation without replay');
+    WP_MCP_Batch::dispatch('wp_cancel_batch',array('job_id'=>$jid));
+    granular_assert(WP_MCP_Lock::fresh_option($key)['state']==='needs_review','Cancellation cannot hide uncertain work');
 }finally{
     if($jid){wp_clear_scheduled_hook('wp_mcp_batch_tick',array($jid));delete_option('wp_mcp_job_'.$jid);}
     wp_delete_post($draft,true);
