@@ -78,12 +78,13 @@ final class WP_MCP_Operation_Monitor {
 			throw new Exception( 'Invalid monitor filter.' );
 		}
 		global $wpdb;
-		$where = $wpdb->prepare( 'option_name LIKE %s', $wpdb->esc_like( $s[0] ) . '%' );
-		if ( $before ) {
-			$where .= $wpdb->prepare( ' AND option_id<%d', $before );
-		}
+		$pattern = $wpdb->esc_like( $s[0] ) . '%';
 		// Select only names and sizes first: never fetch a large unbounded batch payload.
-		$rows = $wpdb->get_results( "SELECT option_id,option_name,OCTET_LENGTH(option_value) AS bytes FROM {$wpdb->options} WHERE $where ORDER BY option_id DESC LIMIT 101", ARRAY_A );
+		if ( $before ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_id,option_name,OCTET_LENGTH(option_value) AS bytes FROM {$wpdb->options} WHERE option_name LIKE %s AND option_id<%d ORDER BY option_id DESC LIMIT 101", $pattern, $before ), ARRAY_A );
+		} else {
+			$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_id,option_name,OCTET_LENGTH(option_value) AS bytes FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 101", $pattern ), ARRAY_A );
+		}
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Operation inventory unavailable.' );
 		}
