@@ -12,6 +12,7 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
 require_once __DIR__ . '/includes/class-wp-mcp-lock.php';
+require_once __DIR__ . '/includes/class-wp-mcp-stable-file.php';
 require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-step-up.php';
 require_once __DIR__ . '/includes/class-wp-mcp-audit-log.php';

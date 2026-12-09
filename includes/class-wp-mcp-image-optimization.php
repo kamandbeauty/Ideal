@@ -20,31 +20,38 @@ final class WP_MCP_Image_Optimization {
             $parent=get_post($p->post_parent);
             if(!$parent||$parent->post_status!=='publish'||$parent->post_password!==''||!current_user_can('read_post',$parent->ID))throw new Exception('Protected parent media excluded.');
         }
-        $up=wp_get_upload_dir();$root=realpath($up['basedir']);$file=get_attached_file($id,true);$path=$file?realpath($file):false;
+        clearstatcache(true);$up=wp_get_upload_dir();$root=realpath($up['basedir']);$file=get_attached_file($id,true);$path=$file?realpath($file):false;
         if(!$root||!$path||strpos($path,$root.DIRECTORY_SEPARATOR)!==0||is_link($file)||!is_file($path)||filesize($path)>5*1024*1024)throw new Exception('Local upload up to 5 MiB required.');
-        $im=@getimagesize($path);if(!$im||$im['mime']!==$p->post_mime_type||$im[0]>6000||$im[1]>6000||$im[0]*$im[1]>16000000)throw new Exception('Unsupported image dimensions or format.');
+        $bytes=WP_MCP_Stable_File::snapshot($path,5*1024*1024);$im=@getimagesizefromstring($bytes);if(!$im||$im['mime']!==$p->post_mime_type||$im[0]>6000||$im[1]>6000||$im[0]*$im[1]>16000000)throw new Exception('Unsupported image dimensions or format.');
         // APNG is excluded rather than silently losing its animation.
         if($im['mime']==='image/png'){
-            $handle=fopen($path,'rb');if(!$handle)throw new Exception('Cannot inspect PNG.');
-            try{fseek($handle,8);while(!feof($handle)){$header=fread($handle,8);if(strlen($header)!==8)break;$length=unpack('N',substr($header,0,4))[1];$type=substr($header,4);if($type==='acTL')throw new Exception('Animated PNG is not eligible.');if($type==='IDAT'||$type==='IEND')break;if($length>5*1024*1024||fseek($handle,$length+4,SEEK_CUR)!==0)throw new Exception('Invalid PNG chunk.');}}finally{fclose($handle);}
+            $pos=8;$size=strlen($bytes);
+            while($pos+8<=$size){
+                $length=unpack('N',substr($bytes,$pos,4))[1];$type=substr($bytes,$pos+4,4);
+                if($type==='acTL')throw new Exception('Animated PNG is not eligible.');
+                if($type==='IDAT'||$type==='IEND')break;
+                if($length>$size-$pos-12)throw new Exception('Invalid PNG chunk.');
+                $pos+=12+$length;
+            }
         }
-        return array('post'=>$p,'path'=>$path,'id'=>$id,'bytes'=>filesize($path),'width'=>$im[0],'height'=>$im[1],'sha256'=>hash_file('sha256',$path));
+        return array('post'=>$p,'path'=>$path,'id'=>$id,'bytes'=>strlen($bytes),'width'=>$im[0],'height'=>$im[1],'sha256'=>hash('sha256',$bytes),'data'=>$bytes);
     }
-    private static function public_info($s){unset($s['post'],$s['path']);return $s;}
+    private static function public_info($s){unset($s['post'],$s['path'],$s['data']);return $s;}
     private static function convert($a,$quality,$width){
         $s=self::source($a['id']);if(!hash_equals($s['sha256'],$a['expected_sha256']))throw new Exception('Source image changed.');
         $p=$s['post'];$alt=trim((string)get_post_meta($p->ID,'_wp_attachment_image_alt',true));if($alt==='')throw new Exception('Set meaningful ALT on source first.');
-        $ed=wp_get_image_editor($s['path']);if(is_wp_error($ed))throw new Exception('Image editor unavailable.');
-        $q=$ed->set_quality($quality);if(is_wp_error($q))throw new Exception('Encoder quality not supported.');
-        if($s['width']>$width){$r=$ed->resize($width,null,false);if(is_wp_error($r))throw new Exception('Resize failed.');}
         require_once ABSPATH.'wp-admin/includes/file.php';
         $temp=wp_tempnam('mcp-webp');if(!$temp)throw new Exception('Cannot create temporary image.');
         $out=$temp.'.webp';
         try{
+            if(!chmod($temp,0600)||file_put_contents($temp,$s['data'])!==strlen($s['data']))throw new Exception('Cannot create temporary image.');
+            $ed=wp_get_image_editor($temp);if(is_wp_error($ed))throw new Exception('Image editor unavailable.');
+            $q=$ed->set_quality($quality);if(is_wp_error($q))throw new Exception('Encoder quality not supported.');
+            if($s['width']>$width){$r=$ed->resize($width,null,false);if(is_wp_error($r))throw new Exception('Resize failed.');}
             $r=$ed->save($out,'image/webp');if(is_wp_error($r)||($r['path']??null)!==$out||!is_file($out))throw new Exception('WebP conversion failed.');
-            $data=file_get_contents($out,false,null,0,5*1024*1024+1);$im=is_string($data)?@getimagesizefromstring($data):false;
+            $data=WP_MCP_Stable_File::snapshot($out,5*1024*1024);$im=is_string($data)?@getimagesizefromstring($data):false;
             if(!$im||$im['mime']!=='image/webp'||strlen($data)>5*1024*1024)throw new Exception('Invalid encoder output.');
-            if(!hash_equals($s['sha256'],hash_file('sha256',$s['path'])))throw new Exception('Source changed during conversion.');
+            if(!hash_equals($s['sha256'],hash('sha256',WP_MCP_Stable_File::snapshot($s['path'],5*1024*1024))))throw new Exception('Source changed during conversion.');
             if(strlen($data)>=$s['bytes'])return array('id'=>$p->ID,'state'=>'not_smaller','original_bytes'=>$s['bytes'],'candidate_bytes'=>strlen($data));
             $result=WP_MCP_Store_Tools::dispatch('wp_upload_image',array('filename'=>sanitize_file_name(pathinfo(basename($s['path']),PATHINFO_FILENAME)).'-optimized.webp','base64'=>base64_encode($data),'alt'=>$alt,'title'=>$p->post_title,'caption'=>$p->post_excerpt,'description'=>$p->post_content));
             $id=(int)($result['id']??0);

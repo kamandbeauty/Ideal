@@ -169,7 +169,7 @@ final class WP_MCP_Admin_Tools {
             case 'wp_inspect_theme_files':
                 $root=self::theme_root($a['theme']);$out=array();$it=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS));foreach($it as $file){if($file->isLink()||!$file->isFile())continue;$rel=substr($file->getPathname(),strlen($root)+1);if(self::safe_source($rel))$out[]=array('path'=>$rel,'bytes'=>$file->getSize());if(count($out)>=200)break;}return $out;
             case 'wp_read_theme_source':
-                $root=self::theme_root($a['theme']);$rel=$a['path'];if(!self::safe_source($rel)||strpos($rel,'..')!==false||strpos($rel,'\\')!==false)throw new Exception('Invalid source path.');$p=realpath($root.'/'.$rel);if(!$p||strpos($p,$root.DIRECTORY_SEPARATOR)!==0||!is_file($p)||filesize($p)>100000)throw new Exception('File unavailable or too large.');return array('path'=>$rel,'source'=>file_get_contents($p));
+                $root=self::theme_root($a['theme']);$rel=$a['path'];if(!self::safe_source($rel)||strpos($rel,'..')!==false||strpos($rel,'\\')!==false)throw new Exception('Invalid source path.');clearstatcache(true);$p=realpath($root.'/'.$rel);if(!$p||strpos($p,$root.DIRECTORY_SEPARATOR)!==0||!is_file($p)||filesize($p)>100000)throw new Exception('File unavailable or too large.');return array('path'=>$rel,'source'=>WP_MCP_Stable_File::snapshot($p,100000));
             case 'wp_cli_inspect':
                 self::admin();switch($a['command']){case 'core version':return array('version'=>get_bloginfo('version'));case 'plugin list':return self::plugins();case 'theme list':return self::themes();case 'menu list':return self::menus();}break;
             case 'wp_content_snapshot':

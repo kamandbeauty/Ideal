@@ -68,7 +68,7 @@ final class WP_MCP_Theme_Workspace {
         if($a['mode']==='clone'){
             $source=$a['source_theme']??'';if(!preg_match('/^[a-zA-Z0-9_-]{1,80}$/D',$source))throw new Exception('Source theme required.');
             $theme=wp_get_theme($source);if(!$theme->exists())throw new Exception('Source theme not installed.');
-            $root=realpath($theme->get_stylesheet_directory());if(!$root||!is_dir($root))throw new Exception('Source unavailable.');
+            clearstatcache(true);$root=realpath($theme->get_stylesheet_directory());if(!$root||!is_dir($root))throw new Exception('Source unavailable.');
             $iterator=new RecursiveIteratorIterator(new RecursiveDirectoryIterator($root,FilesystemIterator::SKIP_DOTS));
             $visited=0;
             foreach($iterator as $f){
@@ -76,7 +76,7 @@ final class WP_MCP_Theme_Workspace {
                 $relative=substr($f->getPathname(),strlen($root)+1);
                 if(!$f->isFile()||$f->isLink()||!self::allowed($relative)||$f->getSize()>self::MAX_FILE){if(count($skipped)<100)$skipped[]=$relative;continue;}
                 $actual=$f->getRealPath();if(!$actual||strpos($actual,$root.DIRECTORY_SEPARATOR)!==0)throw new Exception('Invalid source path.');
-                $data=file_get_contents($actual,false,null,0,self::MAX_FILE+1);if($data===false)throw new Exception('Unable to read source file.');
+                $data=WP_MCP_Stable_File::snapshot($actual,self::MAX_FILE);
                 $files[$relative]=self::file_record($data);self::limits($files);
             }
             if(empty($files['style.css']))throw new Exception('Source stylesheet missing.');
@@ -111,9 +111,9 @@ final class WP_MCP_Theme_Workspace {
                 if($old||!preg_match('/\.(jpg|jpeg|png|webp|gif)$/iD',$p)||!wp_attachment_is_image($a['attachment_id'])||!current_user_can('read_post',$a['attachment_id']))throw new Exception('New image asset path and accessible image attachment required.');
                 $attachment=get_post($a['attachment_id']);$parent=$attachment&&$attachment->post_parent?get_post($attachment->post_parent):null;
                 if(!$attachment||$attachment->post_status==='trash'||($parent&&($parent->post_status!=='publish'||$parent->post_password!=='')))throw new Exception('Only public or unattached library images may become theme assets.');
-                $upload=wp_get_upload_dir();$root=realpath($upload['basedir']);$file=get_attached_file($a['attachment_id'],true);$real=$file?realpath($file):false;
+                clearstatcache(true);$upload=wp_get_upload_dir();$root=realpath($upload['basedir']);$file=get_attached_file($a['attachment_id'],true);$real=$file?realpath($file):false;
                 if(!$root||!$real||strpos($real,$root.DIRECTORY_SEPARATOR)!==0||!is_file($real)||is_link($file)||filesize($real)>self::MAX_FILE)throw new Exception('Local bounded media file required.');
-                $data=file_get_contents($real,false,null,0,self::MAX_FILE+1);
+                $data=WP_MCP_Stable_File::snapshot($real,self::MAX_FILE);
                 $img=is_string($data)?@getimagesizefromstring($data):false;
                 $types=array('jpg'=>'image/jpeg','jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp','gif'=>'image/gif');
                 if(!$img||($img['mime']??'')!==$types[strtolower(pathinfo($p,PATHINFO_EXTENSION))])throw new Exception('Actual image format must match asset extension.');

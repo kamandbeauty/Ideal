@@ -38,6 +38,14 @@ file_put_contents($log,"prefix-without-newline".$tail);
 clearstatcache(true,$log);
 $summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
 wl_assert($summary['severity_counts']['warning']===0&&$summary['severity_counts']['notice']===1,'Partial CR-delimited tail line ignored');
+// Rotation to a new inode must never return the old log.
+$rotated=$log.'.1';rename($log,$rotated);
+file_put_contents($log,"PHP Notice: current inode\nPHP Warning: unfinished");
+chmod($log,0600);
+$summary=WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());
+wl_assert($summary['severity_counts']['notice']===1&&$summary['severity_counts']['warning']===0,'Rotated current log and unfinished tail handled');
+wl_assert(WP_MCP_Stable_File::snapshot($log,1024)==="PHP Notice: current inode\nPHP Warning: unfinished",'Stable file snapshot reads replacement, not cached inode');
+unlink($rotated);
 unlink($log);
 $missing=false;
 try{WP_MCP_PHP_Log_Summary::dispatch('wp_php_log_summary',array());}catch(Exception $e){$missing=true;}

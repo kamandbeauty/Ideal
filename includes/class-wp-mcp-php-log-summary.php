@@ -10,7 +10,7 @@ final class WP_MCP_PHP_Log_Summary {
     public static function dispatch($n,$a){
         if(!current_user_can('manage_options'))throw new Exception('Administrator permission required.');
         if(!defined('WP_MCP_PHP_LOG_FILE')||!is_string(WP_MCP_PHP_LOG_FILE))return array('available'=>false,'reason'=>'owner_private_log_configuration_required');
-        $file=WP_MCP_PHP_LOG_FILE;$path=realpath($file);
+        $file=WP_MCP_PHP_LOG_FILE;clearstatcache(true);$path=realpath($file);
         if(!$path||is_link($file)||!is_file($path)||!is_readable($path)||!is_string($file)||$file!==$path)throw new Exception('Canonical local regular log file required.');
         $roots=array(realpath(ABSPATH),realpath(WP_CONTENT_DIR));
         if(!empty($_SERVER['DOCUMENT_ROOT']))$roots[]=realpath($_SERVER['DOCUMENT_ROOT']);
@@ -36,6 +36,18 @@ final class WP_MCP_PHP_Log_Summary {
             if(fseek($fh,$start,SEEK_SET)!==0)throw new Exception('Cannot read log tail.');
             $data=stream_get_contents($fh,min(262144,$size-$start));
             if(!is_string($data)||strlen($data)!==min(262144,$size-$start))throw new Exception('Private log changed; retry.');
+            // Read the same bounded range again. Appends are allowed, but
+            // rotation, copytruncate or changed bytes invalidate the sample.
+            if(fseek($fh,$start,SEEK_SET)!==0)throw new Exception('Private log changed; retry.');
+            $again=stream_get_contents($fh,min(262144,$size-$start));
+            clearstatcache(true);
+            $final=fstat($fh);$current=@lstat($path);
+            if(!is_string($again)||$again!==$data||!self::same_file($st,$final)||!self::same_file($final,$current)||$final['size']<$size||$current['size']<$size||realpath($path)!==$path)throw new Exception('Private log changed; retry.');
+            // Ignore a writer's unfinished trailing record.
+            if($data!==''&&substr($data,-1)!=="\n"&&substr($data,-1)!=="\r"){
+                $last=max(strrpos($data,"\n")===false?-1:strrpos($data,"\n"),strrpos($data,"\r")===false?-1:strrpos($data,"\r"));
+                $data=$last<0?'':substr($data,0,$last+1);
+            }
             if($partial){$p=strcspn($data,"\r\n");$data=$p===strlen($data)?'':substr($data,$p+1);}
         }finally{fclose($fh);}
         $counts=array('fatal'=>0,'parse'=>0,'warning'=>0,'notice'=>0,'deprecated'=>0,'other_php'=>0);
@@ -46,6 +58,6 @@ final class WP_MCP_PHP_Log_Summary {
             $map=array('fatal error'=>'fatal','recoverable fatal error'=>'fatal','parse error'=>'parse','warning'=>'warning','notice'=>'notice','deprecated'=>'deprecated');
             $counts[$map[strtolower($m[1])]??'other_php']++;$matched++;
         }
-        return array('available'=>true,'bytes_examined'=>strlen($data),'tail_only'=>$start>0,'nonempty_lines'=>$lines,'recognized_php_entries'=>$matched,'severity_counts'=>$counts,'raw_log_returned'=>false,'scope'=>'Last at most 256 KiB; recognizes common PHP error-log formats only. No claim that unmatched lines are harmless or that zero counts mean a healthy site.');
+        return array('available'=>true,'bytes_examined'=>strlen($data),'tail_only'=>$start>0,'nonempty_lines'=>$lines,'recognized_php_entries'=>$matched,'severity_counts'=>$counts,'raw_log_returned'=>false,'scope'=>'Last at most 256 KiB of complete records in the current log; rotated history excluded. Recognizes common PHP error-log formats only. No claim that unmatched lines are harmless or that zero counts mean a healthy site.');
     }
 }
