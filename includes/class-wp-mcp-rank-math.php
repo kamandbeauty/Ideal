@@ -397,6 +397,7 @@ final class WP_MCP_Rank_Math {
 			throw new Exception( 'Same-site HTTPS permalink required.' );
 		}
 		$destination = trim( substr( $url, strlen( $home ) ), '/' );
+		self::assert_redirect_graph( $source, $url );
 		if ( '' === $destination || $destination === $source || url_to_postid( $home . $source . '/' ) || call_user_func( array( $redirects, 'match_redirections' ), $source ) || call_user_func( array( $redirects, 'match_redirections' ), $destination ) ) {
 			throw new Exception( 'Redirect conflict or existing source requires review.' );
 		}
@@ -628,6 +629,7 @@ final class WP_MCP_Rank_Math {
 				if ( '' === $destination || 0 === strcasecmp( $destination, trim( $source['pattern'], '/' ) ) || call_user_func( array( $class, 'match_redirections' ), $destination ) ) {
 					throw new Exception( 'Redirect conflict or existing source requires review.' );
 				}
+				self::assert_redirect_graph( $source['pattern'], $url, (int) $a['id'] );
 				$patch['url_to'] = $url;
 			}
 			$result = call_user_func( array( $class, 'update' ), $patch );
@@ -637,6 +639,96 @@ final class WP_MCP_Rank_Math {
 			return array( 'verified' => false !== $result && $patch === $actual, 'stored' => $after, 'previous' => $before, 'scope' => 'No activation. Native trash retention applies; review before restoring or activating.' );
 		} finally {
 			WP_MCP_Lock::release( $key );
+		}
+	}
+
+	/**
+	 * Normalize a supported local path conservatively for cycle detection.
+	 *
+	 * @param string $path Relative path.
+	 * @return string|null Normalized path or unsupported.
+	 */
+	private static function redirect_graph_path( $path ) {
+		if ( ! is_string( $path ) || strlen( $path ) > 2048 || ! preg_match( '~^/?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?$~D', $path ) ) {
+			return null;
+		}
+		return strtolower( trim( $path, '/' ) );
+	}
+
+	/**
+	 * Walk a bounded graph including the proposed edge. Reject ambiguous paths.
+	 *
+	 * @param array  $edges Normalized source-to-destination mapping.
+	 * @param string $source Proposed source.
+	 * @param string $destination Proposed destination.
+	 * @return string Graph outcome.
+	 */
+	public static function redirect_graph_result( $edges, $source, $destination ) {
+		$visited = array( $source => true );
+		$current = $destination;
+		for ( $i = 0; $i <= 100; ++$i ) {
+			if ( isset( $visited[ $current ] ) ) {
+				return 'cycle';
+			}
+			$visited[ $current ] = true;
+			if ( ! array_key_exists( $current, $edges ) ) {
+				return 'terminal';
+			}
+			if ( ! is_string( $edges[ $current ] ) || '' === $edges[ $current ] ) {
+				return 'ambiguous';
+			}
+			$current = $edges[ $current ];
+		}
+		return 'limit';
+	}
+
+	/**
+	 * Check the complete bounded native active-rule graph before writing.
+	 * Non-exact or unsupported active rules require manual review.
+	 *
+	 * @param string $source Proposed source.
+	 * @param string $url Proposed same-site destination.
+	 * @param int    $exclude Rule being edited, or zero.
+	 * @return void
+	 */
+	private static function assert_redirect_graph( $source, $url, $exclude = 0 ) {
+		$class = '\\RankMath\\Redirections\\DB';
+		$home = trailingslashit( home_url( '/' ) );
+		$source = self::redirect_graph_path( $source );
+		$destination = is_string( $url ) && 0 === strpos( $url, $home ) ? self::redirect_graph_path( substr( $url, strlen( $home ) ) ) : null;
+		if ( null === $source || null === $destination || ! is_callable( array( $class, 'get_redirections' ) ) || ! is_callable( array( $class, 'get_redirection_by_id' ) ) ) {
+			throw new Exception( 'Redirect graph requires manual review.' );
+		}
+		$data = call_user_func( array( $class, 'get_redirections' ), array( 'status' => 'active', 'limit' => 100, 'paged' => 1 ) );
+		if ( ! is_array( $data['redirections'] ?? null ) || ! isset( $data['count'] ) || (int) $data['count'] > 100 || count( $data['redirections'] ) !== (int) $data['count'] ) {
+			throw new Exception( 'Redirect graph requires manual review.' );
+		}
+		$edges = array();
+		foreach ( $data['redirections'] as $entry ) {
+			$id = (int) ( $entry['id'] ?? 0 );
+			if ( $exclude === $id && $id > 0 ) {
+				continue;
+			}
+			$row = call_user_func( array( $class, 'get_redirection_by_id' ), $id );
+			if ( ! is_array( $row ) || 'active' !== ( $row['status'] ?? null ) || ! is_array( $row['sources'] ?? null ) || ! $row['sources'] ) {
+				throw new Exception( 'Redirect graph requires manual review.' );
+			}
+			$target = $row['url_to'] ?? null;
+			$next = is_string( $target ) && 0 === strpos( $target, $home ) ? self::redirect_graph_path( substr( $target, strlen( $home ) ) ) : null;
+			foreach ( $row['sources'] as $rule ) {
+				$from = 'exact' === ( $rule['comparison'] ?? null ) ? self::redirect_graph_path( $rule['pattern'] ?? null ) : null;
+				if ( null === $from || count( $edges ) >= 100 || array_key_exists( $from, $edges ) || $from === $source ) {
+					throw new Exception( 'Redirect graph requires manual review.' );
+				}
+				$edges[ $from ] = $next;
+			}
+		}
+		$outcome = self::redirect_graph_result( $edges, $source, $destination );
+		if ( 'cycle' === $outcome ) {
+			throw new Exception( 'Redirect loop detected.' );
+		}
+		if ( 'terminal' !== $outcome ) {
+			throw new Exception( 'Redirect graph requires manual review.' );
 		}
 	}
 
