@@ -42,6 +42,10 @@ jobs:
           cp wordpress-mcp.php README.md /tmp/mcp-stress-wp/wp-content/plugins/wordpress-mcp/
           cp -r includes assets skills /tmp/mcp-stress-wp/wp-content/plugins/wordpress-mcp/
           wp plugin activate wordpress-mcp --path=/tmp/mcp-stress-wp
+      - name: Test host-only signed audit archive and retention verification
+        run: |
+          wp eval-file "$GITHUB_WORKSPACE/tests/audit-export.php" --path=/tmp/mcp-stress-wp
+          python3 -m unittest discover -s tests -p test_archive_audit.py
       - name: Test real database rejection and InnoDB lock contention
         run: wp eval-file "$GITHUB_WORKSPACE/tests/database-faults.php" --path=/tmp/mcp-stress-wp
       - name: Test real database disconnection and deadlock victim behavior

@@ -4,6 +4,7 @@ if (!defined('ABSPATH')) exit;
 final class WP_MCP_Audit_Log {
     private static function table(){global $wpdb;return $wpdb->prefix.'mcp_audit_events';}
     public static function boot(){
+        if(defined('WP_CLI')&&WP_CLI)WP_CLI::add_command('mcp-audit export-day',array(__CLASS__,'host_export'),array('synopsis'=>'<utc-day> [--after-id=<id>] [--limit=<limit>]'));
         add_action('admin_init',array(__CLASS__,'upgrade'));
         add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));
     }
@@ -55,7 +56,34 @@ final class WP_MCP_Audit_Log {
         }
         return $out;
     }
+    private static function export_day($day,$after,$limit){
+        global $wpdb;
+        $date=DateTimeImmutable::createFromFormat('!Y-m-d',$day,new DateTimeZone('UTC'));
+        if(!$date||$date->format('Y-m-d')!==$day||$date->getTimestamp()<0||$date->getTimestamp()+DAY_IN_SECONDS>time()-3600||$after<0||$limit<1||$limit>1000)throw new Exception('Use a completed UTC day ending at least one hour ago.');
+        $start=$date->getTimestamp();$end=$start+DAY_IN_SECONDS;$table=self::table();
+        $count=$wpdb->get_var($wpdb->prepare("SELECT COUNT(*) FROM $table WHERE occurred_at>=%d AND occurred_at<%d",$start,$end));
+        if($wpdb->last_error!==''||$count===null)throw new Exception('Audit export unavailable.');
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table WHERE occurred_at>=%d AND occurred_at<%d AND id>%d ORDER BY id ASC LIMIT %d",$start,$end,$after,$limit),ARRAY_A);
+        if(!is_array($rows)||$wpdb->last_error!=='')throw new Exception('Audit export unavailable.');
+        $events=array();
+        foreach($rows as $r){
+            if(!is_string($r['signature'])||!hash_equals(self::signature($r),$r['signature']))throw new Exception('Audit signature mismatch; archive stopped for investigation.');
+            $events[]=array('id'=>(int)$r['id'],'event_id'=>$r['event_id'],'occurred_at'=>(int)$r['occurred_at'],'user_id'=>(int)$r['user_id'],'tool'=>$r['tool'],'success'=>(int)$r['success'],'signature'=>$r['signature']);
+        }
+        return array('schema'=>1,'site_fingerprint'=>hash('sha256',home_url('/')),'day'=>$day,'expected_count'=>(int)$count,'events'=>$events);
+    }
+    public static function host_export($args,$assoc){
+        if(!defined('WP_CLI')||!WP_CLI)throw new Exception('Host CLI required.');
+        try{
+            $day=$args[0]??'';$after=$assoc['after-id']??'0';$limit=$assoc['limit']??'500';
+            if(!is_string($day)||!is_scalar($after)||!is_scalar($limit)||!preg_match('/^[0-9]{1,18}$/D',(string)$after)||!preg_match('/^[0-9]{1,4}$/D',(string)$limit))throw new Exception('Invalid export range.');
+            WP_CLI::line(wp_json_encode(self::export_day($day,(int)$after,(int)$limit),JSON_UNESCAPED_SLASHES));
+        }catch(Throwable $e){WP_CLI::error($e->getMessage());}
+    }
     public static function cleanup(){
+        // A host can retain local evidence until an external collector is
+        // operational. Monitor storage if retention is suspended.
+        if(defined('WP_MCP_AUDIT_PRESERVE_LOCAL')&&WP_MCP_AUDIT_PRESERVE_LOCAL===true)return;
         global $wpdb;
         // Bounded retention; no deletion interface is exposed to MCP.
         $wpdb->query($wpdb->prepare("DELETE FROM ".self::table()." WHERE occurred_at<%d ORDER BY occurred_at ASC LIMIT 5000",time()-90*DAY_IN_SECONDS));
