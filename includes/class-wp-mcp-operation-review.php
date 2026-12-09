@@ -108,9 +108,9 @@ final class WP_MCP_Operation_Review {
         global $wpdb;
         // Cursor by immutable option_id: retained uncertain records cannot starve
         // later expired records. Bounded work per maintenance invocation.
-        $cursor=max(0,(int)get_option('wp_mcp_operation_cleanup_cursor',0));
+        $cursor=max(0,(int)WP_MCP_Lock::fresh_option('wp_mcp_operation_cleanup_cursor',0));
         $rows=$wpdb->get_results($wpdb->prepare("SELECT option_id,option_name FROM {$wpdb->options} WHERE option_id > %d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500",$cursor,$wpdb->esc_like('wp_mcp_operation_').'%'),ARRAY_A);
-        if(!is_array($rows))return;
+        if(!is_array($rows)||$wpdb->last_error!=='')return;
         foreach($rows as $row){
             $cursor=(int)$row['option_id'];$k=$row['option_name'];
             if(!preg_match('/^wp_mcp_operation_[a-f0-9]{32}$/D',$k))continue;

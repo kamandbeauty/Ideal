@@ -8,7 +8,9 @@ final class WP_MCP_Operation_Monitor {
             'commerce'=>array('wp_mcp_commerce_',32,'wp-mcp-commerce','proposal_id'),
             'batch'=>array('wp_mcp_job_',32,'',''),
             'receipt'=>array('wp_mcp_receipt_',64,'',''),
-            'approval'=>array('wp_mcp_approval_',32,'wp-mcp-approvals','approval_id')
+            'approval'=>array('wp_mcp_approval_',32,'wp-mcp-approvals','approval_id'),
+            'group_restore'=>array('wp_mcp_group_restore_',32,'wp-mcp-operation-monitor','journal_id'),
+            'stored_links'=>array('wp_mcp_stored_links_',32,'wp-mcp-operation-monitor','journal_id')
         );
     }
     private static function source($type){
@@ -20,7 +22,7 @@ final class WP_MCP_Operation_Monitor {
     private static function row($type,$id,$record){
         if(!is_array($record)||!is_int($record['uid']??null)||$record['uid']<1||!is_string($record['state']??null))return null;
         $state=$record['state'];
-        $kind=$record['kind']??$record['tool']??$record['type']??'unknown';
+        $kind=$record['kind']??$record['tool']??$record['type']??(self::is_journal($type)?$type:'unknown');
         if(!is_string($kind)||!preg_match('/^[a-zA-Z0-9_]{1,128}$/D',$kind))$kind='unknown';
         if(!preg_match('/^[a-z_]{1,32}$/D',$state))$state='unknown';
         $created=(int)($record['created']??max(0,(int)($record['expires']??0)-1800));
@@ -28,6 +30,7 @@ final class WP_MCP_Operation_Monitor {
         $owner=$record['uid']===get_current_user_id();
         $s=self::source($type);
         $url=$owner&&$s[2]?add_query_arg(array('page'=>$s[2],$s[3]=>$id),admin_url('options-general.php')):'';
+        if($url&&self::is_journal($type))$url=add_query_arg('category',$type,$url);
         return array('id'=>$id,'uid'=>$record['uid'],'kind'=>$kind,'state'=>$state,'created'=>$created,'owner'=>$owner,'url'=>$url,
             'reconcile'=>$owner&&$state==='needs_review'&&in_array($type,array('batch','receipt','commerce'),true)&&($type!=='commerce'||current_user_can('manage_woocommerce')),
             'inflight'=>isset($record['inflight']),'preflight_failed'=>($record['failure_stage']??null)==='stock_preflight'||(!empty($record['result']['write_not_started'])&&($record['result']['failure_stage']??null)==='preflight'),'processed'=>$type==='batch'?(int)($record['next']??0):null,'total'=>$type==='batch'&&is_array($record['items']??null)?count($record['items']):null);
@@ -55,11 +58,58 @@ final class WP_MCP_Operation_Monitor {
             $record=@unserialize($raw,array('allowed_classes'=>false));
             $item=self::row($type,$id,$record);unset($record,$raw);
             if(!$item){$skipped++;continue;}
-            $attention=in_array($item['state'],array('needs_review','executing','failed','revoked','security_stopped','unknown'),true)||$item['inflight'];
+            $attention=in_array($item['state'],array('needs_review','executing','failed','revoked','security_stopped','unknown'),true)||$item['inflight']||(self::is_journal($type)&&in_array($item['state'],array('prepared','running','pending'),true));
             if($filter==='attention'&&!$attention||$filter==='terminal'&&($attention||in_array($item['state'],array('queued','running','pending'),true)))continue;
             $out[]=$item;
         }
         return array('rows'=>$out,'next'=>$next,'skipped'=>$skipped,'scanned'=>count($rows));
+    }
+    private static function is_journal($type){return in_array($type,array('group_restore','stored_links'),true);}
+    /** A bounded standalone view; proposal retention never hides recovery evidence. */
+    private static function journal_details($type,$id){
+        self::cap();$s=self::source($type);
+        if(!self::is_journal($type)||!self::id_ok($id,$s[1]))throw new Exception('Invalid recovery journal.');
+        global $wpdb;
+        $raw=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s AND OCTET_LENGTH(option_value)<=16384",$s[0].$id));
+        if(!is_string($raw)||$wpdb->last_error!=='')throw new Exception('Recovery journal unavailable.');
+        $r=@unserialize($raw,array('allowed_classes'=>false));
+        if(!is_array($r)||($r['uid']??null)!==get_current_user_id()||($type==='group_restore'&&($r['proposal']??null)!==$id))throw new Exception('Recovery journal unavailable.');
+        $state=$r['state']??null;
+        if(!in_array($state,array('prepared','running','completed','executing','applied','needs_review'),true))throw new Exception('Recovery journal invalid.');
+        $items=$type==='group_restore'?($r['items']??null):array(array('id'=>$r['id']??null,'undo'=>$r['undo_checkpoint']??null,'state'=>$state));
+        if(!is_array($items)||count($items)<1||count($items)>5)throw new Exception('Recovery journal invalid.');
+        $result=array();
+        foreach($items as $item){
+            if(!is_array($item)||!is_int($item['id']??null)||$item['id']<1||!self::id_ok($item['undo']??null,32)||!in_array($item['state']??null,array('pending','executing','restored','needs_review','applied'),true))throw new Exception('Recovery journal invalid.');
+            if(isset($item['target'])&&!self::id_ok($item['target'],32))throw new Exception('Recovery journal invalid.');
+            $row=array('post_id'=>$item['id'],'undo'=>$item['undo'],'target'=>$item['target']??null,'state'=>$item['state'],'undo_index'=>'not_checked');
+            if(current_user_can('edit_post',$item['id'])){
+                try{
+                    $list=WP_MCP_Content_Recovery::dispatch('wp_list_content_checkpoints',array('id'=>$item['id']));
+                    $by_id=array_column($list,null,'checkpoint_id');$found=$by_id[$item['undo']]??null;
+                    $row['undo_index']=$found?(!empty($found['protected'])?'protected':'unprotected'):'not_in_index';
+                    // This is an existence check only, not a content integrity assertion.
+                    $found_key=$wpdb->get_var($wpdb->prepare("SELECT option_id FROM {$wpdb->options} WHERE option_name=%s",'wp_mcp_checkpoint_'.$item['undo']));
+                    $row['undo_payload_exists']=$wpdb->last_error===''?$found_key!==null:null;
+                }catch(Throwable $e){$row['undo_index']='not_checked';}
+            }
+            $result[]=$row;
+        }
+        $proposal=$wpdb->get_var($wpdb->prepare("SELECT option_id FROM {$wpdb->options} WHERE option_name=%s",'wp_mcp_operation_'.$id));
+        return array('journal_id'=>$id,'category'=>$type,'state'=>$state,'created'=>(int)($r['created']??0),'proposal_exists'=>$wpdb->last_error===''?$proposal!==null:null,'items'=>$result,'read_only'=>true);
+    }
+    private static function render_journal($type,$id){
+        try{$r=self::journal_details($type,$id);}catch(Throwable $e){echo '<p>ژورنال موجود نیست یا متعلق به حساب شما نیست.</p>';return;}
+        echo '<h2>جزئیات ژورنال بازیابی</h2><p>وضعیت: '.esc_html($r['state']).' | شناسه: <code>'.esc_html($r['journal_id']).'</code></p>';
+        echo '<p>وضعیت نگهداری نسخه بازگشت فقط از فهرست و وجود رکورد خوانده شده است؛ صحت محتوای نسخه و موفقیت بازیابی باید جداگانه بررسی شوند. هیچ عملیاتی از این گزارش اجرا یا تکرار نمی‌شود.</p>';
+        if($r['proposal_exists'])echo '<p><a href="'.esc_url(add_query_arg(array('page'=>'wp-mcp-operation-review','proposal_id'=>$id),admin_url('options-general.php'))).'">پیشنهاد اصلی من</a></p>';
+        else echo '<p>پیشنهاد اصلی در دسترس نیست؛ ژورنال مستقل باقی مانده است.</p>';
+        echo '<table class="widefat striped"><thead><tr><th>نوشته</th><th>وضعیت</th><th>نسخه بازگشت</th><th>نگهداری</th><th>وجود رکورد</th></tr></thead><tbody>';
+        foreach($r['items'] as $item){
+            $exist=$item['undo_payload_exists']??null;
+            echo '<tr><td>'.esc_html($item['post_id']).'</td><td>'.esc_html($item['state']).'</td><td dir="ltr"><code>'.esc_html($item['undo']).'</code></td><td>'.esc_html($item['undo_index']).'</td><td>'.esc_html($exist===null?'بررسی نشد':($exist?'موجود':'ناموجود')).'</td></tr>';
+        }
+        echo '</tbody></table>';
     }
     private static function acknowledge($type,$id,$confirm){
         self::cap();$s=self::source($type);
@@ -94,16 +144,18 @@ final class WP_MCP_Operation_Monitor {
         $before=absint(self::query('before','0'));
         echo '<div class="wrap" dir="rtl"><h1>وضعیت و بررسی عملیات MCP</h1><p>فهرست فقط اطلاعات وضعیت را نشان می‌دهد. درخواست در حال اجرا یا قفل باقی‌مانده از توقف ناگهانی را از این صفحه آزاد نکنید. برای بررسی آن با مدیر هاست هماهنگ کنید. بایگانی به معنی موفقیت، بازگردانی یا اجرای مجدد نیست.</p>';
         echo '<form method="get" action="'.esc_url(admin_url('options-general.php')).'"><input type="hidden" name="page" value="wp-mcp-operation-monitor"><select name="category">';
-        foreach(array('batch'=>'صف گروهی','operation'=>'پیشنهاد عملیات','commerce'=>'فروشگاه','receipt'=>'رسید درخواست','approval'=>'تأیید قدیمی') as $k=>$label)echo '<option value="'.esc_attr($k).'" '.selected($type,$k,false).'>'.esc_html($label).'</option>';
+        foreach(array('batch'=>'صف گروهی','operation'=>'پیشنهاد عملیات','commerce'=>'فروشگاه','receipt'=>'رسید درخواست','approval'=>'تأیید قدیمی','group_restore'=>'ژورنال بازگردانی گروهی','stored_links'=>'ژورنال لینک‌سازی دائمی') as $k=>$label)echo '<option value="'.esc_attr($k).'" '.selected($type,$k,false).'>'.esc_html($label).'</option>';
         echo '</select><select name="filter">';
         foreach(array('attention'=>'نیازمند توجه','all'=>'همه','terminal'=>'پایان‌یافته') as $k=>$label)echo '<option value="'.esc_attr($k).'" '.selected($filter,$k,false).'>'.esc_html($label).'</option>';
         echo '</select> <button class="button">نمایش</button></form>';
+        $journal_id=self::query('journal_id');
+        if($journal_id!==''&&self::is_journal($type))self::render_journal($type,$journal_id);
         try{$page=self::scan($type,$before,$filter);}catch(Throwable $e){echo '<p>فهرست در دسترس نیست.</p></div>';return;}
         echo '<p>اسکن محدود این صفحه: '.esc_html($page['scanned']).' رکورد؛ ردشده به دلیل اندازه یا داده نامعتبر: '.esc_html($page['skipped']).'. برای نتایج قدیمی‌تر صفحه بعد را ببینید.</p>';
         echo '<table class="widefat striped"><thead><tr><th>شناسه</th><th>مالک</th><th>عملیات</th><th>وضعیت</th><th>پیشرفت</th><th>بررسی</th></tr></thead><tbody>';
         foreach($page['rows'] as $r){
             echo '<tr><td dir="ltr" style="overflow-wrap:anywhere;max-width:180px">'.esc_html($r['id']).'</td><td>'.esc_html($r['uid']).'</td><td dir="ltr">'.esc_html($r['kind']).'</td><td>'.esc_html($r['state']).($r['inflight']?' — اثر نامطمئن':($r['preflight_failed']?' — تغییر آغاز نشد':'')).'</td><td>'.esc_html($r['total']===null?'—':$r['processed'].'/'.$r['total']).'</td><td>';
-            if($r['url'])echo '<p><a href="'.esc_url($r['url']).'">جزئیات پیشنهاد من</a></p>';
+            if($r['url'])echo '<p><a href="'.esc_url($r['url']).'">'.esc_html(self::is_journal($type)?'جزئیات ژورنال من':'جزئیات پیشنهاد من').'</a></p>';
             if($r['reconcile']){
                 echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_monitor_reconcile"><input type="hidden" name="category" value="'.esc_attr($type).'"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
                 wp_nonce_field('wp_mcp_monitor_'.$type.'_'.$r['id']);WP_MCP_Step_Up::field();

@@ -519,7 +519,20 @@ final class WP_MCP_Commerce {
         catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){
-        global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
-        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied','reconciled','failed'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
+        WP_MCP_Lock::maintenance('commerce_cleanup',function(){
+            global $wpdb;
+            $cursor=max(0,(int)WP_MCP_Lock::fresh_option('wp_mcp_commerce_cleanup_cursor',0));
+            $rows=$wpdb->get_results($wpdb->prepare("SELECT option_id,option_name FROM {$wpdb->options} WHERE option_id>%d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500",$cursor,$wpdb->esc_like('wp_mcp_commerce_').'%'),ARRAY_A);
+            if(!is_array($rows)||$wpdb->last_error!=='')return;
+            foreach($rows as $row){
+                $cursor=(int)$row['option_id'];$k=$row['option_name'];
+                if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;
+                try{
+                    $r=WP_MCP_Lock::fresh_option($k);
+                    if(is_array($r)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied','reconciled','failed'),true))delete_option($k);
+                }finally{WP_MCP_Lock::release($k.'_lock');}
+            }
+            update_option('wp_mcp_commerce_cleanup_cursor',count($rows)<500?0:$cursor,false);
+        });
     }
 }
