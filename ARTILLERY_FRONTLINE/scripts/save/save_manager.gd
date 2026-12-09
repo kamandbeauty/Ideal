@@ -21,16 +21,33 @@ static func save_dict(path: String, data: Dictionary) -> bool:
 	if file == null:
 		return false
 	file.store_string(JSON.stringify(data, "\t"))
+	file.flush()
+	var write_error: Error = file.get_error()
 	file.close()
+	if write_error != OK:
+		return false
 	var dir := DirAccess.open(path.get_base_dir())
 	if dir == null:
 		return false
 	var name: String = path.get_file()
+	# Never destroy the known-good backup just because the main file is corrupt.
+	var main_valid: bool = false
 	if dir.file_exists(name):
-		if dir.file_exists(name + ".bak"):
-			dir.remove(name + ".bak")
-		dir.rename(name, name + ".bak")
-	return dir.rename(temp.get_file(), name) == OK
+		var parser := JSON.new()
+		main_valid = parser.parse(FileAccess.get_file_as_string(path)) == OK and parser.data is Dictionary
+		if main_valid:
+			if dir.file_exists(name + ".bak") and dir.remove(name + ".bak") != OK:
+				return false
+			if dir.rename(name, name + ".bak") != OK:
+				return false
+		elif dir.remove(name) != OK:
+			return false
+	if dir.rename(temp.get_file(), name) == OK:
+		return true
+	# Promotion failed: retain a recoverable copy even if rollback itself fails.
+	if main_valid and not dir.file_exists(name):
+		dir.rename(name + ".bak", name)
+	return false
 
 
 static func remove(path: String) -> void:

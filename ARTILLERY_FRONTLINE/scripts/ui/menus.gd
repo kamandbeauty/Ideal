@@ -46,6 +46,10 @@ var hospital_button: Button
 var metro_button: Button
 var region_buttons: Array[Button] = []
 var region_label: Label
+var tactical_route: MenuWidgets.TacticalRoute
+var tactical_preview: TextureRect
+var tactical_region: Label
+var tactical_progress: Label
 var gun_choices: MenuWidgets.Choices
 var gun_note: Label
 var upgrade_photo: TextureRect
@@ -150,6 +154,10 @@ func _clear() -> void:
 	metro_button = null
 	region_buttons.clear()
 	region_label = null
+	tactical_route = null
+	tactical_preview = null
+	tactical_region = null
+	tactical_progress = null
 	gun_choices = null
 	gun_note = null
 	upgrade_photo = null
@@ -441,67 +449,116 @@ func _build_main() -> void:
 
 
 # -- Campaign map ----------------------------------------------------------------------
-## Three real stage choices, not decorative map pins: locked stages stay locked.
+## One continuous operations map. Every checkpoint is visible at once.
 func _build_campaign() -> void:
-	_background("res://assets/textures/branding/tehran_campaign_map.jpg")
-	var map_art: TextureRect = holder.get_child(holder.get_child_count() - 1) as TextureRect
+	_background("res://assets/textures/branding/tehran_campaign_map.jpg", Color(0.64, 0.78, 0.75))
 	_zone(UITheme.button(Loc.t("back"), show_main, "plain", "ui_back"), Rect2(0.01, 0.01, 0.15, 0.11), "CampaignBack")
-	_zone(UITheme.outline(_heading(Loc.t("choose_neighborhood"), 30, UITheme.TEXT), 4), Rect2(0.25, 0.02, 0.50, 0.08), "MapPrompt")
-	var names: Array = []
-	var open: int = Campaign.open_stages(int(Profile.data.stats.stages_cleared))
-	for index: int in Campaign.count():
-		names.append(Loc.t("stage_n", [index + 1]))
+	_zone(UITheme.outline(_heading(Loc.t("choose_neighborhood"), 30, UITheme.TEXT), 4), Rect2(0.20, 0.02, 0.49, 0.08), "MapPrompt")
+	var cleared: int = int(Profile.data.stats.stages_cleared)
+	var open: int = Campaign.open_stages(cleared)
 	stage = clampi(stage, 0, open - 1)
+	tactical_route = MenuWidgets.TacticalRoute.new()
+	_zone(tactical_route, Rect2(0.0, 0.0, 1.0, 1.0), "TacticalRoute")
+	tactical_route.set_progress(cleared, stage)
+	var names: Array = []
+	for index: int in Campaign.count():
+		names.append(Loc.number(index + 1))
 	stage_choices = MenuWidgets.Choices.new(names, stage)
 	stage_choices.name = "CampaignStages"
+	stage_choices.corner_radius = 18
+	stage_choices.accent = CYAN
 	holder.add_child(stage_choices)
 	for index: int in range(open, Campaign.count()):
 		stage_choices.lock(index)
 	stage_choices.chosen.connect(func(index: int) -> void:
 		stage = index
-		stage_brief.text = stage_brief_for(index)
-		stage_chosen.emit(index))
+		stage_chosen.emit(index)
+		_refresh_tactical_map())
 	for index: int in stage_choices.buttons.size():
 		var button: Button = stage_choices.buttons[index]
 		stage_choices.remove_child(button)
-		button.text = Loc.number(index + 1)
-		_zone(button, Rect2(0.05 + 0.135 * (index % 3), 0.68, 0.12, 0.12), "MapStage%d" % (index + 1))
-		button.visible = false
-	stage_choices.visible = false
-	var region_keys: Array[String] = ["neighborhood_city", "neighborhood_hospital", "neighborhood_metro",
-		"neighborhood_industrial", "neighborhood_bazaar", "neighborhood_terminal", "neighborhood_towers",
-		"neighborhood_stadium", "neighborhood_refinery", "neighborhood_citadel"]
+		button.custom_minimum_size = Vector2.ZERO
+		button.add_theme_font_size_override("font_size", UITheme.font_size(25))
+		var center: Vector2 = MenuWidgets.TacticalRoute.point(index)
+		_zone(button, Rect2(center - Vector2(0.039, 0.046), Vector2(0.078, 0.092)), "MapStage%d" % (index + 1))
+		button.visible = true
+	stage_choices.visible = false # The actual buttons live directly on the route.
+	var region_keys: Array[String] = _tactical_region_keys()
 	for district: int in region_keys.size():
 		var name: String = Loc.t(region_keys[district]).split("  •")[0]
-		var button: Button = UITheme.button(name, func() -> void:
-			_select_district(district, map_art), "plain")
-		button.add_theme_font_size_override("font_size", UITheme.font_size(18))
+		var button: Button = UITheme.button(name, _select_district.bind(district), "plain")
+		button.custom_minimum_size = Vector2.ZERO
+		button.add_theme_font_size_override("font_size", UITheme.font_size(17))
 		button.clip_text = true
-		var pos := Vector2(0.01 + (district % 5) * 0.198, 0.18 + (district / 5) * 0.14)
+		var center: Vector2 = MenuWidgets.TacticalRoute.point(district * 3 + 1)
 		var node_name: String = ["Neighborhood", "HospitalNeighborhood", "MetroNeighborhood"][district] if district < 3 else "Region%d" % district
-		_zone(button, Rect2(pos, Vector2(0.185, 0.115)), node_name)
+		_zone(button, Rect2(center - Vector2(0.108, 0.093), Vector2(0.216, 0.041)), node_name)
 		region_buttons.append(button)
 	neighborhood_button = region_buttons[0]
 	hospital_button = region_buttons[1]
 	metro_button = region_buttons[2]
-	_zone(UITheme.outline(_text(Loc.t("choose_stage"), 22, UITheme.TEXT), 3), Rect2(0.05, 0.57, 0.39, 0.06), "StagePrompt")
-	region_label = UITheme.outline(_text(Loc.t("region_page", [Loc.number(Campaign.district(stage) + 1), Loc.number(10)]), 18, UITheme.TEXT), 3)
-	_zone(region_label, Rect2(0.05, 0.85, 0.39, 0.05), "DistrictPage")
 	var info := _plate()
-	_zone(info, Rect2(0.61, 0.58, 0.37, 0.38), "MissionBrief")
+	_zone(info, Rect2(0.735, 0.145, 0.25, 0.82), "MissionBrief")
 	var details := _column()
 	info.add_child(details)
 	details.add_child(_heading(Loc.t("mission_brief"), 23, UITheme.AMBER))
-	stage_brief = _text(stage_brief_for(stage), 21, UITheme.TEXT)
+	tactical_region = _heading("", 22, CYAN)
+	details.add_child(tactical_region)
+	tactical_preview = TextureRect.new()
+	tactical_preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	tactical_preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	tactical_preview.custom_minimum_size = Vector2(0.0, 100.0)
+	tactical_preview.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	details.add_child(tactical_preview)
+	stage_brief = _text("", 19, UITheme.TEXT)
 	details.add_child(stage_brief)
+	tactical_progress = _text("", 19, UITheme.GREEN)
+	details.add_child(tactical_progress)
+	region_label = _text("", 17, UITheme.MUTED)
+	details.add_child(region_label)
+	details.add_child(_text(Loc.t("route_legend"), 15, UITheme.MUTED))
 	details.add_child(UITheme.button(Loc.t("select_weapon"), show_arsenal, "accent", "ui_start"))
+	_refresh_tactical_map()
 
 
-func _select_district(district: int, map_art: TextureRect) -> void:
-	if district < 0 or district >= 10:
+func _tactical_region_keys() -> Array[String]:
+	return ["neighborhood_city", "neighborhood_hospital", "neighborhood_metro",
+		"neighborhood_industrial", "neighborhood_bazaar", "neighborhood_terminal", "neighborhood_towers",
+		"neighborhood_stadium", "neighborhood_refinery", "neighborhood_citadel"]
+
+
+func _select_district(district: int) -> void:
+	if district < 0 or district >= region_buttons.size():
 		return
-	# The first three areas retain their individual illustrations; the other
-	# districts share the Tehran overview so all locations remain navigable.
+	stage_choices._choose(district * 3)
+	_refresh_tactical_map()
+
+
+func _refresh_tactical_map() -> void:
+	var cleared: int = int(Profile.data.stats.stages_cleared)
+	var district: int = Campaign.district(stage)
+	map_page = district / 3 # Retained for old callers; the map itself never pages.
+	tactical_route.set_progress(cleared, stage)
+	for index: int in region_buttons.size():
+		UITheme.paint_button(region_buttons[index], "accent" if index == district else "plain")
+		for style_name: String in ["normal", "hover", "pressed"]:
+			var style: StyleBoxFlat = region_buttons[index].get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
+			style.content_margin_top = 0.0
+			style.content_margin_bottom = 0.0
+			style.content_margin_left = 3.0
+			style.content_margin_right = 3.0
+			region_buttons[index].add_theme_stylebox_override(style_name, style)
+	for index: int in stage_choices.buttons.size():
+		var button: Button = stage_choices.buttons[index]
+		var ink: Color = CYAN if index == stage else (UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else UITheme.MUTED))
+		var fill: Color = Color(ink.darkened(0.76), 0.98)
+		for style_name: String in ["normal", "hover", "pressed", "disabled"]:
+			button.add_theme_stylebox_override(style_name, UITheme.button_plate(fill, ink, 4, 18))
+		for color_name: String in ["font_color", "font_hover_color", "font_pressed_color", "font_disabled_color"]:
+			button.add_theme_color_override(color_name, ink)
+		button.tooltip_text = Loc.t("stage_n", [index + 1])
+	var keys: Array[String] = _tactical_region_keys()
+	tactical_region.text = Loc.t(keys[district]).split("  •")[0]
 	var art: String = "res://assets/textures/branding/tehran_campaign_map.jpg"
 	if district == 0:
 		art = "res://assets/textures/branding/design_map.png"
@@ -509,18 +566,10 @@ func _select_district(district: int, map_art: TextureRect) -> void:
 		art = "res://assets/textures/branding/hospital_district.png"
 	elif district == 2:
 		art = "res://assets/textures/branding/metro_district.png"
-	map_art.texture = load(art)
-	for index: int in region_buttons.size():
-		UITheme.paint_button(region_buttons[index], "accent" if index == district else "plain")
-	region_label.text = Loc.t("region_page", [Loc.number(district + 1), Loc.number(10)])
-	map_page = district / 3
-	var first: int = district * 3
-	if stage < first or stage >= first + 3:
-		stage_choices._choose(first)
-	stage_choices.visible = true
-	for index: int in stage_choices.buttons.size():
-		stage_choices.buttons[index].visible = index >= first and index < first + 3
+	tactical_preview.texture = load(art)
 	stage_brief.text = stage_brief_for(stage)
+	tactical_progress.text = Loc.t("route_progress", [cleared, Campaign.count()])
+	region_label.text = Loc.t("region_page", [district + 1, 10]) + "\n" + Loc.t("choose_stage")
 
 # -- Armory ----------------------------------------------------------------------------
 ## After PLAY: pick the stage and the gun, then go to the wall. The street behind

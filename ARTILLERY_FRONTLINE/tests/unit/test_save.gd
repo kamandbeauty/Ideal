@@ -20,6 +20,10 @@ func run(t: TestContext) -> void:
 	file.close()
 	var recovered: Dictionary = SaveManager.load_dict(path)
 	t.equal(int(recovered.stats.kills), 12, "a damaged save falls back to the backup")
+	data.stats.kills = 101
+	t.check(SaveManager.save_dict(path, data), "saving after recovery succeeds")
+	t.equal(int(SaveManager.load_dict(path + ".bak").stats.kills), 12, "a corrupted main never replaces the valid backup")
+	t.equal(int(SaveManager.load_dict(path).stats.kills), 101, "recovered profile can be saved again")
 	SaveManager.remove(path)
 	t.check(not FileAccess.file_exists(path) and not FileAccess.file_exists(path + ".bak"), "remove deletes the save and its backup")
 

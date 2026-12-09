@@ -355,3 +355,49 @@ class Pictogram:
 
 	func _draw() -> void:
 		HudWidgets.draw_icon(self, kind, size * 0.5, minf(size.x, size.y), color)
+
+
+class TacticalRoute:
+	extends Control
+	## A single operations chart, with six checkpoints per row and a continuous serpentine route.
+	var cleared: int = 0
+	var selected: int = 0
+	var points: PackedVector2Array = PackedVector2Array()
+
+	func _init() -> void:
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	static func point(index: int) -> Vector2:
+		var row: int = index / 6
+		var column: int = index % 6
+		if row % 2 == 1:
+			column = 5 - column
+		return Vector2(0.078 + float(column) * 0.116, 0.246 + float(row) * 0.163)
+
+	func set_progress(completed: int, chosen: int) -> void:
+		cleared = clampi(completed, 0, Campaign.count())
+		selected = clampi(chosen, 0, Campaign.count() - 1)
+		queue_redraw()
+
+	func _notification(what: int) -> void:
+		if what == NOTIFICATION_RESIZED:
+			queue_redraw()
+
+	func _draw() -> void:
+		var area := Rect2(Vector2(0.012, 0.145) * size, Vector2(0.705, 0.82) * size)
+		draw_rect(area, Color(0.025, 0.055, 0.055, 0.77))
+		for column: int in 15:
+			var x: float = area.position.x + area.size.x * float(column) / 14.0
+			draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), Color(0.36, 0.69, 0.59, 0.10), 1.0)
+		for row: int in 11:
+			var y: float = area.position.y + area.size.y * float(row) / 10.0
+			draw_line(Vector2(area.position.x, y), Vector2(area.end.x, y), Color(0.36, 0.69, 0.59, 0.10), 1.0)
+		draw_rect(area, Color(0.36, 0.69, 0.59, 0.55), false, 2.0)
+		for index: int in range(1, Campaign.count()):
+			var start: Vector2 = point(index - 1) * size
+			var finish: Vector2 = point(index) * size
+			var color: Color = UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else Color(0.47, 0.66, 0.65, 0.55))
+			draw_line(start, finish, Color(0.01, 0.02, 0.02, 0.92), 9.0, true)
+			draw_line(start, finish, color, 3.0, true)
+		var objective: Vector2 = point(mini(cleared, Campaign.count() - 1)) * size
+		draw_arc(objective, 47.0, 0.0, TAU, 48, UITheme.AMBER, 2.0, true)

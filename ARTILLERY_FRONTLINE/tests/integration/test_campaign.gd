@@ -69,18 +69,23 @@ func run(t: TestContext) -> void:
 	# The tactical map exposes the same stage progression as the armory.
 	menus.show_campaign()
 	await t.frames(2)
-	t.check(not menus.stage_choices.visible and menus.neighborhood_button != null, "stages wait for neighborhood selection")
+	t.check(menus.tactical_route != null and menus.neighborhood_button != null, "one tactical route is ready on entry")
 	menus.neighborhood_button.pressed.emit()
-	t.check(menus.stage_choices.visible, "neighborhood opens its stages")
+	t.check(menus.stage_choices.buttons[0].visible and menus.stage_choices.buttons[29].visible, "all checkpoints stay visible")
 	t.check(menus.screen == "campaign" and menus.stage_choices.buttons.size() == stages, "the map offers the real campaign stages")
+	for index: int in stages:
+		t.check(menus.stage_choices.buttons[index].visible, "checkpoint %d is visible" % (index + 1))
+		if index > 0:
+			var distance: float = MenuWidgets.TacticalRoute.point(index).distance_to(MenuWidgets.TacticalRoute.point(index - 1))
+			t.check(distance < 0.17, "consecutive checkpoints share a continuous route")
 	t.check(Loc.t("choose_stage") != "choose_stage", "the map heading is localized")
 	t.check(not menus.stage_choices.is_locked(1) and not menus.stage_choices.is_locked(2), "all stages are open on the map")
 	menus.hospital_button.pressed.emit()
-	t.check(game.stage == 3 and menus.stage_choices.buttons[3].visible and menus.stage_choices.buttons[5].visible and not menus.stage_choices.buttons[0].visible, "hospital district offers stages four to six")
+	t.check(game.stage == 3 and menus.stage_choices.buttons[3].visible and menus.stage_choices.buttons[5].visible and menus.stage_choices.buttons[0].visible, "hospital selection preserves the entire route")
 	menus.metro_button.pressed.emit()
-	t.check(game.stage == 6 and menus.stage_choices.buttons[6].visible and menus.stage_choices.buttons[8].visible and not menus.stage_choices.buttons[3].visible, "metro district offers stages seven to nine")
+	t.check(game.stage == 6 and menus.stage_choices.buttons[6].visible and menus.stage_choices.buttons[8].visible and menus.stage_choices.buttons[3].visible, "metro selection preserves the entire route")
 	menus.neighborhood_button.pressed.emit()
-	t.check(game.stage == 0 and not menus.stage_choices.buttons[3].visible, "city district restores its own stage pins")
+	t.check(game.stage == 0 and menus.stage_choices.buttons[3].visible, "city selection preserves the entire route")
 	menus.stage_choices._choose(1)
 	t.equal(game.stage, 1, "the map selects any stage")
 	Profile.data.stats.stages_cleared = 1
@@ -100,7 +105,7 @@ func run(t: TestContext) -> void:
 	menus.stage_choices.buttons[29].pressed.emit()
 	t.equal(game.stage, 29, "the thirtieth stage can be selected")
 	menus.show_campaign()
-	t.equal(menus.map_page, 3, "returning to the map keeps the selected district in view")
+	t.check(menus.tactical_route.selected == 29 and menus.stage_choices.buttons[0].visible, "returning keeps the selected checkpoint on one map")
 	Profile.data.stats.stages_cleared = 0
 	game.select_stage(0)
 	t.check(game.go_back() and menus.screen == "main", "back leaves the map for the title")
