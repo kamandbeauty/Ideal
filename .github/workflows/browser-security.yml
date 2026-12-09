@@ -42,7 +42,7 @@ jobs:
           set -euo pipefail
           fixture=$(mktemp -d)
           sudo cp /etc/hosts "$fixture/hosts"
-          trap 'sudo cp "$fixture/hosts" /etc/hosts; sudo ip addr del 93.184.216.34/32 dev lo || true; if test -f "$fixture/pid"; then sudo kill "$(cat "$fixture/pid")" || true; fi; rm -rf "$fixture"' EXIT
+          trap 'rc=$?; if test -f "$fixture/server.log"; then cp "$fixture/server.log" /tmp/mcp-pinned-tls-server.log; if test "$rc" -ne 0; then cat "$fixture/server.log"; fi; fi; sudo cp "$fixture/hosts" /etc/hosts; sudo ip addr del 93.184.216.34/32 dev lo || true; if test -f "$fixture/pid"; then sudo kill "$(cat "$fixture/pid")" || true; fi; rm -rf "$fixture"; exit "$rc"' EXIT
           sudo ip addr add 93.184.216.34/32 dev lo
           ip route get 93.184.216.34 | grep -q '^local '
           openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=mcp-rebind.test' -addext 'subjectAltName=DNS:mcp-rebind.test' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$fixture/key" -out "$fixture/cert"
@@ -53,11 +53,11 @@ jobs:
           sudo cp "$fixture/hosts" /etc/hosts
           printf '\n127.0.0.1 mcp-rebind.test mcp-wrong.test\n' | sudo tee -a /etc/hosts >/dev/null
           sudo sh -c 'echo $$ > "$1/pid"; exec python3 "$2/tests/fixtures/pinned-tls-server.py" "$1/cert" "$1/key"' sh "$fixture" "$GITHUB_WORKSPACE" > "$fixture/server.log" 2>&1 &
-          for i in $(seq 1 50); do if grep -q '^READY$' "$fixture/server.log"; then break; fi; sleep .2; done
-          grep -q '^READY$' "$fixture/server.log"
+          for i in $(seq 1 150); do if grep -q '^READY$' "$fixture/server.log"; then break; fi; if test -f "$fixture/pid" && ! sudo kill -0 "$(cat "$fixture/pid")" 2>/dev/null; then break; fi; sleep .2; done
+          if ! grep -q '^READY$' "$fixture/server.log"; then echo "Local TLS fixture failed to start"; sudo ss -ltnp 'sport = :443'; exit 1; fi
           wp eval-file "$GITHUB_WORKSPACE/tests/pinned-tls.php" --path=/tmp/mcp-security-wp
           grep -q '^93.184.216.34 /image$' "$fixture/server.log"
-          ! grep -q '^127.0.0.1 ' "$fixture/server.log"
+          if grep -q '^127.0.0.1 ' "$fixture/server.log"; then echo "Private fixture received an HTTP request"; exit 1; fi
           echo "OK: no private fixture endpoint received an HTTP request"
       - name: Test real browser XSS and CSRF
         run: |
@@ -74,4 +74,6 @@ jobs:
         if: failure()
         with:
           name: browser-security-server-log
-          path: /tmp/mcp-browser-server.log
+          path: |
+            /tmp/mcp-browser-server.log
+            /tmp/mcp-pinned-tls-server.log
