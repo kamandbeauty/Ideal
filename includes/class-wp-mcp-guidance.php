@@ -50,7 +50,30 @@ final class WP_MCP_Guidance {
 				'mimeType'    => 'text/plain',
 				'text'        => 'Discover available tools before acting. Read the current site state, use exact identifiers, and plan an unpublished preview where possible. Use the existing approval flow for sensitive operations. Read back the saved result and verify the frontend when relevant. Report unverified steps; a tool response alone does not prove that the rendered page changed.',
 			),
+			'wordpress-mcp://guides/media-transfer' => array( 'name' => 'media-transfer', 'title' => 'Media transfer', 'description' => 'Native media uploads, checksums and transfer recovery.', 'mimeType' => 'text/plain', 'text' => 'Use the host file reference tool for supported images or opted-in PDF/MP4 imports. Check limits and expected SHA-256. For chunked uploads, retain the upload ID, read progress before resuming, and never retry an uncertain commit blindly. Verify native attachment readback.' ),
+			'wordpress-mcp://guides/batch-operations' => array( 'name' => 'batch-operations', 'title' => 'Batch operations', 'description' => 'Safe queue controls and recovery.', 'mimeType' => 'text/plain', 'text' => 'Read the job status before requesting pause, resume or cancellation. Preserve completed items. Resume only with original valid authority; an uncertain item needs human reconciliation. Do not retry a potentially completed mutation.' ),
+			'wordpress-mcp://guides/seo-schema' => array( 'name' => 'seo-schema', 'title' => 'SEO and Schema', 'description' => 'Provider discovery and validation boundaries.', 'mimeType' => 'text/plain', 'text' => 'Discover the active SEO provider and use its supported native fields. Do not write to multiple providers. Preserve intentional indexability and existing URLs. Separate stored metadata and local schema diagnostics from an official search-engine rich-results verdict.' ),
+			'wordpress-mcp://guides/oauth-connections' => array( 'name' => 'oauth-connections', 'title' => 'OAuth connections', 'description' => 'Independent client permissions and approvals.', 'mimeType' => 'text/plain', 'text' => 'Use the least required permission. Connection inventory exposes opaque review references, not bearer credentials. Revocation of one selected connection requires separate administrator approval. Registration alone does not grant access.' ),
 		);
+	}
+
+	/**
+	 * Fixed URI templates mapped to the existing scoped read-only tools.
+	 * @return array
+	 */
+	public static function resource_templates() {
+		return array(
+			array( 'uriTemplate' => 'wordpress-mcp://content/{id}', 'name' => 'wordpress-content', 'title' => 'Post or page', 'description' => 'Authorized native post/page record by numeric ID. Uses wp_get_content permissions.', 'mimeType' => 'application/json' ),
+			array( 'uriTemplate' => 'wordpress-mcp://media/{id}', 'name' => 'wordpress-media', 'title' => 'Media attachment', 'description' => 'Authorized media metadata by numeric ID. Uses wp_get_media permissions.', 'mimeType' => 'application/json' ),
+		);
+	}
+
+	/** Resolve only strict numeric local identifiers, never arbitrary URLs. */
+	public static function resource_tool( $uri ) {
+		if ( ! is_string( $uri ) || ! preg_match( '~^wordpress-mcp://(content|media)/([1-9][0-9]{0,9})$~D', $uri, $m ) || (float) $m[2] > PHP_INT_MAX ) {
+			return null;
+		}
+		return array( 'name' => 'content' === $m[1] ? 'wp_get_content' : 'wp_get_media', 'arguments' => array( 'id' => (int) $m[2] ) );
 	}
 
 	/**
@@ -81,7 +104,7 @@ final class WP_MCP_Guidance {
 					return array( 'result' => array( 'prompts' => $items ) );
 				}
 				if ( 'resources/templates/list' === $method ) {
-					return array( 'result' => array( 'resourceTemplates' => array() ) );
+					return array( 'result' => array( 'resourceTemplates' => self::resource_templates() ) );
 				}
 				$items = array();
 				foreach ( self::resources() as $uri => $item ) {
