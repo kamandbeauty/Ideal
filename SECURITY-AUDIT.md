@@ -102,3 +102,7 @@ Direct and queued tracked-stock changes now require a fresh expected count and e
 ## Independent-process stress and real Redis cache
 
 Added a separate disposable WordPress CI workflow with MySQL and Redis. At 10, 50 and 100 synchronized independent PHP workers, exactly one persistent mutex acquisition and exactly one compare-and-swap must succeed. All workers then verify authoritative state despite deliberately injected stale cache; a second run uses the actual Redis Object Cache drop-in. Records wall time, lock p50/p95/max and per-worker peak PHP memory as JSONL artifacts. This tests the mutex/state layer, not HTTP throughput or full production checkout. It is not a shared-filesystem or database-failure drill. New workflow results must be checked before release.
+
+## Database error and contention fault injection
+
+Disposable MySQL CI now uses a real trigger rejecting writes to one generated option key before and after a simulated side effect, verifying no entry before durable state, retention of executing state after final-write failure, and stale replay rejection. A second independent DB session holds an uncommitted unique-key insert; the test session sets a one-second InnoDB lock timeout, verifies failed acquisition without entering the critical section, rolls back the competitor and verifies subsequent acquisition. This does not simulate network disconnection, server crash, implicit commits in third-party providers or distributed DB failover. Production InnoDB wait timeout remains host-controlled.
