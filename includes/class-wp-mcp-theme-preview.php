@@ -191,7 +191,11 @@ final class WP_MCP_Theme_Preview {
 			self::cap();
 			$r = self::load( isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '' );
 			check_admin_referer( 'mcp_css_' . $r['id'] );
-			if ( ( $_POST['decision'] ?? '' ) !== 'deny' ) {
+			$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
+			if ( ! in_array( $decision, array( 'publish', 'deny' ), true ) ) {
+				throw new Exception( 'Invalid decision.' );
+			}
+			if ( 'publish' === $decision ) {
 				WP_MCP_Step_Up::require_code();
 			}
 			$lock = 'wp_mcp_css_publish_lock';
@@ -205,7 +209,7 @@ final class WP_MCP_Theme_Preview {
 				}
 				$before    = $r;
 				$executing = null;
-				if ( ( $_POST['decision'] ?? '' ) === 'publish' ) {
+				if ( 'publish' === $decision ) {
 					if ( $r['theme'] !== get_stylesheet() || ! hash_equals( $r['base_hash'], hash( 'sha256', self::raw_css( $r['theme'] ) ) ) ) {
 						throw new Exception( 'CSS changed since preview; create a new proposal.' );
 					}
