@@ -173,7 +173,7 @@ final class WP_MCP_Package_Recovery {
     public static function host_journal(){
         $r=WP_MCP_Lock::fresh_option(self::JOURNAL,false);
         if($r===false)return null;
-        if(!is_array($r)||!preg_match('/^[a-f0-9]{32}$/D',$r['id']??'')||!in_array($r['kind']??'',array('plugin','theme'),true)||!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/D',$r['slug']??''))throw new Exception('Invalid restore journal; inspect host backup.');
+        if(!is_array($r)||!preg_match('/^[a-f0-9]{32}$/D',$r['id']??'')||!in_array($r['kind']??'',array('plugin','theme'),true)||!preg_match('/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/D',$r['slug']??'')||!is_string($r['target']??null)||!preg_match('/^[a-f0-9]{64}$/D',$r['before']??'')||!preg_match('/^[a-f0-9]{64}$/D',$r['after']??''))throw new Exception('Invalid restore journal; inspect host backup.');
         return $r;
     }
     public static function host_restore_original($id){

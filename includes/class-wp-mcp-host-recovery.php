@@ -2,7 +2,13 @@
 if (!defined('ABSPATH')) exit;
 /** Host-only recovery. No HTTP, REST, MCP, or browser access. */
 final class WP_MCP_Host_Recovery {
-    public static function boot(){if(defined('WP_CLI')&&WP_CLI)WP_CLI::add_command('mcp-recovery',__CLASS__);}
+    public static function boot(){
+        if(!defined('WP_CLI')||!WP_CLI)return;
+        $instance=new self();
+        WP_CLI::add_command('mcp-recovery status',array($instance,'status'));
+        WP_CLI::add_command('mcp-recovery reconcile-package',array($instance,'reconcile_package'),array('synopsis'=>'<journal-id> --confirm-quiesced=<yes>'));
+        WP_CLI::add_command('mcp-recovery release-lock',array($instance,'release_lock'),array('synopsis'=>'<lock-key> <fingerprint> --confirm-quiesced=<yes> --confirm-reconciled=<yes> [--confirm-gateway-reconciled=<yes>]'));
+    }
     private static function gate($assoc){
         if(!defined('WP_MCP_EMERGENCY_STOP')||WP_MCP_EMERGENCY_STOP!==true||($assoc['confirm-quiesced']??'')!=='yes')WP_CLI::error('Set WP_MCP_EMERGENCY_STOP=true; stop and drain ALL PHP workers, cron, queue runners and native package updates; then pass --confirm-quiesced=yes.');
     }
@@ -30,7 +36,7 @@ final class WP_MCP_Host_Recovery {
         if(($assoc['confirm-reconciled']??'')!=='yes')WP_CLI::error('Inspect the underlying operation and any external effects first; then pass --confirm-reconciled=yes.');
         if($key==='wp_mcp_package_recovery_lock'&&WP_MCP_Package_Recovery::host_journal()!==null)WP_CLI::error('Reconcile package journal first.');
         if(strpos($key,'wp_mcp_refund_order_')===0&&($assoc['confirm-gateway-reconciled']??'')!=='yes')WP_CLI::error('Check the actual payment provider and order; pass --confirm-gateway-reconciled=yes only after reconciliation.');
-        $ok=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND option_value=%s",$key,$value));
+        $ok=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s",$key,$value));
         if($ok!==1)WP_CLI::error('Lock changed or deletion failed.');
         wp_cache_delete($key,'options');wp_cache_delete('notoptions','options');
         WP_MCP_Admin_Tools::log('host_lock_reconciled',true);

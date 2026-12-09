@@ -78,6 +78,22 @@ jobs:
           test "$(cat "$test_dir"/1.result "$test_dir"/2.result | sort | tr '\n' ' ')" = "lost won "
           echo "OK: exactly one independent worker acquired the shared lock"
 
+      - name: Test abandoned mutex and guarded host recovery
+        run: |
+          set -euo pipefail
+          export MCP_ORPHAN_KEY="wp_mcp_ci_crash_lock_$(date +%s)_$RANDOM"
+          # Independent process deliberately exits without release or normal cleanup.
+          wp eval 'if(!WP_MCP_Lock::acquire(getenv("MCP_ORPHAN_KEY")))exit(78); exit(79);' --path=/tmp/mcp-wp && exit 1 || test "$?" -eq 79
+          wp eval 'if(WP_MCP_Lock::acquire(getenv("MCP_ORPHAN_KEY")))exit(1);' --path=/tmp/mcp-wp
+          fingerprint=$(wp mcp-recovery status --path=/tmp/mcp-wp | python3 -c 'import json,os,sys; print(next(x["fingerprint"] for x in json.load(sys.stdin)["locks"] if x["key"]==os.environ["MCP_ORPHAN_KEY"]))')
+          if wp mcp-recovery release-lock "$MCP_ORPHAN_KEY" "$fingerprint" --confirm-quiesced=yes --confirm-reconciled=yes --path=/tmp/mcp-wp; then exit 1; fi
+          wp config set WP_MCP_EMERGENCY_STOP true --raw --path=/tmp/mcp-wp
+          trap 'wp config delete WP_MCP_EMERGENCY_STOP --path=/tmp/mcp-wp' EXIT
+          if wp mcp-recovery release-lock "$MCP_ORPHAN_KEY" wrong --confirm-quiesced=yes --confirm-reconciled=yes --path=/tmp/mcp-wp; then exit 1; fi
+          wp mcp-recovery release-lock "$MCP_ORPHAN_KEY" "$fingerprint" --confirm-quiesced=yes --confirm-reconciled=yes --path=/tmp/mcp-wp
+          wp eval 'if(!WP_MCP_Lock::acquire(getenv("MCP_ORPHAN_KEY"))||!WP_MCP_Lock::release(getenv("MCP_ORPHAN_KEY")))exit(1);' --path=/tmp/mcp-wp
+          echo "OK: abandoned lock blocked reuse and was recovered only after hard stop and exact reconciliation"
+
       - name: Security negative tests (SQL injection, XSS, CSRF, SSRF)
         run: wp eval-file "$GITHUB_WORKSPACE/tests/security-negative.php" --path=/tmp/mcp-wp
 

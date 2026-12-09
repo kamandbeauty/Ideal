@@ -117,6 +117,29 @@ $p=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpo
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_themes_cache(true);
 pkg_assert($r['state']==='applied'&&wp_get_theme($official_theme)->get('Version')==='1.0.0','Updated theme rolled back to exact prior version');
+// Simulate process interruption after the first rename. The fixture is inactive,
+// all workers are local to this disposable process, and the original stays private.
+$crash=bin2hex(random_bytes(16));
+$target_dir=realpath(WP_PLUGIN_DIR.'/'.$slug);
+$before_crash=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'plugin','slug'=>$slug));
+$root_method=new ReflectionMethod('WP_MCP_Package_Recovery','root');$root_method->setAccessible(true);
+$private_root=$root_method->invoke(null,false);
+$previous=$private_root.'/previous-'.$crash;
+$journal=array('id'=>$crash,'kind'=>'plugin','slug'=>$slug,'target'=>$target_dir,'before'=>$before_crash['sha256'],'after'=>str_repeat('f',64),'undo_checkpoint'=>'ci-fixture','created'=>time());
+pkg_assert(add_option(WP_MCP_Package_Recovery::JOURNAL,$journal,'',false)&&rename($target_dir,$previous),'Simulated interruption between package moves');
+try{
+    $blocked=false;
+    try{WP_MCP_Package_Recovery::lock(function(){throw new RuntimeException('Unexpected package operation');});}catch(Exception $e){$blocked=strpos($e->getMessage(),'Interrupted package restore')!==false;}
+    pkg_assert($blocked,'Persistent journal blocks subsequent package writes');
+    if(!defined('WP_MCP_EMERGENCY_STOP'))define('WP_MCP_EMERGENCY_STOP',true);
+    $recovered=WP_MCP_Package_Recovery::host_restore_original($crash);
+    pkg_assert($recovered['state']==='original_restored'&&is_file($target_dir.'/'.$slug.'.php')&&WP_MCP_Package_Recovery::host_journal()===null,'Host recovery restores original tree after interrupted rename');
+    $after_crash=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'plugin','slug'=>$slug));
+    pkg_assert($after_crash['sha256']===$before_crash['sha256'],'Recovered original matches exact pre-interruption fingerprint');
+}finally{
+    if(!is_dir($target_dir)&&is_dir($previous))rename($previous,$target_dir);
+    delete_option(WP_MCP_Package_Recovery::JOURNAL);
+}
 remove_filter('themes_api',$theme_api,10);remove_filter('upgrader_pre_download',$theme_download,10);
 $wp_filesystem->delete(get_theme_root().'/'.$official_theme,true);wp_clean_themes_cache(true);
 remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
