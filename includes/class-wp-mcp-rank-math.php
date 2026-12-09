@@ -49,6 +49,11 @@ final class WP_MCP_Rank_Math {
 		) );
 		return array(
 			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
+			array( 'rank_math_stage_404_redirect', 'Save an inactive native Rank Math exact redirect from a reviewed 404 proposal. Does not activate the redirect.', self::schema( array(
+				'log_id' => $target['id'],
+				'destination_id' => $target['id'],
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'log_id', 'destination_id', 'expected_sha256' ) ), false ),
 			array( 'rank_math_prepare_404_redirect', 'Prepare a same-site exact redirect from an existing native 404 record to a published editable post. Read-only; no redirect is saved.', self::schema( array(
 				'log_id' => $target['id'],
 				'destination_id' => $target['id'],
@@ -380,12 +385,67 @@ final class WP_MCP_Rank_Math {
 			'destination' => $url,
 			'header_code' => 301,
 			'status' => 'proposal_only',
+			'sha256' => hash( 'sha256', serialize( array( $id, $source, (int) $post->ID, $url, 301 ) ) ),
 			'scope' => 'Existing native redirects checked; verify live source and destination and other redirect providers before applying.',
 		);
 	}
 
+	/**
+	 * Save an inactive native rule after validating the reviewed proposal again.
+	 *
+	 * @param array $a Validated identifiers and proposal fingerprint.
+	 * @return array Native rule identifier and verification status.
+	 */
+	private static function stage_404_redirect( $a ) {
+		$class = '\\RankMath\\Redirections\\DB';
+		if ( defined( 'WPSEO_VERSION' ) || ! is_callable( array( $class, 'add' ) ) || ! is_callable( array( $class, 'get_redirection_by_id' ) ) || ! is_callable( array( $class, 'get_redirections' ) ) ) {
+			throw new Exception( 'Native redirect writer unavailable.' );
+		}
+		$key = 'wp_mcp_rank_math_redirect_lock';
+		if ( ! WP_MCP_Lock::acquire( $key ) ) {
+			throw new Exception( 'SEO operation busy.' );
+		}
+		try {
+			$proposal = self::prepare_404_redirect( $a );
+			if ( ! hash_equals( $proposal['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'SEO or content changed; read again.' );
+			}
+			$sources = array( array( 'pattern' => $proposal['source'], 'comparison' => 'exact' ) );
+			// Include inactive rules in duplicate checks; refuse incomplete inventories.
+			$data = call_user_func( array( $class, 'get_redirections' ), array( 'status' => 'any', 'limit' => 100, 'paged' => 1 ) );
+			if ( ! is_array( $data['redirections'] ?? null ) || ! isset( $data['count'] ) || (int) $data['count'] > 100 || count( $data['redirections'] ) !== (int) $data['count'] ) {
+				throw new Exception( 'Redirect inventory requires manual review.' );
+			}
+			foreach ( $data['redirections'] as $row ) {
+				$existing = call_user_func( array( $class, 'get_redirection_by_id' ), (int) $row['id'] );
+				if ( ! is_array( $existing ) || ! is_array( $existing['sources'] ?? null ) ) {
+					throw new Exception( 'Redirect inventory requires manual review.' );
+				}
+				foreach ( $existing['sources'] as $source ) {
+					if ( 'exact' !== ( $source['comparison'] ?? '' ) || ! is_string( $source['pattern'] ?? null ) || 0 === strcasecmp( trim( $source['pattern'], '/' ), $proposal['source'] ) ) {
+						throw new Exception( 'Redirect conflict or existing source requires review.' );
+					}
+				}
+			}
+			$id = call_user_func( array( $class, 'add' ), array(
+				'sources' => $sources,
+				'url_to' => $proposal['destination'],
+				'header_code' => 301,
+				'status' => 'inactive',
+			) );
+			$row = is_numeric( $id ) && (int) $id > 0 ? call_user_func( array( $class, 'get_redirection_by_id' ), (int) $id ) : null;
+			$verified = is_array( $row ) && 'inactive' === ( $row['status'] ?? null ) && $proposal['destination'] === ( $row['url_to'] ?? null ) && 301 === (int) ( $row['header_code'] ?? 0 ) && $sources === ( $row['sources'] ?? null );
+			return array( 'id' => is_numeric( $id ) ? (int) $id : null, 'verified' => $verified, 'status' => $verified ? 'inactive' : 'uncertain', 'scope' => 'Review in Rank Math before activation; do not retry an uncertain write.' );
+		} finally {
+			WP_MCP_Lock::release( $key );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'rank_math_stage_404_redirect' === $n ) {
+			return self::stage_404_redirect( $a );
+		}
 		if ( 'rank_math_prepare_404_redirect' === $n ) {
 			return self::prepare_404_redirect( $a );
 		}
