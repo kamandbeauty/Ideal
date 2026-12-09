@@ -1,6 +1,22 @@
 # WordPress MCP Bridge
 
-A small WordPress plugin that exposes a permission-aware, stateless MCP endpoint over the WordPress REST API. It is intended for trusted MCP clients on a private or TLS-protected connection.
+A single-site WordPress administration bridge exposing a permission-aware, stateless MCP endpoint over the WordPress REST API, with native WordPress administration screens and reviewed operations. It is intended for trusted MCP clients over TLS.
+
+## Current release candidate: 1.0.0-rc.1
+
+This is not a stable production release. The versioned sections below record historical milestones; later sections supersede earlier limitations. Discover tools at runtime because provider availability, configuration, native capabilities and OAuth policy affect what can be used.
+
+| Area | Current scope | Important boundary |
+| --- | --- | --- |
+| Content and media | Native content, scheduling, image uploads and controlled transfers, checkpoints and reviewed group restore | No guarantee of transferring images from every MCP client |
+| WooCommerce | Products, global attributes, explicit variations, orders, stock and price queues, reports and reviewed commerce changes | Native checkout and third-party writers are not universally serialized; real gateway and carrier tests remain necessary |
+| Page builders | Native Gutenberg and selected editable Elementor elements, limited provider-specific adapters | Commercial theme/builder and full frontend compatibility remain unverified |
+| SEO | Yoast and Rank Math integrations, structured data and internal linking | Provider APIs must be available; no search-ranking guarantees |
+| Themes and plugins | Private theme workspace, reviewed package operations and recovery checkpoints | No arbitrary live PHP execution, arbitrary package source or self-update |
+| Security and recovery | OAuth, native capabilities, exact-tool policy, browser approval, optional step-up, audit and guarded recovery | Independent security review and actual ChatGPT OAuth testing remain release gates |
+| Backup | Host-operated encrypted backup, scheduled inventory and disposable restoration verification | No remote production restore or proof of a user's offsite backup |
+
+No central multi-site dashboard is included. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) before deployment.
 
 ## Install
 
@@ -48,7 +64,7 @@ Available only when WooCommerce is active. The WordPress account must have produ
 - `wc_update_product_price`: update regular and/or sale price of a simple product or variation; prices are decimal strings in the configured store currency, and an empty sale price removes the discount.
 - `wc_update_product_stock`: set absolute quantity on an independently tracked simple product or variation, or set stock status on an untracked product. Parent-managed variations and unsupported product types are rejected for writes.
 
-Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. These tools do not yet provide bulk writes or order management. OAuth is now a preconfigured-client prototype; live integration testing is required.
+Always read site currency and product/variation IDs before making changes. Do not assume toman and rial are interchangeable. Read back the saved item and verify storefront behavior. This initial tool set was later extended by the order, catalog and queue modules described below. OAuth uses a preconfigured public client; live integration testing is required.
 
 ### Store and media tools (0.4.0)
 
@@ -59,7 +75,7 @@ Always read site currency and product/variation IDs before making changes. Do no
 - wp_upload_image (base64 JPEG/PNG/WebP, 5 MiB, 16 MP maximum; no URL fetching)
 - wp_update_image, wp_set_featured_image
 
-The Persian RTL dashboard shows OAuth configuration, HTTPS, WooCommerce availability, endpoint URL and unexpired token count. All tools require authenticated access and appropriate WordPress capabilities. No end-to-end WordPress/WooCommerce test has been completed.
+The Persian RTL dashboard shows OAuth configuration, HTTPS, WooCommerce availability, endpoint URL and unexpired token count. All tools require authenticated access and appropriate WordPress capabilities. This was the initial milestone; later disposable WordPress/WooCommerce CI covers selected native integrations. Live site and payment testing remain separate.
 
 ## Scope and compatibility
 
@@ -74,7 +90,7 @@ Each trusted release can add a folder under skills/<slug>/ containing skill.json
 
 Use Settings → MCP Skills to enable or disable bundled skills. Disabled IDs persist across plugin upgrades. Dependencies are shown and incompatible skills are omitted from the MCP list.
 
-MCP tools: wp_list_skills and wp_get_skill. Both require read scope and an authenticated WordPress account. Eight initial workflows: content, pricing, stock, orders, media, SEO, site audit and Elementor planning. Elementor editing itself is not yet implemented.
+MCP tools: wp_list_skills and wp_get_skill. Both require read scope and an authenticated WordPress account. Eight initial workflows: content, pricing, stock, orders, media, SEO, site audit and Elementor planning. This initial planning skill predates the native Elementor editing tools described below.
 
 To create a new bundled skill, copy a skill folder, change its unique slug and manifest ID, set version/min_plugin_version, title, description, required_tools and optional requires (woocommerce or elementor). Write Markdown instructions in SKILL.md. Review instructions and referenced tool availability before packaging the next version. Never include secrets.
 
@@ -89,7 +105,7 @@ A client with access to actual image bytes may call wp_upload_image with filenam
 
 - Native editable draft pages: Gutenberg and selected classic Elementor widgets (heading, text, image, button, spacer, divider). Not a full builder replacement. Theme Builder, Elementor V4, Divi and other builder write integrations remain unsupported.
 - Site diagnostics, plugin/theme inventory, classic unassigned menus, bounded REST reads, Abilities discovery, public HTML fetch, restricted non-PHP theme source reads, CSS proposals, structured equivalents of four WP-CLI commands.
-- Private content revisions, explicit browser approval for revision restore and installed plugin activation/deactivation, bounded metadata-only activity log. No full-site backup or unrestricted file/code editing.
+- Private content revisions, explicit browser approval for revision restore and installed plugin activation/deactivation, bounded metadata-only activity log. Later host-only encrypted backup and private theme-workspace tools extend recovery and editing; unrestricted live code execution remains excluded.
 - 35 bundled instructional skills plus up to 50 custom skills, administrator JSON import/edit/delete and manual JSON export by copying the editor. No execution of code in skills.
 - Bounded per-site queue for article scheduling and WooCommerce price and stock changes. Requires WP-Cron, stores per-item results, checks existing values, not transactionally atomic. No central multi-site control plane.
 - OAuth rotating refresh tokens, fixed seven-day maximum, single preconfigured public client. Dynamic registration, native ChatGPT image delivery and end-to-end authentication still require testing and further integration. HTTPS required for MCP.
@@ -100,7 +116,7 @@ Do not deploy to a production site until plugin, WooCommerce, Elementor, OAuth a
 
 ### Additional CSS review and rollback
 
-Use wp_get_theme_css, wp_create_css_preview (append/replace), wp_get_css_preview and wp_request_css_rollback. Preview requires the same logged-in administrator, expires after 30 minutes and must bypass any CDN or page cache. Publication is a separate nonce-protected WordPress browser action using core Additional CSS, not an edit of theme files. A proposal verifies the original CSS hash before publication; restoration requires the current CSS to match the published proposal. External URLs, CSS imports, escapes and markup are intentionally rejected. Complete theme cloning, PHP editing and block-template editing are not implemented.
+Use wp_get_theme_css, wp_create_css_preview (append/replace), wp_get_css_preview and wp_request_css_rollback. Preview requires the same logged-in administrator, expires after 30 minutes and must bypass any CDN or page cache. Publication is a separate nonce-protected WordPress browser action using core Additional CSS, not an edit of theme files. A proposal verifies the original CSS hash before publication; restoration requires the current CSS to match the published proposal. External URLs, CSS imports, escapes and markup are intentionally rejected. Later sections describe bounded private theme workspaces and block-theme proposals; this CSS tool does not edit installed theme files.
 
 ### PageSpeed Insights
 
@@ -248,7 +264,7 @@ Linking rules: Mohsen Tavoosi, https://mohsentavoosi.com/en/p-en/automate-intern
 
 Settings → MCP لینک‌سازی داخلی includes a validated JSON editor/import/export, title-search exclusion picker and disable switch. MCP tools read configuration, preview explicit fragments or stored editor HTML, and stage a whole configuration replacement using a state hash and browser approval (TOTP where configured). All input is bounded, same-site HTTP(S) only, and writes affect only settings. The engine is disabled by default; no stored posts are modified. The engine implements ordered keyword groups, case-insensitive Unicode matching, space/NBSP and optional ZWNJ equivalence, longest-span reservation, manual anchor rules, per-group/page/paragraph caps, diversity and both shorter-phrase fallback options. The source's 21 regression scenarios are included in tests/internal-linking.php, alongside additional negative tests.
 
-The initial frontend adapter is deliberately limited to recognized main singular content filters, WooCommerce short description and selected category/archive description hooks. It gathers marked fragments in output order, validates that markers are actual DOM comments outside protected regions, processes fragments together, and falls back unchanged when boundaries/budgets fail. It does not claim coverage of every builder, listing-page per-post handling, arbitrary custom HTML areas, phrase matching across separate inline text nodes, or compatibility with all caches. Purge full-page/CDN cache after every setting change or disable; owner-managed cache integration can subscribe to wp_mcp_internal_linking_changed. Do not enable on production until staging checks confirm the exact theme, builder and caching setup. Stored-content mode (S2) is rejected until full backup, per-page before/after and one-click rollback are implemented. The current module is not a claim of full 24-rule compliance or a stable release.
+The initial frontend adapter is deliberately limited to recognized main singular content filters, WooCommerce short description and selected category/archive description hooks. It gathers marked fragments in output order, validates that markers are actual DOM comments outside protected regions, processes fragments together, and falls back unchanged when boundaries/budgets fail. It does not claim coverage of every builder, listing-page per-post handling, arbitrary custom HTML areas, phrase matching across separate inline text nodes, or compatibility with all caches. Purge full-page/CDN cache after every setting change or disable; owner-managed cache integration can subscribe to wp_mcp_internal_linking_changed. Do not enable on production until staging checks confirm the exact theme, builder and caching setup. The initial adapter rejected stored-content mode; see the later explicit persistent internal links section for the restricted opt-in implementation and recovery boundaries. The current module is not a claim of full 24-rule compliance or a stable release.
 
 Internal linking frontend follow-up: eligible main-loop listing entries are now grouped by post ID, giving each post its own cap; singular and archive fragments keep their independent budgets. Elementor's final content filter is accepted only under the main-content eligibility check, and enclosing content folds nested markers. Coverage of arbitrary Elementor Theme Builder documents, third-party builders and unrecognized theme hooks still requires real rendered-site verification. Listing and Elementor hooks are not a guarantee of compatibility with every layout.
 
