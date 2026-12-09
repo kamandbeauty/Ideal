@@ -57,7 +57,7 @@ final class WP_MCP_OAuth {
 	}
 	public static function cleanup() {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE expires <= %d', time() ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires <= %d', self::table(), time() ) );
 	}
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'wp_mcp_oauth_cleanup' ); }
@@ -298,7 +298,7 @@ final class WP_MCP_OAuth {
 		}
 		global $wpdb;
 		$hash = hash( 'sha256', $value );
-		$row  = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d', $hash, $kind, time() ), ARRAY_A );
+		$row  = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE token_hash = %s AND kind = %s AND expires > %d', self::table(), $hash, $kind, time() ), ARRAY_A );
 		if ( ! $row ) {
 			return false;
 		}
@@ -314,7 +314,7 @@ final class WP_MCP_OAuth {
 	}
 	private static function consume( $value, $kind = 'code' ) {
 		global $wpdb;
-		return $wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE token_hash = %s AND kind = %s AND expires > %d', hash( 'sha256', $value ), $kind, time() ) ) === 1;
+		return $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE token_hash = %s AND kind = %s AND expires > %d', self::table(), hash( 'sha256', $value ), $kind, time() ) ) === 1;
 	}
 	private static function family_active( $d ) {
 		if ( ! is_array( $d ) || empty( $d['family'] ) || ! is_string( $d['family'] ) ) {
@@ -338,7 +338,7 @@ final class WP_MCP_OAuth {
 	}
 	private static function rotate( $value ) {
 		global $wpdb;
-		return $wpdb->query( $wpdb->prepare( 'UPDATE ' . self::table() . ' SET kind = %s WHERE token_hash = %s AND kind = %s AND expires > %d', 'spent', hash( 'sha256', $value ), 'refresh', time() ) ) === 1;
+		return $wpdb->query( $wpdb->prepare( 'UPDATE %i SET kind = %s WHERE token_hash = %s AND kind = %s AND expires > %d', self::table(), 'spent', hash( 'sha256', $value ), 'refresh', time() ) ) === 1;
 	}
 	public static function authorize() {
 		nocache_headers();
@@ -614,7 +614,7 @@ final class WP_MCP_OAuth {
 			return false;
 		}
 		global $wpdb;
-		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT user_id,payload FROM ' . self::table() . ' WHERE token_hash=%s AND kind=%s AND expires>%d', $a['family_hash'], 'family', time() ), ARRAY_A );
+		$row = $wpdb->get_row( $wpdb->prepare( 'SELECT user_id,payload FROM %i WHERE token_hash=%s AND kind=%s AND expires>%d', self::table(), $a['family_hash'], 'family', time() ), ARRAY_A );
 		if ( ! $row || (int) $row['user_id'] !== (int) $uid || ! user_can( $uid, 'read' ) ) {
 			return false;
 		}
@@ -652,7 +652,7 @@ final class WP_MCP_OAuth {
 		echo '<p dir="ltr">' . esc_html( self::CHATGPT_CLIENT ) . '</p><p dir="ltr">' . esc_html( self::CHATGPT_REDIRECT ) . '</p></div>';
 		self::connection_list();
 		global $wpdb;
-		$count = get_option( 'wp_mcp_oauth_db_version' ) === '1' ? $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM ' . self::table() . ' WHERE kind = %s AND expires > %d', 'access', time() ) ) : null;
+		$count = get_option( 'wp_mcp_oauth_db_version' ) === '1' ? $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE kind = %s AND expires > %d', self::table(), 'access', time() ) ) : null;
 		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>دسترسی و امنیت</h2><p>توکن‌های فعال: ' . esc_html( $count === null ? 'نامشخص' : $count ) . '</p><p>توکن دسترسی حداکثر یک ساعت اعتبار دارد. تمدید چرخشی حداکثر تا هفت روز پس از ورود اولیه ممکن است. لغو دسترسی، تمام توکن‌ها و کدهای ورود OAuth این سایت را باطل می‌کند؛ رمزهای کاربردی وردپرس جداگانه مدیریت می‌شوند.</p><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_revoke">';
 		wp_nonce_field( 'wp_mcp_revoke' );
 		submit_button( 'لغو تمام دسترسی‌های OAuth', 'delete' );
@@ -670,7 +670,7 @@ final class WP_MCP_OAuth {
 		$mode = isset( $_POST['chatgpt_cimd'] ) && $_POST['chatgpt_cimd'] === 'yes' ? 'yes' : 'no';
 		if ( get_option( 'wp_mcp_chatgpt_cimd', 'no' ) !== $mode ) {
 			global $wpdb;
-			$wpdb->query( 'DELETE FROM ' . self::table() );
+			$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', self::table() ) );
 			update_option( 'wp_mcp_chatgpt_cimd', $mode, false );
 			delete_transient( 'wp_mcp_chatgpt_metadata_ok' );
 		}
@@ -682,7 +682,7 @@ final class WP_MCP_OAuth {
 		if ( get_option( 'wp_mcp_oauth_db_version' ) !== '1' ) {
 			return;
 		}
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT token_hash,user_id,expires,payload FROM ' . self::table() . ' WHERE kind=%s AND expires>%d ORDER BY expires DESC LIMIT 100', 'family', time() ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT token_hash,user_id,expires,payload FROM %i WHERE kind=%s AND expires>%d ORDER BY expires DESC LIMIT 100', self::table(), 'family', time() ), ARRAY_A );
 		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال‌های فعال (حداکثر ۱۰۰ مورد)</h2><table class="widefat striped"><thead><tr><th>حساب</th><th>کلاینت</th><th>مجوز</th><th>انقضا</th><th>عملیات</th></tr></thead><tbody>';
 		foreach ( $rows as $row ) {
 			$p = json_decode( $row['payload'], true );
@@ -722,7 +722,7 @@ final class WP_MCP_OAuth {
 		}
 		check_admin_referer( 'wp_mcp_revoke' );
 		global $wpdb;
-		$wpdb->query( 'DELETE FROM ' . self::table() );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', self::table() ) );
 		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
 		exit;
 	}
