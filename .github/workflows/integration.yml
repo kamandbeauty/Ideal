@@ -97,6 +97,9 @@ jobs:
       - name: Security negative tests (SQL injection, XSS, CSRF, SSRF)
         run: wp eval-file "$GITHUB_WORKSPACE/tests/security-negative.php" --path=/tmp/mcp-wp
 
+      - name: Test graphical per-account policy enforcement and atomic updates
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/tool-policy.php" --path=/tmp/mcp-wp
+
       - name: Test exact per-tool OAuth scopes and queue authority
         run: wp eval-file "$GITHUB_WORKSPACE/tests/granular-oauth.php" --path=/tmp/mcp-wp
 

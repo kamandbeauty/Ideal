@@ -18,11 +18,13 @@ require_once __DIR__ . '/includes/class-wp-mcp-stock.php';
 require_once __DIR__ . '/includes/class-wp-mcp-stable-file.php';
 require_once __DIR__ . '/includes/class-wp-mcp-temp.php';
 WP_MCP_Temp::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-tool-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-step-up.php';
 require_once __DIR__ . '/includes/class-wp-mcp-audit-log.php';
 WP_MCP_Audit_Log::boot();
 WP_MCP_Security_Policy::boot();
+WP_MCP_Tool_Policy::boot();
 
 require_once __DIR__ . '/includes/class-wp-mcp-oauth.php';
 require_once __DIR__ . '/includes/class-wp-mcp-store-tools.php';

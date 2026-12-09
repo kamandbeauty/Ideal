@@ -27,12 +27,13 @@ final class WP_MCP_Security_Policy {
     public static function browser_gate(){if(self::stopped())wp_die('MCP is stopped by site security policy.','',array('response'=>503));}
     public static function allows($uid,$tool){
         if(!(int)$uid||!is_string($tool))return false;
-        if(!defined('WP_MCP_ALLOWED_TOOLS_BY_USER'))return true;
-        $rules=WP_MCP_ALLOWED_TOOLS_BY_USER;
-        if(!is_array($rules))return false;
-        $list=$rules[(int)$uid]??null;
-        if(!is_array($list)||count($list)>500)return false;
-        return in_array($tool,$list,true);
+        if(defined('WP_MCP_ALLOWED_TOOLS_BY_USER')){
+            $rules=WP_MCP_ALLOWED_TOOLS_BY_USER;
+            if(!is_array($rules))return false;
+            $list=$rules[(int)$uid]??null;
+            if(!is_array($list)||count($list)>500||!in_array($tool,$list,true))return false;
+        }
+        return WP_MCP_Tool_Policy::allows($uid,$tool);
     }
     public static function admit($uid,$tool){
         if(self::stopped())return self::stop_error();
