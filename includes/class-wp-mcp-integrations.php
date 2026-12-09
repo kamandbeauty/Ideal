@@ -29,6 +29,9 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_preview_native_term_merge', 'Preview transferring all relationships from a source term to a target term, preserving unrelated terms. At most 20 objects. Does not delete the source term.', self::schema( array( 'taxonomy' => $tax, 'source_id' => $tid, 'target_id' => $tid ), array( 'taxonomy', 'source_id', 'target_id' ) ), true ),
+			array( 'wp_request_native_term_merge', 'Request reviewed transfer of all source relationships to a target using the exact preview checksum. Source term is retained; no automatic deletion or redirects.', self::schema( array( 'taxonomy' => $tax, 'source_id' => $tid, 'target_id' => $tid, 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ) ), array( 'taxonomy', 'source_id', 'target_id', 'expected_sha256' ) ), false ),
+			array( 'wp_request_native_term_batch', 'Request reviewed replacement of term assignments for up to 20 explicit content records, with expected existing IDs per item. Independent writes, stop on first uncertain result.', self::schema( array( 'taxonomy' => $tax, 'items' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 20, 'items' => self::schema( array( 'post_id' => $tid, 'expected_term_ids' => $term_ids, 'term_ids' => $term_ids ), array( 'post_id', 'expected_term_ids', 'term_ids' ) ) ) ), array( 'taxonomy', 'items' ) ), false ),
 			array( 'wp_request_native_term_structure', 'Request a reviewed term slug or parent change, or deletion of an unused leaf term. Explicit host maintenance required for deletion. Does not create redirects or merge terms.', self::schema( array(
 				'taxonomy' => $tax, 'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
@@ -696,7 +699,7 @@ final class WP_MCP_Integrations {
 		return $ids;
 	}
 
-	private static function native_taxonomy_dispatch( $n, $a ) {
+	private static function native_taxonomy_dispatch( $n, $a, $taxonomy_locked = false ) {
 		$write = in_array( $n, array( 'wp_create_native_term', 'wp_update_native_term', 'wp_set_native_term_assignments' ), true );
 		$t = self::native_taxonomy( $a['taxonomy'] ?? null, $write );
 		$tax = $t->name;
@@ -709,8 +712,15 @@ final class WP_MCP_Integrations {
 			if ( ! $write ) {
 				return array( 'post_id' => $id, 'taxonomy' => $tax, 'term_ids' => self::native_term_ids( $id, $tax ) );
 			}
+			$tax_lock = 'wp_mcp_taxonomy_' . $tax;
+			if ( ! $taxonomy_locked && ! WP_MCP_Lock::acquire( $tax_lock ) ) {
+				throw new Exception( 'Taxonomy edit busy.' );
+			}
 			$lock = 'wp_mcp_builder_lock_' . $id;
 			if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+				if ( ! $taxonomy_locked ) {
+					WP_MCP_Lock::release( $tax_lock );
+				}
 				throw new Exception( 'Content edit busy.' );
 			}
 			try {
@@ -743,6 +753,9 @@ final class WP_MCP_Integrations {
 				return array( 'post_id' => $id, 'taxonomy' => $tax, 'previous_term_ids' => $before, 'term_ids' => $after, 'verified' => $target === $after, 'needs_review' => $target !== $after );
 			} finally {
 				WP_MCP_Lock::release( $lock );
+				if ( ! $taxonomy_locked ) {
+					WP_MCP_Lock::release( $tax_lock );
+				}
 			}
 		}
 		if ( ! current_user_can( $write ? $t->cap->edit_terms : $t->cap->manage_terms ) ) {
@@ -925,8 +938,146 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Preflight one explicit assignment, without changing WordPress. */
+	private static function term_batch_item( $t, $item ) {
+		$id = $item['post_id'] ?? null;
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || ! is_object_in_taxonomy( $p->post_type, $t->name ) || ! WordPress_MCP_Bridge::can_read_content( $p ) || ! current_user_can( 'edit_post', $id ) || ! current_user_can( $t->cap->assign_terms ) || ! in_array( $p->post_status, array( 'draft', 'pending', 'publish', 'private', 'future' ), true ) ) {
+			throw new Exception( 'Content assignment unavailable.' );
+		}
+		foreach ( array( 'expected_term_ids', 'term_ids' ) as $key ) {
+			$ids = $item[ $key ] ?? null;
+			if ( ! is_array( $ids ) || count( $ids ) > 100 ) {
+				throw new Exception( 'Invalid term IDs.' );
+			}
+			foreach ( $ids as $term_id ) {
+				self::native_term( $term_id, $t->name );
+			}
+			if ( count( array_unique( $ids ) ) !== count( $ids ) ) {
+				throw new Exception( 'Duplicate term IDs.' );
+			}
+			sort( $ids, SORT_NUMERIC );
+			$item[ $key ] = $ids;
+		}
+		if ( self::native_term_ids( $id, $t->name ) !== $item['expected_term_ids'] || ( 'category' === $t->name && 'post' === $p->post_type && ! $item['term_ids'] ) ) {
+			throw new Exception( 'Term assignments changed or required category would be removed.' );
+		}
+		return array( 'post_id' => $id, 'expected_term_ids' => $item['expected_term_ids'], 'term_ids' => $item['term_ids'] );
+	}
+
+	/** Authoritative bounded relationship inventory, including unpublished records. */
+	private static function term_merge_plan( $t, $a ) {
+		global $wpdb;
+		$source = self::native_term( $a['source_id'] ?? null, $t->name );
+		$target = self::native_term( $a['target_id'] ?? null, $t->name );
+		$sid = (int) $source->term_id;
+		$tid = (int) $target->term_id;
+		if ( $sid === $tid || ! current_user_can( $t->cap->manage_terms ) || ! current_user_can( 'edit_term', $sid ) || ! current_user_can( 'edit_term', $tid ) ) {
+			throw new Exception( 'Invalid merge selection or permissions.' );
+		}
+		$rows = $wpdb->get_col( $wpdb->prepare( "SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id=%d ORDER BY object_id ASC LIMIT 21", $source->term_taxonomy_id ) );
+		if ( '' !== $wpdb->last_error || ! is_array( $rows ) || count( $rows ) > 20 ) {
+			throw new Exception( 'Merge exceeds 20 relationships or inventory unavailable.' );
+		}
+		$items = array();
+		foreach ( $rows as $object_id ) {
+			$id = (int) $object_id;
+			clean_post_cache( $id );
+			$before = self::native_term_ids( $id, $t->name );
+			if ( ! in_array( $sid, $before, true ) ) {
+				throw new Exception( 'Relationship inventory changed; preview again.' );
+			}
+			$after = array_values( array_unique( array_merge( array_diff( $before, array( $sid ) ), array( $tid ) ) ) );
+			$items[] = self::term_batch_item( $t, array( 'post_id' => $id, 'expected_term_ids' => $before, 'term_ids' => $after ) );
+		}
+		$plan = array( 'taxonomy' => $t->name, 'source' => self::native_term_record( $source ), 'target' => self::native_term_record( $target ), 'items' => $items, 'source_retained' => true, 'redirect_created' => false );
+		$encoded = wp_json_encode( $plan );
+		if ( ! is_string( $encoded ) ) {
+			throw new Exception( 'Merge plan unavailable.' );
+		}
+		$plan['sha256'] = hash( 'sha256', $encoded );
+		return $plan;
+	}
+
+	/** Preflight every item, then run independent verified writes under a taxonomy mutex. */
+	public static function review_native_term_batch( $kind, $a, $write ) {
+		self::cap();
+		$t = self::native_taxonomy( $a['taxonomy'] ?? null, true );
+		$lock = 'wp_mcp_taxonomy_' . $t->name;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Taxonomy edit busy.' );
+		}
+		try {
+			$merge = 'native_term_merge' === $kind;
+			if ( $merge ) {
+				$plan = self::term_merge_plan( $t, $a );
+				if ( ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $plan['sha256'], $a['expected_sha256'] ) ) {
+					throw new Exception( 'Merge preview changed; preview again.' );
+				}
+				$items = $plan['items'];
+			} else {
+				$items = $a['items'] ?? null;
+				if ( ! is_array( $items ) || ! $items || count( $items ) > 20 ) {
+					throw new Exception( 'Invalid bounded assignment batch.' );
+				}
+			}
+			$checked = array();
+			foreach ( $items as $item ) {
+				if ( ! is_array( $item ) ) {
+					throw new Exception( 'Invalid assignment item.' );
+				}
+				$entry = self::term_batch_item( $t, $item );
+				if ( isset( $checked[ $entry['post_id'] ] ) ) {
+					throw new Exception( 'Duplicate content ID.' );
+				}
+				$checked[ $entry['post_id'] ] = $entry;
+			}
+			if ( ! $write ) {
+				return null;
+			}
+			$results = array();
+			$uncertain = false;
+			foreach ( $checked as $item ) {
+				try {
+					if ( WP_MCP_Security_Policy::stopped() ) {
+						throw new Exception( 'Emergency stop active.' );
+					}
+					$result = self::native_taxonomy_dispatch( 'wp_set_native_term_assignments', array( 'taxonomy' => $t->name ) + $item, true );
+					$results[] = $result;
+					if ( empty( $result['verified'] ) ) {
+						$uncertain = true;
+						break;
+					}
+				} catch ( Throwable $e ) {
+					$results[] = array( 'post_id' => $item['post_id'], 'needs_review' => true, 'error' => 'Assignment stopped; inspect native state before retrying.' );
+					$uncertain = true;
+					break;
+				}
+			}
+			$remaining = null;
+			if ( $merge ) {
+				global $wpdb;
+				$source = self::native_term( $a['source_id'], $t->name );
+				$remaining = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->term_relationships} WHERE term_taxonomy_id=%d", $source->term_taxonomy_id ) );
+				if ( '' !== $wpdb->last_error || null === $remaining || 0 !== (int) $remaining ) {
+					$uncertain = true;
+				}
+			}
+			return array( 'results' => $results, 'total' => count( $checked ), 'attempted' => count( $results ), 'needs_review' => $uncertain, 'atomic' => false, 'source_retained' => $merge ? true : null, 'remaining_source_relationships' => $merge && null !== $remaining ? (int) $remaining : null );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_preview_native_term_merge' === $n ) {
+			$t = self::native_taxonomy( $a['taxonomy'] ?? null, true );
+			return self::term_merge_plan( $t, $a );
+		}
+		if ( 'wp_request_native_term_merge' === $n || 'wp_request_native_term_batch' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'wp_request_native_term_merge' === $n ? 'native_term_merge' : 'native_term_batch', $a );
+		}
 		if ( 'wp_request_native_term_structure' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'native_term_structure', $a );
 		}
