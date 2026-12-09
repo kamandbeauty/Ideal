@@ -62,6 +62,16 @@ try{
         sec_assert($denied&&$http_calls===0,'Allowlisted private hostname denied before any HTTP request');
     }finally{remove_filter('pre_http_request',$watch,1);}
     sec_assert(wp_http_validate_url('https://127.0.0.1/mcp-fixture.png')===false,'Native WordPress safe HTTP rejects loopback');
+    $address_check=new ReflectionMethod('WP_MCP_File_Transfer','public_address');$address_check->setAccessible(true);
+    foreach(array('127.0.0.1','10.1.2.3','169.254.169.254','100.64.0.1','192.0.2.1','198.18.0.1','224.0.0.1','::1','::ffff:127.0.0.1','fc00::1','fe80::1','2001:db8::1') as $ip)sec_assert(!$address_check->invoke(null,$ip),'Nonpublic address rejected: '.$ip);
+    if(function_exists('curl_init')){
+        $opts=new ReflectionMethod('WP_MCP_File_Transfer','pinned_options');$opts->setAccessible(true);
+        $config=$opts->invoke(null,'https://image-fixture.example/image.png','93.184.216.34');
+        sec_assert($config[CURLOPT_RESOLVE]===array('image-fixture.example:443:93.184.216.34')&&$config[CURLOPT_IPRESOLVE]===CURL_IPRESOLVE_V4,'Verified address pinned to actual transport');
+        sec_assert($config[CURLOPT_PROXY]===''&&$config[CURLOPT_NOPROXY]==='*'&&$config[CURLOPT_FOLLOWLOCATION]===false&&$config[CURLOPT_SSL_VERIFYPEER]===true&&$config[CURLOPT_SSL_VERIFYHOST]===2,'Pinned transport disables proxy and redirects, keeps TLS verification');
+        $blocked=false;try{$opts->invoke(null,'https://image-fixture.example/image.png','127.0.0.1');}catch(Exception $e){$blocked=true;}
+        sec_assert($blocked,'Rebound private address denied at transport boundary');
+    }
 }finally{
     wp_set_current_user($admin->ID);
     if($id)wp_delete_post($id,true);

@@ -15,11 +15,11 @@ final class WP_MCP_File_Transfer {
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
     public static function metadata($name){return $name==='wp_import_chatgpt_image'?array('openai/fileParams'=>array('file')):array();}
     public static function validate_url($url,$chatgpt){
-        if(!is_string($url)||strlen($url)>8192||preg_match('/[\x00-\x20\x7f]/',$url))throw new Exception('Invalid download URL.');
+        if(!is_string($url)||strlen($url)>8192||(strpos($url,chr(92))!==false||preg_match('/[\x00-\x20\x7f]/',$url)))throw new Exception('Invalid download URL.');
         $p=wp_parse_url($url);
         if(!is_array($p)||($p['scheme']??'')!=='https'||empty($p['host'])||isset($p['user'])||isset($p['pass'])||isset($p['fragment'])||(isset($p['port'])&&(int)$p['port']!==443))throw new Exception('Only public HTTPS download URLs are accepted.');
         $host=strtolower($p['host']);
-        if(!preg_match('/^[a-z0-9][a-z0-9.-]*[a-z0-9]$/D',$host)||filter_var($host,FILTER_VALIDATE_IP))throw new Exception('Invalid download hostname.');
+        if(strlen($host)>253||!preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D',$host)||filter_var($host,FILTER_VALIDATE_IP))throw new Exception('Invalid download hostname.');
         if($chatgpt){
             // OpenAI-controlled file-serving domain only. Never fetch an
             // arbitrary URL supplied through a file-shaped tool argument.
@@ -31,7 +31,7 @@ final class WP_MCP_File_Transfer {
         return $url;
     }
     // Extra defense for explicitly owner-allowed external image hosts.
-    // DNS may change after this preflight; network egress controls remain necessary.
+    // Pin the verified address on the actual direct TLS connection.
     private static function public_address($ip){
         if(!is_string($ip)||!filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_NO_PRIV_RANGE|FILTER_FLAG_NO_RES_RANGE))return false;
         if(filter_var($ip,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4)){
@@ -50,6 +50,54 @@ final class WP_MCP_File_Transfer {
         $v6=@dns_get_record($host,DNS_AAAA);
         if($v6===false)throw new Exception('Image hostname DNS verification failed.');
         foreach($v6 as $record)if(isset($record['ipv6'])&&!self::public_address($record['ipv6']))throw new Exception('Private or reserved image destination denied.');
+        return $v4[0];
+    }
+    private static function pinned_options($url,$address){
+        // Recheck even the internal resolver result. No user-supplied IP option.
+        if(!self::public_address($address)||!filter_var($address,FILTER_VALIDATE_IP,FILTER_FLAG_IPV4))throw new Exception('Private or reserved image destination denied.');
+        $host=strtolower(wp_parse_url($url,PHP_URL_HOST));
+        return array(
+            CURLOPT_URL=>$url,
+            CURLOPT_RESOLVE=>array($host.':443:'.$address),
+            CURLOPT_IPRESOLVE=>CURL_IPRESOLVE_V4,
+            CURLOPT_PROTOCOLS=>CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS=>CURLPROTO_HTTPS,
+            CURLOPT_FOLLOWLOCATION=>false,
+            CURLOPT_MAXREDIRS=>0,
+            CURLOPT_PROXY=>'',
+            CURLOPT_NOPROXY=>'*',
+            CURLOPT_FRESH_CONNECT=>true,
+            CURLOPT_FORBID_REUSE=>true,
+            CURLOPT_CONNECTTIMEOUT=>5,
+            CURLOPT_TIMEOUT=>15,
+            CURLOPT_SSL_VERIFYPEER=>true,
+            CURLOPT_SSL_VERIFYHOST=>2,
+            CURLOPT_CAINFO=>ABSPATH.WPINC.'/certificates/ca-bundle.crt',
+            CURLOPT_HTTPHEADER=>array('Accept: image/jpeg,image/png,image/webp'),
+            CURLOPT_HTTPGET=>true,
+            CURLOPT_NOSIGNAL=>true,
+            CURLOPT_VERBOSE=>false
+        );
+    }
+    private static function pinned_download($url,$address){
+        // This transport deliberately cannot fall back to streams or a proxy
+        // which might resolve the hostname a second time. Respect host policy.
+        if(!function_exists('curl_init')||!defined('CURLOPT_RESOLVE'))throw new Exception('Pinned HTTPS transport unavailable; use multipart upload instead.');
+        if((defined('WP_HTTP_BLOCK_EXTERNAL')&&WP_HTTP_BLOCK_EXTERNAL)||(defined('WP_PROXY_HOST')&&WP_PROXY_HOST))throw new Exception('Direct image transport blocked by site network policy.');
+        $http=new WP_Http();
+        if($http->block_request($url))throw new Exception('Direct image transport blocked by site network policy.');
+        $options=self::pinned_options($url,$address);$bytes='';$headers=0;
+        $options[CURLOPT_HEADERFUNCTION]=function($ch,$line)use(&$headers){$headers+=strlen($line);return $headers>65536?0:strlen($line);};
+        $options[CURLOPT_WRITEFUNCTION]=function($ch,$chunk)use(&$bytes){if(strlen($bytes)+strlen($chunk)>5*1024*1024)return 0;$bytes.=$chunk;return strlen($chunk);};
+        $ch=curl_init();
+        if(!$ch)throw new Exception('Pinned HTTPS transport unavailable; use multipart upload instead.');
+        try{
+            if(!curl_setopt_array($ch,$options))throw new Exception('Pinned HTTPS transport unavailable; use multipart upload instead.');
+            $ok=curl_exec($ch);
+            $peer=curl_getinfo($ch,CURLINFO_PRIMARY_IP);$port=curl_getinfo($ch,CURLINFO_PRIMARY_PORT);
+            if($ok===false||curl_getinfo($ch,CURLINFO_HTTP_CODE)!==200||!is_string($peer)||inet_pton($peer)!==inet_pton($address)||(int)$port!==443)throw new Exception('File could not be downloaded; request a fresh file reference.');
+            return $bytes;
+        }finally{curl_close($ch);}
     }
     public static function dispatch($n,$a){
         if(!current_user_can('upload_files'))throw new Exception('Upload permission required.');
@@ -61,12 +109,15 @@ final class WP_MCP_File_Transfer {
             $url=$file['download_url']??'';
         }else{$url=$a['url'];$file=array();}
         $url=self::validate_url($url,$chatgpt);
-        if(!$chatgpt)self::external_dns($url);
+        $address=$chatgpt?null:self::external_dns($url);
         $alt=trim(sanitize_text_field($a['alt']??''));if($alt==='')throw new Exception('Meaningful ALT required.');
         // URL may contain a temporary signed credential. Never persist or echo it.
-        $r=wp_safe_remote_get($url,array('timeout'=>15,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>5*1024*1024+1,'headers'=>array('Accept'=>'image/jpeg,image/png,image/webp')));
-        if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==200)throw new Exception('File could not be downloaded; request a fresh file reference.');
-        $bytes=wp_remote_retrieve_body($r);
+        if($chatgpt){
+            // Preserve the host-controlled ChatGPT file-reference integration.
+            $r=wp_safe_remote_get($url,array('timeout'=>15,'redirection'=>0,'sslverify'=>true,'limit_response_size'=>5*1024*1024+1,'headers'=>array('Accept'=>'image/jpeg,image/png,image/webp')));
+            if(is_wp_error($r)||wp_remote_retrieve_response_code($r)!==200)throw new Exception('File could not be downloaded; request a fresh file reference.');
+            $bytes=wp_remote_retrieve_body($r);
+        }else $bytes=self::pinned_download($url,$address);
         if(!is_string($bytes)||strlen($bytes)<1||strlen($bytes)>5*1024*1024)throw new Exception('Invalid image size; maximum 5 MiB.');
         $image=@getimagesizefromstring($bytes);
         $ext=array('image/jpeg'=>'jpg','image/png'=>'png','image/webp'=>'webp');
