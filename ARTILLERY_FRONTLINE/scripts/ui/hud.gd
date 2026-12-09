@@ -274,12 +274,14 @@ func _build() -> void:
 
 	# The firing hand.
 	fire_button = HudWidgets.RoundButton.new("fire", 92.0)
-	fire_button.tint = UITheme.RED
+	fire_button.tint = UITheme.AMBER
 	reload_button = HudWidgets.RoundButton.new("reload", 50.0)
+	reload_button.tint = UITheme.CYAN
 	pause_button = HudWidgets.RoundButton.new("pause", 34.0)
 	pause_button.tint = UITheme.TEXT
 	grenade_button = HudWidgets.RoundButton.new("grenade", 54.0)
 	zoom_button = HudWidgets.RoundButton.new("zoom", 46.0)
+	zoom_button.tint = UITheme.CYAN
 	for button: Control in [fire_button, reload_button, pause_button, grenade_button, zoom_button]:
 		root.add_child(button)
 	zoom_slider = HudWidgets.ZoomSlider.new()

@@ -22,7 +22,7 @@ const CONFIRM_TIME: float = 3.0
 ## Width of the title poster and of the armory column.
 const TITLE_WIDTH: float = 640.0
 const ARMORY_WIDTH: float = 660.0
-const CYAN := Color(0.19, 0.78, 0.84)
+const CYAN := UITheme.CYAN
 const SETTINGS_GREEN := Color(0.55, 0.92, 0.18)
 static var photo_edge_shader: Shader
 
@@ -217,6 +217,9 @@ func _show(name: String, fade_in: bool = true) -> void:
 		"loading":
 			dim.color = Color(0.02, 0.02, 0.025, 1.0)
 			_build_loading()
+	var frame := UITheme.ConsoleFrame.new()
+	frame.tone = UITheme.RED if name == "result" and not result_victory else (UITheme.AMBER if name == "result" else CYAN)
+	_zone(frame, Rect2(0.0, 0.0, 1.0, 1.0), "TacticalConsoleFrame")
 	if fade != null and fade.is_valid():
 		fade.kill()
 	if not fade_in:
@@ -402,7 +405,7 @@ func _zone(node: Control, rect: Rect2, element_name: String = "") -> void:
 
 func _plate() -> PanelContainer:
 	var panel := PanelContainer.new()
-	panel.add_theme_stylebox_override("panel", UITheme.box(Color(0.025, 0.022, 0.019, 0.91), Color(0.68, 0.49, 0.27, 0.9), 2, 2, 14))
+	panel.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, UITheme.LINE, 5, 2, 14))
 	return panel
 
 
@@ -413,7 +416,7 @@ func _column() -> VBoxContainer:
 
 
 func _build_main() -> void:
-	_background("res://assets/textures/branding/tehran_main.jpg")
+	_background("res://assets/textures/branding/tehran_main.jpg", Color(0.82, 0.92, 1.0))
 	# Option A landscape composition: cinematic battlefield remains open on the
 	# left while the command controls sit on a framed steel panel at the right.
 	var action_panel := _plate()
@@ -586,6 +589,8 @@ func _build_arsenal() -> void:
 	_zone(weapon_spotlight, Rect2(0.015, 0.13, 0.57, 0.79), "WeaponSpotlight")
 	_zone(UITheme.outline(_heading(Loc.t("armory"), 40, UITheme.TEXT), 4), Rect2(0.25, 0.01, 0.50, 0.07), "ArsenalTitle")
 	_zone(UITheme.button(Loc.t("back"), show_campaign, "plain", "ui_back"), Rect2(0.84, 0.01, 0.14, 0.11), "ArsenalBack")
+	var showcase := UITheme.ConsoleFrame.new()
+	_zone(showcase, Rect2(0.015, 0.13, 0.57, 0.79), "ArmoryShowcaseFrame")
 	var gallery := _column()
 	gallery.add_child(UITheme.outline(_heading(Loc.t("weapon_preview"), 20, UITheme.TEXT), 3))
 	_zone(gallery, Rect2(0.02, 0.13, 0.54, 0.78), "ArsenalGallery")
@@ -707,7 +712,7 @@ func _show_weapon_photo(id: String) -> void:
 	if arsenal_backdrop != null:
 		# Subtle per-weapon grade: keeps the bunker image visible while matching
 		# the selected weapon's metal, heat and lighting.
-		arsenal_backdrop.modulate = Color(0.76 + accent.r * 0.18, 0.72 + accent.g * 0.16, 0.68 + accent.b * 0.16, 1.0)
+		arsenal_backdrop.modulate = Color(0.65 + accent.r * 0.18, 0.80 + accent.g * 0.10, 0.90 + accent.b * 0.08, 1.0)
 	if weapon_spotlight != null:
 		var glow := Gradient.new()
 		glow.set_color(0, Color(accent.r, accent.g, accent.b, 0.42))
@@ -724,7 +729,7 @@ func _show_weapon_photo(id: String) -> void:
 	if gun_preview_name != null:
 		gun_preview_name.add_theme_color_override("font_color", accent.lightened(0.12))
 	if gun_stats != null:
-		gun_stats.add_theme_color_override("font_color", Color(0.92, 0.88, 0.78))
+		gun_stats.add_theme_color_override("font_color", UITheme.CYAN.lightened(0.32))
 	if gun_choices != null:
 		for index: int in gun_choices.buttons.size():
 			UITheme.paint_button(gun_choices.buttons[index], "accent" if Profile.GUNS[index] == id else "plain")
@@ -750,7 +755,7 @@ func _add_weapon_thumbnails(choices: MenuWidgets.Choices, ids: Array, image_heig
 
 ## Equipment workshop: all five mounted guns plus the equipped RPG and grenade.
 func _build_equipment() -> void:
-	_background("res://assets/textures/branding/design_workshop.png")
+	_background("res://assets/textures/branding/design_workshop.png", Color(0.72, 0.87, 0.98))
 	_zone(UITheme.button(Loc.t("back"), func() -> void:
 		if equipment_return == "arsenal":
 			show_arsenal()
@@ -801,13 +806,15 @@ func _build_equipment() -> void:
 
 
 func _build_upgrade() -> void:
-	_background("res://assets/textures/branding/armory_studio.jpg")
+	_background("res://assets/textures/branding/armory_studio.jpg", Color(0.76, 0.88, 1.0))
 	_zone(UITheme.button(Loc.t("back"), func() -> void: _show("equipment"), "plain", "ui_back"), Rect2(0.01, 0.01, 0.16, 0.11), "UpgradeBack")
 	upgrade_photo = TextureRect.new()
 	upgrade_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	upgrade_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	upgrade_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone(upgrade_photo, Rect2(0.02, 0.16, 0.62, 0.72), "UpgradePhoto")
+	var showcase := UITheme.ConsoleFrame.new()
+	_zone(showcase, Rect2(0.02, 0.16, 0.62, 0.72), "UpgradeShowcaseFrame")
+	_zone(upgrade_photo, Rect2(0.04, 0.19, 0.58, 0.66), "UpgradePhoto")
 	var card := _plate()
 	_zone(card, Rect2(0.67, 0.06, 0.31, 0.86), "UpgradeDetails")
 	var plan := _column()
@@ -890,7 +897,7 @@ func _build_loading() -> void:
 	loading_bar.max_value = 100.0
 	loading_bar.value = loading_progress * 100.0
 	loading_bar.show_percentage = false
-	loading_bar.add_theme_stylebox_override("background", UITheme.box(Color(0.08, 0.07, 0.06, 0.95), UITheme.AMBER, 2, 1, 0))
+	loading_bar.add_theme_stylebox_override("background", UITheme.box(UITheme.INK, UITheme.LINE, 2, 1, 0))
 	loading_bar.add_theme_stylebox_override("fill", UITheme.box(UITheme.AMBER, UITheme.AMBER, 2, 0, 0))
 	column.add_child(loading_bar)
 	loading_status = UITheme.outline(_heading(Loc.t(loading_message), 28, UITheme.TEXT), 3)
@@ -944,7 +951,7 @@ func _build_pause() -> void:
 
 # -- Result ----------------------------------------------------------------------------
 func _build_result() -> void:
-	_background("res://assets/textures/branding/design_battlefield.png", Color(0.78, 0.78, 0.78))
+	_background("res://assets/textures/branding/design_battlefield.png", Color(0.79, 0.88, 0.92) if result_victory else Color(0.88, 0.48, 0.46))
 	var color: Color = UITheme.AMBER if result_victory else UITheme.RED
 	var title: String = Loc.t("victory_title" if result_victory else "defeat_title")
 	var story: String = Loc.t("victory_text" if result_victory else "defeat_text")
@@ -1017,7 +1024,7 @@ func _stat_column(rows: Array) -> VBoxContainer:
 
 # -- Settings --------------------------------------------------------------------------
 func _build_settings() -> void:
-	_background("res://assets/textures/branding/design_bunker.png")
+	_background("res://assets/textures/branding/design_bunker.png", Color(0.62, 0.78, 0.91))
 	_zone(UITheme.outline(_heading(Loc.t("title"), 46, UITheme.TEXT), 4), Rect2(0.26, 0.01, 0.48, 0.08), "SettingsTitle")
 	_zone(UITheme.outline(_heading(Loc.t("settings"), 36, UITheme.TEXT), 4), Rect2(0.30, 0.09, 0.40, 0.07), "SettingsHeading")
 	var panel := _plate()
@@ -1085,7 +1092,7 @@ func _readout(key: String, value: float) -> String:
 func _slider_row(key: String, low: float, high: float, step: float) -> MenuWidgets.Row:
 	var row: MenuWidgets.Row = _row(key)
 	var slider := MenuWidgets.SlideBar.new(low, high, step, Profile.setting(key))
-	slider.accent = UITheme.AMBER
+	slider.accent = UITheme.CYAN
 	slider.custom_minimum_size = Vector2(140.0, 72.0)
 	var readout: Label = UITheme.label(_readout(key, slider.value), 22, UITheme.AMBER, true)
 	readout.custom_minimum_size = Vector2(55.0, 0.0)
@@ -1107,7 +1114,7 @@ func _slider_row(key: String, low: float, high: float, step: float) -> MenuWidge
 func _check_row(key: String) -> MenuWidgets.Row:
 	var row: MenuWidgets.Row = _row(key)
 	var toggle := MenuWidgets.Switch.new(bool(Profile.setting(key)))
-	toggle.accent = UITheme.AMBER
+	toggle.accent = UITheme.CYAN
 	toggle.toggled.connect(func(pressed: bool) -> void: Profile.set_setting(key, pressed))
 	row.toggle = toggle
 	row.add_child(toggle)

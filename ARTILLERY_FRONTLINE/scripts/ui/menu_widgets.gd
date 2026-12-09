@@ -50,7 +50,7 @@ class Switch:
 		var rtl: bool = is_layout_rtl()
 		var origin := Vector2(0.0 if rtl else size.x - TRACK.x, (size.y - TRACK.y) * 0.5)
 		var radius: float = TRACK.y * 0.5
-		var track: Color = Color(0.16, 0.165, 0.17, 0.95).lerp(accent.darkened(0.25), knob)
+		var track: Color = Color(0.065, 0.12, 0.16, 0.95).lerp(accent.darkened(0.25), knob)
 		draw_circle(origin + Vector2(radius, radius), radius, track, true, -1.0, true)
 		draw_circle(origin + Vector2(TRACK.x - radius, radius), radius, track, true, -1.0, true)
 		draw_rect(Rect2(origin + Vector2(radius, 0.0), Vector2(TRACK.x - radius * 2.0, TRACK.y)), track)
@@ -211,14 +211,14 @@ class Choices:
 		for place: int in buttons.size():
 			var button: Button = buttons[place]
 			var lit: bool = place == index
-			var back: Color = Color(0.22, 0.15, 0.07, 0.98) if lit else Color(0.075, 0.08, 0.082, 0.97)
-			var rim: Color = accent.lightened(0.15) if lit else Color(0.49, 0.43, 0.34, 0.85)
+			var back: Color = Color(0.31, 0.16, 0.035, 0.98) if lit else Color(0.045, 0.10, 0.14, 0.97)
+			var rim: Color = accent.lightened(0.15) if lit else Color(UITheme.CYAN, 0.52)
 			var ink: Color = accent.lightened(0.5) if lit else UITheme.TEXT
 			if locked.has(place):
 				back = Color(0.085, 0.088, 0.092, 0.8)
 				rim = Color(0.34, 0.33, 0.3, 0.5)
 				ink = Color(UITheme.MUTED, 0.55)
-			UITheme.trim_button(button, Color(accent, 0.9 if lit else 0.45))
+			UITheme.trim_button(button, Color(accent if lit else UITheme.CYAN, 0.9 if lit else 0.45))
 			for key: String in ["normal", "hover", "pressed", "disabled"]:
 				var state_back: Color = back
 				var state_rim: Color = rim
@@ -384,19 +384,20 @@ class TacticalRoute:
 
 	func _draw() -> void:
 		var area := Rect2(Vector2(0.012, 0.145) * size, Vector2(0.705, 0.82) * size)
-		draw_rect(area, Color(0.025, 0.055, 0.055, 0.77))
+		draw_rect(area, Color(0.015, 0.045, 0.075, 0.52))
 		for column: int in 15:
 			var x: float = area.position.x + area.size.x * float(column) / 14.0
-			draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), Color(0.36, 0.69, 0.59, 0.10), 1.0)
+			draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), Color(UITheme.CYAN, 0.10), 1.0)
 		for row: int in 11:
 			var y: float = area.position.y + area.size.y * float(row) / 10.0
-			draw_line(Vector2(area.position.x, y), Vector2(area.end.x, y), Color(0.36, 0.69, 0.59, 0.10), 1.0)
-		draw_rect(area, Color(0.36, 0.69, 0.59, 0.55), false, 2.0)
+			draw_line(Vector2(area.position.x, y), Vector2(area.end.x, y), Color(UITheme.CYAN, 0.10), 1.0)
+		draw_rect(area, Color(UITheme.CYAN, 0.55), false, 2.0)
 		for index: int in range(1, Campaign.count()):
 			var start: Vector2 = point(index - 1) * size
 			var finish: Vector2 = point(index) * size
-			var color: Color = UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else Color(0.47, 0.66, 0.65, 0.55))
+			var color: Color = UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else Color(UITheme.CYAN, 0.62))
 			draw_line(start, finish, Color(0.01, 0.02, 0.02, 0.92), 9.0, true)
+			draw_line(start, finish, Color(color, 0.17), 8.0, true)
 			draw_line(start, finish, color, 3.0, true)
 		var objective: Vector2 = point(mini(cleared, Campaign.count() - 1)) * size
 		draw_arc(objective, 47.0, 0.0, TAU, 48, UITheme.AMBER, 2.0, true)

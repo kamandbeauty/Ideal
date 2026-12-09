@@ -18,6 +18,7 @@ static func draw_plate(canvas: CanvasItem, area: Rect2, fill: Color, edge: Color
 	var points: PackedVector2Array = plate_points(area, cut)
 	canvas.draw_colored_polygon(points, fill)
 	points.append(points[0])
+	canvas.draw_polyline(points, Color(edge, edge.a * 0.22), width + 3.0, true)
 	canvas.draw_polyline(points, edge, width, true)
 
 
@@ -186,7 +187,7 @@ class Plate:
 	## which may flash on its own.
 	var fill: Color = UITheme.HUD_PLATE
 	var edge: Color = UITheme.LINE
-	var accent: Color = UITheme.AMBER
+	var accent: Color = UITheme.CYAN
 	var cut: float = 12.0
 	## Each entry: [kind, centre, size].
 	var icons: Array = []
@@ -286,7 +287,7 @@ class Meter:
 		for step: int in range(1, ticks):
 			var x: float = size.x * float(step) / float(ticks)
 			draw_line(Vector2(x, 0.0), Vector2(x, size.y), Color(0.0, 0.0, 0.0, 0.45), 1.5)
-		draw_rect(area, Color(0.92, 0.88, 0.78, 0.7), false, 1.5)
+		draw_rect(area, Color(UITheme.CYAN, 0.65), false, 1.5)
 
 
 class RoundButton:
@@ -542,7 +543,7 @@ class WeaponSlot:
 			queue_redraw()
 
 	func _draw() -> void:
-		var edge: Color = UITheme.AMBER if active else Color(0.9, 0.86, 0.76, 0.42)
+		var edge: Color = UITheme.AMBER if active else Color(UITheme.CYAN, 0.48)
 		var fill: Color = UITheme.HUD_PLATE
 		if active:
 			fill = Color(UITheme.AMBER.r * 0.26, UITheme.AMBER.g * 0.22, UITheme.AMBER.b * 0.12, 0.74)
