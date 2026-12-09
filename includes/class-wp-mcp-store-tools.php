@@ -174,9 +174,12 @@ final class WP_MCP_Store_Tools {
             $p->save(); return self::product_summary($p);
         }
         if ($name === 'wc_update_product_details') {
-            $p = wc_get_product($a['id']);
-            if (!$p || !in_array($p->get_type(),array('simple','variable'),true)) throw new Exception('Simple or variable parent product required.');
-            self::require_cap('edit_post',$p->get_id()); self::product_fields($p,$a); $p->save(); return self::product_summary($p);
+            self::require_cap('edit_post',$a['id']);
+            return WP_MCP_Lock::product($a['id'],function()use($a){
+                $p = wc_get_product($a['id']);
+                if (!$p || !in_array($p->get_type(),array('simple','variable'),true)) throw new Exception('Simple or variable parent product required.');
+                self::require_cap('edit_post',$p->get_id()); self::product_fields($p,$a); $p->save(); return self::product_summary($p);
+            });
         }
         throw new Exception('Unknown tool.');
     }

@@ -20,13 +20,8 @@ final class WP_MCP_Batch {
     public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
     private static function key($id){return 'wp_mcp_job_'.$id;}
     private static function get($id){return WP_MCP_Lock::fresh_option(self::key($id));}
-    private static function save($j){
-        $key=self::key($j['id']);
-        if(!update_option($key,$j,false)){
-            global $wpdb;
-            $stored=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
-            if(!is_string($stored)||$stored!==maybe_serialize($j))throw new Exception('Could not persist job state; execution stopped.');
-        }
+    private static function save($j,&$stored){
+        WP_MCP_Lock::transition(self::key($j['id']),$stored,$j);$stored=$j;
     }
     private static function check($j){if(!is_array($j)||$j['uid']!==get_current_user_id())throw new Exception('Job not found.');}
     private static function lock($id){return WP_MCP_Lock::acquire(self::key($id).'_lock');}
@@ -37,7 +32,7 @@ final class WP_MCP_Batch {
             $j=self::get($a['job_id']);self::check($j);
             if($n==='wp_get_batch')return self::summary($j);
             if(!self::lock($j['id']))throw new Exception('Job busy; retry after current item.');
-            try{$j=self::get($a['job_id']);self::check($j);if(in_array($j['state'],array('queued','running'),true)){$j['state']='cancelled';self::save($j);wp_clear_scheduled_hook('wp_mcp_batch_tick',array($j['id']));}return self::summary($j);}
+            try{$j=self::get($a['job_id']);self::check($j);$stored=$j;if(in_array($j['state'],array('queued','running'),true)){$j['state']=isset($j['inflight'])?'needs_review':'cancelled';self::save($j,$stored);wp_clear_scheduled_hook('wp_mcp_batch_tick',array($j['id']));}return self::summary($j);}
             finally{self::unlock($a['job_id']);}
         }
         if($n==='wp_queue_article_schedule'){if(!current_user_can('publish_posts'))throw new Exception('Permission denied.');}
@@ -49,8 +44,8 @@ final class WP_MCP_Batch {
         if(!$authority||!WP_MCP_OAuth::job_active($authority,get_current_user_id(),$n))throw new Exception('Queued writes require an active OAuth write grant; use synchronous tools with Application Passwords.');
         $id=bin2hex(random_bytes(16));$j=array('authority'=>$authority,'id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
         if(!add_option(self::key($id),$j,'',false))throw new Exception('Could not persist job.');
-        $ok=self::schedule($id);
-        if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j);throw new Exception('Unable to schedule job.');}
+        $stored=$j;$ok=self::schedule($id);
+        if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j,$stored);throw new Exception('Unable to schedule job.');}
         return self::summary($j);
     }
     public static function cleanup(){
@@ -70,10 +65,13 @@ final class WP_MCP_Batch {
         $results=$j['results'];
         foreach($results as &$r)if(is_array($r)&&isset($r['error']))$r['error']=WP_MCP_Public_Error::text($r['error']);
         unset($r);
-        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
+        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'uncertain_item'=>isset($j['inflight'])?$j['inflight']:null,'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
     }
     private static function process($kind,$a){
         if($kind==='wp_queue_article_schedule')return WP_MCP_Editorial::dispatch('wp_schedule_post',$a);
+        return WP_MCP_Lock::product($a['id'],function()use($kind,$a){return self::process_product($kind,$a);});
+    }
+    private static function process_product($kind,$a){
         if(!function_exists('wc_get_product')||!current_user_can('edit_products')||!current_user_can('edit_post',$a['id']))throw new Exception('Permission or WooCommerce unavailable.');
         $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variation'),true))throw new Exception('Unsupported product.');
         if($p->get_parent_id()&&!current_user_can('edit_post',$p->get_parent_id()))throw new Exception('Parent permission denied.');
@@ -97,24 +95,31 @@ final class WP_MCP_Batch {
         $prior=get_current_user_id();
         try{
             $j=self::get($id);if(!is_array($j)||!in_array($j['state'],array('queued','running'),true))return;
-            if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j);return;}
-            if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
-            if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j);return;}
-            if(isset($j['inflight'])){$j['state']='needs_review';self::save($j);return;}
-            wp_set_current_user($j['uid']);$j['state']='running';self::save($j);
+            $stored=$j;
+            // An uncertain effect takes precedence over expiry, revocation and stop.
+            if(isset($j['inflight'])){$j['state']='needs_review';self::save($j,$stored);return;}
+            if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j,$stored);return;}
+            if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j,$stored);return;}
+            if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j,$stored);return;}
+            wp_set_current_user($j['uid']);$j['state']='running';self::save($j,$stored);
             $end=min(count($j['items']),$j['next']+3);
             while($j['next']<$end){
-                if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j);return;}
-                if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j);return;}
+                if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j,$stored);return;}
+                if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j,$stored);return;}
                 $a=$j['items'][$j['next']];
-                $j['inflight']=$j['next'];self::save($j);
+                $j['inflight']=$j['next'];self::save($j,$stored);
                 try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
-                catch(Throwable $e){$j['results'][]=array('id'=>$a['id'],'ok'=>false,'error'=>WP_MCP_Public_Error::message($e));}
-                $j['next']++;unset($j['inflight']);self::save($j);
+                catch(Throwable $e){
+                    // Provider failures can occur after a mutation. Keep the durable
+                    // inflight marker and stop instead of reporting a definitive failure.
+                    $j['results'][]=array('id'=>$a['id'],'ok'=>false,'uncertain'=>true,'error'=>WP_MCP_Public_Error::message($e));
+                    $j['state']='needs_review';self::save($j,$stored);return;
+                }
+                $j['next']++;unset($j['inflight']);self::save($j,$stored);
             }
             if($j['next']>=count($j['items']))$j['state']='completed';
             else{$ok=self::schedule($id);if(is_wp_error($ok)||!$ok)$j['state']='failed';}
-            self::save($j);
+            self::save($j,$stored);
         }finally{wp_set_current_user($prior);self::unlock($id);}
     }
 }

@@ -168,3 +168,18 @@ $subscriber=get_user_by('login','mcp-test-subscriber');wp_set_current_user($subs
 try{commerce_tool('wc_list_payment_gateways');}catch(Exception $e){$blocked=true;}
 wc_mcp_assert($blocked,'Unauthorized commerce access blocked');
 echo "WooCommerce catalog and administration integration complete.\n";
+
+$mutex_parent=new WC_Product_Variable();$mutex_parent->set_name('MCP mutex parent fixture');$mutex_parent->set_status('draft');$mutex_id=$mutex_parent->save();
+$mutex_child=new WC_Product_Variation();$mutex_child->set_parent_id($mutex_id);$mutex_child->set_regular_price('10');$mutex_child_id=$mutex_child->save();
+try{
+    $key='wp_mcp_catalog_lock_'.$mutex_id;
+    if(!WP_MCP_Lock::acquire($key))throw new RuntimeException('Cannot acquire family lock fixture');
+    try{
+        $blocked=false;try{WP_MCP_Lock::product($mutex_child_id,function(){throw new RuntimeException('Callback unexpectedly executed');});}catch(Exception $e){$blocked=$e->getMessage()==='Another MCP catalog edit is active.';}
+        if(!$blocked)throw new RuntimeException('Variation did not share parent mutex');
+        $blocked=false;try{WP_MCP_Store_Tools::dispatch('wc_update_product_details',array('id'=>$mutex_id,'name'=>'must not change'));}catch(Exception $e){$blocked=$e->getMessage()==='Another MCP catalog edit is active.';}
+        if(!$blocked)throw new RuntimeException('Direct product write bypassed family mutex');
+    }finally{WP_MCP_Lock::release($key);}
+    if(WP_MCP_Lock::product($mutex_child_id,function(){return true;})!==true)throw new RuntimeException('Variation mutex did not release');
+    echo "OK: parent, variation and direct product tools share one mutex\n";
+}finally{wp_delete_post($mutex_child_id,true);wp_delete_post($mutex_id,true);}

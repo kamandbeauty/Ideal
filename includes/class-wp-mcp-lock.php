@@ -27,6 +27,26 @@ final class WP_MCP_Lock {
         if($changed!==1)throw new Exception('Operation state changed; inspect before retrying.');
         if(self::fresh_option($key)!==$after)throw new Exception('Operation state could not be verified.');
     }
+    /** Shared parent-product mutex across MCP catalog, pricing, stock and cost writers. */
+    private static function product_family($id){
+        global $wpdb;
+        $row=$wpdb->get_row($wpdb->prepare("SELECT ID,post_parent,post_type FROM {$wpdb->posts} WHERE ID=%d",$id),ARRAY_A);
+        if(!is_array($row)||!in_array($row['post_type'],array('product','product_variation'),true))throw new Exception('Product unavailable.');
+        $parent=$row['post_type']==='product_variation'?(int)$row['post_parent']:(int)$row['ID'];
+        if($parent<1)throw new Exception('Product unavailable.');
+        return $parent;
+    }
+    public static function product($id,$callback){
+        $id=(int)$id;$parent=self::product_family($id);
+        $key='wp_mcp_catalog_lock_'.$parent;
+        if(!self::acquire($key))throw new Exception('Another MCP catalog edit is active.');
+        try{
+            if(self::product_family($id)!==$parent)throw new Exception('Product changed; read again.');
+            clean_post_cache($parent);
+            if($id!==$parent)clean_post_cache($id);
+            return $callback();
+        }finally{self::release($key);}
+    }
     public static function acquire($key){
         global $wpdb;
         if(!is_string($key)||strlen($key)>191||!preg_match('/^wp_mcp_[a-zA-Z0-9_]+$/D',$key)||isset(self::$owners[$key]))return false;

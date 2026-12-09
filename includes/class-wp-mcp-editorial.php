@@ -102,7 +102,9 @@ final class WP_MCP_Editorial {
             return array('id'=>$id,'status'=>get_post_status($id),'edit_url'=>get_edit_post_link($id,'raw'),'preview_url'=>get_preview_post_link($id),'palette'=>$a['palette']??self::DEFAULT_PALETTE,'featured_image_id'=>(int)get_post_thumbnail_id($id),'format'=>'scoped_html');
         }
         if($name==='wp_schedule_post'){
-            $p=self::post($a['id']);if($p->post_type!=='post'||!in_array($p->post_status,array('draft','pending'),true))throw new Exception('Only draft/pending articles can be scheduled.');
+            self::cap('edit_post',$a['id']);$lock='wp_mcp_builder_lock_'.(int)$a['id'];if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+            try{
+            clean_post_cache((int)$a['id']);$p=self::post($a['id']);if($p->post_type!=='post'||!in_array($p->post_status,array('draft','pending'),true))throw new Exception('Only draft/pending articles can be scheduled.');
             self::cap('publish_posts');
             $dt=DateTimeImmutable::createFromFormat('!Y-m-d\TH:i:s\Z',$a['utc'],new DateTimeZone('UTC'));
             if(!$dt||$dt->format('Y-m-d\TH:i:s\Z')!==$a['utc']||$dt->getTimestamp()<time()+120)throw new Exception('Enter a valid UTC time at least two minutes in the future.');
@@ -110,6 +112,7 @@ final class WP_MCP_Editorial {
             $gmt=$dt->format('Y-m-d H:i:s');$r=wp_update_post(wp_slash(array('ID'=>$p->ID,'post_status'=>'future','post_date_gmt'=>$gmt,'post_date'=>get_date_from_gmt($gmt))),true);
             if(is_wp_error($r))throw new Exception($r->get_error_message());
             $saved=get_post($r);return array('id'=>$r,'status'=>$saved->post_status,'utc'=>$saved->post_date_gmt,'local'=>$saved->post_date,'cron_event'=>wp_next_scheduled('publish_future_post',array($r))?:null,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
+            }finally{WP_MCP_Lock::release($lock);}
         }
         if($name==='wp_article_seo_audit'){
             $p=self::post($a['id']);if(!class_exists('DOMDocument'))throw new Exception('PHP DOM extension required.');

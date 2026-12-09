@@ -343,6 +343,7 @@ final class WP_MCP_Commerce {
         }
         if(in_array($n,array('wc_request_expense_record','wc_request_expense_void'),true))return self::expense_change($n,$a,$write);
         if($n==='wc_request_product_cost'){
+            $fn=function()use($a,$write){
             $p=self::cost_product($a['id']);$old=self::cost_data($p);
             if(!hash_equals($old['sha256'],$a['expected_sha256']))throw new Exception('Product cost or currency changed.');
             $amount=self::money($a['cost']);if((float)$amount<=0)throw new Exception('Positive cost required; zero or unknown cost needs manual review.');
@@ -350,6 +351,8 @@ final class WP_MCP_Commerce {
             $p->set_cogs_value((float)$amount);$p->save();$r=self::cost_data(self::cost_product($p->get_id()));
             if((float)$r['unit_cost']!==(float)$amount)throw new Exception('Cost readback differs.');
             return $r;
+            };
+            return $write?WP_MCP_Lock::product($a['id'],$fn):$fn();
         }
         if($n==='wc_request_shipping_zone'){
             $locations=self::location_plan($a['locations']);$name=trim(sanitize_text_field($a['name']));if($name==='')throw new Exception('Zone name required.');

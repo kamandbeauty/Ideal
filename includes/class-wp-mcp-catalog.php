@@ -94,8 +94,7 @@ final class WP_MCP_Catalog {
         return $existing;
     }
     private static function locked($id,$callback){
-        $key='wp_mcp_catalog_lock_'.$id;if(!add_option($key,time(),'',false))throw new Exception('Another MCP catalog edit is active.');
-        try{return $callback();}finally{delete_option($key);}
+        return WP_MCP_Lock::product($id,$callback);
     }
     private static function variations($p,$rows){
         $active=array();foreach($p->get_attributes() as $a)if($a->get_variation()){
