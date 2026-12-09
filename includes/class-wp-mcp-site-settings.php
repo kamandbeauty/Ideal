@@ -346,7 +346,7 @@ final class WP_MCP_Site_Settings {
 				else unset( $locations[ $a['location'] ] );
 				set_theme_mod( 'nav_menu_locations', $locations );
 				$actual = self::locations();
-				if ((int) ($actual['assigned'][ $a['location'] ] ?? 0) !== (int) $a['menu_id'])throw new Exception( 'Assignment readback differs.' );
+				if ((int) ( $actual['assigned'][ $a['location'] ] ?? 0 ) !== (int) $a['menu_id'])throw new Exception( 'Assignment readback differs.' );
 				return array(
 					'before' => $old,
 					'after'  => $actual
@@ -386,7 +386,7 @@ final class WP_MCP_Site_Settings {
 				if (array_column( $actual['items'], 'id' ) !== array_map( 'intval', array_column( $rows, 'id' ) ))throw new Exception( 'Menu order readback differs.' );
 				foreach ( $rows as $row ) {
 					$v = $new[ $row['id'] ] ?? null;
-					if ( ! $v || $v['parent_id'] !== (int) $row['parent_id'] || (isset( $row['title'] ) && $v['custom_title'] !== sanitize_text_field( $row['title'] )))throw new Exception( 'Menu hierarchy or label readback differs.' );}
+					if ( ! $v || $v['parent_id'] !== (int) $row['parent_id'] || ( isset( $row['title'] ) && $v['custom_title'] !== sanitize_text_field( $row['title'] ) ))throw new Exception( 'Menu hierarchy or label readback differs.' );}
 				return array(
 					'before' => $old,
 					'after'  => $actual
@@ -394,7 +394,7 @@ final class WP_MCP_Site_Settings {
 			}
 			if ( $kind === 'menu_add' ) {
 				if (count( $by ) >= 200)throw new Exception( 'Menu item safety limit reached.' );
-				$parent = (int) ($a['parent_id'] ?? 0);
+				$parent = (int) ( $a['parent_id'] ?? 0 );
 				if ($parent && ! isset( $by[ $parent ] ))throw new Exception( 'Parent item not in this menu.' );
 				$title = sanitize_text_field( $a['title'] ?? '' );$args = array(
 					'menu-item-status'    => 'publish',
@@ -403,14 +403,14 @@ final class WP_MCP_Site_Settings {
 				);
 				$k = $a['kind'];
 				if ( in_array( $k, array( 'page', 'post', 'product' ), true ) ) {
-					$id = (int) ($a['object_id'] ?? 0);
+					$id = (int) ( $a['object_id'] ?? 0 );
 					self::published( $id, $k );
 					$args['menu-item-type']      = 'post_type';
 					$args['menu-item-object']    = $k;
 					$args['menu-item-object-id'] = $id;
 				} elseif ( in_array( $k, array( 'category', 'product_cat' ), true ) ) {
 					$tax  = get_taxonomy( $k );
-					$id   = (int) ($a['object_id'] ?? 0);
+					$id   = (int) ( $a['object_id'] ?? 0 );
 					$term = get_term( $id, $k );
 					if ( ! $tax || ! $tax->public || ! $term || is_wp_error( $term ))throw new Exception( 'Public term required.' );
 					$args['menu-item-type']      = 'taxonomy';

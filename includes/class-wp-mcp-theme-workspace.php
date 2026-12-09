@@ -161,7 +161,7 @@ final class WP_MCP_Theme_Workspace {
 		return true;
 	}
 	private static function text_path( $p ) {return self::path_ok( $p ) && preg_match( '/\.(php|css|js|json|html|txt|md|po|pot|xml)$/iD', $p );}
-	private static function allowed( $p ) {return self::text_path( $p ) || (self::path_ok( $p ) && preg_match( '/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|mo)$/iD', $p ));}
+	private static function allowed( $p ) {return self::text_path( $p ) || ( self::path_ok( $p ) && preg_match( '/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|mo)$/iD', $p ) );}
 	private static function record( $id ) {
 		self::cap();
 		if ( ! self::id_ok( $id ))throw new Exception( 'Invalid workspace.' );
@@ -290,7 +290,7 @@ final class WP_MCP_Theme_Workspace {
 				if ($old || ! preg_match( '/\.(jpg|jpeg|png|webp|gif)$/iD', $p ) || ! wp_attachment_is_image( $a['attachment_id'] ) || ! current_user_can( 'read_post', $a['attachment_id'] ))throw new Exception( 'New image asset path and accessible image attachment required.' );
 				$attachment = get_post( $a['attachment_id'] );
 				$parent     = $attachment && $attachment->post_parent ? get_post( $attachment->post_parent ) : null;
-				if ( ! $attachment || $attachment->post_status === 'trash' || ($parent && ($parent->post_status !== 'publish' || $parent->post_password !== '')))throw new Exception( 'Only public or unattached library images may become theme assets.' );
+				if ( ! $attachment || $attachment->post_status === 'trash' || ( $parent && ( $parent->post_status !== 'publish' || $parent->post_password !== '' ) ))throw new Exception( 'Only public or unattached library images may become theme assets.' );
 				clearstatcache( true );
 				$upload = wp_get_upload_dir();
 				$root   = realpath( $upload['basedir'] );
@@ -306,12 +306,12 @@ final class WP_MCP_Theme_Workspace {
 					'webp' => 'image/webp',
 					'gif'  => 'image/gif'
 				);
-				if ( ! $img || ($img['mime'] ?? '') !== $types[ strtolower( pathinfo( $p, PATHINFO_EXTENSION ) ) ])throw new Exception( 'Actual image format must match asset extension.' );
+				if ( ! $img || ( $img['mime'] ?? '' ) !== $types[ strtolower( pathinfo( $p, PATHINFO_EXTENSION ) ) ])throw new Exception( 'Actual image format must match asset extension.' );
 				$r['files'][ $p ] = self::file_record( $data );
 				self::limits( $r['files'] );
 				update_option( self::key( $id ), $r, false );
 				$saved = self::record( $id );
-				if (($saved['files'][ $p ]['sha256'] ?? null) !== $r['files'][ $p ]['sha256'])throw new Exception( 'Asset save verification failed.' );
+				if (( $saved['files'][ $p ]['sha256'] ?? null ) !== $r['files'][ $p ]['sha256'])throw new Exception( 'Asset save verification failed.' );
 				return array(
 					'path'               => $p,
 					'sha256'             => $saved['files'][ $p ]['sha256'],
@@ -319,7 +319,7 @@ final class WP_MCP_Theme_Workspace {
 					'live_theme_changed' => false
 				);
 			}
-			if ($old && ( ! isset( $a['expected_sha256'] ) || ! hash_equals( $old['sha256'], $a['expected_sha256'] )))throw new Exception( 'File changed; read current SHA256.' );
+			if ($old && ( ! isset( $a['expected_sha256'] ) || ! hash_equals( $old['sha256'], $a['expected_sha256'] ) ))throw new Exception( 'File changed; read current SHA256.' );
 			if ( ! $old && isset( $a['expected_sha256'] ))throw new Exception( 'File missing; read workspace again.' );
 			if ( $n === 'wp_theme_workspace_rename_file' ) {
 				$dest = $a['new_path'];
@@ -328,7 +328,7 @@ final class WP_MCP_Theme_Workspace {
 				unset( $r['files'][ $p ] );
 				update_option( self::key( $id ), $r, false );
 				$saved = self::record( $id );
-				if (isset( $saved['files'][ $p ] ) || ($saved['files'][ $dest ]['sha256'] ?? null) !== $old['sha256'])throw new Exception( 'Rename verification failed.' );
+				if (isset( $saved['files'][ $p ] ) || ( $saved['files'][ $dest ]['sha256'] ?? null ) !== $old['sha256'])throw new Exception( 'Rename verification failed.' );
 				return array(
 					'old_path'                 => $p,
 					'path'                     => $dest,
@@ -350,7 +350,7 @@ final class WP_MCP_Theme_Workspace {
 			self::limits( $r['files'] );
 			$changed = update_option( self::key( $id ), $r, false );
 			$saved   = self::record( $id );
-			if (($saved['files'][ $p ]['sha256'] ?? null) !== ($r['files'][ $p ]['sha256'] ?? null))throw new Exception( 'Workspace save verification failed.' );
+			if (( $saved['files'][ $p ]['sha256'] ?? null ) !== ( $r['files'][ $p ]['sha256'] ?? null ))throw new Exception( 'Workspace save verification failed.' );
 			return array(
 				'path'               => $p,
 				'sha256'             => $saved['files'][ $p ]['sha256'] ?? null,
@@ -396,7 +396,7 @@ final class WP_MCP_Theme_Workspace {
 			$truncated = false;
 			$scanned   = 0;
 			foreach ( $r['files'] as $path => $f ) {
-				if ( ! self::text_path( $path ) || $f['bytes'] > 262144 || ($prefix !== '' && strpos( $path, $prefix ) !== 0))continue;
+				if ( ! self::text_path( $path ) || $f['bytes'] > 262144 || ( $prefix !== '' && strpos( $path, $prefix ) !== 0 ))continue;
 				$scanned++;
 				$data = base64_decode( $f['data'], true );
 				if ( ! is_string( $data ))continue;
@@ -444,7 +444,7 @@ final class WP_MCP_Theme_Workspace {
 			echo '<button class="button button-primary">دریافت ZIP برای نصب آزمایشی</button></form></div>';
 	}
 	public static function package( $r, $temp ) {
-		if ( ! class_exists( 'ZipArchive' ) || ! isset( $r['files']['style.css'] ) || ( ! isset( $r['files']['index.php'] ) && ! isset( $r['files']['templates/index.html'] ) && ! isset( $r['files']['block-templates/index.html'] ) && strpos( base64_decode( $r['files']['style.css']['data'], true ), 'Template:' ) === false))throw new Exception( 'ZIP support and valid theme entry files required.' );
+		if ( ! class_exists( 'ZipArchive' ) || ! isset( $r['files']['style.css'] ) || ( ! isset( $r['files']['index.php'] ) && ! isset( $r['files']['templates/index.html'] ) && ! isset( $r['files']['block-templates/index.html'] ) && strpos( base64_decode( $r['files']['style.css']['data'], true ), 'Template:' ) === false ))throw new Exception( 'ZIP support and valid theme entry files required.' );
 		$z = new ZipArchive();
 		if ($z->open( $temp, ZipArchive::CREATE | ZipArchive::OVERWRITE ) !== true)throw new Exception( 'Cannot create archive.' );
 		try {
@@ -493,9 +493,9 @@ final class WP_MCP_Theme_Workspace {
 			$id = substr( $k, strlen( 'wp_mcp_theme_workspace_' ) );
 			if ( ! self::id_ok( $id ))continue;
 			$r = WP_MCP_Lock::fresh_option( $k );
-			if ( ! is_array( $r ) || ($r['expires'] ?? 0) >= time() || ! WP_MCP_Lock::acquire( $k . '_lock' ))continue;try {
+			if ( ! is_array( $r ) || ( $r['expires'] ?? 0 ) >= time() || ! WP_MCP_Lock::acquire( $k . '_lock' ))continue;try {
 						$r = WP_MCP_Lock::fresh_option( $k );
-				if (is_array( $r ) && ($r['expires'] ?? 0) < time())delete_option( $k );} finally {
+				if (is_array( $r ) && ( $r['expires'] ?? 0 ) < time())delete_option( $k );} finally {
 				WP_MCP_Lock::release( $k . '_lock' );}
 		}
 	}

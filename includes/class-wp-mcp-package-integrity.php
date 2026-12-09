@@ -52,7 +52,7 @@ final class WP_MCP_Package_Integrity {
 			$rel = substr( $p, strlen( $root ) + 1 );
 			clearstatcache( true, $p );
 			$st = @lstat( $p );
-			if ( ! self::path( $rel ) || ! isset( $manifest[ $rel ] ) || ! WP_MCP_Stable_File::regular( $st ) || realpath( $p ) !== $p || ($total += $st['size']) > 134217728)throw new Exception( 'Extracted package integrity check failed.' );
+			if ( ! self::path( $rel ) || ! isset( $manifest[ $rel ] ) || ! WP_MCP_Stable_File::regular( $st ) || realpath( $p ) !== $p || ( $total += $st['size'] ) > 134217728)throw new Exception( 'Extracted package integrity check failed.' );
 			$fh = @fopen( $p, 'rb' );
 			if ( ! $fh)throw new Exception( 'Extracted package integrity check failed.' );
 			try {

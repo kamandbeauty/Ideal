@@ -9,7 +9,7 @@ final class WP_MCP_Backup_Dashboard {
 		if ( ! defined( 'WP_MCP_BACKUP_STATUS_DIR' ) || ! is_string( WP_MCP_BACKUP_STATUS_DIR ))return null;
 		clearstatcache( true );
 		$p = WP_MCP_BACKUP_STATUS_DIR;
-		if ( ! is_dir( $p ) || is_link( $p ) || realpath( $p ) !== $p || (fileperms( $p ) & 0777) !== 0700)throw new Exception( 'Private backup status directory unavailable.' );
+		if ( ! is_dir( $p ) || is_link( $p ) || realpath( $p ) !== $p || ( fileperms( $p ) & 0777 ) !== 0700)throw new Exception( 'Private backup status directory unavailable.' );
 		$roots = array( realpath( ABSPATH ), realpath( WP_CONTENT_DIR ) );
 		if ( ! empty( $_SERVER['DOCUMENT_ROOT'] ))$roots[] = realpath( $_SERVER['DOCUMENT_ROOT'] );
 		foreach (array_filter( $roots ) as $r)if ($r === DIRECTORY_SEPARATOR || self::inside( $p, $r ) || self::inside( $r, $p ))throw new Exception( 'Unsafe backup status directory.' );
@@ -24,7 +24,7 @@ final class WP_MCP_Backup_Dashboard {
 		$s = null;
 		if ( file_exists( $status ) || is_link( $status ) ) {
 			$s = json_decode( WP_MCP_Stable_File::snapshot( $status, 8192 ), true, 8 );
-			if ( ! is_array( $s ) || ($s['schema'] ?? null) !== 1 || ! in_array( $s['state'] ?? null, array( 'running', 'created', 'failed' ), true ) || ! is_int( $s['started_at'] ?? null ) || ! is_int( $s['interval_hours'] ?? null ) || $s['interval_hours'] < 1 || $s['interval_hours'] > 168)throw new Exception( 'Invalid backup status.' );
+			if ( ! is_array( $s ) || ( $s['schema'] ?? null ) !== 1 || ! in_array( $s['state'] ?? null, array( 'running', 'created', 'failed' ), true ) || ! is_int( $s['started_at'] ?? null ) || ! is_int( $s['interval_hours'] ?? null ) || $s['interval_hours'] < 1 || $s['interval_hours'] > 168)throw new Exception( 'Invalid backup status.' );
 		}
 		$last       = $s['last_success'] ?? null;
 		$valid_name = function( $n ){return is_string( $n ) && preg_match( '/^wordpress-[0-9]{8}T[0-9]{6}Z-\.mcp-backup\.[A-Za-z0-9]+\.tar\.age$/D', $n );
@@ -81,7 +81,7 @@ final class WP_MCP_Backup_Dashboard {
 		if ( ! is_string( $digest ) || ! preg_match( '/^[a-f0-9]{64}$/D', $digest ) || ! defined( 'WP_MCP_VERIFIED_BACKUP_SHA256' ) || ! is_string( WP_MCP_VERIFIED_BACKUP_SHA256 ) || ! hash_equals( WP_MCP_VERIFIED_BACKUP_SHA256, $digest ))throw new WP_MCP_Public_Error( 'Host-verified full backup required.' );
 		$r    = self::inventory();
 		$last = $r['last'] ?? null;
-		if ( ! $last || ! $last['size_matches'] || ($r['status']['state'] ?? null) !== 'created' || ! hash_equals( $last['sha256'], $digest ) || $last['finished_at'] < time() - 3600 || $last['finished_at'] > time())throw new WP_MCP_Public_Error( 'Recent host-verified full backup required.' );
+		if ( ! $last || ! $last['size_matches'] || ( $r['status']['state'] ?? null ) !== 'created' || ! hash_equals( $last['sha256'], $digest ) || $last['finished_at'] < time() - 3600 || $last['finished_at'] > time())throw new WP_MCP_Public_Error( 'Recent host-verified full backup required.' );
 		return $last['sha256'];
 	}
 	public static function page() {
@@ -101,7 +101,7 @@ final class WP_MCP_Backup_Dashboard {
 			else echo '<p>هنوز گزارش زمان‌بندی ثبت نشده است.</p>';
 			if ( $last ) {
 				echo '<p>آخرین آرشیو گزارش‌شده: <code>' . esc_html( $last['archive'] ) . '</code> | اندازه ' . esc_html( size_format( $last['bytes'] ) ) . ' | زمان UTC ' . esc_html( gmdate( 'Y-m-d H:i:s', $last['finished_at'] ) ) . '</p><p>تطابق اندازه فایل: ' . esc_html( $last['size_matches'] ? 'بله' : 'خیر' ) . '</p><p>SHA-256 گزارش‌شده: <code>' . esc_html( $last['sha256'] ) . '</code></p>';
-				if ( ! $last['size_matches'] || ($s && time() - $last['finished_at'] > ($s['interval_hours'] + 2) * HOUR_IN_SECONDS))echo '<div class="notice notice-warning inline"><p>آرشیو موجود نیست، اندازه تغییر کرده یا برنامه عقب افتاده است؛ میزبان را بررسی کنید.</p></div>';
+				if ( ! $last['size_matches'] || ( $s && time() - $last['finished_at'] > ( $s['interval_hours'] + 2 ) * HOUR_IN_SECONDS ))echo '<div class="notice notice-warning inline"><p>آرشیو موجود نیست، اندازه تغییر کرده یا برنامه عقب افتاده است؛ میزبان را بررسی کنید.</p></div>';
 			}
 			echo '<p>این وضعیت اثبات رمزگشایی یا موفقیت بازیابی نیست. اگر وضعیت running قدیمی مانده، احتمال توقف پردازش وجود دارد. زمان‌بندی واقعی در میزبان باید فعال و پایش شود.</p><table class="widefat striped"><thead><tr><th>آرشیو</th><th>اندازه</th><th>زمان فایل UTC</th></tr></thead><tbody>';
 			foreach ($r['files'] as $f)echo '<tr><td dir="ltr">' . esc_html( $f['name'] ) . '</td><td>' . esc_html( size_format( $f['bytes'] ) ) . '</td><td>' . esc_html( gmdate( 'Y-m-d H:i:s', $f['mtime'] ) ) . '</td></tr>';

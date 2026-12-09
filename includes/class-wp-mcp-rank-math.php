@@ -163,8 +163,8 @@ final class WP_MCP_Rank_Math {
 			'supported_scope'             => 'title, description, primary post keyword; public category/tag title and description'
 		);
 		if ($n === 'rank_math_get_seo')return self::state( $a );
-		if ($n !== 'rank_math_apply_seo' || defined( 'WPSEO_VERSION' ) || ! ($route = self::route()))throw new Exception( 'Rank Math writer unavailable or conflicting SEO provider active.' );
-		$key = 'wp_mcp_rank_math_lock_' . ($a['object_type'] === 'post' ? 'post' : 'term') . '_' . $a['id'];
+		if ($n !== 'rank_math_apply_seo' || defined( 'WPSEO_VERSION' ) || ! ( $route = self::route() ))throw new Exception( 'Rank Math writer unavailable or conflicting SEO provider active.' );
+		$key = 'wp_mcp_rank_math_lock_' . ( $a['object_type'] === 'post' ? 'post' : 'term' ) . '_' . $a['id'];
 		if ( ! WP_MCP_Lock::acquire( $key ))throw new Exception( 'SEO operation busy.' );
 		try {
 			$before = self::state( $a );

@@ -23,10 +23,10 @@ final class WP_MCP_Operation_Monitor {
 	private static function row( $type, $id, $record, $generation = null ) {
 		if ( ! is_array( $record ) || ! is_int( $record['uid'] ?? null ) || $record['uid'] < 1 || ! is_string( $record['state'] ?? null ))return null;
 		$state = $type === 'batch' ? WP_MCP_Batch::display_state( $record, $generation ) : $record['state'];
-		$kind  = $record['kind'] ?? $record['tool'] ?? $record['type'] ?? (self::is_journal( $type ) ? $type : 'unknown');
+		$kind  = $record['kind'] ?? $record['tool'] ?? $record['type'] ?? ( self::is_journal( $type ) ? $type : 'unknown' );
 		if ( ! is_string( $kind ) || ! preg_match( '/^[a-zA-Z0-9_]{1,128}$/D', $kind ))$kind = 'unknown';
 		if ( ! preg_match( '/^[a-z_]{1,32}$/D', $state ))$state                              = 'unknown';
-		$created = (int) ($record['created'] ?? max( 0, (int) ($record['expires'] ?? 0) - 1800 ));
+		$created = (int) ( $record['created'] ?? max( 0, (int) ( $record['expires'] ?? 0 ) - 1800 ) );
 		if ($state === 'pending' && isset( $record['expires'] ) && (int) $record['expires'] < time())$state = 'expired';
 		$owner = $record['uid'] === get_current_user_id();
 		$s     = self::source( $type );
@@ -46,10 +46,10 @@ final class WP_MCP_Operation_Monitor {
 			'created'          => $created,
 			'owner'            => $owner,
 			'url'              => $url,
-			'reconcile'        => $owner && ($record['state'] ?? null) === 'needs_review' && in_array( $type, array( 'batch', 'receipt', 'commerce' ), true ) && ($type !== 'commerce' || current_user_can( 'manage_woocommerce' )),
+			'reconcile'        => $owner && ( $record['state'] ?? null ) === 'needs_review' && in_array( $type, array( 'batch', 'receipt', 'commerce' ), true ) && ( $type !== 'commerce' || current_user_can( 'manage_woocommerce' ) ),
 			'inflight'         => isset( $record['inflight'] ),
-			'preflight_failed' => ($record['failure_stage'] ?? null) === 'stock_preflight' || ( ! empty( $record['result']['write_not_started'] ) && ($record['result']['failure_stage'] ?? null) === 'preflight'),
-			'processed'        => $type === 'batch' ? (int) ($record['next'] ?? 0) : null,
+			'preflight_failed' => ( $record['failure_stage'] ?? null ) === 'stock_preflight' || ( ! empty( $record['result']['write_not_started'] ) && ( $record['result']['failure_stage'] ?? null ) === 'preflight' ),
+			'processed'        => $type === 'batch' ? (int) ( $record['next'] ?? 0 ) : null,
 			'total'            => $type === 'batch' && is_array( $record['items'] ?? null ) ? count( $record['items'] ) : null
 		);
 	}
@@ -98,8 +98,8 @@ final class WP_MCP_Operation_Monitor {
 				if ( ! $item ) {
 					$skipped++;
 					continue;}
-				$attention = in_array( $item['state'], array( 'needs_review', 'executing', 'failed', 'revoked', 'security_stopped', 'unknown' ), true ) || $item['inflight'] || (self::is_journal( $type ) && in_array( $item['state'], array( 'prepared', 'running', 'pending' ), true ));
-				if ($filter === 'attention' && ! $attention || $filter === 'terminal' && ($attention || in_array( $item['state'], array( 'queued', 'running', 'pending' ), true )))continue;
+				$attention = in_array( $item['state'], array( 'needs_review', 'executing', 'failed', 'revoked', 'security_stopped', 'unknown' ), true ) || $item['inflight'] || ( self::is_journal( $type ) && in_array( $item['state'], array( 'prepared', 'running', 'pending' ), true ) );
+				if ($filter === 'attention' && ! $attention || $filter === 'terminal' && ( $attention || in_array( $item['state'], array( 'queued', 'running', 'pending' ), true ) ))continue;
 				$out[] = $item;
 			}
 			unset( $raw_by_name );
@@ -121,10 +121,10 @@ final class WP_MCP_Operation_Monitor {
 		$raw = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s AND OCTET_LENGTH(option_value)<=16384", $s[0] . $id ) );
 		if ( ! is_string( $raw ) || $wpdb->last_error !== '')throw new Exception( 'Recovery journal unavailable.' );
 		$r = @unserialize( $raw, array( 'allowed_classes' => false ) );
-		if ( ! is_array( $r ) || ($r['uid'] ?? null) !== get_current_user_id() || ($type === 'group_restore' && ($r['proposal'] ?? null) !== $id))throw new Exception( 'Recovery journal unavailable.' );
+		if ( ! is_array( $r ) || ( $r['uid'] ?? null ) !== get_current_user_id() || ( $type === 'group_restore' && ( $r['proposal'] ?? null ) !== $id ))throw new Exception( 'Recovery journal unavailable.' );
 		$state = $r['state'] ?? null;
 		if ( ! in_array( $state, array( 'prepared', 'running', 'completed', 'executing', 'applied', 'needs_review' ), true ))throw new Exception( 'Recovery journal invalid.' );
-		$items = $type === 'group_restore' ? ($r['items'] ?? null) : array(
+		$items = $type === 'group_restore' ? ( $r['items'] ?? null ) : array(
 			array(
 				'id'    => $r['id'] ?? null,
 				'undo'  => $r['undo_checkpoint'] ?? null,
@@ -148,7 +148,7 @@ final class WP_MCP_Operation_Monitor {
 					$list              = WP_MCP_Content_Recovery::dispatch( 'wp_list_content_checkpoints', array( 'id' => $item['id'] ) );
 					$by_id             = array_column( $list, null, 'checkpoint_id' );
 					$found             = $by_id[ $item['undo'] ] ?? null;
-					$row['undo_index'] = $found ? ( ! empty( $found['protected'] ) ? 'protected' : 'unprotected') : 'not_in_index';
+					$row['undo_index'] = $found ? ( ! empty( $found['protected'] ) ? 'protected' : 'unprotected' ) : 'not_in_index';
 					// This is an existence check only, not a content integrity assertion.
 					$found_key                  = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE option_name=%s", 'wp_mcp_checkpoint_' . $item['undo'] ) );
 					$row['undo_payload_exists'] = $wpdb->last_error === '' ? $found_key !== null : null;
@@ -162,7 +162,7 @@ final class WP_MCP_Operation_Monitor {
 			'journal_id'      => $id,
 			'category'        => $type,
 			'state'           => $state,
-			'created'         => (int) ($r['created'] ?? 0),
+			'created'         => (int) ( $r['created'] ?? 0 ),
 			'proposal_exists' => $wpdb->last_error === '' ? $proposal !== null : null,
 			'items'           => $result,
 			'read_only'       => true
@@ -188,7 +188,7 @@ final class WP_MCP_Operation_Monitor {
 		echo '<table class="widefat striped"><thead><tr><th>نوشته</th><th>وضعیت</th><th>نسخه بازگشت</th><th>نگهداری</th><th>وجود رکورد</th></tr></thead><tbody>';
 		foreach ( $r['items'] as $item ) {
 			$exist = $item['undo_payload_exists'] ?? null;
-			echo '<tr><td>' . esc_html( $item['post_id'] ) . '</td><td>' . esc_html( $item['state'] ) . '</td><td dir="ltr"><code>' . esc_html( $item['undo'] ) . '</code></td><td>' . esc_html( $item['undo_index'] ) . '</td><td>' . esc_html( $exist === null ? 'بررسی نشد' : ($exist ? 'موجود' : 'ناموجود') ) . '</td></tr>';
+			echo '<tr><td>' . esc_html( $item['post_id'] ) . '</td><td>' . esc_html( $item['state'] ) . '</td><td dir="ltr"><code>' . esc_html( $item['undo'] ) . '</code></td><td>' . esc_html( $item['undo_index'] ) . '</td><td>' . esc_html( $exist === null ? 'بررسی نشد' : ( $exist ? 'موجود' : 'ناموجود' ) ) . '</td></tr>';
 		}
 		echo '</tbody></table>';
 	}
@@ -202,7 +202,7 @@ final class WP_MCP_Operation_Monitor {
 		if ($lock && ! WP_MCP_Lock::acquire( $lock ))throw new Exception( 'Operation locked; use host inspection.' );
 		try {
 			$r = WP_MCP_Lock::fresh_option( $key );
-			if ( ! is_array( $r ) || ($r['uid'] ?? null) !== get_current_user_id() || ($r['state'] ?? null) !== 'needs_review')throw new Exception( 'Only the owner may archive a reviewed uncertain operation.' );
+			if ( ! is_array( $r ) || ( $r['uid'] ?? null ) !== get_current_user_id() || ( $r['state'] ?? null ) !== 'needs_review')throw new Exception( 'Only the owner may archive a reviewed uncertain operation.' );
 			$next                  = $r;
 			$next['state']         = 'reconciled';
 			$next['reconciled_at'] = time();
@@ -258,7 +258,7 @@ final class WP_MCP_Operation_Monitor {
 			echo '<p>اسکن محدود این صفحه: ' . esc_html( $page['scanned'] ) . ' رکورد؛ ردشده به دلیل اندازه یا داده نامعتبر: ' . esc_html( $page['skipped'] ) . '. برای نتایج قدیمی‌تر صفحه بعد را ببینید.</p>';
 			echo '<table class="widefat striped"><thead><tr><th>شناسه</th><th>مالک</th><th>عملیات</th><th>وضعیت</th><th>پیشرفت</th><th>بررسی</th></tr></thead><tbody>';
 			foreach ( $page['rows'] as $r ) {
-				echo '<tr><td dir="ltr" style="overflow-wrap:anywhere;max-width:180px">' . esc_html( $r['id'] ) . '</td><td>' . esc_html( $r['uid'] ) . '</td><td dir="ltr">' . esc_html( $r['kind'] ) . '</td><td>' . esc_html( $r['state'] ) . ($r['inflight'] ? ' — اثر نامطمئن' : ($r['preflight_failed'] ? ' — تغییر آغاز نشد' : '')) . '</td><td>' . esc_html( $r['total'] === null ? '—' : $r['processed'] . '/' . $r['total'] ) . '</td><td>';
+				echo '<tr><td dir="ltr" style="overflow-wrap:anywhere;max-width:180px">' . esc_html( $r['id'] ) . '</td><td>' . esc_html( $r['uid'] ) . '</td><td dir="ltr">' . esc_html( $r['kind'] ) . '</td><td>' . esc_html( $r['state'] ) . ( $r['inflight'] ? ' — اثر نامطمئن' : ( $r['preflight_failed'] ? ' — تغییر آغاز نشد' : '' ) ) . '</td><td>' . esc_html( $r['total'] === null ? '—' : $r['processed'] . '/' . $r['total'] ) . '</td><td>';
 				if ($r['url'])echo '<p><a href="' . esc_url( $r['url'] ) . '">' . esc_html( self::is_journal( $type ) ? 'جزئیات ژورنال من' : 'جزئیات پیشنهاد من' ) . '</a></p>';
 				if ( $r['reconcile'] ) {
 					echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_monitor_reconcile"><input type="hidden" name="category" value="' . esc_attr( $type ) . '"><input type="hidden" name="id" value="' . esc_attr( $r['id'] ) . '">';
@@ -284,7 +284,7 @@ final class WP_MCP_Operation_Monitor {
 		echo '<p>بایگانی مالی، قفل بازپرداخت را حذف نمی‌کند. برای قفل باقی‌مانده باید نتیجه تراکنش در درگاه و سفارش بررسی و از مسیر امن میزبان استفاده شود.</p></div>';
 	}
 	public static function handle() {
-		if ( ! current_user_can( 'manage_options' ) || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
+		if ( ! current_user_can( 'manage_options' ) || ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		$type = $_POST['category'] ?? null;
 		$id   = $_POST['id'] ?? null;
 		try {
@@ -294,7 +294,7 @@ final class WP_MCP_Operation_Monitor {
 			check_admin_referer( 'wp_mcp_monitor_' . $type . '_' . $id );
 			WP_MCP_Step_Up::require_code();
 			try {
-				self::acknowledge( $type, $id, ($_POST['checked'] ?? '') === 'yes' );} catch ( Throwable $e ) {
+				self::acknowledge( $type, $id, ( $_POST['checked'] ?? '' ) === 'yes' );} catch ( Throwable $e ) {
 						wp_die( 'Could not archive. Inspect state and contact host owner if locked.', '', array( 'response' => 409 ) );}
 				wp_safe_redirect(
 					add_query_arg(

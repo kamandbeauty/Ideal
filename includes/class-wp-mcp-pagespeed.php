@@ -84,7 +84,7 @@ final class WP_MCP_PageSpeed {
 		foreach ( $l['categories'][ $a['category'] ]['auditRefs'] ?? array() as $ref ) {
 			$id = $ref['id'] ?? '';
 			$v  = $l['audits'][ $id ] ?? null;
-			if ( ! is_array( $v ) || ! is_numeric( $v['score'] ?? null ) || $v['score'] >= 0.9 || ($ref['weight'] ?? 0) <= 0)continue;
+			if ( ! is_array( $v ) || ! is_numeric( $v['score'] ?? null ) || $v['score'] >= 0.9 || ( $ref['weight'] ?? 0 ) <= 0)continue;
 			$out['opportunities'][] = array(
 				'id'      => $id,
 				'title'   => wp_strip_all_tags( $v['title'] ?? '' ),

@@ -80,10 +80,10 @@ final class WP_MCP_Package_Recovery {
 		if ( ! defined( 'WP_MCP_RECOVERY_DIR' ) || ! is_string( WP_MCP_RECOVERY_DIR ) || ! class_exists( 'ZipArchive' ))throw new Exception( 'Configure a private WP_MCP_RECOVERY_DIR outside the web root and enable ZIP.' );
 		clearstatcache( true );
 		$root = realpath( WP_MCP_RECOVERY_DIR );
-		if ( ! $root || ! is_dir( $root ) || is_link( WP_MCP_RECOVERY_DIR ) || ! is_writable( $root ) || (fileperms( $root ) & 0077) !== 0)throw new Exception( 'Recovery directory must exist, be writable and have private 0700 permissions.' );
+		if ( ! $root || ! is_dir( $root ) || is_link( WP_MCP_RECOVERY_DIR ) || ! is_writable( $root ) || ( fileperms( $root ) & 0077 ) !== 0)throw new Exception( 'Recovery directory must exist, be writable and have private 0700 permissions.' );
 		$public = array( realpath( ABSPATH ), realpath( WP_CONTENT_DIR ) );
 		if ( ! empty( $_SERVER['DOCUMENT_ROOT'] ))$public[] = realpath( $_SERVER['DOCUMENT_ROOT'] );
-		foreach (array_filter( $public ) as $p)if ($p !== DIRECTORY_SEPARATOR && (self::inside( $root, $p ) || self::inside( $p, $root )))throw new Exception( 'Recovery directory must be separate from public directories.' );
+		foreach (array_filter( $public ) as $p)if ($p !== DIRECTORY_SEPARATOR && ( self::inside( $root, $p ) || self::inside( $p, $root ) ))throw new Exception( 'Recovery directory must be separate from public directories.' );
 		$dir = $root . DIRECTORY_SEPARATOR . 'site-' . substr( hash( 'sha256', realpath( ABSPATH ) . '|' . home_url( '/' ) ), 0, 32 );
 		// A readiness check is observational. Only a write path may initialize storage.
 		if (is_link( $dir ))throw new Exception( 'Unsafe private site directory.' );
@@ -91,7 +91,7 @@ final class WP_MCP_Package_Recovery {
 			if ( ! $create)return $dir;
 			if ( ! mkdir( $dir, 0700 ))throw new Exception( 'Cannot create private site directory.' );
 		}
-		if ( ! is_dir( $dir ) || realpath( $dir ) !== $dir || ! is_writable( $dir ) || (fileperms( $dir ) & 0077) !== 0)throw new Exception( 'Unsafe private site directory.' );
+		if ( ! is_dir( $dir ) || realpath( $dir ) !== $dir || ! is_writable( $dir ) || ( fileperms( $dir ) & 0077 ) !== 0)throw new Exception( 'Unsafe private site directory.' );
 		return $dir;
 	}
 	private static function package( $kind, $slug ) {
@@ -142,7 +142,7 @@ final class WP_MCP_Package_Recovery {
 		foreach ( $it as $f ) {
 			if (++$count > self::MAX_FILES)throw new Exception( 'Package exceeds 10000 entries.' );
 			$rel = substr( $f->getPathname(), strlen( $path ) + 1 );
-			if ( ! self::valid_path( $rel ) || $f->isLink() || ( ! $f->isDir() && ! $f->isFile()) || ! self::inside( $f->getRealPath(), $path ))throw new Exception( 'Unsupported package path or symlink.' );
+			if ( ! self::valid_path( $rel ) || $f->isLink() || ( ! $f->isDir() && ! $f->isFile() ) || ! self::inside( $f->getRealPath(), $path ))throw new Exception( 'Unsupported package path or symlink.' );
 			if ( $f->isDir() ) {
 				$files[ $rel ] = array( 'type' => 'dir' );
 				if ($zip && ! $zip->addEmptyDir( $rel ))throw new Exception( 'Archive directory failed.' );
@@ -254,7 +254,7 @@ final class WP_MCP_Package_Recovery {
 				$name = $stat['name'] ?? '';
 				$dir  = substr( $name, -1 ) === '/';
 				$rel  = $dir ? rtrim( $name, '/' ) : $name;
-				if ( ! self::valid_path( $rel ) || isset( $seen[ $rel ] ) || ! isset( $manifest[ $rel ] ) || ($manifest[ $rel ]['type'] === 'dir') !== $dir)throw new Exception( 'Archive path or manifest mismatch.' );
+				if ( ! self::valid_path( $rel ) || isset( $seen[ $rel ] ) || ! isset( $manifest[ $rel ] ) || ( $manifest[ $rel ]['type'] === 'dir' ) !== $dir)throw new Exception( 'Archive path or manifest mismatch.' );
 				$seen[ $rel ] = true;
 				$entry        = $manifest[ $rel ];
 				if ( $dir ) {
@@ -360,7 +360,7 @@ final class WP_MCP_Package_Recovery {
 			if ($parent !== realpath( WP_PLUGIN_DIR ))throw new Exception( 'Package root changed.' );
 			foreach ((array) get_option( 'active_plugins', array() ) as $key)if (strpos( $key, $r['slug'] . '/' ) === 0)throw new Exception( 'Target activated; inspect manually.' );
 		} else {
-			$roots = array_map( 'realpath', array_values( (array) ($GLOBALS['wp_theme_directories'] ?? array()) ) );
+			$roots = array_map( 'realpath', array_values( (array) ( $GLOBALS['wp_theme_directories'] ?? array() ) ) );
 			if ( ! in_array( $parent, $roots, true ) || in_array( $r['slug'], array( get_stylesheet(), get_template() ), true ))throw new Exception( 'Theme root or activation changed.' );
 		}
 		// Never overwrite a live tree. If it is already exactly the original or

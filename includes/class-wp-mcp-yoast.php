@@ -12,7 +12,7 @@ final class WP_MCP_Yoast {
 			$slug = substr( $key, 10 );
 			if ( ! in_array( $slug, $read, true ) && ! in_array( $slug, $write, true ))continue;
 			$schema = $ability->get_input_schema();
-			if ($schema && ( ! is_array( $schema ) || ($schema['type'] ?? '') !== 'object'))continue;
+			if ($schema && ( ! is_array( $schema ) || ( $schema['type'] ?? '' ) !== 'object' ))continue;
 			$name         = 'yoast_' . str_replace( '-', '_', $slug );
 			$out[ $name ] = array(
 				'ability'  => $ability,
@@ -72,7 +72,7 @@ final class WP_MCP_Yoast {
 			)[ $k ] ?? $k;
 			$is_schema = in_array( $k, array( 'schema_page_type', 'schema_article_type' ), true );
 			$out[ $k ] = array(
-				'rest'   => ( ! $is_schema || ! empty( $choices[ $k ] )) && $rest && $reg && ! empty( $reg['show_in_rest'] ) && current_user_can( 'edit_post_meta', $p->ID, $key ),
+				'rest'   => ( ! $is_schema || ! empty( $choices[ $k ] ) ) && $rest && $reg && ! empty( $reg['show_in_rest'] ) && current_user_can( 'edit_post_meta', $p->ID, $key ),
 				'native' => isset( $native[ $n ] )
 			);
 			if ($is_schema)$out[ $k ]['allowed_types'] = $choices[ $k ] ?? array();
@@ -98,7 +98,7 @@ final class WP_MCP_Yoast {
 		$tax = $a['taxonomy'];
 		$obj = get_taxonomy( $tax );
 		$t   = get_term( (int) $a['term_id'], $tax );
-		if ( ! in_array( $tax, array( 'category', 'post_tag', 'product_cat', 'product_tag' ), true ) || ! $obj || ! $obj->public || ! $t || is_wp_error( $t ) || ! current_user_can( $obj->cap->edit_terms ) || ! current_user_can( 'edit_term', $t->term_id ) || ( ! current_user_can( 'wpseo_edit_advanced_metadata' ) && ! current_user_can( 'manage_options' )))throw new Exception( 'Editable public category or tag required.' );
+		if ( ! in_array( $tax, array( 'category', 'post_tag', 'product_cat', 'product_tag' ), true ) || ! $obj || ! $obj->public || ! $t || is_wp_error( $t ) || ! current_user_can( $obj->cap->edit_terms ) || ! current_user_can( 'edit_term', $t->term_id ) || ( ! current_user_can( 'wpseo_edit_advanced_metadata' ) && ! current_user_can( 'manage_options' ) ))throw new Exception( 'Editable public category or tag required.' );
 		return $t;
 	}
 	private static function term_state( $t ) {
@@ -157,7 +157,7 @@ final class WP_MCP_Yoast {
 			$undo                 = array();
 			$unexpected           = array();
 			foreach ( $expected as $k => $v ) {
-				$status[ $k ] = $after['fields'][ $k ] === $v ? ($before['fields'][ $k ] === $v ? 'unchanged' : 'verified') : 'readback_differs';
+				$status[ $k ] = $after['fields'][ $k ] === $v ? ( $before['fields'][ $k ] === $v ? 'unchanged' : 'verified' ) : 'readback_differs';
 				if ($after['fields'][ $k ] !== $before['fields'][ $k ])$undo[ $k ] = $before['fields'][ $k ];
 			}
 			$changed_keys = array_map(
@@ -165,7 +165,7 @@ final class WP_MCP_Yoast {
 				},
 				array_keys( $expected )
 			);
-			foreach ($raw as $k => $v)if ( ! in_array( $k, $changed_keys, true ) && ($actual[ $k ] ?? null) !== $v)$unexpected[] = $k;
+			foreach ($raw as $k => $v)if ( ! in_array( $k, $changed_keys, true ) && ( $actual[ $k ] ?? null ) !== $v)$unexpected[] = $k;
 			$out = array(
 				'stored'                          => $after,
 				'field_status'                    => $status,
@@ -385,7 +385,7 @@ final class WP_MCP_Yoast {
 					$error = true;}
 			}
 			$actual                                     = self::meta_read( self::post( $p->ID ) );
-			foreach ($wanted as $k => $v)$results[ $k ] = (string) $actual[ $k ] === $v ? 'verified' : ((string) $actual[ $k ] === (string) $before[ $k ] ? 'not_applied' : 'readback_differs');
+			foreach ($wanted as $k => $v)$results[ $k ] = (string) $actual[ $k ] === $v ? 'verified' : ( (string) $actual[ $k ] === (string) $before[ $k ] ? 'not_applied' : 'readback_differs' );
 			$undo                                       = array();
 			foreach ($old as $k => $v)if ((string) $actual[ $k ] !== $v)$undo[ $k ] = $v;
 			$out = array(
@@ -410,7 +410,7 @@ final class WP_MCP_Yoast {
 	}
 	private static function post( $id ) {
 		$p = get_post( $id );
-		if ( ! $p || ! in_array( $p->post_type, array( 'post', 'page', 'product' ), true ) || ! current_user_can( 'edit_post', $p->ID ) || ( ! current_user_can( 'wpseo_edit_advanced_metadata' ) && ! current_user_can( 'manage_options' )))throw new Exception( 'Permission denied or unsupported post.' );
+		if ( ! $p || ! in_array( $p->post_type, array( 'post', 'page', 'product' ), true ) || ! current_user_can( 'edit_post', $p->ID ) || ( ! current_user_can( 'wpseo_edit_advanced_metadata' ) && ! current_user_can( 'manage_options' ) ))throw new Exception( 'Permission denied or unsupported post.' );
 		return $p;
 	}
 	private static function meta_write( $p, $a, $validated_schema = false ) {
@@ -420,7 +420,7 @@ final class WP_MCP_Yoast {
 		foreach (self::fields() as $k => $v)if ( array_key_exists( $k, $a ) ) {
 			if ( in_array( $k, array( 'schema_page_type', 'schema_article_type' ), true ) ) {
 				$choices = self::schema_choices( $p );
-				if ( ! $validated_schema || empty( $choices[ $k ] ) || ($a[ $k ] !== '' && ! in_array( $a[ $k ], $choices[ $k ], true )))throw new Exception( 'Use yoast_apply_page_seo with an installed editor Schema type.' );
+				if ( ! $validated_schema || empty( $choices[ $k ] ) || ( $a[ $k ] !== '' && ! in_array( $a[ $k ], $choices[ $k ], true ) ))throw new Exception( 'Use yoast_apply_page_seo with an installed editor Schema type.' );
 			}
 			$key = '_yoast_wpseo_' . $v;
 			$reg = $registered[ $key ] ?? $global[ $key ] ?? null;
@@ -431,7 +431,7 @@ final class WP_MCP_Yoast {
 		if ( ! $meta)throw new Exception( 'Provide at least one SEO field.' );
 		$pt = get_post_type_object( $p->post_type );
 		if ( ! $pt || ! $pt->show_in_rest)throw new Exception( 'Post type not exposed by REST.' );
-		$req = new WP_REST_Request( 'POST', '/' . ($pt->rest_namespace ?: 'wp/v2') . '/' . ($pt->rest_base ?: $p->post_type) . '/' . $p->ID );
+		$req = new WP_REST_Request( 'POST', '/' . ( $pt->rest_namespace ?: 'wp/v2' ) . '/' . ( $pt->rest_base ?: $p->post_type ) . '/' . $p->ID );
 		$req->set_body_params( array( 'meta' => $meta ) );
 		$res = rest_do_request( $req );
 		if ($res->is_error())throw new Exception( 'Yoast REST update failed: ' . $res->as_error()->get_error_message() );

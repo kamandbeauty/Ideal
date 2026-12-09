@@ -83,7 +83,7 @@ final class WP_MCP_Audit_Log {
 	/** Read a bounded chronological page; statistics describe that page only. */
 	public static function dashboard_page( $before, $days, $uid, $outcome, $tool ) {
 		if ( ! current_user_can( 'manage_options' ))throw new Exception( 'Administrator permission required.' );
-		if ( ! is_int( $before ) || $before < 0 || ! in_array( $days, array( 1, 7, 30, 90 ), true ) || ! is_int( $uid ) || $uid < 0 || ! in_array( $outcome, array( 'all', 'success', 'failure', 'invalid' ), true ) || ! is_string( $tool ) || ($tool !== '' && ! preg_match( '/^[a-zA-Z0-9_]{1,96}$/D', $tool )))throw new Exception( 'Invalid audit filter.' );
+		if ( ! is_int( $before ) || $before < 0 || ! in_array( $days, array( 1, 7, 30, 90 ), true ) || ! is_int( $uid ) || $uid < 0 || ! in_array( $outcome, array( 'all', 'success', 'failure', 'invalid' ), true ) || ! is_string( $tool ) || ( $tool !== '' && ! preg_match( '/^[a-zA-Z0-9_]{1,96}$/D', $tool ) ))throw new Exception( 'Invalid audit filter.' );
 		global $wpdb;
 		$table                = self::table();
 		$sql                  = "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table";
@@ -111,7 +111,7 @@ final class WP_MCP_Audit_Log {
 			// Invalid signatures never masquerade as verified successes.
 			if ($uid && (int) $r['user_id'] !== $uid)continue;
 			if ($tool !== '' && $tool !== $r['tool'])continue;
-			if ($outcome !== 'all' && $outcome !== ( ! $valid ? 'invalid' : ((int) $r['success'] ? 'success' : 'failure')))continue;
+			if ($outcome !== 'all' && $outcome !== ( ! $valid ? 'invalid' : ( (int) $r['success'] ? 'success' : 'failure' ) ))continue;
 			$events[] = array(
 				'id'       => (int) $r['id'],
 				'time'     => gmdate( 'Y-m-d H:i:s', (int) $r['occurred_at'] ),

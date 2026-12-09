@@ -53,23 +53,23 @@ final class WP_MCP_Internal_Link_Engine {
 		$b = wp_parse_url( $base );
 		$u = wp_parse_url( $url );
 		if ( ! is_array( $b ) || ! is_array( $u ) || isset( $u['user'] ) || isset( $u['pass'] ))return null;
-		$scheme = strtolower( $u['scheme'] ?? ($b['scheme'] ?? '') );
+		$scheme = strtolower( $u['scheme'] ?? ( $b['scheme'] ?? '' ) );
 		if ( ! in_array( $scheme, array( 'http', 'https' ), true ))return null;
 		if (isset( $u['scheme'] ) && ! isset( $u['host'] ))return null;
-		$host = strtolower( $u['host'] ?? ($b['host'] ?? '') );
+		$host = strtolower( $u['host'] ?? ( $b['host'] ?? '' ) );
 		if ($host === '')return null;
-		$port = $u['port'] ?? (isset( $u['host'] ) ? null : ($b['port'] ?? null));
-		if (($scheme === 'http' && $port === 80) || ($scheme === 'https' && $port === 443))$port = null;
-		$path = $u['path'] ?? (isset( $u['host'] ) ? '/' : ($b['path'] ?? '/'));
-		if ( ! isset( $u['host'] ) && isset( $u['path'] ) && substr( $path, 0, 1 ) !== '/')$path = (substr( $b['path'] ?? '/', -1 ) === '/' ? ($b['path'] ?? '/') : dirname( $b['path'] ?? '/' ) . '/') . $path;
-		$query = $u['query'] ?? ( ! isset( $u['path'] ) && ! isset( $u['host'] ) ? ($b['query'] ?? '') : '');
-		return $host . ($port ? ':' . $port : '') . self::path( $path ) . ($query !== '' ? '?' . rawurldecode( $query ) : '');
+		$port = $u['port'] ?? ( isset( $u['host'] ) ? null : ( $b['port'] ?? null ) );
+		if (( $scheme === 'http' && $port === 80 ) || ( $scheme === 'https' && $port === 443 ))$port = null;
+		$path = $u['path'] ?? ( isset( $u['host'] ) ? '/' : ( $b['path'] ?? '/' ) );
+		if ( ! isset( $u['host'] ) && isset( $u['path'] ) && substr( $path, 0, 1 ) !== '/')$path = ( substr( $b['path'] ?? '/', -1 ) === '/' ? ( $b['path'] ?? '/' ) : dirname( $b['path'] ?? '/' ) . '/' ) . $path;
+		$query = $u['query'] ?? ( ! isset( $u['path'] ) && ! isset( $u['host'] ) ? ( $b['query'] ?? '' ) : '' );
+		return $host . ( $port ? ':' . $port : '' ) . self::path( $path ) . ( $query !== '' ? '?' . rawurldecode( $query ) : '' );
 	}
 	private static function target( $url ) {
 		if ( ! is_string( $url ) || strlen( $url ) > 2000 || ! preg_match( '~^https?://~i', $url ) || strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f<>"\x27]/', $url ))self::invalid( 'Link target must be an absolute HTTP(S) URL.' );
 		$parts = wp_parse_url( $url );
 		$home  = wp_parse_url( home_url( '/' ) );
-		if ( ! is_array( $parts ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || strcasecmp( $parts['host'], $home['host'] ?? '' ) !== 0 || ($parts['port'] ?? null) !== ($home['port'] ?? null) || self::url_key( $url, home_url( '/' ) ) === null)self::invalid( 'Link target must belong to this site.' );
+		if ( ! is_array( $parts ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || strcasecmp( $parts['host'], $home['host'] ?? '' ) !== 0 || ( $parts['port'] ?? null ) !== ( $home['port'] ?? null ) || self::url_key( $url, home_url( '/' ) ) === null)self::invalid( 'Link target must belong to this site.' );
 		$safe = esc_url_raw( $url, array( 'http', 'https' ) );
 		if ($safe === '' || $safe !== $url)self::invalid( 'Invalid link target URL.' );
 		return $safe;
@@ -86,7 +86,7 @@ final class WP_MCP_Internal_Link_Engine {
 		if ($out['write_to_stored_content'])self::invalid( 'Stored-content linking is not available; render-only mode is required.' );
 		foreach ( array( 'post_types', 'content_areas' ) as $k ) {
 			$values = self::list_value( $config[ $k ] ?? $d[ $k ], 30 );
-			foreach ($values as $v)if ( ! is_string( $v ) || ! preg_match( '/^[a-z0-9_-]{1,32}$/D', $v ) || ($k === 'content_areas' && ! in_array( $v, $d[ $k ], true )))self::invalid( 'Invalid linking scope.' );
+			foreach ($values as $v)if ( ! is_string( $v ) || ! preg_match( '/^[a-z0-9_-]{1,32}$/D', $v ) || ( $k === 'content_areas' && ! in_array( $v, $d[ $k ], true ) ))self::invalid( 'Invalid linking scope.' );
 			$out[ $k ] = array_values( array_unique( $values ) );
 		}
 		$out['excluded_pages'] = self::ids( $config['excluded_pages'] ?? array() );
@@ -169,7 +169,7 @@ final class WP_MCP_Internal_Link_Engine {
 				'order'   => $order++
 			);
 			return;}
-		if ( ! ($node instanceof DOMElement) || self::forbidden( $node ))return;
+		if ( ! ( $node instanceof DOMElement ) || self::forbidden( $node ))return;
 		$name = strtolower( $node->tagName );
 		if ( $name === 'br' ) {
 			$tag++;
@@ -190,21 +190,21 @@ final class WP_MCP_Internal_Link_Engine {
 		if ($name === 'p')$tag++;
 	}
 	private static function count_link( $g, $k, $c, &$counts, &$kwcounts, &$paragraphs, $groups ) {
-		$counts[ $g ]           = ($counts[ $g ] ?? 0) + 1;
-		$kwcounts[ $g ][ $k ]   = ($kwcounts[ $g ][ $k ] ?? 0) + 1;
+		$counts[ $g ]           = ( $counts[ $g ] ?? 0 ) + 1;
+		$kwcounts[ $g ][ $k ]   = ( $kwcounts[ $g ][ $k ] ?? 0 ) + 1;
 		$p                      = $c[ $groups[ $g ]['paragraph_mode'] ];
-		$paragraphs[ $g ][ $p ] = ($paragraphs[ $g ][ $p ] ?? 0) + 1;
+		$paragraphs[ $g ][ $p ] = ( $paragraphs[ $g ][ $p ] ?? 0 ) + 1;
 	}
 	private static function room( $c, $groups, $counts, $paragraphs ) {
 		$g     = $c['g'];
 		$group = $groups[ $g ];
 		$p     = $c[ $group['paragraph_mode'] ];
-		return ($counts[ $g ] ?? 0) < $group['max_per_page'] && ( ! $group['max_per_paragraph'] || ($paragraphs[ $g ][ $p ] ?? 0) < $group['max_per_paragraph']);
+		return ( $counts[ $g ] ?? 0 ) < $group['max_per_page'] && ( ! $group['max_per_paragraph'] || ( $paragraphs[ $g ][ $p ] ?? 0 ) < $group['max_per_paragraph'] );
 	}
 	private static function overlaps( $a, $b ) {return $a['n'] === $b['n'] && $a['start'] < $b['end'] && $b['start'] < $a['end'];}
 	private static function collision( $c, $spans ) {foreach ($spans[ $c['n'] ] ?? array() as $x)if (self::overlaps( $c, $x ))return true;
 		return false;}
-	private static function ordered( $a, $b ) {return ($a['n'] <=> $b['n']) ?: ($a['start'] <=> $b['start']) ?: ($a['g'] <=> $b['g']) ?: ($a['k'] <=> $b['k']);}
+	private static function ordered( $a, $b ) {return ( $a['n'] <=> $b['n'] ) ?: ( $a['start'] <=> $b['start'] ) ?: ( $a['g'] <=> $b['g'] ) ?: ( $a['k'] <=> $b['k'] );}
 	public static function render( $areas, $config, $page_url, $page_id = 0, $is_home = false, $force = false ) {
 		$original = $areas;
 		if ( ! is_array( $areas ) || array_values( $areas ) !== $areas || count( $areas ) > 30 || ! class_exists( 'DOMDocument' ) || ! function_exists( 'mb_strtolower' ))return array(
@@ -214,7 +214,7 @@ final class WP_MCP_Internal_Link_Engine {
 			'status'    => 'unsupported'
 		);
 		$c = self::validate( $config );
-		if (( ! $c['enabled'] && ! $force) || ($is_home && ! $c['link_on_home']) || in_array( (int) $page_id, $c['excluded_pages'], true ) || ! $c['groups'])return array(
+		if (( ! $c['enabled'] && ! $force ) || ( $is_home && ! $c['link_on_home'] ) || in_array( (int) $page_id, $c['excluded_pages'], true ) || ! $c['groups'])return array(
 			'areas'     => $original,
 			'inserted'  => 0,
 			'rewritten' => 0,
@@ -226,7 +226,7 @@ final class WP_MCP_Internal_Link_Engine {
 			'rewritten' => 0,
 			'status'    => 'invalid_page'
 		);
-		$bytes = 0;foreach ($areas as $html)if ( ! is_string( $html ) || ($bytes += strlen( $html )) > self::MAX_BYTES || ! preg_match( '//u', $html ))return array(
+		$bytes = 0;foreach ($areas as $html)if ( ! is_string( $html ) || ( $bytes += strlen( $html ) ) > self::MAX_BYTES || ! preg_match( '//u', $html ))return array(
 			'areas'     => $original,
 			'inserted'  => 0,
 			'rewritten' => 0,
@@ -254,7 +254,7 @@ final class WP_MCP_Internal_Link_Engine {
 			}
 			usort(
 				$keywords,
-				function( $a, $b ){return ($b['length'] <=> $a['length']) ?: ($a['g'] <=> $b['g']) ?: ($a['k'] <=> $b['k']);
+				function( $a, $b ){return ( $b['length'] <=> $a['length'] ) ?: ( $a['g'] <=> $b['g'] ) ?: ( $a['k'] <=> $b['k'] );
 				}
 			);
 			$docs    = array();
@@ -327,7 +327,7 @@ final class WP_MCP_Internal_Link_Engine {
 			foreach ( $groups as $g => $group ) {
 				$pool = $candidates[ $g ] ?? array();
 				usort( $pool, array( __CLASS__, 'ordered' ) );
-				while ( $pool && ($counts[ $g ] ?? 0) < $group['max_per_page'] ) {
+				while ( $pool && ( $counts[ $g ] ?? 0 ) < $group['max_per_page'] ) {
 					$best = null;
 					$rank = null;
 					foreach ( $pool as $i => $m ) {
@@ -353,8 +353,8 @@ final class WP_MCP_Internal_Link_Engine {
 						$long = $r;
 						break;}
 					if ( ! $long)continue;
-					$released = $c['release_long_after_cap'] && ($counts[ $long['g'] ] ?? 0) >= $groups[ $long['g'] ]['max_per_page'];
-					$once     = $c['short_once_inside_long'] && ($kwcounts[ $m['g'] ][ $m['k'] ] ?? 0) === 0;
+					$released = $c['release_long_after_cap'] && ( $counts[ $long['g'] ] ?? 0 ) >= $groups[ $long['g'] ]['max_per_page'];
+					$once     = $c['short_once_inside_long'] && ( $kwcounts[ $m['g'] ][ $m['k'] ] ?? 0 ) === 0;
 					if ( ! $released && ! $once)continue;
 					$chosen[ $m['n'] ][] = $m;
 					self::count_link( $m['g'], $m['k'], $m, $counts, $kwcounts, $paragraphs, $groups );

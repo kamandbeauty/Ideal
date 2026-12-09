@@ -120,7 +120,7 @@ final class WP_MCP_Batch {
 	const GENERATION = 'wp_mcp_batch_generation';
 	public static function generation() {
 		$g = WP_MCP_Lock::fresh_option( self::GENERATION, 'legacy' );
-		if ( ! is_string( $g ) || ($g !== 'legacy' && ! preg_match( '/^[a-f0-9]{32}$/D', $g )))throw new Exception( 'Batch generation unavailable; inspect before retrying.' );
+		if ( ! is_string( $g ) || ( $g !== 'legacy' && ! preg_match( '/^[a-f0-9]{32}$/D', $g ) ))throw new Exception( 'Batch generation unavailable; inspect before retrying.' );
 		return $g;
 	}
 	public static function deactivate() {
@@ -137,7 +137,7 @@ final class WP_MCP_Batch {
 		if (is_wp_error( $removed ) || $removed === false)error_log( 'WordPress MCP: old batch cron cleanup failed; generation invalidated.' );
 	}
 	public static function stale_generation( $j, $generation ) {
-		return ($j['generation'] ?? 'legacy') !== $generation;
+		return ( $j['generation'] ?? 'legacy' ) !== $generation;
 	}
 	public static function display_state( $j, $generation ) {
 		$state = $j['state'] ?? 'unknown';
@@ -221,14 +221,14 @@ final class WP_MCP_Batch {
 			$name   = $row['option_name'];
 			if ( ! preg_match( '/^wp_mcp_job_([a-f0-9]{32})$/D', $name, $m ))continue;
 			$j = self::get( $m[1] );
-			if ( ! is_array( $j ) || ($j['created'] ?? 0) > time() - 7 * DAY_IN_SECONDS)continue;
+			if ( ! is_array( $j ) || ( $j['created'] ?? 0 ) > time() - 7 * DAY_IN_SECONDS)continue;
 			// Do not automatically replay uncertain effects; retain in-flight
 			// records for administrator reconciliation rather than deleting them.
 			if (isset( $j['inflight'] ) || $j['state'] === 'needs_review')continue;
 			if ( ! self::lock( $m[1] ))continue;
 			try {
 				$j = self::get( $m[1] );
-				if ( ! is_array( $j ) || ($j['created'] ?? 0) > time() - 7 * DAY_IN_SECONDS || isset( $j['inflight'] ) || $j['state'] === 'needs_review')continue;
+				if ( ! is_array( $j ) || ( $j['created'] ?? 0 ) > time() - 7 * DAY_IN_SECONDS || isset( $j['inflight'] ) || $j['state'] === 'needs_review')continue;
 				// Preserve unfinished jobs as explicit expired records before
 				// retention can remove them; never discard an uncertain item.
 				if ( in_array( $j['state'], array( 'queued', 'running' ), true ) ) {
@@ -239,7 +239,7 @@ final class WP_MCP_Batch {
 					wp_clear_scheduled_hook( 'wp_mcp_batch_tick', array( $m[1] ) );
 					continue;
 				}
-				if (max( (int) ($j['retention_marked_at'] ?? 0), (int) ($j['reconciled_at'] ?? 0) ) > time() - 7 * DAY_IN_SECONDS)continue;
+				if (max( (int) ( $j['retention_marked_at'] ?? 0 ), (int) ( $j['reconciled_at'] ?? 0 ) ) > time() - 7 * DAY_IN_SECONDS)continue;
 				if ( ! in_array( $j['state'], array( 'completed', 'cancelled', 'failed', 'revoked', 'security_stopped', 'reconciled' ), true ))continue;
 				wp_clear_scheduled_hook( 'wp_mcp_batch_tick', array( $m[1] ) );
 				delete_option( $name );
@@ -253,7 +253,7 @@ final class WP_MCP_Batch {
 		foreach ($results as &$r)if (is_array( $r ) && isset( $r['error'] ))$r['error'] = WP_MCP_Public_Error::text( $r['error'] );
 		unset( $r );
 		$state = self::display_state( $j, self::generation() );
-		$stage = $state === 'security_stopped' && in_array( $j['state'], array( 'queued', 'running' ), true ) ? 'plugin_lifecycle' : ($j['failure_stage'] ?? null);
+		$stage = $state === 'security_stopped' && in_array( $j['state'], array( 'queued', 'running' ), true ) ? 'plugin_lifecycle' : ( $j['failure_stage'] ?? null );
 		return array(
 			'job_id'           => $j['id'],
 			'state'            => $state,

@@ -118,7 +118,7 @@ final class WP_MCP_Image_Optimization {
 				$r = $ed->resize( $width, null, false );
 				if (is_wp_error( $r ))throw new Exception( 'Resize failed.' );}
 			$r = $ed->save( $out, 'image/webp' );
-			if (is_wp_error( $r ) || ($r['path'] ?? null) !== $out || ! is_file( $out ))throw new Exception( 'WebP conversion failed.' );
+			if (is_wp_error( $r ) || ( $r['path'] ?? null ) !== $out || ! is_file( $out ))throw new Exception( 'WebP conversion failed.' );
 			$data = WP_MCP_Stable_File::snapshot( $out, 5 * 1024 * 1024 );
 			$im   = is_string( $data ) ? @getimagesizefromstring( $data ) : false;
 			if ( ! $im || $im['mime'] !== 'image/webp' || strlen( $data ) > 5 * 1024 * 1024)throw new Exception( 'Invalid encoder output.' );
@@ -140,7 +140,7 @@ final class WP_MCP_Image_Optimization {
 					'description' => $p->post_content
 				)
 			);
-			$id     = (int) ($result['id'] ?? 0);
+			$id     = (int) ( $result['id'] ?? 0 );
 			if ( ! $id || get_post_mime_type( $id ) !== 'image/webp')throw new Exception( 'Media readback failed; inspect library.' );
 			update_post_meta( $id, '_wp_mcp_optimized_from', $p->ID );
 			return array(

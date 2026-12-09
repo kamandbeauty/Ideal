@@ -75,10 +75,10 @@ final class WP_MCP_Block_Theme {
 				if ( ! preg_match( '/^#[a-fA-F0-9]{6}$/D', $a[ $k ] ))throw new Exception( 'Invalid palette.' );
 				$p[ $k ] = $a[ $k ];}
 		}
-		$content = (int) ($a['content_width'] ?? 760);
-		$wide    = (int) ($a['wide_width'] ?? 1240);
+		$content = (int) ( $a['content_width'] ?? 760 );
+		$wide    = (int) ( $a['wide_width'] ?? 1240 );
 		if ($content < 640 || $content > 1000 || $wide < 1000 || $wide > 1600 || $wide < $content)throw new Exception( 'Invalid widths.' );
-		$rtl     = ($a['direction'] ?? 'rtl') === 'rtl';
+		$rtl     = ( $a['direction'] ?? 'rtl' ) === 'rtl';
 		$palette = array();foreach ($p as $k => $v)$palette[] = array(
 			'slug'  => $k,
 			'name'  => ucfirst( $k ),
@@ -238,6 +238,6 @@ final class WP_MCP_Block_Theme {
 		$keys = $wpdb->get_col( $wpdb->prepare( "SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500", $wpdb->esc_like( 'wp_mcp_theme_proposal_' ) . '%' ) );
 		foreach ( $keys as $k ) {
 			$r = get_option( $k );
-			if (is_array( $r ) && ($r['expires'] ?? 0) < time())delete_option( $k );}
+			if (is_array( $r ) && ( $r['expires'] ?? 0 ) < time())delete_option( $k );}
 	}
 }

@@ -38,7 +38,7 @@ final class WP_MCP_Security_Dashboard {
 			echo '<h2>خلاصه همین صفحه (حداکثر ۲۰۰ رکورد بررسی‌شده)</h2><p>بررسی‌شده: ' . esc_html( $c['scanned'] ) . ' | موفق در بازه: ' . esc_html( $c['success'] ) . ' | ناموفق در بازه: ' . esc_html( $c['failure'] ) . ' | امضای نامعتبر: ' . esc_html( $c['invalid'] ) . '</p>';
 			if ($c['invalid'])echo '<div class="notice notice-error inline"><p>هشدار: امضای یک یا چند رکورد قابل تأیید نیست. تغییر کلیدهای وردپرس یا تغییر داده را بررسی کنید. رکوردها را حذف نکنید.</p></div>';
 			echo '<p>فیلترها روی این صفحه اعمال می‌شوند؛ صفحه خالی به معنی نبود رویداد در کل بازه نیست. زمان‌ها UTC هستند.</p><table class="widefat striped"><thead><tr><th>شناسه</th><th>زمان UTC</th><th>کاربر</th><th>ابزار</th><th>نتیجه</th><th>امضا</th></tr></thead><tbody>';
-			foreach ($report['events'] as $r)echo '<tr><td>' . esc_html( $r['id'] ) . '</td><td dir="ltr">' . esc_html( $r['time'] ) . '</td><td>' . esc_html( $r['user_id'] ) . '</td><td dir="ltr">' . esc_html( $r['tool'] ) . '</td><td>' . esc_html( ! $r['verified'] ? 'نامطمئن' : ($r['success'] ? 'موفق' : 'ناموفق') ) . '</td><td>' . esc_html( $r['verified'] ? 'معتبر' : 'نامعتبر' ) . '</td></tr>';
+			foreach ($report['events'] as $r)echo '<tr><td>' . esc_html( $r['id'] ) . '</td><td dir="ltr">' . esc_html( $r['time'] ) . '</td><td>' . esc_html( $r['user_id'] ) . '</td><td dir="ltr">' . esc_html( $r['tool'] ) . '</td><td>' . esc_html( ! $r['verified'] ? 'نامطمئن' : ( $r['success'] ? 'موفق' : 'ناموفق' ) ) . '</td><td>' . esc_html( $r['verified'] ? 'معتبر' : 'نامعتبر' ) . '</td></tr>';
 			echo '</tbody></table>';
 			if ( ! $report['events'])echo '<p>رکورد مطابق فیلتر در این صفحه نیست.</p>';
 			if ( $report['next'] ) {

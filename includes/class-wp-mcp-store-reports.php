@@ -80,7 +80,7 @@ final class WP_MCP_Store_Reports {
 			array(
 				'status'       => wc_get_is_paid_statuses(),
 				'type'         => 'shop_order',
-				'date_created' => $from->getTimestamp() . '...' . ($to->modify( '+1 day' )->getTimestamp() - 1),
+				'date_created' => $from->getTimestamp() . '...' . ( $to->modify( '+1 day' )->getTimestamp() - 1 ),
 				'limit'        => 1001,
 				'orderby'      => 'ID',
 				'order'        => 'ASC',
@@ -114,7 +114,7 @@ final class WP_MCP_Store_Reports {
 				if (++$line_count > 15000)throw new Exception( 'Order line limit exceeded; shorten date window.' );
 				// A provider can filter order items. Refuse an inconsistent
 				// report instead of silently omitting unexpected line types.
-				if ( ! ($item instanceof WC_Order_Item_Product))throw new WP_MCP_Public_Error( 'Unexpected order line type; complete sales ranking unavailable.' );
+				if ( ! ( $item instanceof WC_Order_Item_Product ))throw new WP_MCP_Public_Error( 'Unexpected order line type; complete sales ranking unavailable.' );
 				$pid = $item->get_product_id();
 				$qty = (float) $item->get_quantity();
 				if ( ! isset( $rows[ $pid ] ) ) {
@@ -133,7 +133,7 @@ final class WP_MCP_Store_Reports {
 			}
 		}
 		$sort = function( $x, $y ){$c = $y['units'] <=> $x['units'];
-			return $c ?: ($x['product_id'] <=> $y['product_id']);
+			return $c ?: ( $x['product_id'] <=> $y['product_id'] );
 		};
 		$top  = array_values( $rows );
 		usort( $top, $sort );
@@ -141,13 +141,13 @@ final class WP_MCP_Store_Reports {
 		usort(
 			$slow,
 			function( $x, $y ){$c = $x['units'] <=> $y['units'];
-				return $c ?: ($x['product_id'] <=> $y['product_id']);
+				return $c ?: ( $x['product_id'] <=> $y['product_id'] );
 			}
 		);
 		$v = array_values( $variants );
 		usort(
 			$v,
-			function( $x, $y ){return ($y['units'] <=> $x['units']) ?: ($x['variation_id'] <=> $y['variation_id']);
+			function( $x, $y ){return ( $y['units'] <=> $x['units'] ) ?: ( $x['variation_id'] <=> $y['variation_id'] );
 			}
 		);
 		$limit = $a['limit'] ?? 20;
@@ -184,7 +184,7 @@ final class WP_MCP_Store_Reports {
 		$untracked = 0;
 		$checked   = 0;
 		foreach ( $results->products as $p ) {
-			if ( ! current_user_can( 'edit_post', $p->get_id() ) || ($p->is_type( 'variation' ) && ! current_user_can( 'edit_post', $p->get_parent_id() )))continue;
+			if ( ! current_user_can( 'edit_post', $p->get_id() ) || ( $p->is_type( 'variation' ) && ! current_user_can( 'edit_post', $p->get_parent_id() ) ))continue;
 			if ( $p->get_stock_managed_by_id() !== $p->get_id() ) {
 				$shared++;
 				continue;}

@@ -101,7 +101,7 @@ final class WP_MCP_Integrations {
 	private static function decode( $json, $object = false ) {
 		if ( ! is_string( $json ) || strlen( $json ) > 30000)throw new Exception( 'Invalid JSON input.' );
 		$value = json_decode( $json, false, 24 );
-		if (json_last_error() !== JSON_ERROR_NONE || ($object && ! is_object( $value )))throw new Exception( 'Invalid JSON object.' );
+		if (json_last_error() !== JSON_ERROR_NONE || ( $object && ! is_object( $value ) ))throw new Exception( 'Invalid JSON object.' );
 		return json_decode( $json, true, 24 );
 	}
 	private static function bounded( $data ) {
@@ -111,10 +111,10 @@ final class WP_MCP_Integrations {
 		return $data;
 	}
 	private static function ability( $name ) {
-		if ( ! in_array( $name, self::abilities(), true ) || ! function_exists( 'wp_get_ability' ) || ! ($a = wp_get_ability( $name )))throw new Exception( 'Ability not installed or not explicitly allowlisted.' );
+		if ( ! in_array( $name, self::abilities(), true ) || ! function_exists( 'wp_get_ability' ) || ! ( $a = wp_get_ability( $name ) ))throw new Exception( 'Ability not installed or not explicitly allowlisted.' );
 		// Require native read-only annotation as well as operator review.
 		$meta = $a->get_meta();
-		if (($meta['show_in_rest'] ?? false) !== true || ($meta['annotations']['readonly'] ?? null) !== true)throw new Exception( 'Ability lacks a native read-only annotation.' );
+		if (( $meta['show_in_rest'] ?? false ) !== true || ( $meta['annotations']['readonly'] ?? null ) !== true)throw new Exception( 'Ability lacks a native read-only annotation.' );
 		return $a;
 	}
 	private static function write_routes() {
@@ -131,7 +131,7 @@ final class WP_MCP_Integrations {
 	private static function safe_payload( $v, $depth = 0 ) {
 		if ($depth > 16)throw new Exception( 'Payload too deeply nested.' );
 		if (is_array( $v ))foreach ( $v as $k => $x ) {
-			if (is_string( $k ) && (preg_match( '/^_|(?:password|passwd|secret|token|api[_-]?key|authorization|credential)/i', $k ) || in_array( strtolower( $k ), array( 'rest_route', 'method_override' ), true )))throw new Exception( 'Transport and secret-bearing fields are prohibited.' );
+			if (is_string( $k ) && ( preg_match( '/^_|(?:password|passwd|secret|token|api[_-]?key|authorization|credential)/i', $k ) || in_array( strtolower( $k ), array( 'rest_route', 'method_override' ), true ) ))throw new Exception( 'Transport and secret-bearing fields are prohibited.' );
 			self::safe_payload( $x, $depth + 1 );
 		}
 	}
@@ -163,9 +163,9 @@ final class WP_MCP_Integrations {
 			);
 		}
 		if ( $kind === 'ability_write' ) {
-			if ( ! in_array( $a['name'], self::write_abilities(), true ) || ! function_exists( 'wp_get_ability' ) || ! ($ab = wp_get_ability( $a['name'] )))throw new Exception( 'Write ability not installed or allowlisted.' );
+			if ( ! in_array( $a['name'], self::write_abilities(), true ) || ! function_exists( 'wp_get_ability' ) || ! ( $ab = wp_get_ability( $a['name'] ) ))throw new Exception( 'Write ability not installed or allowlisted.' );
 			$meta = $ab->get_meta();
-			if (($meta['show_in_rest'] ?? false) !== true || ($meta['annotations']['readonly'] ?? null) !== false)throw new Exception( 'Explicit native write annotation required.' );
+			if (( $meta['show_in_rest'] ?? false ) !== true || ( $meta['annotations']['readonly'] ?? null ) !== false)throw new Exception( 'Explicit native write annotation required.' );
 			$input = isset( $a['input_json'] ) ? self::decode( $a['input_json'] ) : null;
 			self::safe_payload( $input );
 			$schema = $ab->get_input_schema();
@@ -202,9 +202,9 @@ final class WP_MCP_Integrations {
 			// Block transport/control parameters which can change routing or
 			// impersonate another request. Limit pagination and response scope.
 			foreach ( $q as $k => $v ) {
-				if ( ! is_string( $k ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $k ) || in_array( strtolower( $k ), array( 'rest_route', 'context', '_method', '_wpnonce', '_jsonp', 'password', 'token', 'authorization' ), true ) || ( ! is_scalar( $v ) && $v !== null))throw new Exception( 'Unsupported query parameter.' );
+				if ( ! is_string( $k ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,63}$/D', $k ) || in_array( strtolower( $k ), array( 'rest_route', 'context', '_method', '_wpnonce', '_jsonp', 'password', 'token', 'authorization' ), true ) || ( ! is_scalar( $v ) && $v !== null ))throw new Exception( 'Unsupported query parameter.' );
 			}
-			if (isset( $q['per_page'] ) && ( ! is_numeric( $q['per_page'] ) || (int) $q['per_page'] < 1 || (int) $q['per_page'] > 50))throw new Exception( 'per_page must be 1..50.' );
+			if (isset( $q['per_page'] ) && ( ! is_numeric( $q['per_page'] ) || (int) $q['per_page'] < 1 || (int) $q['per_page'] > 50 ))throw new Exception( 'per_page must be 1..50.' );
 			$q['context'] = 'view';
 			$req          = new WP_REST_Request( 'GET', $route );
 			$req->set_query_params( $q );

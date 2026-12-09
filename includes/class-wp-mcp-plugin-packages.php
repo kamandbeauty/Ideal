@@ -74,7 +74,7 @@ final class WP_MCP_Plugin_Packages {
 				)
 			)
 		);
-		if (is_wp_error( $r ) || ! is_object( $r ) || ($r->slug ?? null) !== $slug || empty( $r->version ))throw new Exception( 'Official plugin information unavailable.' );
+		if (is_wp_error( $r ) || ! is_object( $r ) || ( $r->slug ?? null ) !== $slug || empty( $r->version ))throw new Exception( 'Official plugin information unavailable.' );
 		return $r;
 	}
 	private static function package( $r, $slug, $version ) {
@@ -125,13 +125,13 @@ final class WP_MCP_Plugin_Packages {
 			// same official package; do not overwrite a commercial/custom fork.
 			$updates = get_site_transient( 'update_plugins' );
 			$update  = $updates->response[ $key ] ?? null;
-			if ( ! is_object( $update ) || ($update->slug ?? '') !== $slug || ($update->new_version ?? '') !== $version)throw new Exception( 'Matching native plugin update is not available.' );
+			if ( ! is_object( $update ) || ( $update->slug ?? '' ) !== $slug || ( $update->new_version ?? '' ) !== $version)throw new Exception( 'Matching native plugin update is not available.' );
 		}
 		$r = self::info( $slug );
 		if ($r->version !== $version)throw new Exception( 'Official plugin version changed; review a new proposal.' );
 		self::requirements( $r );
 		$package = self::package( $r, $slug, $version );
-		if ( ! $install && ($update->package ?? '') !== $package)throw new Exception( 'Update package is not the expected official ZIP.' );
+		if ( ! $install && ( $update->package ?? '' ) !== $package)throw new Exception( 'Update package is not the expected official ZIP.' );
 		if ( ! $write)return;
 		// Never request or retain FTP credentials. On managed hosts, use the
 		// normal WordPress updates UI if direct filesystem access is unavailable.
@@ -175,12 +175,12 @@ final class WP_MCP_Plugin_Packages {
 					}
 				} finally {
 					if ($filter)remove_filter( 'upgrader_source_selection', $filter, PHP_INT_MAX );}
-				if (is_wp_error( $result ) || $result !== true || ($strict && ! $verified))throw new Exception( 'Native package operation failed.' );
+				if (is_wp_error( $result ) || $result !== true || ( $strict && ! $verified ))throw new Exception( 'Native package operation failed.' );
 				wp_clean_plugins_cache( true );
 				$now = get_plugins();
 				if ( $install ) {
 					$matches = array();
-					foreach ($now as $key => $v)if (strpos( $key, $slug . '/' ) === 0 && ($v['Version'] ?? '') === $version)$matches[] = $key;
+					foreach ($now as $key => $v)if (strpos( $key, $slug . '/' ) === 0 && ( $v['Version'] ?? '' ) === $version)$matches[] = $key;
 					if (count( $matches ) !== 1 || is_plugin_active( $matches[0] ))throw new Exception( 'Installed package readback differs.' );
 					return array(
 						'plugin'                   => $matches[0],
@@ -189,7 +189,7 @@ final class WP_MCP_Plugin_Packages {
 						'official_sha256_verified' => $verified
 					);
 				}
-				if ( ! is_array( $checkpoint ) || empty( $checkpoint['checkpoint_id'] ) || ($now[ $a['plugin'] ]['Version'] ?? null) !== $version)throw new Exception( 'Updated version readback differs.' );
+				if ( ! is_array( $checkpoint ) || empty( $checkpoint['checkpoint_id'] ) || ( $now[ $a['plugin'] ]['Version'] ?? null ) !== $version)throw new Exception( 'Updated version readback differs.' );
 				return array(
 					'plugin'                   => $a['plugin'],
 					'version'                  => $version,

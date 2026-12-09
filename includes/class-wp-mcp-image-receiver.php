@@ -60,7 +60,7 @@ final class WP_MCP_Image_Receiver {
 	private static function receive_image( WP_REST_Request $r ) {
 		$files = $r->get_file_params();
 		$f     = $files['image'] ?? null;
-		if ( ! is_array( $f ) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || ! is_string( $f['tmp_name'] ?? null ) || ! is_string( $f['name'] ?? null ) || ! is_uploaded_file( $f['tmp_name'] ))return new WP_Error( 'mcp_image', 'Send a multipart image file.', array( 'status' => 400 ) );
+		if ( ! is_array( $f ) || ( $f['error'] ?? 1 ) !== UPLOAD_ERR_OK || ! is_string( $f['tmp_name'] ?? null ) || ! is_string( $f['name'] ?? null ) || ! is_uploaded_file( $f['tmp_name'] ))return new WP_Error( 'mcp_image', 'Send a multipart image file.', array( 'status' => 400 ) );
 		$size = filesize( $f['tmp_name'] );
 		if ( ! $size || $size > 5 * 1024 * 1024)return new WP_Error( 'mcp_size', 'Maximum 5 MiB.', array( 'status' => 413 ) );
 		$bytes = file_get_contents( $f['tmp_name'], false, null, 0, 5 * 1024 * 1024 + 1 );

@@ -61,9 +61,9 @@ final class WP_MCP_File_Transfer {
 		return null;}
 	public static function metadata( $name ) {return $name === 'wp_import_chatgpt_image' ? array( 'openai/fileParams' => array( 'file' ) ) : array();}
 	public static function validate_url( $url, $chatgpt ) {
-		if ( ! is_string( $url ) || strlen( $url ) > 8192 || (strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f]/', $url )))throw new Exception( 'Invalid download URL.' );
+		if ( ! is_string( $url ) || strlen( $url ) > 8192 || ( strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f]/', $url ) ))throw new Exception( 'Invalid download URL.' );
 		$p = wp_parse_url( $url );
-		if ( ! is_array( $p ) || ($p['scheme'] ?? '') !== 'https' || empty( $p['host'] ) || isset( $p['user'] ) || isset( $p['pass'] ) || isset( $p['fragment'] ) || (isset( $p['port'] ) && (int) $p['port'] !== 443))throw new Exception( 'Only public HTTPS download URLs are accepted.' );
+		if ( ! is_array( $p ) || ( $p['scheme'] ?? '' ) !== 'https' || empty( $p['host'] ) || isset( $p['user'] ) || isset( $p['pass'] ) || isset( $p['fragment'] ) || ( isset( $p['port'] ) && (int) $p['port'] !== 443 ))throw new Exception( 'Only public HTTPS download URLs are accepted.' );
 		$host = strtolower( $p['host'] );
 		if (strlen( $host ) > 253 || ! preg_match( '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $host ) || filter_var( $host, FILTER_VALIDATE_IP ))throw new Exception( 'Invalid download hostname.' );
 		if ( $chatgpt ) {
@@ -82,11 +82,11 @@ final class WP_MCP_File_Transfer {
 		if ( ! is_string( $ip ) || ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ))return false;
 		if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
 			$p = array_map( 'intval', explode( '.', $ip ) );
-			if ($p[0] >= 224 || $p[0] === 0 || ($p[0] === 100 && $p[1] >= 64 && $p[1] <= 127) || ($p[0] === 198 && in_array( $p[1], array( 18, 19 ), true )) || ($p[0] === 192 && $p[1] === 0) || ($p[0] === 198 && $p[1] === 51 && $p[2] === 100) || ($p[0] === 203 && $p[1] === 0 && $p[2] === 113))return false;
+			if ($p[0] >= 224 || $p[0] === 0 || ( $p[0] === 100 && $p[1] >= 64 && $p[1] <= 127 ) || ( $p[0] === 198 && in_array( $p[1], array( 18, 19 ), true ) ) || ( $p[0] === 192 && $p[1] === 0 ) || ( $p[0] === 198 && $p[1] === 51 && $p[2] === 100 ) || ( $p[0] === 203 && $p[1] === 0 && $p[2] === 113 ))return false;
 			return true;
 		}
 		$bytes = inet_pton( $ip );
-		return is_string( $bytes ) && strlen( $bytes ) === 16 && (ord( $bytes[0] ) & 224) === 32 && substr( $bytes, 0, 4 ) !== "\x20\x01\x0d\xb8";
+		return is_string( $bytes ) && strlen( $bytes ) === 16 && ( ord( $bytes[0] ) & 224 ) === 32 && substr( $bytes, 0, 4 ) !== "\x20\x01\x0d\xb8";
 	}
 	private static function external_dns( $url ) {
 		$host = wp_parse_url( $url, PHP_URL_HOST );
@@ -132,7 +132,7 @@ final class WP_MCP_File_Transfer {
 		// This transport deliberately cannot fall back to streams or a proxy
 		// which might resolve the hostname a second time. Respect host policy.
 		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' ))throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
-		if ((defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL) || (defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST))throw new Exception( 'Direct image transport blocked by site network policy.' );
+		if (( defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL ) || ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ))throw new Exception( 'Direct image transport blocked by site network policy.' );
 		$http = new WP_Http();
 		if ($http->block_request( $url ))throw new Exception( 'Direct image transport blocked by site network policy.' );
 		$options                           = self::pinned_options( $url, $address );

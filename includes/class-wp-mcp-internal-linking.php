@@ -155,7 +155,7 @@ final class WP_MCP_Internal_Linking {
 			);
 		}
 		if ($name === 'wp_audit_orphan_content')return WP_MCP_Orphan_Content::scan( $a['offset'] ?? 0, $a['limit'] ?? 20 );
-		if ($name === 'wp_suggest_internal_links')return self::suggest( $a['id'], max( 1, min( 20, (int) ($a['limit'] ?? 10) ) ) );
+		if ($name === 'wp_suggest_internal_links')return self::suggest( $a['id'], max( 1, min( 20, (int) ( $a['limit'] ?? 10 ) ) ) );
 		if ($name === 'wp_request_internal_linking')return WP_MCP_Operation_Review::stage( 'internal_linking_replace', $a );
 		if ( $name === 'wp_preview_internal_links' ) {
 			$p = get_post( $a['id'] );
@@ -228,7 +228,7 @@ final class WP_MCP_Internal_Linking {
 		}
 		usort(
 			$out,
-			function( $a, $b ){return ($b['score'] <=> $a['score']) ?: ($a['target_id'] <=> $b['target_id']);
+			function( $a, $b ){return ( $b['score'] <=> $a['score'] ) ?: ( $a['target_id'] <=> $b['target_id'] );
 			}
 		);
 		return array(
@@ -244,7 +244,7 @@ final class WP_MCP_Internal_Linking {
 			try {
 				if ($provider === 'wp_rocket' && ! function_exists( 'rocket_clean_domain' ))continue;
 				if ($provider === 'litespeed' && has_action( 'litespeed_purge_all' ) === false)continue;
-				if ($provider === 'wp_super_cache' && (is_multisite() || ! function_exists( 'wp_cache_clear_cache' )))continue;
+				if ($provider === 'wp_super_cache' && ( is_multisite() || ! function_exists( 'wp_cache_clear_cache' ) ))continue;
 				$result[ $provider ] = WP_MCP_Site_Settings::review_operation( 'cache_purge', array( 'provider' => $provider ), true );
 			} catch ( Throwable $e ) {
 				$result[ $provider ] = array(
@@ -327,7 +327,7 @@ final class WP_MCP_Internal_Linking {
 	}
 	public static function save() {
 		self::cap();
-		if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')wp_die( 'POST required.', '', array( 'response' => 405 ) );
+		if (( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST')wp_die( 'POST required.', '', array( 'response' => 405 ) );
 		check_admin_referer( 'wp_mcp_internal_linking_save' );
 		try {
 			$mode = $_POST['mode'] ?? '';
@@ -355,7 +355,7 @@ final class WP_MCP_Internal_Linking {
 	}
 	public static function export() {
 		self::cap();
-		if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')wp_die( 'POST required.', '', array( 'response' => 405 ) );
+		if (( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST')wp_die( 'POST required.', '', array( 'response' => 405 ) );
 		check_admin_referer( 'wp_mcp_internal_linking_export' );
 		nocache_headers();
 		header( 'Content-Type: application/json; charset=utf-8' );
@@ -365,16 +365,16 @@ final class WP_MCP_Internal_Linking {
 	}
 	private static function page_cache_allowed() {return defined( 'WP_MCP_LINKING_ALLOW_PAGE_CACHE' ) && WP_MCP_LINKING_ALLOW_PAGE_CACHE === true;}
 	public static function cache_policy() {
-		if (self::page_cache_allowed() || is_admin() || wp_doing_ajax() || is_feed() || is_preview() || is_embed() || is_404() || is_search() || (defined( 'REST_REQUEST' ) && REST_REQUEST))return;
+		if (self::page_cache_allowed() || is_admin() || wp_doing_ajax() || is_feed() || is_preview() || is_embed() || is_404() || is_search() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ))return;
 		try {
 			$c = self::config();} catch ( Throwable $e ) {
 			return;}
 			if ( ! $c['enabled'] || ! $c['groups'])return;
-			if ((is_front_page() || is_home()) && ! $c['link_on_home'])return;
+			if (( is_front_page() || is_home() ) && ! $c['link_on_home'])return;
 			if ( is_singular() ) {
 				$p = get_post( get_queried_object_id() );
 				if ( ! $p || $p->post_status !== 'publish' || $p->post_password !== '' || ! in_array( $p->post_type, $c['post_types'], true ) || in_array( (int) $p->ID, $c['excluded_pages'], true ))return;
-			} elseif ( ! (is_home() || is_archive()))return;
+			} elseif ( ! ( is_home() || is_archive() ))return;
 			// Hint cooperative cache plugins early; pre-PHP cache hits require
 			// explicit exclusions or invalidation at the host/CDN.
 			if ( ! defined( 'DONOTCACHEPAGE' ))define( 'DONOTCACHEPAGE', true );
@@ -382,7 +382,7 @@ final class WP_MCP_Internal_Linking {
 	}
 	// Render adapter: only explicit main-content hooks; collect final output in page order.
 	public static function begin() {
-		if (is_admin() || wp_doing_ajax() || is_feed() || is_preview() || is_embed() || is_404() || is_search() || (defined( 'REST_REQUEST' ) && REST_REQUEST) || WP_MCP_Security_Policy::stopped())return;
+		if (is_admin() || wp_doing_ajax() || is_feed() || is_preview() || is_embed() || is_404() || is_search() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) || WP_MCP_Security_Policy::stopped())return;
 		try {
 			$c = self::config();} catch ( Throwable $e ) {
 			return;}
@@ -435,7 +435,7 @@ final class WP_MCP_Internal_Linking {
 		$p  = get_post( $id );
 		if ( ! $p || $p->post_status !== 'publish' || $p->post_password !== '' || ! in_array( $p->post_type, self::$request['config']['post_types'], true ) || in_array( $id, self::$request['config']['excluded_pages'], true ))return $html;
 		if ( self::$request['kind'] === 'singular' ) {
-			if ($id !== self::$request['id'] || ( ! (in_the_loop() && is_main_query()) && ! doing_action( 'woocommerce_after_single_product_summary' )))return $html;
+			if ($id !== self::$request['id'] || ( ! ( in_the_loop() && is_main_query() ) && ! doing_action( 'woocommerce_after_single_product_summary' ) ))return $html;
 		} elseif ( ! in_the_loop() || ! is_main_query())return $html;
 		return self::marked( $html, 'editor', $id );
 	}
@@ -482,11 +482,11 @@ final class WP_MCP_Internal_Linking {
 		$quoted = preg_quote( $prefix, '~' );
 		$strip  = function( $s )use( $quoted ){return preg_replace( '~<!--' . $quoted . '[0-9]+-[se]-->~', '', $s );
 		};
-		if ( ! ($phase & PHP_OUTPUT_HANDLER_FINAL) ) {
+		if ( ! ( $phase & PHP_OUTPUT_HANDLER_FINAL ) ) {
 			self::$aborted = true;
 			return $strip( $html );}
 		if (self::$aborted || strlen( $html ) > 4194304 || headers_sent() || stripos( $html, '<html' ) === false)return $strip( $html );
-		foreach (headers_list() as $h)if (stripos( $h, 'Content-Length:' ) === 0 || (stripos( $h, 'Content-Type:' ) === 0 && stripos( $h, 'text/html' ) === false))return $strip( $html );
+		foreach (headers_list() as $h)if (stripos( $h, 'Content-Length:' ) === 0 || ( stripos( $h, 'Content-Type:' ) === 0 && stripos( $h, 'text/html' ) === false ))return $strip( $html );
 		$pattern = '~<!--' . $quoted . '([0-9]+)-s-->(.*?)<!--' . $quoted . '\\1-e-->~s';
 		if ( ! preg_match_all( $pattern, $html, $matches, PREG_SET_ORDER | PREG_OFFSET_CAPTURE ))return $strip( $html );
 		if (count( $matches ) > 30 || substr_count( $html, '<!--' . $prefix ) !== 2 * count( $matches ))return $strip( $html );
@@ -504,7 +504,7 @@ final class WP_MCP_Internal_Linking {
 			$comments = $xp->query( '//comment()' );
 			if ($comments === false)return $strip( $html );
 			foreach ( $comments as $comment ) {
-				if ( ! ($comment instanceof DOMComment) || strpos( $comment->data, $prefix ) !== 0)continue;
+				if ( ! ( $comment instanceof DOMComment ) || strpos( $comment->data, $prefix ) !== 0)continue;
 				$found[ $comment->data ][] = $comment;
 			}
 			$areas  = array();

@@ -45,7 +45,7 @@ final class WP_MCP_Elementor_Shop {
 		$id = absint( $id );
 		if ( ! wp_attachment_is_image( $id ))return '';
 		$parent = (int) wp_get_post_parent_id( $id );
-		if ($parent && ( ! is_post_publicly_viewable( get_post( $parent ) ) || get_post_status( $parent ) !== 'publish' || get_post_field( 'post_password', $parent ) !== ''))return '';
+		if ($parent && ( ! is_post_publicly_viewable( get_post( $parent ) ) || get_post_status( $parent ) !== 'publish' || get_post_field( 'post_password', $parent ) !== '' ))return '';
 		if (trim( (string) get_post_meta( $id, '_wp_attachment_image_alt', true ) ) === '')return '';
 		return wp_get_attachment_image(
 			$id,
@@ -66,7 +66,7 @@ final class WP_MCP_Elementor_Shop {
 		if ( ! current_user_can( 'edit_pages' ))throw new Exception( 'Permission denied.' );
 		$theme    = wp_get_theme();
 		$parent   = $theme->parent();
-		$woodmart = stripos( $theme->get( 'Name' ) . ' ' . ($parent ? $parent->get( 'Name' ) : '') . ' ' . get_template(), 'woodmart' ) !== false;
+		$woodmart = stripos( $theme->get( 'Name' ) . ' ' . ( $parent ? $parent->get( 'Name' ) : '' ) . ' ' . get_template(), 'woodmart' ) !== false;
 		$found    = array();
 		foreach ( \Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $key => $w ) {
 			if (preg_match( '/woodmart|^wd[_-]/i', $key ))$found[] = array(

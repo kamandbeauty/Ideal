@@ -144,8 +144,8 @@ final class WP_MCP_Products_Widget extends WP_MCP_Shop_Widget_Base {
 		$ids = WP_MCP_Elementor_Shop::product_ids( $s['product_ids'] ?? '' );
 		if ( ! $ids || ! shortcode_exists( 'products' ))return;
 		$cols = $this->cols( $s );
-		$mode = ($s['layout'] ?? 'grid') === 'carousel' ? 'carousel' : 'grid';
-		echo '<div class="mcp-shop-products mcp-shop-' . esc_attr( $mode ) . '" style="--mcp-cols:' . (int) $cols . '"' . ($mode === 'carousel' ? ' tabindex="0" role="region" aria-label="' . esc_attr__( 'Products', 'wordpress-mcp' ) . '"' : '') . '>';
+		$mode = ( $s['layout'] ?? 'grid' ) === 'carousel' ? 'carousel' : 'grid';
+		echo '<div class="mcp-shop-products mcp-shop-' . esc_attr( $mode ) . '" style="--mcp-cols:' . (int) $cols . '"' . ( $mode === 'carousel' ? ' tabindex="0" role="region" aria-label="' . esc_attr__( 'Products', 'wordpress-mcp' ) . '"' : '' ) . '>';
 		// Fixed shortcode name and validated integer attributes only. WooCommerce
 		// renders its own product templates, prices and purchase controls.
 		echo do_shortcode( '[products ids="' . implode( ',', $ids ) . '" limit="' . count( $ids ) . '" columns="' . $cols . '" orderby="post__in" visibility="catalog"]' );

@@ -89,7 +89,7 @@ final class WP_MCP_Stored_Links {
 		self::cap();
 		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ))return null;
 		$r = WP_MCP_Lock::fresh_option( 'wp_mcp_stored_links_' . $id, null );
-		return is_array( $r ) && ($r['uid'] ?? null) === get_current_user_id() ? $r : null;
+		return is_array( $r ) && ( $r['uid'] ?? null ) === get_current_user_id() ? $r : null;
 	}
 	public static function review( $a, $write, $proposal = null ) {
 		self::cap();

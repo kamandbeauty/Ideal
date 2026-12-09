@@ -55,7 +55,7 @@ final class WP_MCP_Security_Policy {
 		echo '<p>پیش از فعال‌سازی مجدد، دسترسی‌های OAuth و عملیات در انتظار را بررسی کنید.</p></div>';
 	}
 	public static function switch_mode() {
-		if ( ! current_user_can( 'manage_options' ) || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
+		if ( ! current_user_can( 'manage_options' ) || ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		check_admin_referer( 'wp_mcp_security_switch' );
 		$mode = $_POST['mode'] ?? '';
 		if ( ! in_array( $mode, array( 'stop', 'resume' ), true ))wp_die( 'Invalid mode.', '', array( 'response' => 400 ) );

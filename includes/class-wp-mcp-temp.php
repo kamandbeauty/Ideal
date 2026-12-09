@@ -9,17 +9,17 @@ final class WP_MCP_Temp {
 	private static function inside( $p, $root ) {return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
 	private static function private_dir( $p ) {
 		clearstatcache( true );
-		return is_dir( $p ) && ! is_link( $p ) && realpath( $p ) === $p && (fileperms( $p ) & 0777) === 0700 && ( ! function_exists( 'posix_geteuid' ) || fileowner( $p ) === posix_geteuid());
+		return is_dir( $p ) && ! is_link( $p ) && realpath( $p ) === $p && ( fileperms( $p ) & 0777 ) === 0700 && ( ! function_exists( 'posix_geteuid' ) || fileowner( $p ) === posix_geteuid() );
 	}
 	private static function root( $create ) {
 		$configured = defined( 'WP_MCP_TEMP_DIR' ) ? WP_MCP_TEMP_DIR : null;
-		if ($configured !== null && ( ! is_string( $configured ) || ! self::private_dir( $configured )))throw new Exception( 'Private MCP temporary directory unavailable.' );
+		if ($configured !== null && ( ! is_string( $configured ) || ! self::private_dir( $configured ) ))throw new Exception( 'Private MCP temporary directory unavailable.' );
 		$base = realpath( $configured ?? sys_get_temp_dir() );
 		if ( ! $base || ! is_dir( $base ) || ! is_writable( $base ))throw new Exception( 'Private MCP temporary directory unavailable.' );
 		$root   = $base . '/wp-mcp-temp-' . substr( hash( 'sha256', realpath( ABSPATH ) . '|' . get_current_blog_id() ), 0, 32 );
 		$public = array( realpath( ABSPATH ), realpath( WP_CONTENT_DIR ) );
 		if ( ! empty( $_SERVER['DOCUMENT_ROOT'] ))$public[] = realpath( $_SERVER['DOCUMENT_ROOT'] );
-		foreach (array_filter( $public ) as $p)if ($p !== DIRECTORY_SEPARATOR && (self::inside( $root, $p ) || self::inside( $p, $root )))throw new Exception( 'Private MCP temporary directory unavailable.' );
+		foreach (array_filter( $public ) as $p)if ($p !== DIRECTORY_SEPARATOR && ( self::inside( $root, $p ) || self::inside( $p, $root ) ))throw new Exception( 'Private MCP temporary directory unavailable.' );
 		if ( ! is_dir( $root ) && $create)@mkdir( $root, 0700 );
 		if ( ! is_dir( $root ) && ! $create && ! is_link( $root ))return null;
 		if ( ! self::private_dir( $root ))throw new Exception( 'Private MCP temporary directory unavailable.' );
@@ -34,7 +34,7 @@ final class WP_MCP_Temp {
 		$a = fstat( $fh );
 		clearstatcache( true, $path );
 		$b = @lstat( $path );
-		if ( ! WP_MCP_Stable_File::regular( $a ) || ! WP_MCP_Stable_File::regular( $b ) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino'] || ($b['mode'] & 0077) !== 0 || ! flock( $fh, LOCK_EX | LOCK_NB ) ) {
+		if ( ! WP_MCP_Stable_File::regular( $a ) || ! WP_MCP_Stable_File::regular( $b ) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino'] || ( $b['mode'] & 0077 ) !== 0 || ! flock( $fh, LOCK_EX | LOCK_NB ) ) {
 			fclose( $fh );
 			return false;
 		}

@@ -34,7 +34,7 @@ final class WP_MCP_Link_Audit {
 	}
 	public static function find( $n ) {return $n === 'wp_audit_internal_links' ? self::definitions()[0] : null;}
 	private static function origin( $u ) {
-		if ( ! is_array( $u ) || ($u['scheme'] ?? '') !== 'https' || empty( $u['host'] ) || isset( $u['user'] ) || isset( $u['pass'] ) || ($u['port'] ?? 443) !== 443)return null;
+		if ( ! is_array( $u ) || ( $u['scheme'] ?? '' ) !== 'https' || empty( $u['host'] ) || isset( $u['user'] ) || isset( $u['pass'] ) || ( $u['port'] ?? 443 ) !== 443)return null;
 		return 'https://' . strtolower( $u['host'] );
 	}
 	private static function excluded() {
@@ -65,7 +65,7 @@ final class WP_MCP_Link_Audit {
 			$prefix     = rtrim( $prefix, '/' );
 			$normalized = rtrim( strtolower( $decoded ), '/' );
 			$prefix     = strtolower( rawurldecode( $prefix ) );
-			if ($prefix !== '' && ($normalized === $prefix || strpos( $normalized, $prefix . '/' ) === 0))return null;
+			if ($prefix !== '' && ( $normalized === $prefix || strpos( $normalized, $prefix . '/' ) === 0 ))return null;
 		}
 		return $origin . $path;
 	}
@@ -132,7 +132,7 @@ final class WP_MCP_Link_Audit {
 					);
 					continue;}
 				$code   = (int) wp_remote_retrieve_response_code( $res );
-				$state  = in_array( $code, array( 404, 410 ), true ) ? 'head_reports_missing' : ($code >= 200 && $code < 300 ? 'head_success' : ($code >= 300 && $code < 400 ? 'redirect_review' : 'inconclusive'));
+				$state  = in_array( $code, array( 404, 410 ), true ) ? 'head_reports_missing' : ( $code >= 200 && $code < 300 ? 'head_success' : ( $code >= 300 && $code < 400 ? 'redirect_review' : 'inconclusive' ) );
 				$rows[] = array(
 					'url'         => $target,
 					'state'       => $state,

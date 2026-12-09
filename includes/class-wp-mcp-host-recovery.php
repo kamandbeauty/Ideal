@@ -12,10 +12,10 @@ final class WP_MCP_Host_Recovery {
 		WP_CLI::add_command( 'mcp-recovery release-lock', array( $instance, 'release_lock' ), array( 'synopsis' => '<lock-key> <fingerprint> --confirm-quiesced=<yes> --confirm-reconciled=<yes> [--confirm-gateway-reconciled=<yes>]' ) );
 	}
 	private static function gate( $assoc ) {
-		if ( ! defined( 'WP_MCP_EMERGENCY_STOP' ) || WP_MCP_EMERGENCY_STOP !== true || ($assoc['confirm-quiesced'] ?? '') !== 'yes')WP_CLI::error( 'Set WP_MCP_EMERGENCY_STOP=true; stop and drain ALL PHP workers, cron, queue runners and native package updates; then pass --confirm-quiesced=yes.' );
+		if ( ! defined( 'WP_MCP_EMERGENCY_STOP' ) || WP_MCP_EMERGENCY_STOP !== true || ( $assoc['confirm-quiesced'] ?? '' ) !== 'yes')WP_CLI::error( 'Set WP_MCP_EMERGENCY_STOP=true; stop and drain ALL PHP workers, cron, queue runners and native package updates; then pass --confirm-quiesced=yes.' );
 	}
 	private static function eligible( $name, $value ) {
-		return is_string( $name ) && preg_match( '/^wp_mcp_[a-zA-Z0-9_]+$/D', $name ) && is_string( $value ) && (preg_match( '/^mcp-lock:[a-f0-9]{48}$/D', $value ) || (ctype_digit( $value ) && preg_match( '/(?:_lock(?:_[a-zA-Z0-9_]+)?|_refund_order_[0-9]+)$/D', $name )));
+		return is_string( $name ) && preg_match( '/^wp_mcp_[a-zA-Z0-9_]+$/D', $name ) && is_string( $value ) && ( preg_match( '/^mcp-lock:[a-f0-9]{48}$/D', $value ) || ( ctype_digit( $value ) && preg_match( '/(?:_lock(?:_[a-zA-Z0-9_]+)?|_refund_order_[0-9]+)$/D', $name ) ) );
 	}
 	public function status( $args, $assoc ) {
 		global $wpdb;
@@ -48,7 +48,7 @@ final class WP_MCP_Host_Recovery {
 	}
 	public function release_checkpoint_hold( $args, $assoc ) {
 		self::gate( $assoc );
-		if (($assoc['confirm-reconciled'] ?? '') !== 'yes')WP_CLI::error( 'Inspect all related recovery journals and back up the checkpoint before releasing its hold.' );
+		if (( $assoc['confirm-reconciled'] ?? '' ) !== 'yes')WP_CLI::error( 'Inspect all related recovery journals and back up the checkpoint before releasing its hold.' );
 		try {
 			WP_MCP_Content_Recovery::host_release_hold( self::post_id( $args[0] ?? '' ), $args[1] ?? '', $args[2] ?? '' );} catch ( Throwable $e ) {
 			WP_CLI::error( 'Checkpoint hold not released; inspect state and fingerprint.' );}
@@ -70,9 +70,9 @@ final class WP_MCP_Host_Recovery {
 		$fingerprint = $args[1] ?? '';
 		$value       = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", $key ) );
 		if ( ! self::eligible( $key, $value ) || ! is_string( $fingerprint ) || ! hash_equals( hash( 'sha256', $value ), $fingerprint ))WP_CLI::error( 'Lock missing, changed, or not recognized.' );
-		if (($assoc['confirm-reconciled'] ?? '') !== 'yes')WP_CLI::error( 'Inspect the underlying operation and any external effects first; then pass --confirm-reconciled=yes.' );
+		if (( $assoc['confirm-reconciled'] ?? '' ) !== 'yes')WP_CLI::error( 'Inspect the underlying operation and any external effects first; then pass --confirm-reconciled=yes.' );
 		if ($key === 'wp_mcp_package_recovery_lock' && WP_MCP_Package_Recovery::host_journal() !== null)WP_CLI::error( 'Reconcile package journal first.' );
-		if (strpos( $key, 'wp_mcp_refund_order_' ) === 0 && ($assoc['confirm-gateway-reconciled'] ?? '') !== 'yes')WP_CLI::error( 'Check the actual payment provider and order; pass --confirm-gateway-reconciled=yes only after reconciliation.' );
+		if (strpos( $key, 'wp_mcp_refund_order_' ) === 0 && ( $assoc['confirm-gateway-reconciled'] ?? '' ) !== 'yes')WP_CLI::error( 'Check the actual payment provider and order; pass --confirm-gateway-reconciled=yes only after reconciliation.' );
 		$ok = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s", $key, $value ) );
 		if ($ok !== 1)WP_CLI::error( 'Lock changed or deletion failed.' );
 		wp_cache_delete( $key, 'options' );

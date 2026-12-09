@@ -16,9 +16,9 @@ final class WP_MCP_TOTP_Enrollment {
 	private static function state( $uid ) {
 		$v = WP_MCP_Lock::fresh_option( self::option( $uid ), null );
 		if ($v === null)return null;
-		if ( ! is_array( $v ) || ($v['uid'] ?? null) !== $uid || ! in_array( $v['state'] ?? '', array( 'pending', 'active' ), true ) || ! is_string( $v['box'] ?? null ) || strlen( $v['box'] ) > 512)throw new Exception( 'Invalid authenticator state.' );
-		if ($v['state'] === 'pending' && ( ! is_int( $v['expires'] ?? null ) || ! is_string( $v['session'] ?? null )))throw new Exception( 'Invalid pending enrollment.' );
-		if ($v['state'] === 'active' && ( ! is_int( $v['last'] ?? null ) || ! is_array( $v['recovery'] ?? null ) || count( $v['recovery'] ) > 10))throw new Exception( 'Invalid authenticator record.' );
+		if ( ! is_array( $v ) || ( $v['uid'] ?? null ) !== $uid || ! in_array( $v['state'] ?? '', array( 'pending', 'active' ), true ) || ! is_string( $v['box'] ?? null ) || strlen( $v['box'] ) > 512)throw new Exception( 'Invalid authenticator state.' );
+		if ($v['state'] === 'pending' && ( ! is_int( $v['expires'] ?? null ) || ! is_string( $v['session'] ?? null ) ))throw new Exception( 'Invalid pending enrollment.' );
+		if ($v['state'] === 'active' && ( ! is_int( $v['last'] ?? null ) || ! is_array( $v['recovery'] ?? null ) || count( $v['recovery'] ) > 10 ))throw new Exception( 'Invalid authenticator record.' );
 		return $v;
 	}
 	private static function seal( $uid, $secret ) {
@@ -43,14 +43,14 @@ final class WP_MCP_TOTP_Enrollment {
 		$buffer   = 0;
 		$out      = '';
 		foreach ( str_split( $raw ) as $ch ) {
-			$buffer = ($buffer << 8) | ord( $ch );
+			$buffer = ( $buffer << 8 ) | ord( $ch );
 			$bits  += 8;
 			while ( $bits >= 5 ) {
 				$bits   -= 5;
-				$out    .= $alphabet[ ($buffer >> $bits) & 31 ];
-				$buffer &= (1 << $bits) - 1;}
+				$out    .= $alphabet[ ( $buffer >> $bits ) & 31 ];
+				$buffer &= ( 1 << $bits ) - 1;}
 		}
-		if ($bits)$out .= $alphabet[ ($buffer << (5 - $bits)) & 31 ];
+		if ($bits)$out .= $alphabet[ ( $buffer << ( 5 - $bits ) ) & 31 ];
 		return $out;
 	}
 	private static function session( $uid ) {
@@ -167,7 +167,7 @@ final class WP_MCP_TOTP_Enrollment {
 		header( 'Referrer-Policy: no-referrer' );
 		header( 'X-Robots-Tag: noindex, nofollow' );
 		$uid = get_current_user_id();
-		if ( ! is_ssl() || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST' || ! current_user_can( 'manage_options' ) || ! self::allowed( $uid ) || WP_MCP_Security_Policy::stopped())wp_die( 'Enrollment denied.', '', array( 'response' => 403 ) );
+		if ( ! is_ssl() || ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST' || ! current_user_can( 'manage_options' ) || ! self::allowed( $uid ) || WP_MCP_Security_Policy::stopped())wp_die( 'Enrollment denied.', '', array( 'response' => 403 ) );
 		check_admin_referer( 'wp_mcp_totp_enroll' );
 		if ( ! WP_MCP_OAuth::throttle( 'stepup_enroll', 'user:' . $uid, 5, 300 ))wp_die( 'Too many enrollment attempts.', '', array( 'response' => 429 ) );
 		try {

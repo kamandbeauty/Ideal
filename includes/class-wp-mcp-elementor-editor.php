@@ -475,7 +475,7 @@ final class WP_MCP_Elementor_Editor {
 				'depth'           => $depth,
 				'type'            => $n['elType'],
 				'widget'          => $n['widgetType'] ?? null,
-				'label'           => sanitize_text_field( substr( (string) ($n['settings']['_title'] ?? $n['settings']['title'] ?? ''), 0, 300 ) ),
+				'label'           => sanitize_text_field( substr( (string) ( $n['settings']['_title'] ?? $n['settings']['title'] ?? '' ), 0, 300 ) ),
 				'children'        => count( $n['elements'] ?? array() ),
 				'accepts_widgets' => in_array( $n['elType'], array( 'container', 'column' ), true )
 			);
@@ -490,9 +490,9 @@ final class WP_MCP_Elementor_Editor {
 	private static function literal( $s ) {return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $s ) );}
 	private static function text( $v ) {return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), sanitize_text_field( $v ) );}
 	private static function image( $i ) {
-		$id = (int) ($i['image_id'] ?? 0);
+		$id = (int) ( $i['image_id'] ?? 0 );
 		$p  = get_post( $id );
-		if ( ! $p || $p->post_type !== 'attachment' || ! wp_attachment_is_image( $id ) || ! current_user_can( 'read_post', $id ) || ($p->post_parent && ! current_user_can( 'read_post', $p->post_parent )))throw new Exception( 'Image unavailable.' );
+		if ( ! $p || $p->post_type !== 'attachment' || ! wp_attachment_is_image( $id ) || ! current_user_can( 'read_post', $id ) || ( $p->post_parent && ! current_user_can( 'read_post', $p->post_parent ) ))throw new Exception( 'Image unavailable.' );
 		if (trim( get_post_meta( $id, '_wp_attachment_image_alt', true ) ) === '')throw new Exception( 'Set meaningful ALT via wp_update_image first.' );
 		$url = wp_get_attachment_url( $id );
 		if ( ! $url)throw new Exception( 'Image URL unavailable.' );
@@ -502,7 +502,7 @@ final class WP_MCP_Elementor_Editor {
 		);
 	}
 	private static function link( $i ) {
-		$p = get_post( (int) ($i['target_id'] ?? 0) );
+		$p = get_post( (int) ( $i['target_id'] ?? 0 ) );
 		if ( ! $p || $p->post_status !== 'publish' || $p->post_password !== '' || ! is_post_publicly_viewable( $p ))throw new Exception( 'Published public link target required.' );
 		return array(
 			'url'         => get_permalink( $p ),
@@ -582,7 +582,7 @@ final class WP_MCP_Elementor_Editor {
 		switch ( $kind ) {
 			case 'heading':$type = 'heading';$s = array(
 				'title'       => $t,
-				'header_size' => 'h' . (int) ($i['level'] ?? 2)
+				'header_size' => 'h' . (int) ( $i['level'] ?? 2 )
 			);
 break;
 			case 'paragraph':$type = 'text-editor';
@@ -599,7 +599,7 @@ break;
 			);
 break;
 			case 'spacer':$type = 'spacer';
-				$s              = array( 'space' => self::slider( (int) ($i['height'] ?? 24) ) );
+				$s              = array( 'space' => self::slider( (int) ( $i['height'] ?? 24 ) ) );
 break;
 			case 'divider':$type = 'divider';
 break;
@@ -627,14 +627,14 @@ break;
 			case 'gallery':
 				$type = 'image-gallery';$s = array(
 					'wp_gallery'      => self::images( $i ),
-					'gallery_columns' => (string) ($i['columns'] ?? 3),
+					'gallery_columns' => (string) ( $i['columns'] ?? 3 ),
 					'thumbnail_size'  => 'large'
 				);
 break;
 			case 'image_carousel':
 				$type = 'image-carousel';$s = array(
 					'carousel'       => self::images( $i ),
-					'slides_to_show' => (string) ($i['columns'] ?? 3),
+					'slides_to_show' => (string) ( $i['columns'] ?? 3 ),
 					'thumbnail_size' => 'large',
 					'autoplay'       => 'no'
 				);
@@ -695,7 +695,7 @@ break;
 				if ( ! $ids || count( $ids ) !== count( $i['product_ids'] ?? array() ))throw new Exception( 'Select visible published products only.' );
 				$s = array(
 					'product_ids' => implode( ',', $ids ),
-					'columns'     => (string) max( 2, (int) ($i['columns'] ?? 4) ),
+					'columns'     => (string) max( 2, (int) ( $i['columns'] ?? 4 ) ),
 					'layout'      => $i['layout'] ?? 'grid'
 				);
 break;
@@ -705,7 +705,7 @@ break;
 				if ( ! $ids || count( $ids ) !== count( $i['category_ids'] ?? array() ))throw new Exception( 'Select real product categories.' );
 				$s = array(
 					'category_ids' => implode( ',', $ids ),
-					'columns'      => (string) max( 2, (int) ($i['columns'] ?? 4) )
+					'columns'      => (string) max( 2, (int) ( $i['columns'] ?? 4 ) )
 				);
 break;
 			default:throw new Exception( 'Unsupported widget type.' );
@@ -874,7 +874,7 @@ break;
 					$n['elements'] = $pos === 'inside_start' ? array_merge( $widgets, $children ) : array_merge( $children, $widgets );
 				} else {
 					if ( ! in_array( $parent_type, array( 'container', 'column' ), true ))throw new Exception( 'Sibling widget insertion requires a container or column parent.' );
-					array_splice( $nodes, $index + ($pos === 'after' ? 1 : 0), 0, $widgets );
+					array_splice( $nodes, $index + ( $pos === 'after' ? 1 : 0 ), 0, $widgets );
 				}
 				unset( $n );
 				return true;
@@ -895,7 +895,7 @@ break;
 		$pos                                    = $a['position'];
 		if ( in_array( $pos, array( 'root_start', 'root_end' ), true ) ) {
 			$layout                        = $a['root_layout'] ?? 'auto';
-			if ($layout === 'auto')$layout = ($tree[0]['elType'] ?? 'container') === 'section' ? 'section' : 'container';
+			if ($layout === 'auto')$layout = ( $tree[0]['elType'] ?? 'container' ) === 'section' ? 'section' : 'container';
 			$wrapper                       = self::wrap( $widgets, $layout, $seen );
 			if ($pos === 'root_start')array_unshift( $tree, $wrapper );
 			else $tree[] = $wrapper;
@@ -924,7 +924,7 @@ break;
 		$sum        = 0;foreach ($a['columns'] as $c)if ( isset( $c['width'] ) ) {
 			$custom++;
 			$sum += $c['width'];}
-		if ($custom && ($custom !== $count || $sum !== 100))throw new Exception( 'Specify all column widths totaling 100, or omit all widths.' );
+		if ($custom && ( $custom !== $count || $sum !== 100 ))throw new Exception( 'Specify all column widths totaling 100, or omit all widths.' );
 		foreach ( $a['columns'] as $c ) {
 			$widgets = array();foreach ( $c['widgets'] as $i ) {
 				$w            = self::widget( $i, $seen );
@@ -955,7 +955,7 @@ break;
 				'isInner'  => true
 			);
 		}
-		$gap      = (int) ($a['gap'] ?? 16);
+		$gap      = (int) ( $a['gap'] ?? 16 );
 		$settings = array(
 			'content_width'         => 'full',
 			'flex_direction'        => 'row',
@@ -987,8 +987,8 @@ break;
 			self::outline( $tree, $outline );
 			$byid   = array_column( $outline, null, 'id' );
 			$target = $byid[ $a['anchor_id'] ?? '' ] ?? null;
-			$parent = $target && $target['parent_id'] ? ($byid[ $target['parent_id'] ] ?? null) : null;
-			if ( ! $target || ((in_array( $a['position'], array( 'inside_start', 'inside_end' ), true ) ? $target['type'] : ($parent['type'] ?? '')) !== 'container'))throw new Exception( 'For nested rows, choose a native flex container.' );
+			$parent = $target && $target['parent_id'] ? ( $byid[ $target['parent_id'] ] ?? null ) : null;
+			if ( ! $target || ( ( in_array( $a['position'], array( 'inside_start', 'inside_end' ), true ) ? $target['type'] : ( $parent['type'] ?? '' ) ) !== 'container' ))throw new Exception( 'For nested rows, choose a native flex container.' );
 			if ( ! self::insert( $tree, $a['anchor_id'], $a['position'], array( $row ), null, $seen ))throw new Exception( 'Destination not found.' );
 		}
 		$encoded = wp_json_encode( $tree );
@@ -1169,7 +1169,7 @@ break;
 			if (is_array( $x ))$x = self::copy_settings( $x, $seen, $depth + 1 );
 			// Reject executable shortcode/script-like values in a copy. Existing
 			// page controls remain untouched; only cloned settings are checked.
-			elseif (is_string( $x ) && (preg_match( '/<\s*(script|iframe|object|embed)\b|javascript\s*:/i', $x ) || preg_match( '/\[[a-zA-Z][a-zA-Z0-9_-]*(?:\s|\/?\])/', $x )))throw new Exception( 'Executable or embedded content requires manual copying.' );
+			elseif (is_string( $x ) && ( preg_match( '/<\s*(script|iframe|object|embed)\b|javascript\s*:/i', $x ) || preg_match( '/\[[a-zA-Z][a-zA-Z0-9_-]*(?:\s|\/?\])/', $x ) ))throw new Exception( 'Executable or embedded content requires manual copying.' );
 		}unset( $x );
 		return $v;
 	}
@@ -1177,7 +1177,7 @@ break;
 		if ($depth > 20 || count( $new ) >= 150)throw new Exception( 'Section copy exceeds supported size.' );
 		$type    = $node['elType'] ?? '';
 		$allowed = array( 'heading', 'text-editor', 'image', 'button', 'spacer', 'divider', 'image-box', 'icon-list', 'image-gallery', 'image-carousel', 'icon-box', 'progress', 'mcp-shop-banner', 'mcp-shop-products', 'mcp-shop-categories' );
-		if ( ! in_array( $type, array( 'section', 'column', 'container', 'widget' ), true ) || ($type === 'widget' && ( ! in_array( $node['widgetType'] ?? '', $allowed, true ) || ! empty( $node['elements'] ))))throw new Exception( 'Unsupported third-party, nested or atomic widget in section.' );
+		if ( ! in_array( $type, array( 'section', 'column', 'container', 'widget' ), true ) || ( $type === 'widget' && ( ! in_array( $node['widgetType'] ?? '', $allowed, true ) || ! empty( $node['elements'] ) ) ))throw new Exception( 'Unsupported third-party, nested or atomic widget in section.' );
 		$node['id']                       = self::uid( $seen );
 		$new[]                            = $node['id'];
 		if ($type === 'widget')$widgets[] = $node['id'];
@@ -1502,7 +1502,7 @@ break;
 				$p   = self::page( $id );
 				$raw = self::raw( $id );
 				if ( ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ))throw new Exception( 'Page layout changed. Read the outline again.' );
-				$plan = $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ($n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ($n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ($n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ))));
+				$plan = $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ) ) ) );
 				if ($p->post_status === 'publish')return self::make_preview( $p, $plan, $raw );
 				try {
 					$saved = self::verified_save( $id, $raw, $plan, 'draft' );} catch ( Throwable $e ) {
@@ -1547,7 +1547,7 @@ break;
 			if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'publish_pages' ))throw new Exception( 'Permission denied.' );
 			$r = self::load( isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '' );
 			check_admin_referer( 'mcp_elementor_' . $r['id'] );
-			if (($_POST['decision'] ?? '') !== 'deny')WP_MCP_Step_Up::require_code();
+			if (( $_POST['decision'] ?? '' ) !== 'deny')WP_MCP_Step_Up::require_code();
 			self::decide( $r['id'], isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '' );
 			WP_MCP_Admin_Tools::log( 'elementor_browser_review', true );
 			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-elementor-review&proposal_id=' . $r['id'] ) );
@@ -1618,7 +1618,7 @@ break;
 			$lock = 'wp_mcp_builder_lock_' . (int) $r['page'];
 			if ( ! WP_MCP_Lock::acquire( $lock ))continue;try {
 						$r = WP_MCP_Lock::fresh_option( $k );
-				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'pending', 'denied', 'applied', 'rolled_back' ), true ) && ($r['expires'] ?? 0) < time() - DAY_IN_SECONDS)delete_option( $k );} finally {
+				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'pending', 'denied', 'applied', 'rolled_back' ), true ) && ( $r['expires'] ?? 0 ) < time() - DAY_IN_SECONDS)delete_option( $k );} finally {
 				WP_MCP_Lock::release( $lock );}
 		}
 	}

@@ -89,7 +89,7 @@ final class WP_MCP_Content_Recovery {
 			'fields'  => $fields,
 			'meta'    => $meta,
 			'terms'   => $terms,
-			'builder' => $unsupported ? 'unsupported' : (isset( $meta['_elementor_data'] ) ? 'elementor' : 'native')
+			'builder' => $unsupported ? 'unsupported' : ( isset( $meta['_elementor_data'] ) ? 'elementor' : 'native' )
 		);
 		$json = wp_json_encode( $r );
 		if ( ! is_string( $json ) || strlen( $json ) > 2 * 1024 * 1024)throw new Exception( 'Checkpoint exceeds 2 MiB.' );
@@ -102,7 +102,7 @@ final class WP_MCP_Content_Recovery {
 		if ( ! is_array( $v ) || array_values( $v ) !== $v || count( $v ) > 10)throw new Exception( 'Checkpoint index invalid; inspect on host.' );
 		$seen = array();
 		foreach ( $v as $r ) {
-			if ( ! is_array( $r ) || ($r['post_id'] ?? null) !== (int) $id || ! is_string( $r['checkpoint_id'] ?? null ) || ! preg_match( '/^[a-f0-9]{32}$/D', $r['checkpoint_id'] ) || isset( $seen[ $r['checkpoint_id'] ] ) || ! is_string( $r['sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $r['sha256'] ) || (isset( $r['protected'] ) && $r['protected'] !== true))throw new Exception( 'Checkpoint index invalid; inspect on host.' );
+			if ( ! is_array( $r ) || ( $r['post_id'] ?? null ) !== (int) $id || ! is_string( $r['checkpoint_id'] ?? null ) || ! preg_match( '/^[a-f0-9]{32}$/D', $r['checkpoint_id'] ) || isset( $seen[ $r['checkpoint_id'] ] ) || ! is_string( $r['sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $r['sha256'] ) || ( isset( $r['protected'] ) && $r['protected'] !== true ))throw new Exception( 'Checkpoint index invalid; inspect on host.' );
 			$seen[ $r['checkpoint_id'] ] = true;
 		}
 		return $v;
@@ -134,7 +134,7 @@ final class WP_MCP_Content_Recovery {
 			$first  = reset( $list );
 			if ( is_array( $first ) && $first['sha256'] === $state['sha256'] ) {
 				$saved = WP_MCP_Lock::fresh_option( 'wp_mcp_checkpoint_' . $first['checkpoint_id'] );
-				if ( ! is_array( $saved ) || ($saved['state'] ?? null) !== $state)throw new Exception( 'Checkpoint data missing or invalid; inspect on host.' );
+				if ( ! is_array( $saved ) || ( $saved['state'] ?? null ) !== $state)throw new Exception( 'Checkpoint data missing or invalid; inspect on host.' );
 				if ( $protect && empty( $first['protected'] ) ) {
 					$list[0] = self::protect_record( $first );
 					self::save_index( $id, $before, $list );
@@ -259,8 +259,8 @@ final class WP_MCP_Content_Recovery {
 			if ($status === 'future' || $status === 'trash')throw new Exception( 'Restoring future or trashed checkpoints requires native scheduling/trash review.' );
 			if (in_array( $status, array( 'publish', 'private' ), true ) && ! current_user_can( $target['type'] === 'page' ? 'publish_pages' : 'publish_posts' ))throw new Exception( 'Publishing permission required.' );
 			$parent = (int) $target['fields']['post_parent'];
-		if ($parent && ( ! get_post( $parent ) || wp_is_post_revision( $parent ) || ! current_user_can( 'read_post', $parent )))throw new Exception( 'Original parent unavailable.' );
-			if ( ! empty( $target['meta']['_thumbnail_id'] ) && ( ! wp_attachment_is_image( (int) $target['meta']['_thumbnail_id'] ) || ! current_user_can( 'read_post', (int) $target['meta']['_thumbnail_id'] )))throw new Exception( 'Original featured image unavailable.' );
+		if ($parent && ( ! get_post( $parent ) || wp_is_post_revision( $parent ) || ! current_user_can( 'read_post', $parent ) ))throw new Exception( 'Original parent unavailable.' );
+			if ( ! empty( $target['meta']['_thumbnail_id'] ) && ( ! wp_attachment_is_image( (int) $target['meta']['_thumbnail_id'] ) || ! current_user_can( 'read_post', (int) $target['meta']['_thumbnail_id'] ) ))throw new Exception( 'Original featured image unavailable.' );
 		foreach ( $target['terms'] as $tax => $ids ) {
 			$obj = get_taxonomy( $tax );
 			if ( ! $obj || ! current_user_can( $obj->cap->assign_terms ))throw new Exception( 'Term assignment denied.' );
@@ -270,7 +270,7 @@ final class WP_MCP_Content_Recovery {
 			WP_MCP_Elementor_Editor::validate_checkpoint( $id, $target['meta']['_elementor_data'] );
 			// Page settings are restored only if unchanged; native adapter
 			// handles elements, not arbitrary plugin metadata migration.
-			foreach (array( '_elementor_page_settings', '_elementor_edit_mode', '_elementor_template_type' ) as $k)if (($target['meta'][ $k ] ?? null) !== ($current['meta'][ $k ] ?? null))throw new Exception( 'Changed Elementor document settings require native editor review.' );
+			foreach (array( '_elementor_page_settings', '_elementor_edit_mode', '_elementor_template_type' ) as $k)if (( $target['meta'][ $k ] ?? null ) !== ( $current['meta'][ $k ] ?? null ))throw new Exception( 'Changed Elementor document settings require native editor review.' );
 		}
 			if ( ! $write)return;
 			require_once ABSPATH . 'wp-admin/includes/post.php';
@@ -325,7 +325,7 @@ final class WP_MCP_Content_Recovery {
 	public static function group_journal( $proposal ) {
 		if ( ! current_user_can( 'manage_options' ) || ! is_string( $proposal ) || ! preg_match( '/^[a-f0-9]{32}$/D', $proposal ))return null;
 		$r = WP_MCP_Lock::fresh_option( 'wp_mcp_group_restore_' . $proposal, null );
-		if ( ! is_array( $r ) || ($r['uid'] ?? null) !== get_current_user_id() || ($r['proposal'] ?? null) !== $proposal)return null;
+		if ( ! is_array( $r ) || ( $r['uid'] ?? null ) !== get_current_user_id() || ( $r['proposal'] ?? null ) !== $proposal)return null;
 		return $r;
 	}
 	public static function review_group( $a, $write, $proposal = null ) {

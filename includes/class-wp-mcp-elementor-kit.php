@@ -102,7 +102,7 @@ final class WP_MCP_Elementor_Kit {
 		foreach ( self::groups() as $group ) {
 			$control = $doc->get_controls( $group );
 			if ( ! is_array( $control ) || ! isset( $control['fields'] ))throw new Exception( 'Native global style control unavailable.' );
-			$rows = $raw[ $group ] ?? ($control['default'] ?? array());
+			$rows = $raw[ $group ] ?? ( $control['default'] ?? array() );
 			if ( ! is_array( $rows ) || count( $rows ) > 200)throw new Exception( 'Unsupported global token list.' );
 			$seen             = array();
 			$groups[ $group ] = $rows;
@@ -113,12 +113,12 @@ final class WP_MCP_Elementor_Kit {
 				$seen[ $rid ] = true;
 				$p            = array(
 					'row_id' => $rid,
-					'title'  => sanitize_text_field( (string) ($row['title'] ?? '') )
+					'title'  => sanitize_text_field( (string) ( $row['title'] ?? '' ) )
 				);
-				if (strpos( $group, 'colors' ) !== false)$p['color'] = (string) ($row['color'] ?? '');
+				if (strpos( $group, 'colors' ) !== false)$p['color'] = (string) ( $row['color'] ?? '' );
 				else {
-					$p['font_family'] = (string) ($row['typography_font_family'] ?? '');
-					$p['font_weight'] = (string) ($row['typography_font_weight'] ?? '');}
+					$p['font_family'] = (string) ( $row['typography_font_family'] ?? '' );
+					$p['font_weight'] = (string) ( $row['typography_font_weight'] ?? '' );}
 				$public[ $group ][] = $p;
 			}
 		}
@@ -164,7 +164,7 @@ final class WP_MCP_Elementor_Kit {
 				$u['color']   = $row['color'];
 				$row['color'] = $c['color'];
 			} else {
-				if (isset( $c['color'] ) || ( ! isset( $c['font_family'] ) && ! isset( $c['font_weight'] )) || ($row['typography_typography'] ?? '') !== 'custom')throw new Exception( 'Existing custom typography token required.' );
+				if (isset( $c['color'] ) || ( ! isset( $c['font_family'] ) && ! isset( $c['font_weight'] ) ) || ( $row['typography_typography'] ?? '' ) !== 'custom')throw new Exception( 'Existing custom typography token required.' );
 				if ( isset( $c['font_family'] ) ) {
 					if ( ! isset( $fonts[ $c['font_family'] ] ) || ! isset( $fonts[ $row['typography_font_family'] ?? '' ] ))throw new Exception( 'New and previous font must be in the actual Elementor registry.' );
 					$u['font_family']              = $row['typography_font_family'];
@@ -172,7 +172,7 @@ final class WP_MCP_Elementor_Kit {
 				}
 				if ( isset( $c['font_weight'] ) ) {
 					$weights = array( '100', '200', '300', '400', '500', '600', '700', '800', '900', 'normal', 'bold' );
-					if ( ! in_array( $c['font_weight'], $weights, true ) || ! in_array( (string) ($row['typography_font_weight'] ?? ''), $weights, true ))throw new Exception( 'Unsupported font weight.' );
+					if ( ! in_array( $c['font_weight'], $weights, true ) || ! in_array( (string) ( $row['typography_font_weight'] ?? '' ), $weights, true ))throw new Exception( 'Unsupported font weight.' );
 					$u['font_weight']              = (string) $row['typography_font_weight'];
 					$row['typography_font_weight'] = $c['font_weight'];
 				}
@@ -237,7 +237,7 @@ final class WP_MCP_Elementor_Kit {
 			$other      = array_diff_key( $s['raw'], array_fill_keys( self::groups(), true ) );
 			$new_other  = array_diff_key( $after['raw'], array_fill_keys( self::groups(), true ) );
 			$unexpected = $other != $new_other;
-			foreach (self::groups() as $g)if (($patch[ $g ] ?? $s['groups'][ $g ]) != $after['groups'][ $g ])$unexpected = true;
+			foreach (self::groups() as $g)if (( $patch[ $g ] ?? $s['groups'][ $g ] ) != $after['groups'][ $g ])$unexpected = true;
 			return array(
 				'stored'                          => $after['public'],
 				'undo_changes'                    => $undo,

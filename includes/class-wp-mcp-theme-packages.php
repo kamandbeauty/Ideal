@@ -92,7 +92,7 @@ final class WP_MCP_Theme_Packages {
 				)
 			)
 		);
-		if (is_wp_error( $r ) || ! is_object( $r ) || ($r->slug ?? null) !== $slug || empty( $r->version ))throw new Exception( 'Official theme information unavailable.' );
+		if (is_wp_error( $r ) || ! is_object( $r ) || ( $r->slug ?? null ) !== $slug || empty( $r->version ))throw new Exception( 'Official theme information unavailable.' );
 		return $r;
 	}
 	private static function requirements( $r ) {
@@ -112,13 +112,13 @@ final class WP_MCP_Theme_Packages {
 			$updates               = get_site_transient( 'update_themes' );
 			$u                     = $updates->response[ $slug ] ?? null;
 			if (is_object( $u ))$u = (array) $u;
-			if ( ! is_array( $u ) || ($u['new_version'] ?? '') !== $v)throw new Exception( 'Matching native theme update unavailable.' );
+			if ( ! is_array( $u ) || ( $u['new_version'] ?? '' ) !== $v)throw new Exception( 'Matching native theme update unavailable.' );
 		}
 		$r = self::info( $slug );
 		if ($r->version !== $v)throw new Exception( 'Official theme version changed.' );
 		self::requirements( $r );
 		$url = 'https://downloads.wordpress.org/theme/' . $slug . '.' . $v . '.zip';
-		if (($r->download_link ?? '') !== $url || ( ! $install && ($u['package'] ?? '') !== $url))throw new Exception( 'Exact official theme package required.' );
+		if (( $r->download_link ?? '' ) !== $url || ( ! $install && ( $u['package'] ?? '' ) !== $url ))throw new Exception( 'Exact official theme package required.' );
 		return array(
 			'slug'    => $slug,
 			'version' => $v,
@@ -159,7 +159,7 @@ final class WP_MCP_Theme_Packages {
 				if ($theme->get_stylesheet() === $before['stylesheet'])throw new Exception( 'Theme is already active.' );
 				$required = $theme->get( 'RequiresWP' );
 				$php      = $theme->get( 'RequiresPHP' );
-				if (($required && version_compare( get_bloginfo( 'version' ), $required, '<' )) || ($php && version_compare( PHP_VERSION, $php, '<' )))throw new Exception( 'Theme requirements not met.' );
+				if (( $required && version_compare( get_bloginfo( 'version' ), $required, '<' ) ) || ( $php && version_compare( PHP_VERSION, $php, '<' ) ))throw new Exception( 'Theme requirements not met.' );
 				if ( ! $write)return;
 				// Keep previous theme installed. Native switch may run hooks;
 				// never claim it reverses arbitrary database changes.

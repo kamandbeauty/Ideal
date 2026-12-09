@@ -155,7 +155,7 @@ final class WP_MCP_Theme_Preview {
 			self::cap();
 			$r = self::load( isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '' );
 			check_admin_referer( 'mcp_css_' . $r['id'] );
-			if (($_POST['decision'] ?? '') !== 'deny')WP_MCP_Step_Up::require_code();
+			if (( $_POST['decision'] ?? '' ) !== 'deny')WP_MCP_Step_Up::require_code();
 			$lock = 'wp_mcp_css_publish_lock';
 			if ( ! WP_MCP_Lock::acquire( $lock ))throw new Exception( 'Another publication is running.' );
 			try {
@@ -163,7 +163,7 @@ final class WP_MCP_Theme_Preview {
 				if ($r['expires'] < time() || $r['state'] !== 'pending')throw new Exception( 'Proposal expired.' );
 				$before    = $r;
 				$executing = null;
-				if ( ($_POST['decision'] ?? '') === 'publish' ) {
+				if ( ( $_POST['decision'] ?? '' ) === 'publish' ) {
 					if ($r['theme'] !== get_stylesheet() || ! hash_equals( $r['base_hash'], hash( 'sha256', self::raw_css( $r['theme'] ) ) ))throw new Exception( 'CSS changed since preview; create a new proposal.' );
 					self::validate( $r['after'] );
 					$r['state'] = 'executing';
@@ -190,7 +190,7 @@ final class WP_MCP_Theme_Preview {
 			$lock = 'wp_mcp_css_publish_lock';
 			if ( ! WP_MCP_Lock::acquire( $lock ))continue;try {
 				$r = WP_MCP_Lock::fresh_option( $k );
-				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'pending', 'denied' ), true ) && ($r['expires'] ?? 0) < time() - DAY_IN_SECONDS)delete_option( $k );} finally {
+				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'pending', 'denied' ), true ) && ( $r['expires'] ?? 0 ) < time() - DAY_IN_SECONDS)delete_option( $k );} finally {
 				WP_MCP_Lock::release( $lock );}
 		}
 	}

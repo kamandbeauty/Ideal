@@ -139,12 +139,12 @@ final class WP_MCP_Tool_Policy {
 			echo '</div>';
 	}
 	public static function save() {
-		if ( ! current_user_can( 'manage_options' ) || ($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
+		if ( ! current_user_can( 'manage_options' ) || ( $_SERVER['REQUEST_METHOD'] ?? '' ) !== 'POST')wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		check_admin_referer( 'wp_mcp_tool_policy' );
 		WP_MCP_Step_Up::require_code();
 		$uid = isset( $_POST['uid'] ) && is_string( $_POST['uid'] ) ? absint( $_POST['uid'] ) : 0;
 		try {
-			self::apply( $_POST['revision'] ?? null, $_POST['mode'] ?? null, $uid, isset( $_POST['tools'] ) ? wp_unslash( $_POST['tools'] ) : array(), ($_POST['confirm_disable'] ?? '') === 'yes' );
+			self::apply( $_POST['revision'] ?? null, $_POST['mode'] ?? null, $uid, isset( $_POST['tools'] ) ? wp_unslash( $_POST['tools'] ) : array(), ( $_POST['confirm_disable'] ?? '' ) === 'yes' );
 		} catch ( Throwable $e ) {
 			wp_die( 'Policy not saved. Reload the page and review permissions.', '', array( 'response' => 409 ) );}
 		wp_safe_redirect(

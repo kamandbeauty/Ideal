@@ -158,7 +158,7 @@ final class WP_MCP_Operation_Review {
 		try {
 			$id = isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '';
 			check_admin_referer( 'wp_mcp_operation_' . $id );
-			if (($_POST['decision'] ?? '') !== 'deny')WP_MCP_Step_Up::require_code();
+			if (( $_POST['decision'] ?? '' ) !== 'deny')WP_MCP_Step_Up::require_code();
 			self::decide( $id, isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '' );
 			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-operation-review&proposal_id=' . $id ) );
 			exit;} catch ( Throwable $e ) {
@@ -183,12 +183,12 @@ final class WP_MCP_Operation_Review {
 			$k      = $row['option_name'];
 			if ( ! preg_match( '/^wp_mcp_operation_[a-f0-9]{32}$/D', $k ))continue;
 			$r = WP_MCP_Lock::fresh_option( $k );
-			if ( ! is_array( $r ) || ! in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) || max( (int) ($r['expires'] ?? 0), (int) ($r['reconciled_at'] ?? 0) ) >= time() - 7 * DAY_IN_SECONDS)continue;
+			if ( ! is_array( $r ) || ! in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) || max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) >= time() - 7 * DAY_IN_SECONDS)continue;
 			$lock = $k . '_lock';
 			if ( ! WP_MCP_Lock::acquire( $lock ))continue;
 			try {
 				$r = WP_MCP_Lock::fresh_option( $k );
-				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) && max( (int) ($r['expires'] ?? 0), (int) ($r['reconciled_at'] ?? 0) ) < time() - 7 * DAY_IN_SECONDS)delete_option( $k );
+				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) && max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) < time() - 7 * DAY_IN_SECONDS)delete_option( $k );
 			} finally {
 				WP_MCP_Lock::release( $lock );}
 		}

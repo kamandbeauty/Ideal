@@ -16,12 +16,12 @@ final class WP_MCP_Step_Up {
 		$buffer   = 0;
 		$out      = '';
 		foreach ( str_split( $s ) as $ch ) {
-			$buffer = ($buffer << 5) | strpos( $alphabet, $ch );
+			$buffer = ( $buffer << 5 ) | strpos( $alphabet, $ch );
 			$bits  += 5;
 			if ( $bits >= 8 ) {
 				$bits   -= 8;
-				$out    .= chr( ($buffer >> $bits) & 255 );
-				$buffer &= (1 << $bits) - 1;}
+				$out    .= chr( ( $buffer >> $bits ) & 255 );
+				$buffer &= ( 1 << $bits ) - 1;}
 		}
 		if ($buffer !== 0 || strlen( $out ) < 20)return false;
 		return $out;
@@ -31,7 +31,7 @@ final class WP_MCP_Step_Up {
 		$hash    = hash_hmac( 'sha1', $counter, $secret, true );
 		$offset  = ord( $hash[19] ) & 15;
 		$number  = unpack( 'N', substr( $hash, $offset, 4 ) )[1] & 0x7fffffff;
-		return str_pad( (string) ($number % 1000000), 6, '0', STR_PAD_LEFT );
+		return str_pad( (string) ( $number % 1000000 ), 6, '0', STR_PAD_LEFT );
 	}
 	public static function match_step( $secret, $code, $now ) {
 		if ( ! is_string( $secret ) || strlen( $secret ) < 20 || ! is_string( $code ) || ! preg_match( '/^[0-9]{6}$/D', $code ))return -1;
@@ -62,7 +62,7 @@ final class WP_MCP_Step_Up {
 		if ( ! self::enabled())return;
 		$uid  = get_current_user_id();
 		$code = $_POST['mcp_totp'] ?? null;
-		$ok   = is_ssl() && ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
+		$ok   = is_ssl() && ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
 		if ( ! $ok ) {
 			if ($uid)WP_MCP_Admin_Tools::log( 'step_up_denied', false );
 			wp_die( 'Second-factor verification failed. Use a fresh code or contact the site owner.', '', array( 'response' => 403 ) );

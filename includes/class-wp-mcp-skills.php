@@ -28,7 +28,7 @@ final class WP_MCP_Skills {
 			if ( ! is_file( $manifest ) || ! is_file( $instructions ) || is_link( $manifest ) || is_link( $instructions )) continue;
 			if (filesize( $manifest ) > 16384 || filesize( $instructions ) > 65536) continue;
 			$m = json_decode( file_get_contents( $manifest ), true );
-			if ( ! is_array( $m ) || ($m['id'] ?? '') !== $slug || ! is_string( $m['title'] ?? null ) || ! is_string( $m['description'] ?? null ) || ! is_string( $m['version'] ?? null )) continue;
+			if ( ! is_array( $m ) || ( $m['id'] ?? '' ) !== $slug || ! is_string( $m['title'] ?? null ) || ! is_string( $m['description'] ?? null ) || ! is_string( $m['version'] ?? null )) continue;
 			if ( ! preg_match( '/^\d+\.\d+\.\d+$/D', $m['version'] )) continue;
 			$tools = $m['required_tools'] ?? array();
 			if ( ! is_array( $tools ) || count( $tools ) > 50) continue;
@@ -52,9 +52,9 @@ final class WP_MCP_Skills {
 				'required_tools'       => array_values( $tools ),
 				'missing_dependencies' => $missing,
 				'reviewed_on'          => is_string( $m['reviewed_on'] ?? null ) ? $m['reviewed_on'] : null,
-				'review_interval_days' => max( 30, min( 365, (int) ($m['review_interval_days'] ?? 90) ) ),
+				'review_interval_days' => max( 30, min( 365, (int) ( $m['review_interval_days'] ?? 90 ) ) ),
 				'references'           => array_values( array_filter( is_array( $m['references'] ?? null ) ? $m['references'] : array(), function( $u ){return is_string( $u ) && strpos( $u, 'https://' ) === 0 && strlen( $u ) <= 500;} ) ),
-				'mode'                 => ($m['mode'] ?? 'workflow') === 'advisory' ? 'advisory' : 'workflow'
+				'mode'                 => ( $m['mode'] ?? 'workflow' ) === 'advisory' ? 'advisory' : 'workflow'
 			);
 		}
 		foreach ( self::custom() as $slug => $m ) {
@@ -83,7 +83,7 @@ final class WP_MCP_Skills {
 		$s['ready']         = $s['enabled'] && ! $s['missing_dependencies'] && ! $s['missing_tools'];
 		$date               = $s['reviewed_on'] ?? null;
 		$stamp              = is_string( $date ) && preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $date ) ? strtotime( $date . ' UTC' ) : false;
-		$s['review_due']    = ! $stamp || time() > $stamp + ($s['review_interval_days'] ?? 90) * DAY_IN_SECONDS;
+		$s['review_due']    = ! $stamp || time() > $stamp + ( $s['review_interval_days'] ?? 90 ) * DAY_IN_SECONDS;
 		$s['authorization'] = 'Tool registration is not permission. Each call checks scopes and capabilities.';
 		return $s;
 	}
@@ -144,7 +144,7 @@ final class WP_MCP_Skills {
 		if ($name === 'wp_list_skills') return array_values( $active );
 		$id = $args['id'] ?? '';
 		if ( ! self::slug_valid( $id ) || ! isset( $active[ $id ] )) throw new Exception( 'Skill not found, disabled or incompatible.' );
-		if (($active[ $id ]['source'] ?? 'bundled') === 'administrator') $body = self::custom()[ $id ]['instructions'];
+		if (( $active[ $id ]['source'] ?? 'bundled' ) === 'administrator') $body = self::custom()[ $id ]['instructions'];
 		else {
 			$path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';
 			$body = file_get_contents( $path, false, null, 0, 65537 );}
@@ -217,10 +217,10 @@ final class WP_MCP_Skills {
 		$raw = isset( $_POST['skill_json'] ) && is_string( $_POST['skill_json'] ) ? wp_unslash( $_POST['skill_json'] ) : '';
 		if (strlen( $raw ) > 70000)wp_die( 'Skill too large.' );
 		$m  = json_decode( $raw, true );
-		$id = is_array( $m ) ? ($m['id'] ?? '') : '';
+		$id = is_array( $m ) ? ( $m['id'] ?? '' ) : '';
 		if ( ! self::slug_valid( $id ) || strpos( $id, 'custom-' ) !== 0)wp_die( 'Use a valid custom- skill ID.' );
 		$all = self::custom();
-		if ( ($_POST['decision'] ?? '') === 'delete' ) {
+		if ( ( $_POST['decision'] ?? '' ) === 'delete' ) {
 			unset( $all[ $id ] );} else {
 			foreach (array( 'title', 'description', 'version', 'instructions' ) as $k)if ( ! isset( $m[ $k ] ) || ! is_string( $m[ $k ] ) || trim( $m[ $k ] ) === '')wp_die( 'All skill fields required.' );
 			if (strlen( $m['title'] ) > 300 || strlen( $m['description'] ) > 1500 || strlen( $m['instructions'] ) > 50000 || ! preg_match( '/^\d+\.\d+\.\d+$/D', $m['version'] ))wp_die( 'Invalid skill metadata.' );
