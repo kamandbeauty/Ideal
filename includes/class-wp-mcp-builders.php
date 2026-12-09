@@ -310,7 +310,7 @@ final class WP_MCP_Builders {
 					break;
 			}
 			if ( ! \Elementor\Plugin::$instance->widgets_manager->get_widget_types( $type ) ) {
-				throw new Exception( 'Widget not installed: ' . $type );
+				throw new Exception( 'Widget not installed.' );
 			}
 			$widgets[] = array(
 				'id'         => self::uid(),
@@ -515,7 +515,7 @@ final class WP_MCP_Builders {
 					true
 				);
 				if ( is_wp_error( $saved ) ) {
-					throw new Exception( $saved->get_error_message() );
+					throw new Exception( 'Native draft update failed.' );
 				}
 				$actual = get_post( $id );
 				if ( $actual->post_status !== 'draft' || $actual->post_content !== $new ) {
@@ -674,7 +674,7 @@ final class WP_MCP_Builders {
 			true
 		);
 		if ( is_wp_error( $id ) ) {
-			throw new Exception( $id->get_error_message() );
+			throw new Exception( 'Draft creation failed.' );
 		}
 		if ( $divi ) {
 			update_post_meta( $id, '_et_pb_use_builder', 'on' );
@@ -697,7 +697,7 @@ final class WP_MCP_Builders {
 				}
 			} catch ( Throwable $e ) {
 				wp_trash_post( $id );
-				throw new Exception( 'Draft creation failed and cleanup attempted: ' . $e->getMessage() );}
+				throw new Exception( 'Draft creation failed and cleanup attempted.' );}
 		}
 		return array(
 			'id'          => $id,
