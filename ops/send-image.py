@@ -4,6 +4,8 @@ Supply the token via an interactive prompt or MCP_IMAGE_TOKEN environment variab
 This is a file-capable client example, not a native ChatGPT integration.
 """
 import argparse
+import datetime
+import re
 import getpass
 import json
 import os
@@ -25,6 +27,7 @@ def main():
     parser.add_argument("--title", default="")
     parser.add_argument("--caption", default="")
     parser.add_argument("--description", default="")
+    parser.add_argument("--idempotency-key", help="Reuse exact key after uncertain network outcome; format YYYYMMDD-32 lowercase hex")
     a = parser.parse_args()
     url = urllib.parse.urlsplit(a.endpoint)
     if (url.scheme != "https" or not url.hostname or url.username or url.password or
@@ -41,6 +44,10 @@ def main():
     token = os.environ.get("MCP_IMAGE_TOKEN") or getpass.getpass("OAuth write token: ")
     if not token or any(c in token for c in "\r\n"):
         parser.error("Invalid token.")
+    key = a.idempotency_key or datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%d")+"-"+secrets.token_hex(16)
+    if not re.fullmatch(r"[0-9]{8}-[a-f0-9]{32}", key):
+        parser.error("Invalid idempotency key format.")
+    print("Request key (reuse for the exact same request): "+key, flush=True)
     boundary = "mcp-" + secrets.token_hex(24)
     parts = []
     for key in ("alt","title","caption","description"):
@@ -49,7 +56,7 @@ def main():
             parts.extend([f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n".encode(), value.encode(), b"\r\n"])
     filename = "image" + a.image.suffix.lower()
     parts.extend([f"--{boundary}\r\nContent-Disposition: form-data; name=\"image\"; filename=\"{filename}\"\r\nContent-Type: {mime}\r\n\r\n".encode(), data, b"\r\n",f"--{boundary}--\r\n".encode()])
-    request = urllib.request.Request(a.endpoint, data=b"".join(parts), headers={"Authorization":"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary,"Accept":"application/json"},method="POST")
+    request = urllib.request.Request(a.endpoint, data=b"".join(parts), headers={"Authorization":"Bearer "+token,"Content-Type":"multipart/form-data; boundary="+boundary,"Accept":"application/json","Idempotency-Key":key},method="POST")
     try:
         with urllib.request.build_opener(NoRedirect()).open(request, timeout=60) as response:
             result = json.loads(response.read(256 * 1024))
@@ -57,7 +64,7 @@ def main():
                 raise SystemExit("Server did not confirm an attachment.")
             print(json.dumps(result,ensure_ascii=False,indent=2))
     except urllib.error.HTTPError as exc:
-        raise SystemExit(f"Upload failed: HTTP {exc.code}") from None
+        raise SystemExit(f"Upload failed or already recorded: HTTP {exc.code}; inspect original outcome before any retry.") from None
     except urllib.error.URLError:
         raise SystemExit("HTTPS connection failed.") from None
 

@@ -96,6 +96,24 @@ jobs:
           test "$(find "$fixture" -name '*.ready' | wc -l)" -eq 5
           touch "$fixture/go"
           for pid in "${pids[@]}"; do wait "$pid"; done
+      - name: Two simultaneous tool requests with one durable idempotency key
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          export MCP_IDEM_KEY="$(date -u +%Y%m%d)-$(openssl rand -hex 16)"
+          export MCP_IDEM_TITLE="MCP receipt fixture $(openssl rand -hex 8)"
+          php "$GITHUB_WORKSPACE/tests/idempotency-worker.php" /tmp/mcp-stress-wp "$fixture" 1 &
+          p1=$!
+          php "$GITHUB_WORKSPACE/tests/idempotency-worker.php" /tmp/mcp-stress-wp "$fixture" 2 &
+          p2=$!
+          for i in $(seq 1 200); do test -f "$fixture/1.ready" && test -f "$fixture/2.ready" && break; sleep .1; done
+          test -f "$fixture/1.ready" && test -f "$fixture/2.ready"
+          touch "$fixture/go"
+          wait "$p1"
+          wait "$p2"
+          test "$(cat "$fixture/1.result") $(cat "$fixture/2.result")" = "created duplicate" || test "$(cat "$fixture/1.result") $(cat "$fixture/2.result")" = "duplicate created"
+          wp eval-file "$GITHUB_WORKSPACE/tests/idempotency-verify.php" --path=/tmp/mcp-stress-wp
       - name: Test real database rejection and InnoDB lock contention
         run: wp eval-file "$GITHUB_WORKSPACE/tests/database-faults.php" --path=/tmp/mcp-stress-wp
       - name: Test real database disconnection and deadlock victim behavior

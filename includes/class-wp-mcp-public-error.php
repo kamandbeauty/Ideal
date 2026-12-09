@@ -9,6 +9,12 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'Could not persist idempotency receipt.'=>true,
+            'Idempotency receipt capacity reached; contact the site owner.'=>true,
+            'Idempotency key conflicts with an existing request.'=>true,
+            'Idempotency payload unavailable.'=>true,
+            'Idempotency key required for write operations.'=>true,
+            'Use a current UTC day idempotency key.'=>true,
             'MCP temporary storage capacity reached.'=>true,
             'Temporary storage busy; retry.'=>true,
             'Private MCP temporary directory unavailable.'=>true,

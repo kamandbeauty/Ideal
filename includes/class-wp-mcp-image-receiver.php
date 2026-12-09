@@ -58,9 +58,13 @@ final class WP_MCP_Image_Receiver {
             }
         }
         if(trim($data['alt']??'')==='')return new WP_Error('mcp_alt','Provide meaningful image ALT text.',array('status'=>400));
+        $ticket=null;
         try{
+            $ticket=WP_MCP_Receipt::begin('wp_upload_image',$data,$r->get_header('idempotency-key')?:null);
+            if($ticket&&!$ticket['new'])return new WP_REST_Response(WP_MCP_Receipt::replay($ticket),409,array('Cache-Control'=>'no-store'));
             $result=WP_MCP_Store_Tools::dispatch('wp_upload_image',$data);
+            WP_MCP_Receipt::finish($ticket,$result);
             return new WP_REST_Response($result,201,array('Cache-Control'=>'no-store'));
-        }catch(Throwable $e){return new WP_Error('mcp_upload_failed','Native image import failed; verify image type, dimensions and upload permission.',array('status'=>400));}
+        }catch(Throwable $e){WP_MCP_Receipt::uncertain($ticket);return new WP_Error('mcp_upload_failed','Native image import or request receipt failed; inspect before retrying.',array('status'=>400));}
     }
 }
