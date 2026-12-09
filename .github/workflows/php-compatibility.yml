@@ -29,6 +29,11 @@ jobs:
           extensions: mysqli, dom, mbstring, gd, zip, sodium
           tools: wp-cli
           coverage: none
+      - name: Lint plugin with matrix PHP interpreter
+        run: |
+          set -euo pipefail
+          php -l wordpress-mcp.php
+          find includes -name '*.php' -type f -print0 | xargs -0 -n1 php -l
       - name: Install core and activate packaged plugin
         run: |
           set -euo pipefail
@@ -40,7 +45,15 @@ jobs:
           wp config create --path=/tmp/mcp-wp --dbname=wordpress --dbuser=root --dbpass=testpass --dbhost=127.0.0.1:3306
           wp config set WP_ENVIRONMENT_TYPE local --path=/tmp/mcp-wp
           wp core install --path=/tmp/mcp-wp --url=https://example.test --title=MCPTest --admin_user=mcp-test-admin --admin_password='test-only-password-123' --admin_email=test@example.test --skip-email
-          wp plugin install /tmp/wordpress-mcp.zip --activate --path=/tmp/mcp-wp
+          wp config set WP_DEBUG true --raw --path=/tmp/mcp-wp
+          wp config set WP_DEBUG_LOG true --raw --path=/tmp/mcp-wp
+          wp config set WP_DEBUG_DISPLAY false --raw --path=/tmp/mcp-wp
+          if ! wp plugin install /tmp/wordpress-mcp.zip --activate --path=/tmp/mcp-wp; then
+            if test -f /tmp/mcp-wp/wp-content/debug.log; then
+              tail -n 100 /tmp/mcp-wp/wp-content/debug.log
+            fi
+            exit 1
+          fi
       - name: Core-only runtime smoke and recovery regression
         run: |
           set -euo pipefail
