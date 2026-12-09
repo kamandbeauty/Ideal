@@ -42,10 +42,12 @@ $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_plugins_cache(false);$installed=get_plugins();
 pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.1.0'&&!is_plugin_active($key)&&$fetches===2,'Native approved update verifies target version: '.wp_json_encode($r));
 $checkpoint=$r['result']['undo_checkpoint'];
+pkg_assert(WP_MCP_Package_Recovery::host_journal()===null,'No interrupted restore journal before restoration');
 $state=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'plugin','slug'=>$slug));
 $p=WP_MCP_Package_Recovery::dispatch('wp_request_package_restore',array('checkpoint_id'=>$checkpoint,'expected_sha256'=>$state['sha256']));
 pkg_assert(get_plugins()[$key]['Version']==='1.1.0','Package restore is staged, not applied');
 $r=$review->invoke(null,$p['proposal_id'],'approve');
+pkg_assert(WP_MCP_Package_Recovery::host_journal()===null,'Successful restore finalizes durable journal');
 wp_clean_plugins_cache(false);pkg_assert($r['state']==='applied'&&get_plugins()[$key]['Version']==='1.0.0'&&!is_plugin_active($key),'Whole plugin file rollback to original version: '.wp_json_encode($r));
 // Separate inactive theme fixture: verify deleted and changed files are restored
 // and files added after backup are removed.

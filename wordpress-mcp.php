@@ -56,6 +56,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-file-transfer.php';
 require_once __DIR__ . '/includes/class-wp-mcp-site-settings.php';
 require_once __DIR__ . '/includes/class-wp-mcp-content-recovery.php';
 require_once __DIR__ . '/includes/class-wp-mcp-package-recovery.php';
+require_once __DIR__ . '/includes/class-wp-mcp-host-recovery.php';
+WP_MCP_Host_Recovery::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-security-review.php';
 require_once __DIR__ . '/includes/class-wp-mcp-theme-packages.php';
 require_once __DIR__ . '/includes/class-wp-mcp-seo-audit.php';

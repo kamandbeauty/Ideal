@@ -7,6 +7,12 @@ final class WP_MCP_Lock {
         wp_cache_delete($key,'options');
         wp_cache_delete('notoptions','options');
     }
+    public static function fresh_option($key,$default=false){
+        global $wpdb;
+        $value=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$key));
+        if($wpdb->last_error!=='')throw new Exception('Database state unavailable.');
+        return $value===null?$default:maybe_unserialize($value);
+    }
     public static function acquire($key){
         global $wpdb;
         if(!is_string($key)||strlen($key)>191||!preg_match('/^wp_mcp_[a-zA-Z0-9_]+$/D',$key)||isset(self::$owners[$key]))return false;
