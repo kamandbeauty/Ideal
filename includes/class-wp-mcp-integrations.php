@@ -21,6 +21,12 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_list_native_content_types', 'Discover native WordPress post types and associated taxonomies with supported fields and current user capabilities. Administrator only; no custom field values.', self::schema( array() ), true ),
+			array( 'wp_list_custom_content', 'List bounded metadata of a custom post type explicitly allowlisted by the site owner. Enforces per-record read permissions; does not expose raw private custom fields.', self::schema( array(
+				'type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_-]{1,20}$' ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			), array( 'type' ) ), true ),
 			array( 'wp_request_mcp_connection_revocation', 'Request revocation of one exact connection from wp_list_mcp_connections. Requires separate browser approval by the administrator; never submit tokens or token hashes.', self::schema( array(
 				'connection_ref' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'user_id' => array( 'type' => 'integer', 'minimum' => 1 ),
@@ -362,8 +368,69 @@ final class WP_MCP_Integrations {
 		);
 	}
 
+	/**
+	 * Discover native content types without invoking provider handlers.
+	 *
+	 * @return array
+	 */
+	private static function native_content_types() {
+		$types = get_post_types( array( 'show_ui' => true ), 'objects' );
+		ksort( $types, SORT_STRING );
+		$rows = array();
+		foreach ( array_slice( $types, 0, 100, true ) as $type => $object ) {
+			$taxonomies = array();
+			foreach ( get_object_taxonomies( $type, 'objects' ) as $taxonomy ) {
+				if ( ! $taxonomy->show_ui ) {
+					continue;
+				}
+				$taxonomies[] = array( 'name' => $taxonomy->name, 'label' => sanitize_text_field( $taxonomy->label ), 'hierarchical' => (bool) $taxonomy->hierarchical, 'can_assign' => current_user_can( $taxonomy->cap->assign_terms ) );
+				if ( count( $taxonomies ) >= 50 ) {
+					break;
+				}
+			}
+			$rows[] = array( 'type' => $type, 'label' => sanitize_text_field( $object->label ), 'builtin' => (bool) $object->_builtin, 'public' => (bool) $object->public, 'rest_visible' => (bool) $object->show_in_rest, 'supports' => array_slice( array_keys( get_all_post_type_supports( $type ) ), 0, 50 ), 'can_edit' => current_user_can( $object->cap->edit_posts ), 'can_publish' => current_user_can( $object->cap->publish_posts ), 'taxonomies' => $taxonomies, 'custom_read_allowlisted' => self::custom_type_allowed( $type ) );
+		}
+		return array( 'types' => $rows, 'truncated' => count( $types ) > 100, 'scope' => 'Native UI-visible registered types; discovery never grants access.' );
+	}
+
+	/** Explicit opt-in; exclude WordPress core and commerce internal records. */
+	private static function custom_type_allowed( $type ) {
+		$allowed = defined( 'WP_MCP_ALLOWED_CONTENT_TYPES' ) ? WP_MCP_ALLOWED_CONTENT_TYPES : array();
+		$object = is_string( $type ) ? get_post_type_object( $type ) : null;
+		return is_array( $allowed ) && count( $allowed ) <= 50 && in_array( $type, $allowed, true ) && $object && ! $object->_builtin && $object->show_ui && ! in_array( $type, array( 'product', 'product_variation', 'shop_order', 'shop_order_refund', 'shop_subscription', 'shop_coupon' ), true );
+	}
+
+	/** Read scoped native custom content metadata; never run shortcodes. */
+	private static function list_custom_content( $a ) {
+		$type = $a['type'] ?? null;
+		if ( ! self::custom_type_allowed( $type ) ) {
+			throw new Exception( 'Custom content type not allowlisted.' );
+		}
+		$object = get_post_type_object( $type );
+		if ( ! current_user_can( $object->cap->edit_posts ) ) {
+			throw new Exception( 'Permission denied.' );
+		}
+		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+		$query = new WP_Query( array( 'post_type' => $type, 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future' ), 'posts_per_page' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'ignore_sticky_posts' => true, 'update_post_meta_cache' => false, 'update_post_term_cache' => false ) );
+		$rows = array();
+		foreach ( array_slice( $query->posts, 0, $limit ) as $post ) {
+			if ( ! $post instanceof WP_Post || $type !== $post->post_type || ! WordPress_MCP_Bridge::can_read_content( $post ) ) {
+				continue;
+			}
+			$rows[] = array( 'id' => (int) $post->ID, 'type' => $type, 'title' => sanitize_text_field( $post->post_title ), 'status' => $post->post_status, 'modified_utc' => $post->post_modified_gmt, 'can_edit' => current_user_can( 'edit_post', $post->ID ) );
+		}
+		return array( 'type' => $type, 'items' => $rows, 'page' => $page, 'limit' => $limit, 'has_more' => count( $query->posts ) > $limit, 'scope' => 'Authorized metadata only; no protected meta or raw content.' );
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_list_native_content_types' === $n ) {
+			return self::native_content_types();
+		}
+		if ( 'wp_list_custom_content' === $n ) {
+			return self::list_custom_content( $a );
+		}
 		if ( 'wp_request_mcp_connection_revocation' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'oauth_connection_revoke', $a );
 		}
