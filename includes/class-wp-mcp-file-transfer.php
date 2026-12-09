@@ -38,8 +38,13 @@ final class WP_MCP_File_Transfer {
 				'maxLength' => 20000,
 			),
 			'filename'    => $txt,
+			'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 		);
 		return array(
+			array( 'wp_verify_media_file', 'Verify the original local image bytes in the native media library against an optional expected SHA-256. Does not read arbitrary paths or download external media.', self::schema( array(
+				'id' => array( 'type' => 'integer', 'minimum' => 1 ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id' ) ), true ),
 			array( 'wp_import_chatgpt_image', 'Import an actual user-authorized ChatGPT image file into this site media library. File is supplied by the ChatGPT host. Maximum 5 MiB, JPEG/PNG/WebP.', self::schema( array_merge( array( 'file' => $file ), $meta ), array( 'file', 'alt' ) ), false ),
 			array(
 				'wp_import_image_url',
@@ -214,7 +219,72 @@ final class WP_MCP_File_Transfer {
 		} finally {
 			curl_close( $ch );}
 	}
+	/**
+	 * Compare a native local original with a source digest without exposing paths.
+	 *
+	 * @param int $id Attachment ID.
+	 * @param string|null $expected Optional source SHA-256.
+	 * @return array Bounded verification report.
+	 */
+	private static function verify_media_file( $id, $expected = null ) {
+		if ( ! current_user_can( 'upload_files' ) || ! current_user_can( 'edit_post', $id ) || ! wp_attachment_is_image( $id ) ) {
+			throw new Exception( 'Upload permission required.' );
+		}
+		if ( null !== $expected && ( ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) ) ) {
+			throw new Exception( 'Invalid expected SHA-256.' );
+		}
+		$report = array( 'id' => (int) $id, 'verified_local_bytes' => false, 'sha256' => null, 'matches_expected' => null, 'reason' => 'local_original_unavailable' );
+		$uploads = wp_get_upload_dir();
+		$root = empty( $uploads['error'] ) && is_string( $uploads['basedir'] ?? null ) ? realpath( $uploads['basedir'] ) : false;
+		$file = get_attached_file( $id, true );
+		$meta = wp_get_attachment_metadata( $id, true );
+		if ( ! is_string( $file ) || '' === $file || false === $root ) {
+			return $report;
+		}
+		if ( is_array( $meta ) && isset( $meta['original_image'] ) ) {
+			$original = $meta['original_image'];
+			if ( ! is_string( $original ) || '' === $original || basename( $original ) !== $original || false !== strpos( $original, chr( 92 ) ) || in_array( $original, array( '.', '..' ), true ) ) {
+				return $report;
+			}
+			$file = dirname( $file ) . DIRECTORY_SEPARATOR . $original;
+		}
+		$path = realpath( $file );
+		$prefix = rtrim( $root, '/\\' ) . DIRECTORY_SEPARATOR;
+		if ( false === $path || 0 !== strpos( $path, $prefix ) || ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $report;
+		}
+		$handle = @fopen( $path, 'rb' );
+		if ( false === $handle ) {
+			return $report;
+		}
+		try {
+			$stat = fstat( $handle );
+			if ( ! is_array( $stat ) || ( $stat['mode'] & 0170000 ) !== 0100000 || $stat['size'] < 1 || $stat['size'] > 32 * 1024 * 1024 ) {
+				$report['reason'] = 'local_original_size_out_of_range';
+				return $report;
+			}
+			$hash = hash_init( 'sha256' );
+			$read = hash_update_stream( $hash, $handle, $stat['size'] + 1 );
+			$after = fstat( $handle );
+			if ( $read !== $stat['size'] || ! is_array( $after ) || $after['size'] !== $stat['size'] || $after['mtime'] !== $stat['mtime'] || $after['ctime'] !== $stat['ctime'] ) {
+				$report['reason'] = 'local_original_changed_during_read';
+				return $report;
+			}
+			$report['sha256'] = hash_final( $hash );
+			$report['verified_local_bytes'] = true;
+			$report['matches_expected'] = null === $expected ? null : hash_equals( $expected, $report['sha256'] );
+			$report['bytes'] = $read;
+			$report['reason'] = null;
+			return $report;
+		} finally {
+			fclose( $handle );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
+		if ( 'wp_verify_media_file' === $n ) {
+			return self::verify_media_file( $a['id'], $a['expected_sha256'] ?? null );
+		}
 		if ( ! current_user_can( 'upload_files' ) ) {
 			throw new Exception( 'Upload permission required.' );
 		}
@@ -260,6 +330,10 @@ final class WP_MCP_File_Transfer {
 		if ( ! is_string( $bytes ) || strlen( $bytes ) < 1 || strlen( $bytes ) > 5 * 1024 * 1024 ) {
 			throw new Exception( 'Invalid image size; maximum 5 MiB.' );
 		}
+		$digest = hash( 'sha256', $bytes );
+		if ( isset( $a['expected_sha256'] ) && ( ! is_string( $a['expected_sha256'] ) || ! hash_equals( $digest, $a['expected_sha256'] ) ) ) {
+			throw new Exception( 'Downloaded file SHA-256 mismatch.' );
+		}
 		$image = @getimagesizefromstring( $bytes );
 		$ext   = array(
 			'image/jpeg' => 'jpg',
@@ -294,7 +368,8 @@ final class WP_MCP_File_Transfer {
 			return array(
 				'attachment' => $result,
 				'transfer'   => 'actual_image_bytes',
-				'sha256'     => hash( 'sha256', $bytes ),
+				'sha256'     => $digest,
+				'local_verification' => self::verify_media_file( (int) $result['id'], $digest ),
 				'source'     => $chatgpt ? 'chatgpt_file_reference' : 'approved_image_host',
 			);
 	}
