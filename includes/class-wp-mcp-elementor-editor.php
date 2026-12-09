@@ -1881,10 +1881,14 @@ final class WP_MCP_Elementor_Editor {
 			}
 			$r = self::load( isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '' );
 			check_admin_referer( 'mcp_elementor_' . $r['id'] );
-			if ( ( $_POST['decision'] ?? '' ) !== 'deny' ) {
+			$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
+			if ( ! in_array( $decision, array( 'apply', 'deny', 'rollback' ), true ) ) {
+				throw new Exception( 'Invalid decision.' );
+			}
+			if ( 'deny' !== $decision ) {
 				WP_MCP_Step_Up::require_code();
 			}
-			self::decide( $r['id'], isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '' );
+			self::decide( $r['id'], $decision );
 			WP_MCP_Admin_Tools::log( 'elementor_browser_review', true );
 			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-elementor-review&proposal_id=' . $r['id'] ) );
 			exit;
