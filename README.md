@@ -16,7 +16,7 @@ This is not a stable production release. The versioned sections below record his
 | Security and recovery | OAuth, native capabilities, exact-tool policy, browser approval, optional step-up, audit and guarded recovery | Independent security review and actual ChatGPT OAuth testing remain release gates |
 | Backup | Host-operated encrypted backup, scheduled inventory and disposable restoration verification | No remote production restore or proof of a user's offsite backup |
 
-No central multi-site dashboard is included. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) before deployment. The current test evidence and incomplete release gates are tracked in [RELEASE-READINESS.md](RELEASE-READINESS.md).
+No central multi-site dashboard is included. Feature development follows the [14-phase roadmap](DEVELOPMENT-ROADMAP.md). See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) before deployment. The current test evidence and incomplete release gates are tracked in [RELEASE-READINESS.md](RELEASE-READINESS.md).
 
 ## Install
 
@@ -335,3 +335,16 @@ Fourteen declaration-only tool modules are now loaded through a fixed, case-inse
 Static analysis now scans the explicitly pinned third-party `arts/elementor-stubs` 4.3.3 declaration file (https://packagist.org/packages/arts/elementor-stubs), not a runtime bootstrap. It is a QA-only dependency compatible with the existing WordPress 6.9, WooCommerce 10.5 and WP-CLI 2.12 declaration constraints. Runtime integration has used Elementor 4.4.3; stubs are not an exact match and cannot establish compatibility with every Elementor release or Pro. The report now shows up to 150 PHPStan findings while retaining the complete JSON artifact. Composer security blocking remains enabled.
 
 Provider compatibility hardening after the 11-finding PHPStan run: runtime checks now verify the exact native duplication class/file, WordPress CA bundle, database constant and required Rank Math/Yoast/cache callbacks. Fixed optional provider callbacks are invoked only after callable checks; no user-controlled callable names or generic execution path. Added a core-only partial-provider regression where version constants and classes exist but required methods are absent. Actual provider integration and PHPStan remain required; dynamic callback checks do not prove provider signatures or behavior.
+
+### Built-in MCP guidance
+
+Existing handshake protocol revisions advertise `prompts` and `resources`.
+Clients can discover three selectable editorial/operational prompts and read
+one fixed verification guide. These are public, bundled guidance under the
+same discovery gate as the existing tool descriptions, not site data or
+filesystem paths. They cannot invoke a tool, grant a capability or approve a
+change. The catalogs have one page and no subscriptions or change notifications.
+This does not add sessionless MCP or certify display in the ChatGPT UI.
+
+Protocol references: [Prompts](https://modelcontextprotocol.io/specification/2025-11-25/server/prompts)
+and [Resources](https://modelcontextprotocol.io/specification/2025-11-25/server/resources).
