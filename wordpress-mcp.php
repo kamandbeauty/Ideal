@@ -228,6 +228,13 @@ final class WordPress_MCP_Bridge {
 		if ( stripos( $header, 'Bearer' ) === 0 ) {
 			$identity = WP_MCP_OAuth::identity( $header );
 			if ( $identity && in_array( $scope, $identity['scopes'], true ) ) {
+				if ( ! WP_MCP_OAuth::admit_client( $identity ) ) {
+					return new WP_REST_Response(
+						array( 'error' => 'client_rate_limit' ),
+						429,
+						array( 'Retry-After' => '60', 'Cache-Control' => 'no-store' )
+					);
+				}
 				$admit = WP_MCP_Security_Policy::admit( $identity['uid'], $name );
 				if ( is_wp_error( $admit ) ) {
 					return $admit;
