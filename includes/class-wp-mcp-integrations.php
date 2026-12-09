@@ -29,6 +29,9 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_list_editable_custom_fields', 'Discover explicitly allowed registered scalar post metadata and supported ACF fields for one editable draft. Never returns protected keys or unrelated plugin data.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_get_editable_custom_field', 'Read an allowlisted scalar field and its current checksum. Provider must be native or acf.', self::schema( array( 'id' => $tid, 'provider' => array( 'type' => 'string', 'enum' => array( 'native', 'acf' ) ), 'field' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z][a-zA-Z0-9_-]{0,99}$' ) ), array( 'id', 'provider', 'field' ) ), true ),
+			array( 'wp_update_editable_custom_field', 'Update an existing allowed scalar field on a draft, with current checksum. No arbitrary metadata, serialized objects, repeater or relationship writes.', self::schema( array( 'id' => $tid, 'provider' => array( 'type' => 'string', 'enum' => array( 'native', 'acf' ) ), 'field' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z][a-zA-Z0-9_-]{0,99}$' ), 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ), 'value_json' => array( 'type' => 'string', 'maxLength' => 10000 ) ), array( 'id', 'provider', 'field', 'expected_sha256', 'value_json' ) ), false ),
 			array( 'wp_preview_native_term_merge', 'Preview transferring all relationships from a source term to a target term, preserving unrelated terms. At most 20 objects. Does not delete the source term.', self::schema( array( 'taxonomy' => $tax, 'source_id' => $tid, 'target_id' => $tid ), array( 'taxonomy', 'source_id', 'target_id' ) ), true ),
 			array( 'wp_request_native_term_merge', 'Request reviewed transfer of all source relationships to a target using the exact preview checksum. Source term is retained; no automatic deletion or redirects.', self::schema( array( 'taxonomy' => $tax, 'source_id' => $tid, 'target_id' => $tid, 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ) ), array( 'taxonomy', 'source_id', 'target_id', 'expected_sha256' ) ), false ),
 			array( 'wp_request_native_term_batch', 'Request reviewed replacement of term assignments for up to 20 explicit content records, with expected existing IDs per item. Independent writes, stop on first uncertain result.', self::schema( array( 'taxonomy' => $tax, 'items' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 20, 'items' => self::schema( array( 'post_id' => $tid, 'expected_term_ids' => $term_ids, 'term_ids' => $term_ids ), array( 'post_id', 'expected_term_ids', 'term_ids' ) ) ) ), array( 'taxonomy', 'items' ) ), false ),
@@ -1069,8 +1072,197 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Limit generic field editing to explicitly enabled draft content. */
+	private static function field_post( $id ) {
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ( ! in_array( $p->post_type, array( 'post', 'page' ), true ) && ! self::custom_write_allowed( $p->post_type ) ) ) {
+			throw new Exception( 'Editable draft unavailable.' );
+		}
+		return $p;
+	}
+
+	/** Native metadata must be registered, single-value, public and allowlisted. */
+	private static function field_native_definition( $p, $key ) {
+		$allowed = self::config( 'WP_MCP_ALLOWED_POST_FIELDS', '/^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/D' );
+		if ( ! in_array( $key, $allowed, true ) || is_protected_meta( $key, 'post' ) || ! current_user_can( 'edit_post_meta', $p->ID, $key ) ) {
+			throw new Exception( 'Field not allowed.' );
+		}
+		$registered = array_merge( get_registered_meta_keys( 'post' ), get_registered_meta_keys( 'post', $p->post_type ) );
+		$def = $registered[ $key ] ?? null;
+		if ( ! is_array( $def ) || empty( $def['single'] ) || empty( $def['show_in_rest'] ) || ! in_array( $def['type'] ?? null, array( 'string', 'integer', 'number', 'boolean' ), true ) ) {
+			throw new Exception( 'Unsupported registered field.' );
+		}
+		// Native writes must not bypass ACF's own field storage and validation.
+		if ( metadata_exists( 'post', $p->ID, '_' . $key ) ) {
+			throw new Exception( 'Field has a provider reference; use its native adapter.' );
+		}
+		return array( 'provider' => 'native', 'field' => $key, 'storage_key' => $key, 'type' => $def['type'] );
+	}
+
+	/** Resolve only existing ACF scalar fields explicitly enabled by field key. */
+	private static function field_acf_definition( $p, $key ) {
+		if ( ! function_exists( 'get_field_object' ) || ! function_exists( 'get_field' ) || ! function_exists( 'update_field' ) || ! function_exists( 'acf_get_field_groups' ) || ! function_exists( 'acf_get_fields' ) ) {
+			throw new Exception( 'ACF unavailable.' );
+		}
+		$allowed = self::config( 'WP_MCP_ALLOWED_ACF_FIELDS', '/^field_[a-zA-Z0-9_]{1,90}$/D' );
+		if ( ! in_array( $key, $allowed, true ) ) {
+			throw new Exception( 'ACF field not allowed.' );
+		}
+		// Resolve a top-level field from groups that ACF identifies for this post.
+		$groups = acf_get_field_groups( array( 'post_id' => $p->ID ) );
+		if ( ! is_array( $groups ) || count( $groups ) > 100 ) {
+			throw new Exception( 'ACF group inventory unavailable.' );
+		}
+		$matches = array();
+		foreach ( $groups as $group ) {
+			$fields = acf_get_fields( $group );
+			if ( ! is_array( $fields ) || count( $fields ) > 200 ) {
+				continue;
+			}
+			foreach ( $fields as $field ) {
+				if ( is_array( $field ) && $key === ( $field['key'] ?? null ) ) {
+					$matches[] = $field;
+				}
+			}
+		}
+		if ( 1 !== count( $matches ) ) {
+			throw new Exception( 'ACF field not uniquely applicable.' );
+		}
+		$field = $matches[0];
+		$name = $field['name'] ?? '';
+		if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/D', $name ) || ! current_user_can( 'edit_post_meta', $p->ID, $name ) || ! empty( $field['conditional_logic'] ) || ! empty( $field['readonly'] ) || ! empty( $field['disabled'] ) || ! in_array( $field['type'] ?? null, array( 'text', 'textarea', 'number', 'true_false' ), true ) ) {
+			throw new Exception( 'Unsupported or conditional ACF field.' );
+		}
+		if ( metadata_exists( 'post', $p->ID, '_' . $name ) && get_post_meta( $p->ID, '_' . $name, true ) !== $key ) {
+			throw new Exception( 'Conflicting ACF reference.' );
+		}
+		return array( 'provider' => 'acf', 'field' => $key, 'storage_key' => $name, 'type' => $field['type'], 'rules' => array_intersect_key( $field, array_flip( array( 'required', 'maxlength', 'min', 'max', 'step' ) ) ) );
+	}
+
+	private static function field_definition( $p, $provider, $key ) {
+		if ( 'native' === $provider ) {
+			return self::field_native_definition( $p, $key );
+		}
+		if ( 'acf' === $provider ) {
+			return self::field_acf_definition( $p, $key );
+		}
+		throw new Exception( 'Unknown field provider.' );
+	}
+
+	private static function field_snapshot( $p, $def ) {
+		$key = $def['storage_key'];
+		$rows = get_post_meta( $p->ID, $key, false );
+		if ( ! is_array( $rows ) || count( $rows ) > 1 || ( $rows && ! is_scalar( $rows[0] ) ) ) {
+			throw new Exception( 'Unsupported stored metadata.' );
+		}
+		$value = $rows ? $rows[0] : null;
+		if ( is_string( $value ) && strlen( $value ) > 10000 ) {
+			throw new Exception( 'Field exceeds read limit.' );
+		}
+		$record = array( 'id' => (int) $p->ID, 'provider' => $def['provider'], 'field' => $def['field'], 'type' => $def['type'], 'exists' => (bool) $rows, 'raw_value' => $value );
+		$record['sha256'] = hash( 'sha256', (string) wp_json_encode( array( $record, $def ) ) );
+		return $record;
+	}
+
+	private static function field_value( $def, $json ) {
+		if ( ! is_string( $json ) || strlen( $json ) > 10000 ) {
+			throw new Exception( 'Invalid field value.' );
+		}
+		$value = json_decode( $json, true );
+		$type = $def['type'];
+		$rules = $def['rules'] ?? array();
+		if ( JSON_ERROR_NONE !== json_last_error() || null === $value ) {
+			throw new Exception( 'Invalid scalar JSON value.' );
+		}
+		if ( in_array( $type, array( 'string', 'text', 'textarea' ), true ) ) {
+			if ( ! is_string( $value ) || strlen( $value ) > 5000 || ( ! empty( $rules['required'] ) && '' === trim( $value ) ) || ( ! empty( $rules['maxlength'] ) && mb_strlen( $value ) > (int) $rules['maxlength'] ) ) {
+				throw new Exception( 'Invalid text field value.' );
+			}
+			return 'textarea' === $type ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
+		}
+		if ( in_array( $type, array( 'boolean', 'true_false' ), true ) ) {
+			if ( ! is_bool( $value ) ) {
+				throw new Exception( 'Boolean value required.' );
+			}
+			return $value;
+		}
+		if ( ( 'integer' === $type && ! is_int( $value ) ) || ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || abs( (float) $value ) > 1000000000 ) {
+			throw new Exception( 'Invalid numeric field value.' );
+		}
+		if ( ( isset( $rules['min'] ) && is_numeric( $rules['min'] ) && $value < (float) $rules['min'] ) || ( isset( $rules['max'] ) && is_numeric( $rules['max'] ) && $value > (float) $rules['max'] ) ) {
+			throw new Exception( 'Numeric field outside permitted range.' );
+		}
+		if ( ! empty( $rules['step'] ) && is_numeric( $rules['step'] ) && (float) $rules['step'] > 0 ) {
+			$base = isset( $rules['min'] ) && is_numeric( $rules['min'] ) ? (float) $rules['min'] : 0.0;
+			$units = ( $value - $base ) / (float) $rules['step'];
+			if ( abs( $units - round( $units ) ) > 0.000001 ) {
+				throw new Exception( 'Numeric field step mismatch.' );
+			}
+		}
+		return $value;
+	}
+
+	private static function editable_fields( $n, $a ) {
+		$p = self::field_post( $a['id'] );
+		if ( 'wp_list_editable_custom_fields' === $n ) {
+			$out = array();
+			foreach ( array( 'native' => 'WP_MCP_ALLOWED_POST_FIELDS', 'acf' => 'WP_MCP_ALLOWED_ACF_FIELDS' ) as $provider => $constant ) {
+				foreach ( self::config( $constant, '/^[a-zA-Z][a-zA-Z0-9_-]{0,99}$/D' ) as $key ) {
+					try {
+						$def = self::field_definition( $p, $provider, $key );
+						$out[] = array( 'provider' => $provider, 'field' => $key, 'type' => $def['type'] );
+					} catch ( Throwable $e ) {
+						continue;
+					}
+				}
+			}
+			return array( 'id' => (int) $p->ID, 'fields' => $out, 'acf_available' => function_exists( 'get_field_object' ), 'scope' => 'Allowed scalar fields only' );
+		}
+		$def = self::field_definition( $p, $a['provider'], $a['field'] );
+		if ( 'wp_get_editable_custom_field' === $n ) {
+			return self::field_snapshot( $p, $def );
+		}
+		$lock = 'wp_mcp_builder_lock_' . $p->ID;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Content edit busy.' );
+		}
+		try {
+			clean_post_cache( $p->ID );
+			wp_cache_delete( $p->ID, 'post_meta' );
+			$p = self::field_post( $a['id'] );
+			$def = self::field_definition( $p, $a['provider'], $a['field'] );
+			$before = self::field_snapshot( $p, $def );
+			if ( ! $before['exists'] || ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Existing field changed or is absent.' );
+			}
+			$value = self::field_value( $def, $a['value_json'] ?? null );
+			if ( 'acf' === $def['provider'] ) {
+				if ( ! function_exists( 'acf_validate_value' ) || ! function_exists( 'acf_get_field' ) ) {
+					throw new Exception( 'Native ACF validation unavailable.' );
+				}
+				$field = acf_get_field( $def['field'] );
+				if ( ! is_array( $field ) || true !== acf_validate_value( $value, $field, 'acf[' . $def['field'] . ']' ) ) {
+					throw new Exception( 'ACF validation refused the value.' );
+				}
+				update_field( $def['field'], is_string( $value ) ? wp_slash( $value ) : $value, $p->ID );
+			} else {
+				update_post_meta( $p->ID, $def['storage_key'], is_string( $value ) ? wp_slash( $value ) : $value, $before['raw_value'] );
+			}
+			wp_cache_delete( $p->ID, 'post_meta' );
+			$after = self::field_snapshot( $p, $def );
+			$expected = is_bool( $value ) ? ( $value ? '1' : ( 'acf' === $def['provider'] ? '0' : '' ) ) : (string) $value;
+			$verified = $after['exists'] && (string) $after['raw_value'] === $expected;
+			return array( 'previous' => $before, 'field' => $after, 'verified' => $verified, 'needs_review' => ! $verified, 'native_editor_concurrency_excluded' => false );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( in_array( $n, array( 'wp_list_editable_custom_fields', 'wp_get_editable_custom_field', 'wp_update_editable_custom_field' ), true ) ) {
+			return self::editable_fields( $n, $a );
+		}
 		if ( 'wp_preview_native_term_merge' === $n ) {
 			$t = self::native_taxonomy( $a['taxonomy'] ?? null, true );
 			return self::term_merge_plan( $t, $a );
