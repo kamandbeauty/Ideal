@@ -49,6 +49,12 @@ final class WP_MCP_Rank_Math {
 		) );
 		return array(
 			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
+			array( 'rank_math_activate_404_redirect', 'Activate an existing inactive exact 301 rule matching a freshly reviewed 404 proposal. Requires native permissions and host opt-in. Checks conflicts again and verifies stored status.', self::schema( array(
+				'id' => $target['id'],
+				'log_id' => $target['id'],
+				'destination_id' => $target['id'],
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id', 'log_id', 'destination_id', 'expected_sha256' ) ), false ),
 			array( 'rank_math_stage_404_redirect', 'Save an inactive native Rank Math exact redirect from a reviewed 404 proposal. Does not activate the redirect.', self::schema( array(
 				'log_id' => $target['id'],
 				'destination_id' => $target['id'],
@@ -441,8 +447,69 @@ final class WP_MCP_Rank_Math {
 		}
 	}
 
+	/**
+	 * Activate a matching inactive rule via native Rank Math update.
+	 *
+	 * @param array $a Reviewed proposal identity and rule ID.
+	 * @return array Stored-state verification; not live HTTP verification.
+	 */
+	private static function activate_404_redirect( $a ) {
+		if ( ! defined( 'WP_MCP_RANK_MATH_REDIRECT_ACTIVATION' ) || true !== WP_MCP_RANK_MATH_REDIRECT_ACTIVATION || defined( 'WPSEO_VERSION' ) ) {
+			throw new Exception( 'Native redirect activation requires host opt-in.' );
+		}
+		$class = '\\RankMath\\Redirections\\DB';
+		foreach ( array( 'get_redirection_by_id', 'get_redirections', 'update' ) as $method ) {
+			if ( ! is_callable( array( $class, $method ) ) ) {
+				throw new Exception( 'Native redirect writer unavailable.' );
+			}
+		}
+		$key = 'wp_mcp_rank_math_redirect_lock';
+		if ( ! WP_MCP_Lock::acquire( $key ) ) {
+			throw new Exception( 'SEO operation busy.' );
+		}
+		try {
+			$proposal = self::prepare_404_redirect( $a );
+			if ( ! hash_equals( $proposal['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'SEO or content changed; read again.' );
+			}
+			$id = (int) $a['id'];
+			$sources = array( array( 'pattern' => $proposal['source'], 'comparison' => 'exact' ) );
+			$before = call_user_func( array( $class, 'get_redirection_by_id' ), $id );
+			if ( ! is_array( $before ) || 'inactive' !== ( $before['status'] ?? null ) || $sources !== ( $before['sources'] ?? null ) || $proposal['destination'] !== ( $before['url_to'] ?? null ) || 301 !== (int) ( $before['header_code'] ?? 0 ) ) {
+				throw new Exception( 'Redirect changed or does not match the proposal.' );
+			}
+			$data = call_user_func( array( $class, 'get_redirections' ), array( 'status' => 'any', 'limit' => 100, 'paged' => 1 ) );
+			if ( ! is_array( $data['redirections'] ?? null ) || ! isset( $data['count'] ) || (int) $data['count'] > 100 || count( $data['redirections'] ) !== (int) $data['count'] ) {
+				throw new Exception( 'Redirect inventory requires manual review.' );
+			}
+			foreach ( $data['redirections'] as $entry ) {
+				if ( $id === (int) $entry['id'] ) {
+					continue;
+				}
+				$other = call_user_func( array( $class, 'get_redirection_by_id' ), (int) $entry['id'] );
+				if ( ! is_array( $other ) || ! is_array( $other['sources'] ?? null ) ) {
+					throw new Exception( 'Redirect inventory requires manual review.' );
+				}
+				foreach ( $other['sources'] as $source ) {
+					if ( 'exact' !== ( $source['comparison'] ?? '' ) || ! is_string( $source['pattern'] ?? null ) || 0 === strcasecmp( trim( $source['pattern'], '/' ), $proposal['source'] ) ) {
+						throw new Exception( 'Redirect conflict or existing source requires review.' );
+					}
+				}
+			}
+			$result = call_user_func( array( $class, 'update' ), array( 'id' => $id, 'sources' => $sources, 'url_to' => $proposal['destination'], 'header_code' => 301, 'status' => 'active' ) );
+			$after = call_user_func( array( $class, 'get_redirection_by_id' ), $id );
+			$verified = false !== $result && is_array( $after ) && 'active' === ( $after['status'] ?? null ) && $sources === ( $after['sources'] ?? null ) && $proposal['destination'] === ( $after['url_to'] ?? null ) && 301 === (int) ( $after['header_code'] ?? 0 );
+			return array( 'id' => $id, 'verified' => $verified, 'status' => $verified ? 'active' : 'uncertain', 'live_http_verified' => false, 'scope' => 'Native stored status only; verify live HTTP behavior and reconcile uncertain writes before retrying.' );
+		} finally {
+			WP_MCP_Lock::release( $key );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'rank_math_activate_404_redirect' === $n ) {
+			return self::activate_404_redirect( $a );
+		}
 		if ( 'rank_math_stage_404_redirect' === $n ) {
 			return self::stage_404_redirect( $a );
 		}
