@@ -29,6 +29,13 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_request_native_term_structure', 'Request a reviewed term slug or parent change, or deletion of an unused leaf term. Explicit host maintenance required for deletion. Does not create redirects or merge terms.', self::schema( array(
+				'taxonomy' => $tax, 'id' => $tid,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'action' => array( 'type' => 'string', 'enum' => array( 'move', 'rename_slug', 'delete_empty' ) ),
+				'parent' => $term_fields['parent'],
+				'slug' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 200 ),
+			), array( 'taxonomy', 'id', 'expected_sha256', 'action' ) ), false ),
 			array( 'wp_list_native_terms', 'List native terms in an explicitly owner-allowlisted non-commerce taxonomy.', self::schema( array( 'taxonomy' => $tax, 'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ), 'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ) ), array( 'taxonomy' ) ), true ),
 			array( 'wp_get_native_term', 'Read native term metadata and current state checksum.', self::schema( array( 'taxonomy' => $tax, 'id' => $tid ), array( 'taxonomy', 'id' ) ), true ),
 			array( 'wp_create_native_term', 'Create a native term in an explicitly writable taxonomy; optional existing parent and slug.', self::schema( $term_fields + array( 'taxonomy' => $tax, 'slug' => array( 'type' => 'string', 'maxLength' => 200 ) ), array( 'taxonomy', 'name' ) ), false ),
@@ -817,8 +824,112 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Validate a proposed structural edit again at approval time. */
+	public static function review_native_term_structure( $a, $write ) {
+		self::cap();
+		$t = self::native_taxonomy( $a['taxonomy'] ?? null, true );
+		$tax = $t->name;
+		$id = $a['id'] ?? null;
+		$action = $a['action'] ?? null;
+		$expected = $a['expected_sha256'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) || ! in_array( $action, array( 'move', 'rename_slug', 'delete_empty' ), true ) || ! current_user_can( $t->cap->manage_terms ) ) {
+			throw new Exception( 'Invalid structural term request.' );
+		}
+		$lock = 'wp_mcp_taxonomy_' . $tax;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Taxonomy edit busy.' );
+		}
+		try {
+			clean_term_cache( $id, $tax );
+			$term = self::native_term( $id, $tax );
+			$before = self::native_term_record( $term );
+			if ( ! hash_equals( $before['sha256'], $expected ) || ! current_user_can( 'edit_term', $id ) ) {
+				throw new Exception( 'Term changed or permission denied.' );
+			}
+			$fields = array();
+			if ( 'move' === $action ) {
+				$parent = $a['parent'] ?? null;
+				if ( ! $t->hierarchical || ! is_int( $parent ) || $parent < 0 || isset( $a['slug'] ) || $parent === $id ) {
+					throw new Exception( 'Invalid term parent.' );
+				}
+				// Walk the proposed ancestor chain, rejecting existing cycles too.
+				$seen = array( $id => true );
+				$cursor = $parent;
+				while ( $cursor ) {
+					if ( isset( $seen[ $cursor ] ) || count( $seen ) >= 100 ) {
+						throw new Exception( 'Circular or excessively deep taxonomy hierarchy.' );
+					}
+					$seen[ $cursor ] = true;
+					clean_term_cache( $cursor, $tax );
+					$cursor = (int) self::native_term( $cursor, $tax )->parent;
+				}
+				$fields['parent'] = $parent;
+			} elseif ( 'rename_slug' === $action ) {
+				$slug = $a['slug'] ?? null;
+				if ( ! is_string( $slug ) || strlen( $slug ) > 200 || '' === $slug || sanitize_title( $slug ) !== $slug || isset( $a['parent'] ) ) {
+					throw new Exception( 'Provide a canonical term slug.' );
+				}
+				$existing = get_term_by( 'slug', $slug, $tax );
+				if ( $existing && (int) $existing->term_id !== $id ) {
+					throw new Exception( 'Term slug already exists.' );
+				}
+				$fields['slug'] = $slug;
+			} else {
+				// Native writers do not participate in the MCP mutex. Deletion is
+				// permitted only on an explicitly quiesced host after backup.
+				if ( ! defined( 'WP_MCP_ALLOW_EMPTY_TERM_DELETE' ) || true !== WP_MCP_ALLOW_EMPTY_TERM_DELETE || ! current_user_can( 'delete_term', $id ) || isset( $a['slug'] ) || isset( $a['parent'] ) || ( 'category' === $tax && (int) get_option( 'default_category' ) === $id ) || (int) get_option( 'default_term_' . $tax ) === $id ) {
+					throw new Exception( 'Empty term deletion requires owner maintenance opt-in and permission.' );
+				}
+				global $wpdb;
+				$related = $wpdb->get_var( $wpdb->prepare( "SELECT object_id FROM {$wpdb->term_relationships} WHERE term_taxonomy_id=%d LIMIT 1", $term->term_taxonomy_id ) );
+				if ( '' !== $wpdb->last_error || null !== $related ) {
+					throw new Exception( 'Term has relationships or inventory is unavailable.' );
+				}
+				$child = $wpdb->get_var( $wpdb->prepare( "SELECT term_id FROM {$wpdb->term_taxonomy} WHERE taxonomy=%s AND parent=%d LIMIT 1", $tax, $id ) );
+				if ( '' !== $wpdb->last_error || null !== $child ) {
+					throw new Exception( 'Term has children or inventory is unavailable.' );
+				}
+				$meta = $wpdb->get_var( $wpdb->prepare( "SELECT meta_id FROM {$wpdb->termmeta} WHERE term_id=%d LIMIT 1", $id ) );
+				if ( '' !== $wpdb->last_error || null !== $meta ) {
+					throw new Exception( 'Term has metadata or inventory is unavailable.' );
+				}
+			}
+			if ( ! $write ) {
+				return null;
+			}
+			$old_url = get_term_link( $term );
+			if ( 'delete_empty' === $action ) {
+				$result = wp_delete_term( $id, $tax );
+				clean_term_cache( $id, $tax );
+				if ( true !== $result || get_term( $id, $tax ) instanceof WP_Term ) {
+					throw new Exception( 'Term deletion not verified; inspect before retrying.' );
+				}
+				return array( 'deleted_id' => $id, 'verified' => true, 'previous_term' => $before, 'old_url' => is_wp_error( $old_url ) ? null : $old_url, 'redirect_created' => false, 'restore_requires_backup' => true );
+			}
+			$result = wp_update_term( $id, $tax, $fields );
+			if ( is_wp_error( $result ) || ! is_array( $result ) || (int) ( $result['term_id'] ?? 0 ) !== $id ) {
+				throw new Exception( 'Native structural edit failed; inspect before retrying.' );
+			}
+			clean_term_cache( $id, $tax );
+			$after_term = self::native_term( $id, $tax );
+			$after = self::native_term_record( $after_term );
+			foreach ( $fields as $key => $value ) {
+				if ( $after[ $key ] !== $value ) {
+					throw new Exception( 'Structural edit readback differed; inspect before retrying.' );
+				}
+			}
+			$new_url = get_term_link( $after_term );
+			return array( 'previous_term' => $before, 'term' => $after, 'verified' => true, 'old_url' => is_wp_error( $old_url ) ? null : $old_url, 'new_url' => is_wp_error( $new_url ) ? null : $new_url, 'redirect_created' => false, 'descendant_urls_may_change' => $t->hierarchical );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_request_native_term_structure' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'native_term_structure', $a );
+		}
 		if ( in_array( $n, array( 'wp_list_native_terms', 'wp_get_native_term', 'wp_create_native_term', 'wp_update_native_term', 'wp_get_native_term_assignments', 'wp_set_native_term_assignments' ), true ) ) {
 			return self::native_taxonomy_dispatch( $n, $a );
 		}
