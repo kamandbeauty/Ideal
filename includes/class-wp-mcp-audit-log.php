@@ -105,12 +105,11 @@ final class WP_MCP_Audit_Log {
 			throw new Exception( 'Invalid audit filter.' );
 		}
 		global $wpdb;
-		$table = self::table();
-		$sql   = "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table";
 		if ( $before > 0 ) {
-			$sql .= $wpdb->prepare( ' WHERE id<%d', $before );
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i WHERE id<%d ORDER BY id DESC LIMIT 201', self::table(), $before ), ARRAY_A );
+		} else {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i ORDER BY id DESC LIMIT 201', self::table() ), ARRAY_A );
 		}
-		$rows = $wpdb->get_results( $sql . ' ORDER BY id DESC LIMIT 201', ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Audit log unavailable.' );
 		}
