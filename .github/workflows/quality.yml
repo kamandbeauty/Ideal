@@ -23,13 +23,13 @@ jobs:
           php-version: '8.3'
           extensions: mbstring, dom, xmlreader, tokenizer, mysqli, curl
           coverage: none
-      - name: Resolve independently, preserving security advisory blocking
+      - name: Install locked tools independently, preserving security advisory blocking
         env:
           QA_DIR: ${{ matrix.directory }}
         run: |
           set -euo pipefail
           mkdir -p quality-reports
-          composer --working-dir="$QA_DIR" update --no-interaction --no-plugins --no-scripts --prefer-dist 2>&1 | tee quality-reports/resolution.log
+          composer --working-dir="$QA_DIR" install --no-interaction --no-plugins --no-scripts --prefer-dist 2>&1 | tee quality-reports/resolution.log
           cp "$QA_DIR/composer.lock" quality-reports/composer.lock
       - name: Collect full diagnostic reports
         env:

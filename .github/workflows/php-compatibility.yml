@@ -48,6 +48,7 @@ jobs:
           wp eval-file "$GITHUB_WORKSPACE/tests/deferred-modules.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/incomplete-providers.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/transport-wire.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/totp-enrollment.php" --path=/tmp/mcp-wp
