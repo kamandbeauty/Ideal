@@ -567,8 +567,19 @@ final class WP_MCP_Integrations {
 			}
 			$fields = self::custom_fields( $p->post_type, $a );
 			$revision = wp_save_post_revision( $id );
-			if ( is_wp_error( $revision ) || ! $revision ) {
-				throw new Exception( 'Native revision unavailable; update not started.' );
+			if ( ! $revision || is_wp_error( $revision ) ) {
+				// Core may skip a duplicate revision. Reuse an existing exact
+				// pre-edit snapshot only when all native revision fields match.
+				$revision = 0;
+				foreach ( wp_get_post_revisions( $id, array( 'numberposts' => 5 ) ) as $candidate ) {
+					if ( ! wp_is_post_autosave( $candidate ) && (int) $candidate->post_parent === $id && $candidate->post_title === $p->post_title && $candidate->post_content === $p->post_content && $candidate->post_excerpt === $p->post_excerpt ) {
+						$revision = (int) $candidate->ID;
+						break;
+					}
+				}
+				if ( ! $revision ) {
+					throw new Exception( 'Native revision unavailable; update not started.' );
+				}
 			}
 			clean_post_cache( $id );
 			if ( ! hash_equals( $old['sha256'], self::custom_record( self::custom_post( $id, true ) )['sha256'] ) ) {
@@ -1181,7 +1192,7 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Invalid scalar JSON value.' );
 		}
 		if ( in_array( $type, array( 'string', 'text', 'textarea' ), true ) ) {
-			if ( ! is_string( $value ) || strlen( $value ) > 5000 || ( ! empty( $rules['required'] ) && '' === trim( $value ) ) || ( ! empty( $rules['maxlength'] ) && mb_strlen( $value ) > (int) $rules['maxlength'] ) ) {
+			if ( ! is_string( $value ) || strlen( $value ) > 5000 || ( ! empty( $rules['required'] ) && '' === trim( $value ) ) || ( ! empty( $rules['maxlength'] ) && ( function_exists( 'mb_strlen' ) ? mb_strlen( $value ) : strlen( $value ) ) > (int) $rules['maxlength'] ) ) {
 				throw new Exception( 'Invalid text field value.' );
 			}
 			return 'textarea' === $type ? sanitize_textarea_field( $value ) : sanitize_text_field( $value );
@@ -1243,7 +1254,7 @@ final class WP_MCP_Integrations {
 			}
 			$value = self::field_value( $def, $a['value_json'] ?? null );
 			if ( 'acf' === $def['provider'] ) {
-				if ( ! function_exists( 'acf_validate_value' ) || ! function_exists( 'acf_get_field' ) ) {
+				if ( ! function_exists( 'acf_validate_value' ) || ! function_exists( 'acf_get_field' ) || ! function_exists( 'update_field' ) ) {
 					throw new Exception( 'Native ACF validation unavailable.' );
 				}
 				$field = acf_get_field( $def['field'] );
