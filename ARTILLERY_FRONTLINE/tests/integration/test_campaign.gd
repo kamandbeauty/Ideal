@@ -299,6 +299,9 @@ func run(t: TestContext) -> void:
 		last = Campaign.waves(index)
 		t.check(level.stage == index and level.wave_set == last, "next loads stage %d with its waves" % (index + 1))
 		t.equal(level.director.wave_count(), 3, "stage %d runs exactly three waves" % (index + 1))
+		t.equal(level.support_turrets.size(), 2 if index >= 6 else 0, "support turrets begin in the third district")
+		for turret: SupportTurret in level.support_turrets:
+			t.check(turret.enabled and turret.position.x * float(turret.lane_side) > 0.0, "support turret starts on its assigned side")
 		if index >= 6 and index < 9:
 			t.check(level.geometry.find_child("TunnelEnd", true, false) != null, "the metro stage has its own scenery")
 			t.check(level.geometry.find_child("SandbagLine", true, false) != null and level.geometry.find_child("FiringPlatform", true, false) != null, "metro gunner stands behind a full sandbag line")

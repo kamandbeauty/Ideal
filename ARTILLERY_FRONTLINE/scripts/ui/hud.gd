@@ -847,8 +847,8 @@ func _on_wave_started(index: int, total: int) -> void:
 	hostiles_shown = -1
 	# What is new or dangerous in this wave is written under its number.
 	var hint: String = ""
-	if level != null and is_instance_valid(level) and level.director.current_wave != null:
-		var key: String = level.director.current_wave.hint_key
+	if level != null and is_instance_valid(level) and (level.survival or (level.wave_set != null and index >= 0 and index < level.wave_set.waves.size())):
+		var key: String = level.director.wave_at(index).hint_key
 		if key != "":
 			hint = Loc.t(key)
 	# The first wave of a match also says which stage of the siege this is.

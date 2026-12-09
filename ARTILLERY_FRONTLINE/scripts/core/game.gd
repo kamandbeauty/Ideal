@@ -16,6 +16,8 @@ var won_onward: bool = false
 ## Prevent duplicate deploys or menu returns from racing during a transition.
 var transitioning: bool = false
 var survival: bool = false
+var exit_armed_until: int = 0
+var exit_notice: Label
 
 
 func _ready() -> void:
@@ -331,12 +333,36 @@ func go_back() -> bool:
 	return true
 
 
+func _request_back() -> void:
+	if go_back():
+		exit_armed_until = 0
+		return
+	var now: int = Time.get_ticks_msec()
+	if exit_armed_until > now:
+		Profile.save()
+		get_tree().quit()
+		return
+	exit_armed_until = now + 2500
+	if is_instance_valid(exit_notice):
+		exit_notice.queue_free()
+	exit_notice = UITheme.outline(UITheme.label(Loc.t("exit_confirm"), 24, UITheme.AMBER, true), 5)
+	exit_notice.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	exit_notice.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	menus.holder.add_child(exit_notice)
+	exit_notice.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	exit_notice.position = Vector2(menus.built_view.x * 0.20, menus.built_view.y * 0.14)
+	exit_notice.size = Vector2(menus.built_view.x * 0.60, 48.0)
+	var notice: Label = exit_notice
+	get_tree().create_timer(2.5, true).timeout.connect(func() -> void:
+		if is_instance_valid(notice):
+			notice.queue_free())
+
+
 func _notification(what: int) -> void:
 	match what:
 		NOTIFICATION_WM_GO_BACK_REQUEST:
-			# Back on the title screen leaves the game, as Android users expect.
-			if not go_back():
-				get_tree().quit()
+			# Back on the title requires a second press; every submenu still goes back one step.
+			_request_back()
 		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_APPLICATION_FOCUS_OUT:
 			if mode == Mode.PLAYING:
 				pause()

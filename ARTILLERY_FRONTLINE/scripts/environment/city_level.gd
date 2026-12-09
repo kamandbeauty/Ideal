@@ -50,6 +50,7 @@ var gate_body: StaticBody3D
 var patch_body: StaticBody3D
 var patch_node: Node3D
 var fire_nodes: Array[Node3D] = []
+var support_turrets: Array[SupportTurret] = []
 
 
 func _ready() -> void:
@@ -101,6 +102,16 @@ func _ready() -> void:
 	horde.health_scale = Campaign.zombie_health_scale(stage)
 	horde.camera = defender.camera
 	horde.marks = marks
+	if Campaign.district(stage) >= 2 or survival:
+		for side: int in [-1, 1]:
+			var turret := SupportTurret.new()
+			turret.name = "SupportLeft" if side < 0 else "SupportRight"
+			turret.horde = horde
+			turret.lane_side = side
+			turret.position = layout.mount_position + Vector3(float(side) * 5.2, 0.0, -0.5)
+			add_child(turret)
+			turret.scored.connect(func() -> void: stats.support_kills += 1)
+			support_turrets.append(turret)
 	explosions.setup(horde, defense, effects, defender, layout)
 	for data: ZombieData in zombie_types:
 		var first_count: int = wave_set.waves[0].count_of(data.id) if wave_set and not wave_set.waves.is_empty() else 0
@@ -410,6 +421,8 @@ func begin_match() -> void:
 	stats.stage = stage
 	stats.survival = survival
 	stats.waves_before = wave_set.waves_before if wave_set else 0
+	for turret: SupportTurret in support_turrets:
+		turret.enabled = true
 	if geometry.has_method("start_station_events"):
 		geometry.call("start_station_events")
 	defender.aim.reset()
@@ -454,7 +467,7 @@ func _on_wave_cleared(index: int, total: int) -> void:
 	# Nothing is handed out after the last wave: there is nobody left to use it on.
 	if (not survival and index + 1 >= total) or over or wave_set == null:
 		return
-	var wave: WaveData = director.current_wave
+	var wave: WaveData = director.wave_at(index) if survival or (index >= 0 and index < wave_set.waves.size()) else null
 	if wave == null:
 		return
 	var taken: Dictionary = defender.resupply(wave.resupply_rockets, wave.resupply_grenades)
@@ -564,6 +577,7 @@ func _on_wall_breached() -> void:
 	if over:
 		return
 	over = true
+	_stop_support()
 	director.stop()
 	defender.set_input_enabled(false)
 	patch_body.collision_layer = 0
@@ -603,6 +617,7 @@ func _on_waves_failed() -> void:
 	if over:
 		return
 	over = true
+	_stop_support()
 	defender.set_input_enabled(false)
 	end_victory = false
 	end_left = 1.0
@@ -612,13 +627,20 @@ func _on_waves_finished() -> void:
 	if over:
 		return
 	over = true
+	_stop_support()
 	defender.set_input_enabled(false)
 	Sound.play("wave_clear", -2.0)
 	end_victory = true
 	end_left = VICTORY_DELAY
 
 
+func _stop_support() -> void:
+	for turret: SupportTurret in support_turrets:
+		turret.enabled = false
+
+
 func _finish(victory: bool) -> void:
+	_stop_support()
 	Engine.time_scale = 1.0
 	running = false
 	stats.victory = victory

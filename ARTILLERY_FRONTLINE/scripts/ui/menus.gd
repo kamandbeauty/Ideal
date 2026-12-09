@@ -959,6 +959,8 @@ func _build_result() -> void:
 	_zone(prize, Rect2(0.55, 0.27, 0.27, 0.44), "ResultReward")
 	var prize_column := _column()
 	prize.add_child(prize_column)
+	if int(result_stats.get("support_kills", 0)) > 0:
+		prize_column.add_child(_text(Loc.t("support_kills", [int(result_stats.support_kills)]), 18, CYAN))
 	if result_record:
 		prize_column.add_child(_heading(Loc.t("new_record"), 22, UITheme.AMBER))
 	reward_label = _heading("", 30, UITheme.AMBER)
