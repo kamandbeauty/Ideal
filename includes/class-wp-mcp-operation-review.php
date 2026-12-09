@@ -15,12 +15,13 @@ final class WP_MCP_Operation_Review {
         $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
         return $r;
     }
-    private static function execute($kind,$args,$write){
+    private static function execute($kind,$args,$write,$proposal=null){
         switch($kind){
             case 'rest_write':case 'ability_write':return WP_MCP_Integrations::review_operation($kind,$args,$write);
             case 'plugin_install':case 'plugin_update':return WP_MCP_Plugin_Packages::review_operation($kind,$args,$write);
             case 'site_settings':case 'menu_layout':case 'menu_add':case 'menu_remove':case 'menu_rename':case 'menu_assignment':case 'cache_purge':return WP_MCP_Site_Settings::review_operation($kind,$args,$write);
             case 'content_checkpoint_restore':return WP_MCP_Content_Recovery::review_operation($kind,$args,$write);
+            case 'content_group_restore':return WP_MCP_Content_Recovery::review_group($args,$write,$proposal);
             case 'package_restore':case 'package_checkpoint_delete':return WP_MCP_Package_Recovery::review_operation($kind,$args,$write);
             case 'theme_install':case 'theme_update':case 'theme_switch':return WP_MCP_Theme_Packages::review_operation($kind,$args,$write);
             case 'elementor_global_styles':return WP_MCP_Elementor_Kit::review_operation($kind,$args,$write);
@@ -39,7 +40,9 @@ final class WP_MCP_Operation_Review {
         return self::summary($r);
     }
     private static function summary($r){
-        return array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$r['id']),'result'=>$r['result']??null);
+        $summary=array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$r['id']),'result'=>$r['result']??null);
+        if($r['kind']==='content_group_restore')$summary['group_journal']=WP_MCP_Content_Recovery::group_journal($r['id']);
+        return $summary;
     }
     public static function definitions(){
         return array(array('wp_get_operation_review','Read the status of your single-site administrator-approved integration or package operation.',array('type'=>'object','properties'=>array('proposal_id'=>array('type'=>'string','pattern'=>'^[a-f0-9]{32}$')),'required'=>array('proposal_id'),'additionalProperties'=>false),true));
@@ -67,7 +70,7 @@ final class WP_MCP_Operation_Review {
             // Persist executing before effects; never automatically replay.
             $r['state']='executing';
             WP_MCP_Lock::transition(self::key($id),$before,$r);$executing=$r;
-            try{$r['result']=self::execute($r['kind'],$r['args'],true);$r['state']='applied';}
+            try{$r['result']=self::execute($r['kind'],$r['args'],true,$r['id']);$r['state']=$r['kind']==='content_group_restore'&&!empty($r['result']['needs_review'])?'needs_review':'applied';}
             catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>'Operation failed or result uncertain. Inspect native WordPress state before any new request.');}
             WP_MCP_Lock::transition(self::key($id),$executing,$r);
             WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');
@@ -80,6 +83,7 @@ final class WP_MCP_Operation_Review {
         catch(Throwable $e){echo '<div class="wrap">Open the proposal review link.</div>';return;}
         $s=self::summary($r);
         echo '<div class="wrap" dir="rtl"><h1>بررسی عملیات MCP همین سایت</h1><p>وضعیت: '.esc_html($s['state']).'</p><p>عملیات زیر ممکن است سایت را تغییر دهد. قبل از تأیید، نسخه پشتیبان و اثر عملیات را بررسی کنید.</p><pre dir="ltr" style="white-space:pre-wrap">'.esc_html(wp_json_encode(array('kind'=>$r['kind'],'arguments'=>$r['args']??array()),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
+        if(!empty($s['group_journal']))echo '<h2>ژورنال بازگردانی گروهی</h2><p>برای هر صفحه، شناسه نسخه بازگردانی و نسخه قبل از عملیات ثبت شده است. در صورت وضعیت نامطمئن، نتیجه واقعی را بررسی کنید؛ بازگردانی خودکار انجام نمی‌شود.</p><pre dir="ltr">'.esc_html(wp_json_encode($s['group_journal'],JSON_PRETTY_PRINT)).'</pre>';
         if($s['state']==='pending'){
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
             wp_nonce_field('wp_mcp_operation_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';

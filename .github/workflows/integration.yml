@@ -135,7 +135,9 @@ jobs:
         run: wp eval-file "$GITHUB_WORKSPACE/tests/widget-log.php" --path=/tmp/mcp-wp
 
       - name: Test content recovery, site settings and security review
-        run: wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
+        run: |
+          wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/group-content-restore.php" --path=/tmp/mcp-wp
 
       - name: Test fail-closed trash-disabled configuration
         run: |

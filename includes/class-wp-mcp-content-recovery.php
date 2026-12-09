@@ -5,7 +5,9 @@ final class WP_MCP_Content_Recovery {
     private static function schema($p,$r=array()){return array('type'=>'object','properties'=>$p,'required'=>$r,'additionalProperties'=>false);}
     public static function definitions(){
         $id=array('type'=>'integer','minimum'=>1);$key=array('type'=>'string','pattern'=>'^[a-f0-9]{32}$');$hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');
+        $item=self::schema(array('id'=>$id,'checkpoint_id'=>$key,'expected_sha256'=>$hash),array('id','checkpoint_id','expected_sha256'));
         return array(
+            array('wp_request_group_content_restore','Stage restoration of up to five original post/page checkpoints; all preflight checks and undo checkpoints precede writes, with per-item durable outcome journal and browser approval.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>5,'items'=>$item)),array('items')),false),
             array('wp_get_content_checkpoint_state','Read a post/page fingerprint and checkpoint support, including trash.',self::schema(array('id'=>$id),array('id')),true),
             array('wp_create_content_checkpoint','Save an independent checkpoint of a supported post/page and its selected metadata.',self::schema(array('id'=>$id),array('id')),false),
             array('wp_list_content_checkpoints','List available checkpoints for a specific post/page without exposing stored raw content.',self::schema(array('id'=>$id),array('id')),true),
@@ -32,16 +34,21 @@ final class WP_MCP_Content_Recovery {
         $r['sha256']=hash('sha256',$json);return $r;
     }
     private static function index($id){$v=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_index_'.$id,array());return is_array($v)?$v:array();}
-    public static function capture($id,$reason='manual'){
+    public static function capture($id,$reason='manual',$preserve=null){
         $state=self::state($id);if($state['builder']==='unsupported')throw new Exception('Unsupported builder cannot be fully checkpointed.');
         $key='wp_mcp_checkpoint_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Checkpoint busy.');
         try{
             $list=self::index($id);$first=reset($list);
-            if(is_array($first)&&$first['sha256']===$state['sha256']&&get_option('wp_mcp_checkpoint_'.$first['checkpoint_id']))return $first;
+            if(is_array($first)&&$first['sha256']===$state['sha256']&&WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_'.$first['checkpoint_id']))return $first;
             $cid=bin2hex(random_bytes(16));
             $record=array('checkpoint_id'=>$cid,'post_id'=>(int)$id,'created'=>gmdate('c'),'reason'=>$reason,'sha256'=>$state['sha256'],'builder'=>$state['builder'],'status'=>$state['fields']['post_status']);
             if(!add_option('wp_mcp_checkpoint_'.$cid,array('record'=>$record,'state'=>$state),'',false))throw new Exception('Cannot persist checkpoint.');
-            array_unshift($list,$record);$expired=array_slice($list,10);$list=array_slice($list,0,10);
+            array_unshift($list,$record);$expired=array();
+            while(count($list)>10){
+                $i=count($list)-1;
+                if($list[$i]['checkpoint_id']===$preserve)$i--;
+                $expired[]=array_splice($list,$i,1)[0];
+            }
             if(!update_option('wp_mcp_checkpoint_index_'.$id,$list,false)){delete_option('wp_mcp_checkpoint_'.$cid);throw new Exception('Cannot persist checkpoint index.');}
             foreach($expired as $r)delete_option('wp_mcp_checkpoint_'.$r['checkpoint_id']);
             return $record;
@@ -53,6 +60,7 @@ final class WP_MCP_Content_Recovery {
         return self::capture($id,$reason);
     }
     public static function dispatch($n,$a){
+        if($n==='wp_request_group_content_restore')return WP_MCP_Operation_Review::stage('content_group_restore',$a);
         $id=$a['id'];self::post($id);
         if($n==='wp_get_content_checkpoint_state'){$s=self::state($id);return array('id'=>$id,'sha256'=>$s['sha256'],'builder'=>$s['builder'],'status'=>$s['fields']['post_status']);}
         if($n==='wp_create_content_checkpoint')return self::capture($id);
@@ -62,14 +70,19 @@ final class WP_MCP_Content_Recovery {
     }
     private static function target($a){
         if(!preg_match('/^[a-f0-9]{32}$/D',$a['checkpoint_id']))throw new Exception('Invalid checkpoint.');
-        $r=get_option('wp_mcp_checkpoint_'.$a['checkpoint_id']);
+        $r=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_'.$a['checkpoint_id']);
         if(!is_array($r)||$r['record']['post_id']!==(int)$a['id'])throw new Exception('Checkpoint unavailable for this post.');
         return $r['state'];
     }
     public static function review_operation($kind,$a,$write){
         if(!current_user_can('manage_options'))throw new Exception('Administrator approval required.');
-        $id=$a['id'];$fn=function()use($id,$a,$write){
-            $current=self::state($id);$target=self::target($a);
+        $id=$a['id'];
+        if(!$write)return self::restore_one($a,false);
+        $lock='wp_mcp_builder_lock_'.$id;if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+        try{clean_post_cache($id);return self::restore_one($a,true);}finally{WP_MCP_Lock::release($lock);}
+    }
+    private static function restore_one($a,$write,$prepared=null){
+            $id=$a['id'];$current=self::state($id);$target=self::target($a);
             if(!hash_equals($current['sha256'],$a['expected_sha256']))throw new Exception('Content changed; read again.');
             if($target['type']!==$current['type']||$current['builder']!==$target['builder']||$target['builder']==='unsupported')throw new Exception('Builder/type migration requires manual recovery.');
             $status=$target['fields']['post_status'];
@@ -87,7 +100,8 @@ final class WP_MCP_Content_Recovery {
             }
             if(!$write)return;
             require_once ABSPATH.'wp-admin/includes/post.php';if(wp_check_post_lock($id))throw new Exception('Content currently open in another editor.');
-            $backup=self::capture($id,'before_restore');
+            $backup=$prepared??self::capture($id,'before_restore',$a['checkpoint_id']);
+            if(!hash_equals($current['sha256'],$backup['sha256']))throw new Exception('Content changed before undo checkpoint.');
             if($current['fields']['post_status']==='trash'){
                 if(!wp_untrash_post($id))throw new Exception('Untrash failed.');
             }
@@ -108,9 +122,64 @@ final class WP_MCP_Content_Recovery {
             }
             if($actual['fields']!==$target['fields']||$actual['meta']!==$target['meta']||$actual['terms']!==$target['terms'])throw new Exception('Restore readback differs; inspect original and recovery checkpoint.');
             return array('id'=>$id,'restored_checkpoint'=>$a['checkpoint_id'],'undo_checkpoint'=>$backup['checkpoint_id'],'status'=>get_post_status($id),'database_wide_restore'=>false);
-        };
-        if(!$write)return $fn();
-        $lock='wp_mcp_builder_lock_'.$id;if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
-        try{return $fn();}finally{WP_MCP_Lock::release($lock);}
+    }
+    private static function group_items($a){
+        if(!is_array($a['items']??null)||count($a['items'])<1||count($a['items'])>5)throw new Exception('Group must contain one to five checkpoints.');
+        $items=array();
+        foreach($a['items'] as $item){
+            if(!is_array($item)||!is_int($item['id']??null)||$item['id']<1||isset($items[$item['id']])||!is_string($item['checkpoint_id']??null)||!preg_match('/^[a-f0-9]{32}$/D',$item['checkpoint_id'])||!is_string($item['expected_sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$item['expected_sha256']))throw new Exception('Invalid or duplicate group item.');
+            $items[$item['id']]=$item;
+        }
+        ksort($items,SORT_NUMERIC);return $items;
+    }
+    public static function group_journal($proposal){
+        if(!current_user_can('manage_options')||!is_string($proposal)||!preg_match('/^[a-f0-9]{32}$/D',$proposal))return null;
+        $r=WP_MCP_Lock::fresh_option('wp_mcp_group_restore_'.$proposal,null);
+        if(!is_array($r)||($r['uid']??null)!==get_current_user_id()||($r['proposal']??null)!==$proposal)return null;
+        return $r;
+    }
+    public static function review_group($a,$write,$proposal=null){
+        if(!current_user_can('manage_options'))throw new Exception('Administrator approval required.');
+        $items=self::group_items($a);
+        if(!$write){foreach($items as $item)self::restore_one($item,false);return null;}
+        if(!is_string($proposal)||!preg_match('/^[a-f0-9]{32}$/D',$proposal))throw new Exception('Invalid group proposal.');
+        $locks=array();$key='wp_mcp_group_restore_'.$proposal;
+        try{
+            // Global numeric order and zero-wait acquisition. No effects until
+            // all locks, preflight checks and undo checkpoints are ready.
+            foreach($items as $id=>$item){
+                $lock='wp_mcp_builder_lock_'.$id;
+                if(!WP_MCP_Lock::acquire($lock))throw new Exception('Content edit busy.');
+                $locks[]=$lock;clean_post_cache($id);
+            }
+            require_once ABSPATH.'wp-admin/includes/post.php';
+            foreach($items as $id=>$item){self::restore_one($item,false);if(wp_check_post_lock($id))throw new Exception('Content currently open in another editor.');}
+            $backups=array();$records=array();
+            foreach($items as $id=>$item){
+                $backups[$id]=self::capture($id,'before_group_restore',$item['checkpoint_id']);
+                if(!hash_equals($item['expected_sha256'],$backups[$id]['sha256']))throw new Exception('Content changed before group undo checkpoint.');
+                $records[$id]=array('id'=>$id,'target'=>$item['checkpoint_id'],'undo'=>$backups[$id]['checkpoint_id'],'state'=>'pending');
+            }
+            foreach($items as $id=>$item){clean_post_cache($id);self::restore_one($item,false);}
+            $journal=array('proposal'=>$proposal,'uid'=>get_current_user_id(),'created'=>time(),'state'=>'prepared','items'=>$records);
+            if(!add_option($key,$journal,'',false)||WP_MCP_Lock::fresh_option($key)!==$journal)throw new Exception('Cannot persist group restore journal.');
+            foreach($items as $id=>$item){
+                $next=$journal;$next['state']='running';$next['items'][$id]['state']='executing';
+                WP_MCP_Lock::transition($key,$journal,$next);$journal=$next;
+                try{
+                    if(WP_MCP_Security_Policy::stopped())throw new Exception('MCP stopped.');
+                    clean_post_cache($id);
+                    self::restore_one($item,true,$backups[$id]);
+                    $next=$journal;$next['items'][$id]['state']='restored';
+                }catch(Throwable $e){
+                    $next=$journal;$next['state']='needs_review';$next['items'][$id]['state']='needs_review';
+                    WP_MCP_Lock::transition($key,$journal,$next);
+                    return array('needs_review'=>true,'items'=>array_values($next['items']),'automatic_rollback'=>false);
+                }
+                WP_MCP_Lock::transition($key,$journal,$next);$journal=$next;
+            }
+            $next=$journal;$next['state']='completed';WP_MCP_Lock::transition($key,$journal,$next);
+            return array('needs_review'=>false,'items'=>array_values($next['items']),'database_wide_restore'=>false);
+        }finally{foreach(array_reverse($locks) as $lock)WP_MCP_Lock::release($lock);}
     }
 }

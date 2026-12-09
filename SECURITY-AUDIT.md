@@ -153,3 +153,6 @@ Added a local host scheduler with nonblocking flock, due-time checks, atomic sta
 
 ## Full fixture database restoration verification
 Extended the isolated encrypted backup round trip to compare all base tables present in the disposable source and restored schema via schema definition, exact row count and native extended checksum. Deliberate restored-record alteration must fail the comparison, then correction must pass. Database root is only used for read-only comparison in the disposable runner; actual import uses the restricted new-db user. No production restore or verification of external storage, views/routines/events or later-installed providers.
+
+## Group content recovery
+Added bounded five-item group checkpoint restore, deterministic nonblocking shared locks, full preflight and undo capture before content effects, per-item durable journal, partial-state detection and no automatic replay or rollback. Existing checkpoint retention preserves the selected target when creating the undo checkpoint. Tests cover duplicate item, busy second item, stale second item, approved group and explicit undo. Native WordPress writers and cross-item provider side effects cannot be made atomic by this mechanism; interrupted journal and guards require reconciliation. Group journal retention is manual for now.
