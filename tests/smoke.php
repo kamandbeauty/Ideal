@@ -246,7 +246,12 @@ mcp_assert($resource['uri'] === $resources[0]['uri'] && $resource['mimeType'] ==
 $missing = mcp_http(mcp_request('resources/read', array('uri' => 'wordpress-mcp://guides/not-bundled')))->get_data();
 mcp_assert($missing['error']['code'] === -32002, 'Unlisted guide returns resource not found');
 $templates = mcp_http(mcp_request('resources/templates/list'))->get_data()['result'];
-mcp_assert($templates['resourceTemplates'] === array(), 'No dynamic resource templates are advertised');
+mcp_assert(count($templates['resourceTemplates']) === 2, 'Content and media resource templates advertised');
+mcp_assert(WP_MCP_Guidance::resource_tool('wordpress-mcp://content/123') === array('name'=>'wp_get_content','arguments'=>array('id'=>123)), 'Content resource resolves to existing read tool');
+mcp_assert(WP_MCP_Guidance::resource_tool('wordpress-mcp://media/42') === array('name'=>'wp_get_media','arguments'=>array('id'=>42)), 'Media resource resolves to existing read tool');
+foreach(array('wordpress-mcp://content/0','wordpress-mcp://content/../123','wordpress-mcp://content/123?x=1','wordpress-mcp://media/%31','file:///etc/passwd','https://example.test/123') as $bad_uri){
+    mcp_assert(WP_MCP_Guidance::resource_tool($bad_uri)===null,'Invalid or external resource URI rejected');
+}
 $cursor = mcp_http(mcp_request('prompts/list', array('cursor' => 'next')))->get_data();
 mcp_assert($cursor['error']['code'] === -32602, 'Invalid catalog cursor rejected');
 function mcp_modern($method, $params = array(), $headers = array(), $token = null, $version = '2026-07-28') {
