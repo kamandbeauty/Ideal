@@ -52,6 +52,21 @@ final class WP_MCP_Builders {
 			),
 		);
 		$out   = array(
+			array( 'wp_get_gutenberg_outline', 'Read bounded top-level native Gutenberg block positions and exact document checksum for an editable draft.', array(
+				'type' => 'object', 'additionalProperties' => false,
+				'properties' => array( 'id' => $id ), 'required' => array( 'id' ),
+			), true ),
+			array( 'wp_edit_gutenberg_block', 'Replace, remove or move one supported top-level native Gutenberg block in a draft. Exact document checksum required; preserve other blocks and capture recovery point.', array(
+				'type' => 'object', 'additionalProperties' => false,
+				'properties' => array(
+					'id' => $id,
+					'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+					'index' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 299 ),
+					'action' => array( 'type' => 'string', 'enum' => array( 'replace', 'remove', 'move' ) ),
+					'item' => $item,
+					'destination' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 299 ),
+				), 'required' => array( 'id', 'expected_sha256', 'index', 'action' ),
+			), false ),
 			array(
 				'wp_append_gutenberg_gallery',
 				'Append an editable core gallery block with 2–20 selected media IDs to a native Gutenberg draft. Uses exact content checksum, checkpoint and native save verification.',
@@ -526,6 +541,81 @@ final class WP_MCP_Builders {
 		return serialize_block( self::block( 'gallery', array( 'columns' => $columns, 'imageCrop' => $crop, 'linkTo' => 'none' ), $open . '</figure>', $images, $parts ) );
 	}
 
+	/** Refuse mixed or proprietary layouts and preserve native block boundaries. */
+	private static function editable_block_state( $id ) {
+		$p = self::page( $id );
+		if ( 'draft' !== $p->post_status || '' !== $p->post_password || strlen( $p->post_content ) > 300000 || ! has_blocks( $p ) || get_post_meta( $id, '_elementor_data', true ) || get_post_meta( $id, '_bricks_page_content_2', true ) || 'on' === get_post_meta( $id, '_et_pb_use_builder', true ) || has_shortcode( $p->post_content, 'vc_row' ) || has_shortcode( $p->post_content, 'et_pb_section' ) || false !== strpos( $p->post_content, '<!-- wp:divi/' ) ) {
+			throw new Exception( 'Supported native Gutenberg draft required.' );
+		}
+		$blocks = parse_blocks( $p->post_content );
+		if ( count( $blocks ) > 300 || serialize_blocks( $blocks ) !== $p->post_content ) {
+			throw new Exception( 'Layout cannot be safely round-tripped.' );
+		}
+		return array( 'post' => $p, 'blocks' => $blocks, 'sha256' => hash( 'sha256', $p->post_content ) );
+	}
+
+	private static function editable_block_name( $block ) {
+		return in_array( $block['blockName'] ?? null, array( 'core/heading', 'core/paragraph', 'core/image', 'core/buttons', 'core/spacer', 'core/separator', 'core/gallery' ), true );
+	}
+
+	private static function block_outline( $state ) {
+		$rows = array();
+		foreach ( $state['blocks'] as $index => $block ) {
+			$rows[] = array( 'index' => $index, 'name' => $block['blockName'], 'editable' => self::editable_block_name( $block ), 'text' => wp_html_excerpt( wp_strip_all_tags( $block['innerHTML'] ), 160, '…' ), 'children' => count( $block['innerBlocks'] ) );
+		}
+		return array( 'id' => (int) $state['post']->ID, 'sha256' => $state['sha256'], 'blocks' => $rows );
+	}
+
+	private static function edit_block( $a ) {
+		$id = $a['id'];
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Content edit busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			$state = self::editable_block_state( $id );
+			$blocks = $state['blocks'];
+			$i = $a['index'] ?? null;
+			$action = $a['action'] ?? null;
+			if ( ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $state['sha256'], $a['expected_sha256'] ) || ! is_int( $i ) || ! isset( $blocks[ $i ] ) || ! self::editable_block_name( $blocks[ $i ] ) ) {
+				throw new Exception( 'Block changed or is not supported.' );
+			}
+			if ( 'replace' === $action && isset( $a['item'] ) && ! isset( $a['destination'] ) ) {
+				$new_blocks = parse_blocks( self::gutenberg( array( $a['item'] ) ) );
+				if ( 1 !== count( $new_blocks ) || ! self::editable_block_name( $new_blocks[0] ) ) {
+					throw new Exception( 'Unsupported replacement.' );
+				}
+				$blocks[ $i ] = $new_blocks[0];
+			} elseif ( 'remove' === $action && ! isset( $a['item'], $a['destination'] ) && ! isset( $a['item'] ) && ! isset( $a['destination'] ) ) {
+				array_splice( $blocks, $i, 1 );
+			} elseif ( 'move' === $action && ! isset( $a['item'] ) && is_int( $a['destination'] ?? null ) && $a['destination'] >= 0 && $a['destination'] < count( $blocks ) ) {
+				$moved = array_splice( $blocks, $i, 1 );
+				array_splice( $blocks, $a['destination'], 0, $moved );
+			} else {
+				throw new Exception( 'Invalid block operation.' );
+			}
+			$new = serialize_blocks( $blocks );
+			if ( strlen( $new ) > 300000 || ! has_blocks( $new ) ) {
+				throw new Exception( 'Result must retain native blocks within the size limit.' );
+			}
+			WP_MCP_Content_Recovery::capture( $id, 'before_gutenberg_block_edit' );
+			clean_post_cache( $id );
+			if ( ! hash_equals( $state['sha256'], self::editable_block_state( $id )['sha256'] ) ) {
+				throw new Exception( 'Content changed during preparation.' );
+			}
+			$saved = wp_update_post( wp_slash( array( 'ID' => $id, 'post_content' => $new ) ), true );
+			clean_post_cache( $id );
+			$actual = self::page( $id );
+			if ( is_wp_error( $saved ) || ! $saved || 'draft' !== $actual->post_status || $new !== $actual->post_content ) {
+				throw new Exception( 'Native block save not verified; inspect before retrying.' );
+			}
+			return array( 'id' => $id, 'action' => $action, 'sha256' => hash( 'sha256', $new ), 'verified' => true, 'edit_url' => get_edit_post_link( $id, 'raw' ) );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	private static function append_draft( $n, $a ) {
 		$p = self::page( $a['id'] );
 		if ( $p->post_status !== 'draft' ) {
@@ -629,6 +719,12 @@ final class WP_MCP_Builders {
 	}
 	public static function dispatch( $n, $a ) {
 		self::cap( 'edit_pages' );
+		if ( 'wp_get_gutenberg_outline' === $n ) {
+			return self::block_outline( self::editable_block_state( $a['id'] ) );
+		}
+		if ( 'wp_edit_gutenberg_block' === $n ) {
+			return self::edit_block( $a );
+		}
 		if ( $n === 'wp_builder_status' ) {
 			return array(
 				'gutenberg'             => function_exists( 'serialize_blocks' ),
