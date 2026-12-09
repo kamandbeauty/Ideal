@@ -302,7 +302,11 @@ final class WP_MCP_Admin_Tools {
 			wp_die( 'Invalid approval.' );
 		}
 		check_admin_referer( 'wp_mcp_approve_' . $id );
-		if ( ( $_POST['decision'] ?? '' ) !== 'deny' ) {
+		$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
+		if ( ! in_array( $decision, array( 'approve', 'deny' ), true ) ) {
+			wp_die( 'Invalid decision.', '', array( 'response' => 400 ) );
+		}
+		if ( 'approve' === $decision ) {
 			WP_MCP_Step_Up::require_code();
 		}
 		$key = self::approval_key( $id );
@@ -325,7 +329,7 @@ final class WP_MCP_Admin_Tools {
 		$executing  = null;
 		$r['state'] = 'denied';
 		try {
-			if ( ( $_POST['decision'] ?? '' ) === 'approve' ) {
+			if ( 'approve' === $decision ) {
 				$r['state'] = 'executing';
 				WP_MCP_Lock::transition( $key, $before, $r );
 				$executing = $r;
