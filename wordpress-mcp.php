@@ -243,7 +243,10 @@ final class WordPress_MCP_Bridge {
             'openWorldHint' => false,
         );
         if(!$read_only){
-            $schema['properties']['idempotency_key']=array('type'=>'string','pattern'=>'^[0-9]{8}-[a-f0-9]{32}
+            $schema['properties']['idempotency_key']=array('type'=>'string','pattern'=>'^[0-9]{8}-[a-f0-9]{32}$','description'=>'Unique request key; reuse only for the exact same operation after network uncertainty.');
+            if(WP_MCP_Receipt::required()){$schema['required']=$schema['required']??array();$schema['required'][]='idempotency_key';}
+        }
+        if (empty($schema['properties'])) unset($schema['properties']);
         $tool = array('name' => $name, 'description' => $description, 'inputSchema' => $schema, 'annotations' => $annotations);
         if (WP_MCP_OAuth::enabled()) {
             $schemes = array(array('type'=>'oauth2','scopes'=>array(WP_MCP_OAuth::tool_scope($name,$read_only))));
