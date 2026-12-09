@@ -1,18 +1,22 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 /** Bounded operational reports using WooCommerce CRUD, not direct order SQL. */
 final class WP_MCP_Store_Reports {
 	private static function schema( $p, $r = array() ) {return array(
 		'type'                 => 'object',
 		'properties'           => $p,
 		'required'             => $r,
-		'additionalProperties' => false
+		'additionalProperties' => false,
 	);}
 	public static function definitions() {
-		if ( ! function_exists( 'wc_get_orders' ))return array();
+		if ( ! function_exists( 'wc_get_orders' ) ) {
+			return array();
+		}
 		$date = array(
 			'type'    => 'string',
-			'pattern' => '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+			'pattern' => '^[0-9]{4}-[0-9]{2}-[0-9]{2}$',
 		);
 		return array(
 			array(
@@ -25,12 +29,12 @@ final class WP_MCP_Store_Reports {
 						'limit' => array(
 							'type'    => 'integer',
 							'minimum' => 1,
-							'maximum' => 50
-						)
+							'maximum' => 50,
+						),
 					),
 					array( 'from', 'to' )
 				),
-				true
+				true,
 			),
 			array(
 				'wc_low_stock_report',
@@ -40,27 +44,35 @@ final class WP_MCP_Store_Reports {
 						'page'  => array(
 							'type'    => 'integer',
 							'minimum' => 1,
-							'maximum' => 1000
+							'maximum' => 1000,
 						),
 						'limit' => array(
 							'type'    => 'integer',
 							'minimum' => 1,
-							'maximum' => 100
-						)
+							'maximum' => 100,
+						),
 					)
 				),
-				true
-			)
+				true,
+			),
 		);
 	}
-	public static function find( $n ) {foreach (self::definitions() as $d)if ($d[0] === $n)return $d;
+	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+			if ( $d[0] === $n ) {
+				return $d;
+			}
+	}
 		return null;}
 	private static function cap() {
-		if ( ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'manage_woocommerce' ) || ! current_user_can( 'edit_products' ) || ! current_user_can( 'edit_others_products' ) || ! current_user_can( 'edit_shop_orders' ) || ! current_user_can( 'edit_others_shop_orders' ))throw new Exception( 'Store manager permissions required.' );
+		if ( ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'manage_woocommerce' ) || ! current_user_can( 'edit_products' ) || ! current_user_can( 'edit_others_products' ) || ! current_user_can( 'edit_shop_orders' ) || ! current_user_can( 'edit_others_shop_orders' ) ) {
+			throw new Exception( 'Store manager permissions required.' );
+		}
 	}
 	private static function date( $v ) {
 		$d = DateTimeImmutable::createFromFormat( '!Y-m-d', $v, wp_timezone() );
-		if ( ! $d || $d->format( 'Y-m-d' ) !== $v)throw new Exception( 'Invalid local date.' );
+		if ( ! $d || $d->format( 'Y-m-d' ) !== $v ) {
+			throw new Exception( 'Invalid local date.' );
+		}
 		return $d;
 	}
 	private static function row( $p ) {
@@ -69,13 +81,15 @@ final class WP_MCP_Store_Reports {
 			'name'       => $p->get_name(),
 			'sku'        => $p->get_sku(),
 			'type'       => $p->get_type(),
-			'units'      => 0
+			'units'      => 0,
 		);
 	}
 	private static function ranking( $a ) {
 		$from = self::date( $a['from'] );
 		$to   = self::date( $a['to'] );
-		if ($to < $from || $from->diff( $to )->days > 30)throw new Exception( 'Date window must be 1–31 calendar days.' );
+		if ( $to < $from || $from->diff( $to )->days > 30 ) {
+			throw new Exception( 'Date window must be 1–31 calendar days.' );
+		}
 		$orders = wc_get_orders(
 			array(
 				'status'       => wc_get_is_paid_statuses(),
@@ -84,22 +98,30 @@ final class WP_MCP_Store_Reports {
 				'limit'        => 1001,
 				'orderby'      => 'ID',
 				'order'        => 'ASC',
-				'return'       => 'ids'
+				'return'       => 'ids',
 			)
 		);
-		if (count( $orders ) > 1000)throw new Exception( 'More than 1000 paid orders; use a shorter window.' );
+		if ( count( $orders ) > 1000 ) {
+			throw new Exception( 'More than 1000 paid orders; use a shorter window.' );
+		}
 		$catalog = wc_get_products(
 			array(
 				'status'  => 'publish',
 				'type'    => array( 'simple', 'variable', 'external', 'grouped' ),
 				'limit'   => 1001,
 				'orderby' => 'ID',
-				'order'   => 'ASC'
+				'order'   => 'ASC',
 			)
 		);
-		if (count( $catalog ) > 1000)throw new Exception( 'More than 1000 published products; complete zero-sales ranking is unavailable.' );
+		if ( count( $catalog ) > 1000 ) {
+			throw new Exception( 'More than 1000 published products; complete zero-sales ranking is unavailable.' );
+		}
 		$rows = array();
-		foreach ($catalog as $p)if (current_user_can( 'edit_post', $p->get_id() ))$rows[ $p->get_id() ] = self::row( $p );
+		foreach ( $catalog as $p ) {
+			if ( current_user_can( 'edit_post', $p->get_id() ) ) {
+				$rows[ $p->get_id() ] = self::row( $p );
+			}
+		}
 		$refunds     = 0;
 		$unmapped    = 0;
 		$order_count = 0;
@@ -107,14 +129,22 @@ final class WP_MCP_Store_Reports {
 		$variants    = array();
 		foreach ( $orders as $id ) {
 			$o = wc_get_order( $id );
-			if ( ! $o || ! $o->is_paid() || ! current_user_can( 'edit_shop_order', $id ))continue;
+			if ( ! $o || ! $o->is_paid() || ! current_user_can( 'edit_shop_order', $id ) ) {
+				continue;
+			}
 			$order_count++;
-			if ($o->get_total_refunded() > 0)$refunds++;
+			if ( $o->get_total_refunded() > 0 ) {
+				$refunds++;
+			}
 			foreach ( $o->get_items( 'line_item' ) as $item ) {
-				if (++$line_count > 15000)throw new Exception( 'Order line limit exceeded; shorten date window.' );
+				if ( ++$line_count > 15000 ) {
+					throw new Exception( 'Order line limit exceeded; shorten date window.' );
+				}
 				// A provider can filter order items. Refuse an inconsistent
 				// report instead of silently omitting unexpected line types.
-				if ( ! ( $item instanceof WC_Order_Item_Product ))throw new WP_MCP_Public_Error( 'Unexpected order line type; complete sales ranking unavailable.' );
+				if ( ! ( $item instanceof WC_Order_Item_Product ) ) {
+					throw new WP_MCP_Public_Error( 'Unexpected order line type; complete sales ranking unavailable.' );
+				}
 				$pid = $item->get_product_id();
 				$qty = (float) $item->get_quantity();
 				if ( ! isset( $rows[ $pid ] ) ) {
@@ -123,12 +153,14 @@ final class WP_MCP_Store_Reports {
 				$rows[ $pid ]['units'] += $qty;
 				$vid                    = $item->get_variation_id();
 				if ( $vid && current_user_can( 'edit_post', $vid ) ) {
-					if ( ! isset( $variants[ $vid ] ))$variants[ $vid ] = array(
-						'variation_id' => $vid,
-						'product_id'   => $pid,
-						'units'        => 0
-					);
-					$variants[ $vid ]['units']                         += $qty;
+					if ( ! isset( $variants[ $vid ] ) ) {
+						$variants[ $vid ] = array(
+							'variation_id' => $vid,
+							'product_id'   => $pid,
+							'units'        => 0,
+						);
+					}
+					$variants[ $vid ]['units'] += $qty;
 				}
 			}
 		}
@@ -162,7 +194,7 @@ final class WP_MCP_Store_Reports {
 			'best_selling'                              => array_slice( $top, 0, $limit ),
 			'lowest_selling_including_zero'             => array_slice( $slow, 0, $limit ),
 			'top_variations'                            => array_slice( $v, 0, $limit ),
-			'scope'                                     => 'Gross quantity on currently paid orders created in the window, not net sales or all historical paid orders. Fully refunded or cancelled orders excluded; partial refunds not subtracted. Zero units are not proof a product was available throughout the period.'
+			'scope'                                     => 'Gross quantity on currently paid orders created in the window, not net sales or all historical paid orders. Fully refunded or cancelled orders excluded; partial refunds not subtracted. Zero units are not proof a product was available throughout the period.',
 		);
 	}
 	private static function low_stock( $a ) {
@@ -176,7 +208,7 @@ final class WP_MCP_Store_Reports {
 				'page'     => $page,
 				'paginate' => true,
 				'orderby'  => 'ID',
-				'order'    => 'ASC'
+				'order'    => 'ASC',
 			)
 		);
 		$rows      = array();
@@ -184,7 +216,9 @@ final class WP_MCP_Store_Reports {
 		$untracked = 0;
 		$checked   = 0;
 		foreach ( $results->products as $p ) {
-			if ( ! current_user_can( 'edit_post', $p->get_id() ) || ( $p->is_type( 'variation' ) && ! current_user_can( 'edit_post', $p->get_parent_id() ) ))continue;
+			if ( ! current_user_can( 'edit_post', $p->get_id() ) || ( $p->is_type( 'variation' ) && ! current_user_can( 'edit_post', $p->get_parent_id() ) ) ) {
+				continue;
+			}
 			if ( $p->get_stock_managed_by_id() !== $p->get_id() ) {
 				$shared++;
 				continue;}
@@ -193,16 +227,18 @@ final class WP_MCP_Store_Reports {
 				continue;}
 			$checked++;
 			$threshold = wc_get_low_stock_amount( $p );
-			if ($p->get_stock_quantity() <= $threshold)$rows[] = array(
-				'id'           => $p->get_id(),
-				'parent_id'    => $p->get_parent_id(),
-				'name'         => $p->get_name(),
-				'sku'          => $p->get_sku(),
-				'quantity'     => $p->get_stock_quantity(),
-				'threshold'    => $threshold,
-				'stock_status' => $p->get_stock_status(),
-				'backorders'   => $p->get_backorders()
-			);
+			if ( $p->get_stock_quantity() <= $threshold ) {
+				$rows[] = array(
+					'id'           => $p->get_id(),
+					'parent_id'    => $p->get_parent_id(),
+					'name'         => $p->get_name(),
+					'sku'          => $p->get_sku(),
+					'quantity'     => $p->get_stock_quantity(),
+					'threshold'    => $threshold,
+					'stock_status' => $p->get_stock_status(),
+					'backorders'   => $p->get_backorders(),
+				);
+			}
 		}
 		return array(
 			'page'                        => $page,
@@ -212,13 +248,17 @@ final class WP_MCP_Store_Reports {
 			'shared_parent_stock_skipped' => $shared,
 			'untracked_skipped'           => $untracked,
 			'low_stock'                   => $rows,
-			'scope'                       => 'Only this catalog page; read all pages before treating this as a store-wide report. Stock owners are counted once; untracked stock is not inferred.'
+			'scope'                       => 'Only this catalog page; read all pages before treating this as a store-wide report. Stock owners are counted once; untracked stock is not inferred.',
 		);
 	}
 	public static function dispatch( $n, $a ) {
 		self::cap();
-		if ($n === 'wc_product_sales_ranking')return self::ranking( $a );
-		if ($n === 'wc_low_stock_report')return self::low_stock( $a );
+		if ( $n === 'wc_product_sales_ranking' ) {
+			return self::ranking( $a );
+		}
+		if ( $n === 'wc_low_stock_report' ) {
+			return self::low_stock( $a );
+		}
 		throw new Exception( 'Unknown report.' );
 	}
 }

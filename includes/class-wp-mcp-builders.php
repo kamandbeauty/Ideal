@@ -1,14 +1,15 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' )) { exit;
+}
 /** Narrow native builder support: safe editable widgets/blocks, draft first. */
 final class WP_MCP_Builders {
 	public static function definitions(){
 		$id    = array(
 'type' => 'integer',
-'minimum' => 1
+'minimum' => 1,
 );$txt         = array(
 'type' => 'string',
-'maxLength' => 12000
+'maxLength' => 12000,
 );
 		$item  = array(
 'type' => 'object',
@@ -16,38 +17,38 @@ final class WP_MCP_Builders {
 'properties' => array(
 			'kind' => array(
 'type' => 'string',
-'enum' => array( 'heading', 'paragraph', 'image', 'button', 'spacer', 'divider' )
+'enum' => array( 'heading', 'paragraph', 'image', 'button', 'spacer', 'divider' ),
 ),
 			'text' => $txt,
 'level' => array(
 'type' => 'integer',
-'enum' => array( 2, 3, 4 )
+'enum' => array( 2, 3, 4 ),
 ),
 			'image_id' => $id,
 'alt' => array(
 'type' => 'string',
-'maxLength' => 500
+'maxLength' => 500,
 ),
 'target_id' => $id,
 'height' => array(
 'type' => 'integer',
 'minimum' => 8,
-'maximum' => 120
-)
+'maximum' => 120,
+),
 		),
-'required' => array( 'kind' )
+'required' => array( 'kind' ),
 );
 		$props = array(
 'title' => array(
 'type' => 'string',
-'maxLength' => 200
+'maxLength' => 200,
 ),
 'items' => array(
 'type' => 'array',
 'minItems' => 1,
 'maxItems' => 60,
-'items' => $item
-)
+'items' => $item,
+),
 );
 		$out   = array(
 			array( 'wp_builder_status', 'Identify supported native page builders and theme types.', array( 'type' => 'object' ), true ),
@@ -57,9 +58,9 @@ final class WP_MCP_Builders {
 array(
 'type' => 'object',
 'properties' => $props,
-'required' => array( 'title', 'items' )
+'required' => array( 'title', 'items' ),
 ),
-false
+false,
 ),
 			array(
 'wp_get_page_builder',
@@ -67,18 +68,18 @@ false
 array(
 'type' => 'object',
 'properties' => array( 'id' => $id ),
-'required' => array( 'id' )
+'required' => array( 'id' ),
 ),
-true
-)
+true,
+),
 		);
 		$edit  = array(
 'id' => $id,
 'expected_sha256' => array(
 'type' => 'string',
-'pattern' => '^[a-f0-9]{64}$'
+'pattern' => '^[a-f0-9]{64}$',
 ),
-'items' => $props['items']
+'items' => $props['items'],
 );
 		$out[] = array(
 'wp_append_gutenberg_blocks',
@@ -87,9 +88,9 @@ array(
 'type' => 'object',
 'properties' => $edit,
 'required' => array( 'id', 'expected_sha256', 'items' ),
-'additionalProperties' => false
+'additionalProperties' => false,
 ),
-false
+false,
 );
 		if ( did_action( 'elementor/loaded' ) && class_exists( '\Elementor\Plugin' ) ) {
 			$out[] = array(
@@ -98,9 +99,9 @@ false
 array(
 'type' => 'object',
 'properties' => $props,
-'required' => array( 'title', 'items' )
+'required' => array( 'title', 'items' ),
 ),
-false
+false,
 );
 			$out[] = array(
 'wp_append_elementor_widgets',
@@ -109,9 +110,9 @@ array(
 'type' => 'object',
 'properties' => $edit,
 'required' => array( 'id', 'expected_sha256', 'items' ),
-'additionalProperties' => false
+'additionalProperties' => false,
 ),
-false
+false,
 );
 			$out[] = array( 'wp_list_elementor_widgets', 'List registered Elementor widget names and titles.', array( 'type' => 'object' ), true );
 		}
@@ -126,13 +127,13 @@ array(
 	array(
 	'part' => array(
 	'type' => 'string',
-	'enum' => array( 'header', 'footer' )
-			)
+	'enum' => array( 'header', 'footer' ),
+			),
 	)
 ),
-'required' => array( 'title', 'items', 'part' )
+'required' => array( 'title', 'items', 'part' ),
 ),
-false
+false,
 );
 		}
 		if ( defined( 'WPB_VC_VERSION' ) && shortcode_exists( 'vc_row' ) && shortcode_exists( 'vc_column' ) && shortcode_exists( 'vc_column_text' ) ) {
@@ -142,9 +143,9 @@ false
 array(
 'type' => 'object',
 'properties' => $props,
-'required' => array( 'title', 'items' )
+'required' => array( 'title', 'items' ),
 ),
-false
+false,
 );
 		}
 		if ( self::divi4_available() ) {
@@ -155,31 +156,39 @@ array(
 'type' => 'object',
 'properties' => $props,
 'required' => array( 'title', 'items' ),
-'additionalProperties' => false
+'additionalProperties' => false,
 ),
-false
+false,
 );
 		}
 		return $out;
 	}
-	public static function find($n){foreach (self::definitions() as $d)if ($d[0] === $n)return $d;return null;}
-	private static function cap($c,$id=null){if ( ! ($id === null ? current_user_can( $c ) : current_user_can( $c, $id )))throw new Exception( 'Permission denied.' );}
-	private static function page($id){$p = get_post( $id );if ( ! $p || $p->post_type !== 'page')throw new Exception( 'Page required.' );self::cap( 'edit_post', $id );return $p;}
+	public static function find($n){foreach (self::definitions() as $d) { if ($d[0] === $n) { return $d;
+    }
+    }return null;}
+	private static function cap($c,$id=null){if ( ! ($id === null ? current_user_can( $c ) : current_user_can( $c, $id ))) { throw new Exception( 'Permission denied.' );
+    }}
+	private static function page($id){$p = get_post( $id );if ( ! $p || $p->post_type !== 'page') { throw new Exception( 'Page required.' );
+    }self::cap( 'edit_post', $id );return $p;}
 	private static function img($i){
 		$id = (int)($i['image_id'] ?? 0);$p = get_post( $id );
-		if ( ! $p || $p->post_type !== 'attachment' || ! wp_attachment_is_image( $id ))throw new Exception( 'Invalid image ID.' );
-		self::cap( 'read_post', $id );if ($p->post_parent)self::cap( 'read_post', $p->post_parent );
+		if ( ! $p || $p->post_type !== 'attachment' || ! wp_attachment_is_image( $id )) { throw new Exception( 'Invalid image ID.' );
+        }
+		self::cap( 'read_post', $id );if ($p->post_parent) { self::cap( 'read_post', $p->post_parent );
+        }
 		$alt = sanitize_text_field( $i['alt'] ?? get_post_meta( $id, '_wp_attachment_image_alt', true ) );
-		if ($alt === '')throw new Exception( 'Image ALT required.' );
+		if ($alt === '') { throw new Exception( 'Image ALT required.' );
+        }
 		return array(
 'id' => $id,
 'url' => wp_get_attachment_url( $id ),
-'alt' => $alt
+'alt' => $alt,
 );
 	}
 	private static function url($i){
 		$p = get_post( (int)($i['target_id'] ?? 0) );
-		if ( ! $p || ! is_post_publicly_viewable( $p ) || $p->post_status !== 'publish' || $p->post_password !== '')throw new Exception( 'Public target required.' );
+		if ( ! $p || ! is_post_publicly_viewable( $p ) || $p->post_status !== 'publish' || $p->post_password !== '') { throw new Exception( 'Public target required.' );
+        }
 		return get_permalink( $p );
 	}
 	private static function block($name,$attrs,$html,$children=array(),$parts=null){
@@ -188,7 +197,7 @@ false
 'attrs' => $attrs,
 'innerBlocks' => $children,
 'innerHTML' => $html,
-'innerContent' => $parts ?? array( $html )
+'innerContent' => $parts ?? array( $html ),
 );
 	}
 	private static function gutenberg($items){
@@ -203,7 +212,7 @@ false
 					array(
 					'id' => $m['id'],
 					'sizeSlug' => 'full',
-					'linkDestination' => 'none'
+					'linkDestination' => 'none',
 					),
 					'<figure class="wp-block-image size-full"><img src="' . esc_url( $m['url'] ) . '" alt="' . esc_attr( $m['alt'] ) . '" class="wp-image-' . $m['id'] . '"/></figure>'
 				);break;
@@ -222,41 +231,43 @@ false
 			switch ( $i['kind'] ) {
 				case 'heading':$type = 'heading';$settings = array(
 'title' => $t,
-'header_size' => 'h' . (int)($i['level'] ?? 2)
+'header_size' => 'h' . (int)($i['level'] ?? 2),
 );break;
 				case 'paragraph':$type = 'text-editor';$settings = array( 'editor' => '<p>' . esc_html( $i['text'] ?? '' ) . '</p>' );break;
-				case 'image':$type = 'image';$m = self::img( $i );if (get_post_meta( $m['id'], '_wp_attachment_image_alt', true ) !== $m['alt'])throw new Exception( 'Set media ALT via wp_update_image first.' );$settings = array(
+				case 'image':$type = 'image';$m = self::img( $i );if (get_post_meta( $m['id'], '_wp_attachment_image_alt', true ) !== $m['alt']) { throw new Exception( 'Set media ALT via wp_update_image first.' );
+                }$settings = array(
 'image' => array(
 'id' => $m['id'],
-'url' => $m['url']
+'url' => $m['url'],
 ),
-'image_size' => 'large'
+'image_size' => 'large',
 );break;
 				case 'button':$type = 'button';$settings = array(
 'text' => $t,
 'link' => array(
 'url' => self::url( $i ),
 'is_external' => '',
-'nofollow' => ''
-)
+'nofollow' => '',
+),
 );break;
 				case 'spacer':$type = 'spacer';$settings = array(
 'space' => array(
 'unit' => 'px',
 'size' => (int)($i['height'] ?? 24),
-'sizes' => array()
-)
+'sizes' => array(),
+),
 );break;
 				case 'divider':$type = 'divider';break;
 			}
-			if ( ! \Elementor\Plugin::$instance->widgets_manager->get_widget_types( $type ))throw new Exception( 'Widget not installed: ' . $type );
+			if ( ! \Elementor\Plugin::$instance->widgets_manager->get_widget_types( $type )) { throw new Exception( 'Widget not installed: ' . $type );
+            }
 			$widgets[] = array(
 'id' => self::uid(),
 'elType' => 'widget',
 'widgetType' => $type,
 'settings' => $settings ?: (object)array(),
 'elements' => array(),
-'isInner' => false
+'isInner' => false,
 );
 		}
 		return array(
@@ -271,10 +282,10 @@ array(
 'elType' => 'column',
 'settings' => array( '_column_size' => 100 ),
 'isInner' => false,
-'elements' => $widgets
-)
-)
-)
+'elements' => $widgets,
+),
+),
+),
 );
 	}
 	private static function wpbakery($items){
@@ -288,15 +299,19 @@ array(
 					$n = (int)($i['level'] ?? 2);$body .= '[vc_column_text]<h' . $n . '>' . $t . '</h' . $n . '>[/vc_column_text]';break;
 				case 'paragraph':$body .= '[vc_column_text]<p>' . $t . '</p>[/vc_column_text]';break;
 				case 'image':
-					if ( ! shortcode_exists( 'vc_single_image' ))throw new Exception( 'Native image element unavailable.' );
-					$m = self::img( $i );if (get_post_meta( $m['id'], '_wp_attachment_image_alt', true ) !== $m['alt'])throw new Exception( 'Set media ALT first.' );
+					if ( ! shortcode_exists( 'vc_single_image' )) { throw new Exception( 'Native image element unavailable.' );
+                    }
+					$m = self::img( $i );if (get_post_meta( $m['id'], '_wp_attachment_image_alt', true ) !== $m['alt']) { throw new Exception( 'Set media ALT first.' );
+                    }
 					$body .= '[vc_single_image image="' . (int)$m['id'] . '" img_size="large"]';break;
 				case 'button':$body .= '[vc_column_text]<p><a href="' . esc_url( self::url( $i ) ) . '">' . $t . '</a></p>[/vc_column_text]';break;
 				case 'spacer':
-					if ( ! shortcode_exists( 'vc_empty_space' ))throw new Exception( 'Native spacer unavailable.' );
+					if ( ! shortcode_exists( 'vc_empty_space' )) { throw new Exception( 'Native spacer unavailable.' );
+                    }
 					$body .= '[vc_empty_space height="' . (int)($i['height'] ?? 24) . 'px"]';break;
 				case 'divider':
-					if ( ! shortcode_exists( 'vc_separator' ))throw new Exception( 'Native separator unavailable.' );
+					if ( ! shortcode_exists( 'vc_separator' )) { throw new Exception( 'Native separator unavailable.' );
+                    }
 					$body .= '[vc_separator]';break;
 			}
 		}
@@ -307,23 +322,27 @@ array(
 		return defined( 'ET_BUILDER_VERSION' ) && preg_match( '/^4\./', (string)ET_BUILDER_VERSION ) && ! class_exists( '\ET\Builder\VisualBuilder\REST\ContentConversion\ContentConversionController' ) && shortcode_exists( 'et_pb_section' ) && shortcode_exists( 'et_pb_row' ) && shortcode_exists( 'et_pb_column' ) && shortcode_exists( 'et_pb_text' );
 	}
 	private static function divi4($items){
-		if ( ! self::divi4_available())throw new Exception( 'Confirmed Divi 4 installation required.' );
+		if ( ! self::divi4_available()) { throw new Exception( 'Confirmed Divi 4 installation required.' );
+        }
 		$body = '';
 		foreach ( $items as $i ) {
 			$t = str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $i['text'] ?? '' ) );
 			switch ( $i['kind'] ) {
 				case 'heading':
-					$n = (int)($i['level'] ?? 2);if ( ! in_array( $n, array( 2, 3, 4 ), true ))throw new Exception( 'Invalid heading level.' );
+					$n = (int)($i['level'] ?? 2);if ( ! in_array( $n, array( 2, 3, 4 ), true )) { throw new Exception( 'Invalid heading level.' );
+                    }
 					$body .= '[et_pb_text]<h' . $n . '>' . $t . '</h' . $n . '>[/et_pb_text]';break;
 				case 'paragraph':$body .= '[et_pb_text]<p>' . $t . '</p>[/et_pb_text]';break;
 				case 'image':
-					if ( ! shortcode_exists( 'et_pb_image' ))throw new Exception( 'Divi image module unavailable.' );
+					if ( ! shortcode_exists( 'et_pb_image' )) { throw new Exception( 'Divi image module unavailable.' );
+                    }
 					$m = self::img( $i );$body .= '[et_pb_image src="' . esc_url( $m['url'] ) . '" alt="' . str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_attr( $m['alt'] ) ) . '"][/et_pb_image]';break;
 				case 'button':
 					$body .= '[et_pb_text]<p><a href="' . esc_url( self::url( $i ) ) . '">' . $t . '</a></p>[/et_pb_text]';break;
 				case 'spacer':
 				case 'divider':
-					if ( ! shortcode_exists( 'et_pb_divider' ))throw new Exception( 'Divi divider module unavailable.' );
+					if ( ! shortcode_exists( 'et_pb_divider' )) { throw new Exception( 'Divi divider module unavailable.' );
+                    }
 					$body .= $i['kind'] === 'spacer' ? '[et_pb_divider show_divider="off" height="' . (int)($i['height'] ?? 24) . 'px"][/et_pb_divider]' : '[et_pb_divider show_divider="on"][/et_pb_divider]';break;
 				default:throw new Exception( 'Unsupported module.' );
 			}
@@ -332,11 +351,14 @@ array(
 	}
 	private static function theme_part($a){
 		self::cap( 'edit_theme_options' );
-		if ( ! defined( 'ELEMENTOR_PRO_VERSION' ))throw new Exception( 'Elementor Pro required.' );
+		if ( ! defined( 'ELEMENTOR_PRO_VERSION' )) { throw new Exception( 'Elementor Pro required.' );
+        }
 		$pt = get_post_type_object( 'elementor_library' );
-		if ( ! $pt || ! current_user_can( $pt->cap->create_posts ))throw new Exception( 'Template creation permission required.' );
+		if ( ! $pt || ! current_user_can( $pt->cap->create_posts )) { throw new Exception( 'Template creation permission required.' );
+        }
 		$manager = \Elementor\Plugin::$instance->documents;
-		if ( ! is_callable( array( $manager, 'get_document_types' ) ) || ! is_callable( array( $manager, 'create' ) ) || ! isset( $manager->get_document_types()[$a['part']] ))throw new Exception( 'This Elementor Pro version does not expose the requested document type.' );
+		if ( ! is_callable( array( $manager, 'get_document_types' ) ) || ! is_callable( array( $manager, 'create' ) ) || ! isset( $manager->get_document_types()[$a['part']] )) { throw new Exception( 'This Elementor Pro version does not expose the requested document type.' );
+        }
 		$data = self::elementor( $a['items'] );
 		$doc  = $manager->create(
 			$a['part'],
@@ -344,89 +366,113 @@ array(
 			'post_type' => 'elementor_library',
 			'post_status' => 'draft',
 			'post_title' => sanitize_text_field( $a['title'] ),
-			'post_author' => get_current_user_id()
+			'post_author' => get_current_user_id(),
 			)
 		);
-		if (is_wp_error( $doc ) || ! is_object( $doc ) || ! is_callable( array( $doc, 'get_main_id' ) ))throw new Exception( 'Template creation failed.' );
+		if (is_wp_error( $doc ) || ! is_object( $doc ) || ! is_callable( array( $doc, 'get_main_id' ) )) { throw new Exception( 'Template creation failed.' );
+        }
 		$id = (int)$doc->get_main_id();
 		try {
-			if ( ! $id || get_post_status( $id ) !== 'draft' || get_post_type( $id ) !== 'elementor_library' || ! current_user_can( 'edit_post', $id ))throw new Exception( 'Draft template verification failed.' );
-			if ( ! is_callable( array( $doc, 'save' ) ) || ! $doc->save( array( 'elements' => $data ) ))throw new Exception( 'Template save failed.' );
-			if (get_post_status( $id ) !== 'draft' || ! get_post_meta( $id, '_elementor_data', true ))throw new Exception( 'Template persistence verification failed.' );
+			if ( ! $id || get_post_status( $id ) !== 'draft' || get_post_type( $id ) !== 'elementor_library' || ! current_user_can( 'edit_post', $id )) { throw new Exception( 'Draft template verification failed.' );
+            }
+			if ( ! is_callable( array( $doc, 'save' ) ) || ! $doc->save( array( 'elements' => $data ) )) { throw new Exception( 'Template save failed.' );
+            }
+			if (get_post_status( $id ) !== 'draft' || ! get_post_meta( $id, '_elementor_data', true )) { throw new Exception( 'Template persistence verification failed.' );
+            }
 		} catch ( Throwable $e ) {
-if ($id && current_user_can( 'delete_post', $id ) && get_post_status( $id ) === 'draft')wp_trash_post( $id );throw $e;}
+if ($id && current_user_can( 'delete_post', $id ) && get_post_status( $id ) === 'draft') { wp_trash_post( $id );
+}throw $e;}
 		return array(
 'id' => $id,
 'status' => 'draft',
 'part' => $a['part'],
 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=elementor' ),
 'assigned' => false,
-'display_conditions' => 'Configure manually in Elementor Pro after review.'
+'display_conditions' => 'Configure manually in Elementor Pro after review.',
 );
 	}
 	private static function append_draft($n,$a){
 		$p = self::page( $a['id'] );
-		if ($p->post_status !== 'draft')throw new Exception( 'Only draft pages may be appended; never edit a live builder page.' );
+		if ($p->post_status !== 'draft') { throw new Exception( 'Only draft pages may be appended; never edit a live builder page.' );
+        }
 		$id = (int)$p->ID;$lock = 'wp_mcp_builder_lock_' . $id;
-		if ( ! WP_MCP_Lock::acquire( $lock ))throw new Exception( 'Another MCP builder edit is active.' );
+		if ( ! WP_MCP_Lock::acquire( $lock )) { throw new Exception( 'Another MCP builder edit is active.' );
+        }
 		try {
 			$p = self::page( $id );
-			if ($p->post_status !== 'draft')throw new Exception( 'Page status changed.' );
+			if ($p->post_status !== 'draft') { throw new Exception( 'Page status changed.' );
+            }
 			if ( $n === 'wp_append_gutenberg_blocks' ) {
-				if (get_post_meta( $id, '_elementor_data', true ) || ! has_blocks( $p ) || has_shortcode( $p->post_content, 'vc_row' ) || get_post_meta( $id, '_bricks_page_content_2', true ) || get_post_meta( $id, '_et_pb_use_builder', true ) === 'on')throw new Exception( 'Native Gutenberg draft required.' );
-				$old = $p->post_content;if ( ! hash_equals( hash( 'sha256', $old ), $a['expected_sha256'] ))throw new Exception( 'Content changed. Read the draft again.' );
+				if (get_post_meta( $id, '_elementor_data', true ) || ! has_blocks( $p ) || has_shortcode( $p->post_content, 'vc_row' ) || get_post_meta( $id, '_bricks_page_content_2', true ) || get_post_meta( $id, '_et_pb_use_builder', true ) === 'on') { throw new Exception( 'Native Gutenberg draft required.' );
+                }
+				$old = $p->post_content;if ( ! hash_equals( hash( 'sha256', $old ), $a['expected_sha256'] )) { throw new Exception( 'Content changed. Read the draft again.' );
+                }
 				$new = $old . "\n\n" . self::gutenberg( $a['items'] );
-				if (strlen( $new ) > 300000)throw new Exception( 'Layout exceeds supported size.' );
+				if (strlen( $new ) > 300000) { throw new Exception( 'Layout exceeds supported size.' );
+                }
 				WP_MCP_Content_Recovery::capture( $id, 'before_gutenberg_append' );
 				$saved = wp_update_post(
 					wp_slash(
 						array(
 						'ID' => $id,
-						'post_content' => $new
+						'post_content' => $new,
 						)
 					),
 					true
 				);
-				if (is_wp_error( $saved ))throw new Exception( $saved->get_error_message() );
+				if (is_wp_error( $saved )) { throw new Exception( $saved->get_error_message() );
+                }
 				$actual = get_post( $id );
-				if ($actual->post_status !== 'draft' || $actual->post_content !== $new)throw new Exception( 'Saved content differs; inspect draft.' );
+				if ($actual->post_status !== 'draft' || $actual->post_content !== $new) { throw new Exception( 'Saved content differs; inspect draft.' );
+                }
 				return array(
 'id' => $id,
 'status' => 'draft',
 'builder' => 'gutenberg',
 'content_sha256' => hash( 'sha256', $actual->post_content ),
-'edit_url' => get_edit_post_link( $id, 'raw' )
+'edit_url' => get_edit_post_link( $id, 'raw' ),
 );
 			}
 			$raw = get_post_meta( $id, '_elementor_data', true );
-			if ( ! is_string( $raw ) || ! $raw || strlen( $raw ) > 150000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ))throw new Exception( 'Layout unavailable, oversized or changed.' );
+			if ( ! is_string( $raw ) || ! $raw || strlen( $raw ) > 150000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] )) { throw new Exception( 'Layout unavailable, oversized or changed.' );
+            }
 			$existing = json_decode( $raw, true );
-			if ( ! is_array( $existing ) || array_values( $existing ) !== $existing || ! $existing)throw new Exception( 'Unsupported Elementor layout.' );
-			foreach ($existing as $node)if ( ! is_array( $node ) || ! in_array( $node['elType'] ?? '', array( 'section', 'container' ), true ))throw new Exception( 'Unsupported Elementor layout type.' );
+			if ( ! is_array( $existing ) || array_values( $existing ) !== $existing || ! $existing) { throw new Exception( 'Unsupported Elementor layout.' );
+            }
+			foreach ($existing as $node) { if ( ! is_array( $node ) || ! in_array( $node['elType'] ?? '', array( 'section', 'container' ), true )) { throw new Exception( 'Unsupported Elementor layout type.' );
+            }
+            }
 			$doc = \Elementor\Plugin::$instance->documents->get( $id );
-			if ( ! $doc || ! is_callable( array( $doc, 'save' ) ))throw new Exception( 'Unsupported Elementor document API.' );
+			if ( ! $doc || ! is_callable( array( $doc, 'save' ) )) { throw new Exception( 'Unsupported Elementor document API.' );
+            }
 			$new = array_merge( $existing, self::elementor( $a['items'] ) );
-			if (strlen( wp_json_encode( $new ) ) > 300000)throw new Exception( 'Layout too large.' );
+			if (strlen( wp_json_encode( $new ) ) > 300000) { throw new Exception( 'Layout too large.' );
+            }
 			// Verify against the last-read version before save. The lock protects
 			// against other MCP requests, not simultaneous edits in the WP editor.
-			if ( ! hash_equals( hash( 'sha256', (string)get_post_meta( $id, '_elementor_data', true ) ), $a['expected_sha256'] ))throw new Exception( 'Layout changed.' );
-			if ( ! $doc->save( array( 'elements' => $new ) ))throw new Exception( 'Elementor save failed.' );
+			if ( ! hash_equals( hash( 'sha256', (string)get_post_meta( $id, '_elementor_data', true ) ), $a['expected_sha256'] )) { throw new Exception( 'Layout changed.' );
+            }
+			if ( ! $doc->save( array( 'elements' => $new ) )) { throw new Exception( 'Elementor save failed.' );
+            }
 			$actual = get_post_meta( $id, '_elementor_data', true );$decoded = json_decode( $actual, true );
-			if (get_post_status( $id ) !== 'draft' || ! is_array( $decoded ) || count( $decoded ) !== count( $new ))throw new Exception( 'Saved layout differs; inspect draft.' );
-			foreach ($existing as $i => $node)if (($decoded[$i]['id'] ?? null) !== ($node['id'] ?? null))throw new Exception( 'Existing element IDs differ; inspect draft.' );
+			if (get_post_status( $id ) !== 'draft' || ! is_array( $decoded ) || count( $decoded ) !== count( $new )) { throw new Exception( 'Saved layout differs; inspect draft.' );
+            }
+			foreach ($existing as $i => $node) { if (($decoded[$i]['id'] ?? null) !== ($node['id'] ?? null)) { throw new Exception( 'Existing element IDs differ; inspect draft.' );
+            }
+            }
 			return array(
 'id' => $id,
 'status' => 'draft',
 'builder' => 'elementor',
 'layout_sha256' => hash( 'sha256', $actual ),
-'edit_url' => admin_url( 'post.php?post=' . $id . '&action=elementor' )
+'edit_url' => admin_url( 'post.php?post=' . $id . '&action=elementor' ),
 );
 		} finally {
 WP_MCP_Lock::release( $lock );}
 	}
 	public static function dispatch($n,$a){
 		self::cap( 'edit_pages' );
-		if ($n === 'wp_builder_status')return array(
+		if ($n === 'wp_builder_status') { return array(
 'gutenberg' => function_exists( 'serialize_blocks' ),
 'elementor' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null,
 'elementor_pro' => defined( 'ELEMENTOR_PRO_VERSION' ) ? ELEMENTOR_PRO_VERSION : null,
@@ -437,24 +483,28 @@ WP_MCP_Lock::release( $lock );}
 'divi_detected' => defined( 'ET_BUILDER_VERSION' ) ? ET_BUILDER_VERSION : null,
 'divi4_draft_available' => self::divi4_available(),
 'bricks_detected' => defined( 'BRICKS_VERSION' ),
-'other_builders' => 'WPBakery and Divi 4 basic draft when available; Divi 5 and Bricks write adapters pending'
+'other_builders' => 'WPBakery and Divi 4 basic draft when available; Divi 5 and Bricks write adapters pending',
 );
+        }
 		if ( $n === 'wp_list_elementor_widgets' ) {
-			$rows = array();foreach (\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $k => $w)$rows[] = array(
+			$rows = array();foreach (\Elementor\Plugin::$instance->widgets_manager->get_widget_types() as $k => $w) { $rows[] = array(
 'name' => $k,
-'title' => $w->get_title()
-);return $rows;
+'title' => $w->get_title(),
+);
+            }return $rows;
 		}
-		if (in_array( $n, array( 'wp_append_gutenberg_blocks', 'wp_append_elementor_widgets' ), true ))return self::append_draft( $n, $a );
+		if (in_array( $n, array( 'wp_append_gutenberg_blocks', 'wp_append_elementor_widgets' ), true )) { return self::append_draft( $n, $a );
+        }
 		if ( $n === 'wp_get_page_builder' ) {
 			$p = self::page( $a['id'] );$raw = get_post_meta( $p->ID, '_elementor_data', true );
-			if (is_string( $raw ) && $raw !== '')return array(
+			if (is_string( $raw ) && $raw !== '') { return array(
 'id' => $p->ID,
 'builder' => 'elementor',
 'layout_bytes' => strlen( $raw ),
 'layout_sha256' => hash( 'sha256', $raw ),
-'elements' => strlen( $raw ) <= 150000 ? json_decode( $raw, true ) : null
+'elements' => strlen( $raw ) <= 150000 ? json_decode( $raw, true ) : null,
 );
+            }
 			$bricks = get_post_meta( $p->ID, '_bricks_page_content_2', true );
 			if ( is_array( $bricks ) && $bricks ) {
 $json = wp_json_encode( $bricks );return array(
@@ -462,29 +512,33 @@ $json = wp_json_encode( $bricks );return array(
 'builder' => 'bricks',
 'layout_sha256' => hash( 'sha256', $json ),
 'elements' => strlen( $json ) <= 150000 ? $bricks : null,
-'write_supported' => false
+'write_supported' => false,
 );}
-			if (has_shortcode( $p->post_content, 'et_pb_section' ))return array(
+			if (has_shortcode( $p->post_content, 'et_pb_section' )) { return array(
 'id' => $p->ID,
 'builder' => 'divi_legacy',
 'content_sha256' => hash( 'sha256', $p->post_content ),
-'write_supported' => false
+'write_supported' => false,
 );
-			if (has_shortcode( $p->post_content, 'vc_row' ))return array(
+            }
+			if (has_shortcode( $p->post_content, 'vc_row' )) { return array(
 'id' => $p->ID,
 'builder' => 'wpbakery',
 'content_sha256' => hash( 'sha256', $p->post_content ),
-'write_supported' => false
+'write_supported' => false,
 );
+            }
 			return array(
 'id' => $p->ID,
 'builder' => has_blocks( $p ) ? 'gutenberg' : 'classic_or_other',
 'content_sha256' => hash( 'sha256', $p->post_content ),
-'blocks' => strlen( $p->post_content ) <= 150000 ? parse_blocks( $p->post_content ) : null
+'blocks' => strlen( $p->post_content ) <= 150000 ? parse_blocks( $p->post_content ) : null,
 );
 		}
-		if ($n === 'wp_create_elementor_theme_part')return self::theme_part( $a );
-		$title = sanitize_text_field( $a['title'] );if ( ! $title)throw new Exception( 'Title required.' );
+		if ($n === 'wp_create_elementor_theme_part') { return self::theme_part( $a );
+        }
+		$title = sanitize_text_field( $a['title'] );if ( ! $title) { throw new Exception( 'Title required.' );
+        }
 		$elementor = $n === 'wp_create_elementor_page';
 		$wpbakery  = $n === 'wp_create_wpbakery_page';
 		$divi      = $n === 'wp_create_divi4_page';
@@ -496,12 +550,13 @@ $json = wp_json_encode( $bricks );return array(
 				'post_status' => 'draft',
 				'post_title' => $title,
 				'post_content' => $elementor ? '' : $data,
-				'post_author' => get_current_user_id()
+				'post_author' => get_current_user_id(),
 				)
 			),
 			true
 		);
-		if (is_wp_error( $id ))throw new Exception( $id->get_error_message() );
+		if (is_wp_error( $id )) { throw new Exception( $id->get_error_message() );
+        }
 		if ( $divi ) {
 			update_post_meta( $id, '_et_pb_use_builder', 'on' );
 			if ( get_post_meta( $id, '_et_pb_use_builder', true ) !== 'on' || get_post_status( $id ) !== 'draft' || ! has_shortcode( get_post( $id )->post_content, 'et_pb_section' ) ) {
@@ -510,10 +565,13 @@ wp_trash_post( $id );throw new Exception( 'Divi draft verification failed.' );}
 		if ( $elementor ) {
 			try {
 				$doc = \Elementor\Plugin::$instance->documents->get( $id );
-				if ( ! $doc || ! is_callable( array( $doc, 'save' ) ) || ! is_callable( array( $doc, 'set_is_built_with_elementor' ) ))throw new Exception( 'Unsupported Elementor document API.' );
+				if ( ! $doc || ! is_callable( array( $doc, 'save' ) ) || ! is_callable( array( $doc, 'set_is_built_with_elementor' ) )) { throw new Exception( 'Unsupported Elementor document API.' );
+                }
 				$doc->set_is_built_with_elementor( true );
-				if ( ! $doc->save( array( 'elements' => $data ) ))throw new Exception( 'Elementor document save failed.' );
-				if (get_post_status( $id ) !== 'draft' || ! get_post_meta( $id, '_elementor_data', true ))throw new Exception( 'Elementor save verification failed.' );
+				if ( ! $doc->save( array( 'elements' => $data ) )) { throw new Exception( 'Elementor document save failed.' );
+                }
+				if (get_post_status( $id ) !== 'draft' || ! get_post_meta( $id, '_elementor_data', true )) { throw new Exception( 'Elementor save verification failed.' );
+                }
 			} catch ( Throwable $e ) {
 wp_trash_post( $id );throw new Exception( 'Draft creation failed and cleanup attempted: ' . $e->getMessage() );}
 		}
@@ -522,7 +580,7 @@ wp_trash_post( $id );throw new Exception( 'Draft creation failed and cleanup att
 'status' => get_post_status( $id ),
 'builder' => $elementor ? 'elementor' : ($wpbakery ? 'wpbakery' : ($divi ? 'divi4' : 'gutenberg')),
 'edit_url' => $elementor ? admin_url( 'post.php?post=' . $id . '&action=elementor' ) : get_edit_post_link( $id, 'raw' ),
-'preview_url' => get_preview_post_link( $id )
+'preview_url' => get_preview_post_link( $id ),
 );
 	}
 }

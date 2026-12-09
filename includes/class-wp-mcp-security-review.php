@@ -1,5 +1,7 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 /** Local configuration evidence; deliberately not an external vulnerability scanner. */
 final class WP_MCP_Security_Review {
 	public static function definitions() {return array(
@@ -8,19 +10,21 @@ final class WP_MCP_Security_Review {
 			'Read-only site security configuration review; no secrets, exploitation, malware scanning or external vulnerability claims.',
 			array(
 				'type'                 => 'object',
-				'additionalProperties' => false
+				'additionalProperties' => false,
 			),
-			true
-		)
+			true,
+		),
 	);}
 	public static function find( $n ) {return $n === 'wp_security_review' ? self::definitions()[0] : null;}
 	public static function dispatch( $n, $a ) {
-		if ( ! current_user_can( 'manage_options' ))throw new Exception( 'Administrator permission required.' );
+		if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+		}
 		$checks = array();
 		$add    = function( $id, $state, $note )use( &$checks ){$checks[] = array(
 			'check' => $id,
 			'state' => $state,
-			'note'  => $note
+			'note'  => $note,
 		);
 		};
 		$https  = is_ssl() && wp_parse_url( home_url( '/' ), PHP_URL_SCHEME ) === 'https' && wp_parse_url( site_url( '/' ), PHP_URL_SCHEME ) === 'https';
@@ -44,7 +48,7 @@ final class WP_MCP_Security_Review {
 		return array(
 			'scope'       => 'local_configuration_only',
 			'checks'      => $checks,
-			'limitations' => 'No claim of complete security; native provider callbacks, server configuration and actual production login require independent verification.'
+			'limitations' => 'No claim of complete security; native provider callbacks, server configuration and actual production login require independent verification.',
 		);
 	}
 }

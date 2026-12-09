@@ -1,24 +1,26 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 /** Accept ChatGPT file parameters and transfer actual image bytes into local media. */
 final class WP_MCP_File_Transfer {
 	private static function schema( $p, $r = array() ) {return array(
 		'type'                 => 'object',
 		'properties'           => $p,
 		'required'             => $r,
-		'additionalProperties' => false
+		'additionalProperties' => false,
 	);}
 	public static function definitions() {
 		$txt  = array(
 			'type'      => 'string',
-			'maxLength' => 240
+			'maxLength' => 240,
 		);
 		$file = self::schema(
 			array(
 				'download_url' => array( 'type' => 'string' ),
 				'file_id'      => array( 'type' => 'string' ),
 				'mime_type'    => array( 'type' => 'string' ),
-				'file_name'    => array( 'type' => 'string' )
+				'file_name'    => array( 'type' => 'string' ),
 			),
 			array( 'download_url', 'file_id' )
 		);
@@ -26,15 +28,15 @@ final class WP_MCP_File_Transfer {
 			'alt'         => array(
 				'type'      => 'string',
 				'minLength' => 1,
-				'maxLength' => 240
+				'maxLength' => 240,
 			),
 			'title'       => $txt,
 			'caption'     => $txt,
 			'description' => array(
 				'type'      => 'string',
-				'maxLength' => 20000
+				'maxLength' => 20000,
 			),
-			'filename'    => $txt
+			'filename'    => $txt,
 		);
 		return array(
 			array( 'wp_import_chatgpt_image', 'Import an actual user-authorized ChatGPT image file into this site media library. File is supplied by the ChatGPT host. Maximum 5 MiB, JPEG/PNG/WebP.', self::schema( array_merge( array( 'file' => $file ), $meta ), array( 'file', 'alt' ) ), false ),
@@ -46,43 +48,61 @@ final class WP_MCP_File_Transfer {
 						array(
 							'url' => array(
 								'type'      => 'string',
-								'maxLength' => 8192
-							)
+								'maxLength' => 8192,
+							),
 						),
 						$meta
 					),
 					array( 'url', 'alt' )
 				),
-				false
-			)
+				false,
+			),
 		);
 	}
-	public static function find( $n ) {foreach (self::definitions() as $d)if ($d[0] === $n)return $d;
+	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+			if ( $d[0] === $n ) {
+				return $d;
+			}
+	}
 		return null;}
 	public static function metadata( $name ) {return $name === 'wp_import_chatgpt_image' ? array( 'openai/fileParams' => array( 'file' ) ) : array();}
 	public static function validate_url( $url, $chatgpt ) {
-		if ( ! is_string( $url ) || strlen( $url ) > 8192 || ( strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f]/', $url ) ))throw new Exception( 'Invalid download URL.' );
+		if ( ! is_string( $url ) || strlen( $url ) > 8192 || ( strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f]/', $url ) ) ) {
+			throw new Exception( 'Invalid download URL.' );
+		}
 		$p = wp_parse_url( $url );
-		if ( ! is_array( $p ) || ( $p['scheme'] ?? '' ) !== 'https' || empty( $p['host'] ) || isset( $p['user'] ) || isset( $p['pass'] ) || isset( $p['fragment'] ) || ( isset( $p['port'] ) && (int) $p['port'] !== 443 ))throw new Exception( 'Only public HTTPS download URLs are accepted.' );
+		if ( ! is_array( $p ) || ( $p['scheme'] ?? '' ) !== 'https' || empty( $p['host'] ) || isset( $p['user'] ) || isset( $p['pass'] ) || isset( $p['fragment'] ) || ( isset( $p['port'] ) && (int) $p['port'] !== 443 ) ) {
+			throw new Exception( 'Only public HTTPS download URLs are accepted.' );
+		}
 		$host = strtolower( $p['host'] );
-		if (strlen( $host ) > 253 || ! preg_match( '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $host ) || filter_var( $host, FILTER_VALIDATE_IP ))throw new Exception( 'Invalid download hostname.' );
+		if ( strlen( $host ) > 253 || ! preg_match( '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/D', $host ) || filter_var( $host, FILTER_VALIDATE_IP ) ) {
+			throw new Exception( 'Invalid download hostname.' );
+		}
 		if ( $chatgpt ) {
 			// OpenAI-controlled file-serving domain only. Never fetch an
 			// arbitrary URL supplied through a file-shaped tool argument.
-			if ($host !== 'files.oaiusercontent.com' && ! preg_match( '/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.oaiusercontent\.com$/D', $host ))throw new Exception( 'Unsupported ChatGPT file host; use multipart upload instead.' );
+			if ( $host !== 'files.oaiusercontent.com' && ! preg_match( '/^[a-z0-9-]+(?:\.[a-z0-9-]+)*\.oaiusercontent\.com$/D', $host ) ) {
+				throw new Exception( 'Unsupported ChatGPT file host; use multipart upload instead.' );
+			}
 		} else {
 			$hosts = defined( 'WP_MCP_ALLOWED_IMAGE_HOSTS' ) ? WP_MCP_ALLOWED_IMAGE_HOSTS : array();
-			if ( ! is_array( $hosts ) || count( $hosts ) > 50 || ! in_array( $host, $hosts, true ))throw new Exception( 'Image host not explicitly allowlisted by the site owner.' );
+			if ( ! is_array( $hosts ) || count( $hosts ) > 50 || ! in_array( $host, $hosts, true ) ) {
+				throw new Exception( 'Image host not explicitly allowlisted by the site owner.' );
+			}
 		}
 		return $url;
 	}
 	// Extra defense for explicitly owner-allowed external image hosts.
 	// Pin the verified address on the actual direct TLS connection.
 	private static function public_address( $ip ) {
-		if ( ! is_string( $ip ) || ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ))return false;
+		if ( ! is_string( $ip ) || ! filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE ) ) {
+			return false;
+		}
 		if ( filter_var( $ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
 			$p = array_map( 'intval', explode( '.', $ip ) );
-			if ($p[0] >= 224 || $p[0] === 0 || ( $p[0] === 100 && $p[1] >= 64 && $p[1] <= 127 ) || ( $p[0] === 198 && in_array( $p[1], array( 18, 19 ), true ) ) || ( $p[0] === 192 && $p[1] === 0 ) || ( $p[0] === 198 && $p[1] === 51 && $p[2] === 100 ) || ( $p[0] === 203 && $p[1] === 0 && $p[2] === 113 ))return false;
+			if ( $p[0] >= 224 || $p[0] === 0 || ( $p[0] === 100 && $p[1] >= 64 && $p[1] <= 127 ) || ( $p[0] === 198 && in_array( $p[1], array( 18, 19 ), true ) ) || ( $p[0] === 192 && $p[1] === 0 ) || ( $p[0] === 198 && $p[1] === 51 && $p[2] === 100 ) || ( $p[0] === 203 && $p[1] === 0 && $p[2] === 113 ) ) {
+				return false;
+			}
 			return true;
 		}
 		$bytes = inet_pton( $ip );
@@ -91,20 +111,38 @@ final class WP_MCP_File_Transfer {
 	private static function external_dns( $url ) {
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		$v4   = @gethostbynamel( $host );
-		if ( ! is_array( $v4 ) || ! $v4)throw new Exception( 'Public image hostname could not be resolved.' );
-		foreach ($v4 as $ip)if ( ! self::public_address( $ip ))throw new Exception( 'Private or reserved image destination denied.' );
+		if ( ! is_array( $v4 ) || ! $v4 ) {
+			throw new Exception( 'Public image hostname could not be resolved.' );
+		}
+		foreach ( $v4 as $ip ) {
+			if ( ! self::public_address( $ip ) ) {
+				throw new Exception( 'Private or reserved image destination denied.' );
+			}
+		}
 		$v6 = @dns_get_record( $host, DNS_AAAA );
-		if ($v6 === false)throw new Exception( 'Image hostname DNS verification failed.' );
-		foreach ($v6 as $record)if (isset( $record['ipv6'] ) && ! self::public_address( $record['ipv6'] ))throw new Exception( 'Private or reserved image destination denied.' );
+		if ( $v6 === false ) {
+			throw new Exception( 'Image hostname DNS verification failed.' );
+		}
+		foreach ( $v6 as $record ) {
+			if ( isset( $record['ipv6'] ) && ! self::public_address( $record['ipv6'] ) ) {
+				throw new Exception( 'Private or reserved image destination denied.' );
+			}
+		}
 		return $v4[0];
 	}
 	private static function pinned_options( $url, $address ) {
 		// Recheck even the internal resolver result. No user-supplied IP option.
-		if ( ! self::public_address( $address ) || ! filter_var( $address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ))throw new Exception( 'Private or reserved image destination denied.' );
+		if ( ! self::public_address( $address ) || ! filter_var( $address, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 ) ) {
+			throw new Exception( 'Private or reserved image destination denied.' );
+		}
 		$host = strtolower( wp_parse_url( $url, PHP_URL_HOST ) );
-		if ( ! defined( 'WPINC' ))throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		if ( ! defined( 'WPINC' ) ) {
+			throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		}
 		$ca = ABSPATH . WPINC . '/certificates/ca-bundle.crt';
-		if ( ! is_file( $ca ) || ! is_readable( $ca ))throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		if ( ! is_file( $ca ) || ! is_readable( $ca ) ) {
+			throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		}
 		return array(
 			CURLOPT_URL             => $url,
 			CURLOPT_RESOLVE         => array( $host . ':443:' . $address ),
@@ -125,45 +163,65 @@ final class WP_MCP_File_Transfer {
 			CURLOPT_HTTPHEADER      => array( 'Accept: image/jpeg,image/png,image/webp' ),
 			CURLOPT_HTTPGET         => true,
 			CURLOPT_NOSIGNAL        => true,
-			CURLOPT_VERBOSE         => false
+			CURLOPT_VERBOSE         => false,
 		);
 	}
 	private static function pinned_download( $url, $address ) {
 		// This transport deliberately cannot fall back to streams or a proxy
 		// which might resolve the hostname a second time. Respect host policy.
-		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' ))throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
-		if (( defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL ) || ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ))throw new Exception( 'Direct image transport blocked by site network policy.' );
+		if ( ! function_exists( 'curl_init' ) || ! defined( 'CURLOPT_RESOLVE' ) ) {
+			throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		}
+		if ( ( defined( 'WP_HTTP_BLOCK_EXTERNAL' ) && WP_HTTP_BLOCK_EXTERNAL ) || ( defined( 'WP_PROXY_HOST' ) && WP_PROXY_HOST ) ) {
+			throw new Exception( 'Direct image transport blocked by site network policy.' );
+		}
 		$http = new WP_Http();
-		if ($http->block_request( $url ))throw new Exception( 'Direct image transport blocked by site network policy.' );
+		if ( $http->block_request( $url ) ) {
+			throw new Exception( 'Direct image transport blocked by site network policy.' );
+		}
 		$options                           = self::pinned_options( $url, $address );
 		$bytes                             = '';
 		$headers                           = 0;
 		$options[ CURLOPT_HEADERFUNCTION ] = function( $ch, $line )use( &$headers ){$headers += strlen( $line );
 			return $headers > 65536 ? 0 : strlen( $line );
 		};
-		$options[ CURLOPT_WRITEFUNCTION ]  = function( $ch, $chunk )use( &$bytes ){if (strlen( $bytes ) + strlen( $chunk ) > 5 * 1024 * 1024)return 0;
+		$options[ CURLOPT_WRITEFUNCTION ]  = function( $ch, $chunk )use( &$bytes ){if ( strlen( $bytes ) + strlen( $chunk ) > 5 * 1024 * 1024 ) {
+				return 0;
+		}
 			$bytes .= $chunk;
 			return strlen( $chunk );
 		};
 		$ch                                = curl_init();
-		if ( ! $ch)throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		if ( ! $ch ) {
+			throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+		}
 		try {
-			if ( ! curl_setopt_array( $ch, $options ))throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+			if ( ! curl_setopt_array( $ch, $options ) ) {
+				throw new Exception( 'Pinned HTTPS transport unavailable; use multipart upload instead.' );
+			}
 			$ok   = curl_exec( $ch );
 			$peer = curl_getinfo( $ch, CURLINFO_PRIMARY_IP );
 			$port = curl_getinfo( $ch, CURLINFO_PRIMARY_PORT );
-			if ($ok === false || curl_getinfo( $ch, CURLINFO_HTTP_CODE ) !== 200 || ! is_string( $peer ) || inet_pton( $peer ) !== inet_pton( $address ) || (int) $port !== 443)throw new Exception( 'File could not be downloaded; request a fresh file reference.' );
+			if ( $ok === false || curl_getinfo( $ch, CURLINFO_HTTP_CODE ) !== 200 || ! is_string( $peer ) || inet_pton( $peer ) !== inet_pton( $address ) || (int) $port !== 443 ) {
+				throw new Exception( 'File could not be downloaded; request a fresh file reference.' );
+			}
 			return $bytes;
 		} finally {
 			curl_close( $ch );}
 	}
 	public static function dispatch( $n, $a ) {
-		if ( ! current_user_can( 'upload_files' ))throw new Exception( 'Upload permission required.' );
+		if ( ! current_user_can( 'upload_files' ) ) {
+			throw new Exception( 'Upload permission required.' );
+		}
 		$chatgpt = $n === 'wp_import_chatgpt_image';
-		if ( ! $chatgpt && $n !== 'wp_import_image_url')throw new Exception( 'Unknown transfer tool.' );
+		if ( ! $chatgpt && $n !== 'wp_import_image_url' ) {
+			throw new Exception( 'Unknown transfer tool.' );
+		}
 		if ( $chatgpt ) {
 			$file = $a['file'];
-			if ( ! is_array( $file ) || ! is_string( $file['file_id'] ?? null ) || strlen( $file['file_id'] ) < 1 || strlen( $file['file_id'] ) > 256)throw new Exception( 'Valid host file reference required.' );
+			if ( ! is_array( $file ) || ! is_string( $file['file_id'] ?? null ) || strlen( $file['file_id'] ) < 1 || strlen( $file['file_id'] ) > 256 ) {
+				throw new Exception( 'Valid host file reference required.' );
+			}
 			$url = $file['download_url'] ?? '';
 		} else {
 			$url  = $a['url'];
@@ -171,7 +229,9 @@ final class WP_MCP_File_Transfer {
 		$url     = self::validate_url( $url, $chatgpt );
 		$address = $chatgpt ? null : self::external_dns( $url );
 		$alt     = trim( sanitize_text_field( $a['alt'] ?? '' ) );
-		if ($alt === '')throw new Exception( 'Meaningful ALT required.' );
+		if ( $alt === '' ) {
+			throw new Exception( 'Meaningful ALT required.' );
+		}
 		// URL may contain a temporary signed credential. Never persist or echo it.
 		if ( $chatgpt ) {
 			// Preserve the host-controlled ChatGPT file-reference integration.
@@ -182,39 +242,55 @@ final class WP_MCP_File_Transfer {
 					'redirection'         => 0,
 					'sslverify'           => true,
 					'limit_response_size' => 5 * 1024 * 1024 + 1,
-					'headers'             => array( 'Accept' => 'image/jpeg,image/png,image/webp' )
+					'headers'             => array( 'Accept' => 'image/jpeg,image/png,image/webp' ),
 				)
 			);
-			if (is_wp_error( $r ) || wp_remote_retrieve_response_code( $r ) !== 200)throw new Exception( 'File could not be downloaded; request a fresh file reference.' );
+			if ( is_wp_error( $r ) || wp_remote_retrieve_response_code( $r ) !== 200 ) {
+				throw new Exception( 'File could not be downloaded; request a fresh file reference.' );
+			}
 			$bytes = wp_remote_retrieve_body( $r );
-		} else $bytes = self::pinned_download( $url, $address );
-		if ( ! is_string( $bytes ) || strlen( $bytes ) < 1 || strlen( $bytes ) > 5 * 1024 * 1024)throw new Exception( 'Invalid image size; maximum 5 MiB.' );
+		} else {
+			$bytes = self::pinned_download( $url, $address );
+		}
+		if ( ! is_string( $bytes ) || strlen( $bytes ) < 1 || strlen( $bytes ) > 5 * 1024 * 1024 ) {
+			throw new Exception( 'Invalid image size; maximum 5 MiB.' );
+		}
 		$image = @getimagesizefromstring( $bytes );
 		$ext   = array(
 			'image/jpeg' => 'jpg',
 			'image/png'  => 'png',
-			'image/webp' => 'webp'
+			'image/webp' => 'webp',
 		);
 		$mime  = $image['mime'] ?? '';
-		if ( ! isset( $ext[ $mime ] ))throw new Exception( 'Actual image must be JPEG, PNG or WebP.' );
-		$filename              = sanitize_file_name( $a['filename'] ?? $file['file_name'] ?? 'chatgpt-image' );
-		$base                  = pathinfo( $filename, PATHINFO_FILENAME );
-		if ($base === '')$base = 'mcp-image';
-		$data                  = array(
+		if ( ! isset( $ext[ $mime ] ) ) {
+			throw new Exception( 'Actual image must be JPEG, PNG or WebP.' );
+		}
+		$filename = sanitize_file_name( $a['filename'] ?? $file['file_name'] ?? 'chatgpt-image' );
+		$base     = pathinfo( $filename, PATHINFO_FILENAME );
+		if ( $base === '' ) {
+			$base = 'mcp-image';
+		}
+		$data = array(
 			'filename' => $base . '.' . $ext[ $mime ],
 			'base64'   => base64_encode( $bytes ),
-			'alt'      => $alt
+			'alt'      => $alt,
 		);
-		foreach (array( 'title', 'caption', 'description' ) as $k)if (isset( $a[ $k ] ))$data[ $k ] = sanitize_textarea_field( $a[ $k ] );
+		foreach ( array( 'title', 'caption', 'description' ) as $k ) {
+			if ( isset( $a[ $k ] ) ) {
+				$data[ $k ] = sanitize_textarea_field( $a[ $k ] );
+			}
+		}
 		try {
 			$result = WP_MCP_Store_Tools::dispatch( 'wp_upload_image', $data );} catch ( Throwable $e ) {
 			throw new Exception( 'Native media import failed; verify image type, dimensions and upload permission.' );}
-			if (empty( $result['id'] ) || ! wp_attachment_is_image( $result['id'] ))throw new Exception( 'Native image readback failed.' );
+			if ( empty( $result['id'] ) || ! wp_attachment_is_image( $result['id'] ) ) {
+				throw new Exception( 'Native image readback failed.' );
+			}
 			return array(
 				'attachment' => $result,
 				'transfer'   => 'actual_image_bytes',
 				'sha256'     => hash( 'sha256', $bytes ),
-				'source'     => $chatgpt ? 'chatgpt_file_reference' : 'approved_image_host'
+				'source'     => $chatgpt ? 'chatgpt_file_reference' : 'approved_image_host',
 			);
 	}
 }

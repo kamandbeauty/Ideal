@@ -1,5 +1,7 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 /** Only explicitly classified, fixed user-facing messages may cross an error boundary. */
 final class WP_MCP_Public_Error extends Exception {
 	public static function message( Throwable $e ) {

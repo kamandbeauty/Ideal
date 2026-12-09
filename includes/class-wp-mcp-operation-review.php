@@ -1,5 +1,7 @@
 <?php
-if ( ! defined( 'ABSPATH' )) exit;
+if ( ! defined( 'ABSPATH' ) ) {
+	exit;
+}
 /** Single-site review queue. Browser confirmation is separate from MCP calls. */
 final class WP_MCP_Operation_Review {
 	public static function boot() {
@@ -7,13 +9,19 @@ final class WP_MCP_Operation_Review {
 		add_action( 'admin_post_wp_mcp_operation_review', array( __CLASS__, 'review' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ))throw new Exception( 'Administrator permission required.' );}
+	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+	}}
 	private static function key( $id ) {return 'wp_mcp_operation_' . $id;}
 	private static function load( $id ) {
 		self::cap();
-		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ))throw new Exception( 'Invalid proposal ID.' );
+		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
+			throw new Exception( 'Invalid proposal ID.' );
+		}
 		$r = WP_MCP_Lock::fresh_option( self::key( $id ) );
-		if ( ! is_array( $r ) || $r['uid'] !== get_current_user_id())throw new Exception( 'Proposal unavailable.' );
+		if ( ! is_array( $r ) || $r['uid'] !== get_current_user_id() ) {
+			throw new Exception( 'Proposal unavailable.' );
+		}
 		return $r;
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
@@ -35,7 +43,9 @@ final class WP_MCP_Operation_Review {
 	public static function stage( $kind, $args ) {
 		self::cap();
 		$encoded = wp_json_encode( $args );
-		if ( ! is_string( $encoded ) || strlen( $encoded ) > 65536)throw new Exception( 'Proposal exceeds 64 KiB.' );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 65536 ) {
+			throw new Exception( 'Proposal exceeds 64 KiB.' );
+		}
 		self::execute( $kind, $args, false );
 		$id = bin2hex( random_bytes( 16 ) );$r = array(
 			'id'      => $id,
@@ -44,9 +54,11 @@ final class WP_MCP_Operation_Review {
 			'args'    => $args,
 			'created' => time(),
 			'expires' => time() + 1800,
-			'state'   => 'pending'
+			'state'   => 'pending',
 		);
-		if ( ! add_option( self::key( $id ), $r, '', false ))throw new Exception( 'Cannot save proposal.' );
+		if ( ! add_option( self::key( $id ), $r, '', false ) ) {
+			throw new Exception( 'Cannot save proposal.' );
+		}
 		return self::summary( $r );
 	}
 	private static function summary( $r ) {
@@ -55,10 +67,14 @@ final class WP_MCP_Operation_Review {
 			'kind'        => $r['kind'],
 			'state'       => $r['state'] === 'pending' && $r['expires'] < time() ? 'expired' : $r['state'],
 			'review_url'  => admin_url( 'options-general.php?page=wp-mcp-operation-review&proposal_id=' . $r['id'] ),
-			'result'      => $r['result'] ?? null
+			'result'      => $r['result'] ?? null,
 		);
-		if ($r['kind'] === 'content_group_restore')$summary['group_journal']         = WP_MCP_Content_Recovery::group_journal( $r['id'] );
-		if ($r['kind'] === 'internal_linking_store')$summary['stored_links_journal'] = WP_MCP_Stored_Links::journal( $r['id'] );
+		if ( $r['kind'] === 'content_group_restore' ) {
+			$summary['group_journal'] = WP_MCP_Content_Recovery::group_journal( $r['id'] );
+		}
+		if ( $r['kind'] === 'internal_linking_store' ) {
+			$summary['stored_links_journal'] = WP_MCP_Stored_Links::journal( $r['id'] );
+		}
 		return $summary;
 	}
 	public static function definitions() {
@@ -71,14 +87,14 @@ final class WP_MCP_Operation_Review {
 					'properties'           => array(
 						'proposal_id' => array(
 							'type'    => 'string',
-							'pattern' => '^[a-f0-9]{32}$'
-						)
+							'pattern' => '^[a-f0-9]{32}$',
+						),
 					),
 					'required'             => array( 'proposal_id' ),
-					'additionalProperties' => false
+					'additionalProperties' => false,
 				),
-				true
-			)
+				true,
+			),
 		);
 	}
 	public static function find( $n ) {return $n === 'wp_get_operation_review' ? self::definitions()[0] : null;}
@@ -86,14 +102,18 @@ final class WP_MCP_Operation_Review {
 	private static function decide( $id, $decision ) {
 		self::load( $id );
 		$lock = self::key( $id ) . '_lock';
-		if ( ! WP_MCP_Lock::acquire( $lock ))throw new Exception( 'Proposal busy or already attempted.' );
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Proposal busy or already attempted.' );
+		}
 		try {
 			$r      = self::load( $id );
 			$before = $r;
 			// An uncertain outcome is retained until its owner explicitly acknowledges
 			// reconciliation. Never retry effects or delete an executing record here.
 			if ( $decision === 'reconcile' ) {
-				if ($r['state'] !== 'needs_review')throw new Exception( 'Only uncertain completed attempts can be reconciled.' );
+				if ( $r['state'] !== 'needs_review' ) {
+					throw new Exception( 'Only uncertain completed attempts can be reconciled.' );
+				}
 				$r['state']         = 'reconciled';
 				$r['reconciled_at'] = time();
 				unset( $r['args'], $r['result'] );
@@ -101,12 +121,16 @@ final class WP_MCP_Operation_Review {
 				WP_MCP_Admin_Tools::log( 'review_reconcile', true );
 				return self::summary( $r );
 			}
-			if ($r['state'] !== 'pending' || $r['expires'] < time())throw new Exception( 'Proposal expired or handled.' );
+			if ( $r['state'] !== 'pending' || $r['expires'] < time() ) {
+				throw new Exception( 'Proposal expired or handled.' );
+			}
 			if ( $decision === 'deny' ) {
 				$r['state'] = 'denied';
 				WP_MCP_Lock::transition( self::key( $id ), $before, $r );
 				return self::summary( $r );}
-			if ($decision !== 'approve')throw new Exception( 'Invalid decision.' );
+			if ( $decision !== 'approve' ) {
+				throw new Exception( 'Invalid decision.' );
+			}
 			// Persist executing before effects; never automatically replay.
 			$r['state'] = 'executing';
 			WP_MCP_Lock::transition( self::key( $id ), $before, $r );
@@ -133,13 +157,17 @@ final class WP_MCP_Operation_Review {
 				wp_json_encode(
 					array(
 						'kind'      => $r['kind'],
-						'arguments' => $r['args'] ?? array()
+						'arguments' => $r['args'] ?? array(),
 					),
 					JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
 				)
 			) . '</pre>';
-		if ( ! empty( $s['group_journal'] ))echo '<h2>ژورنال بازگردانی گروهی</h2><p>برای هر صفحه، شناسه نسخه بازگردانی و نسخه قبل از عملیات ثبت شده است. در صورت وضعیت نامطمئن، نتیجه واقعی را بررسی کنید؛ بازگردانی خودکار انجام نمی‌شود.</p><pre dir="ltr">' . esc_html( wp_json_encode( $s['group_journal'], JSON_PRETTY_PRINT ) ) . '</pre>';
-		if ( ! empty( $s['stored_links_journal'] ))echo '<h2>گزارش ذخیره لینک‌ها</h2><pre dir="ltr">' . esc_html( wp_json_encode( $s['stored_links_journal'], JSON_PRETTY_PRINT ) ) . '</pre>';
+		if ( ! empty( $s['group_journal'] ) ) {
+			echo '<h2>ژورنال بازگردانی گروهی</h2><p>برای هر صفحه، شناسه نسخه بازگردانی و نسخه قبل از عملیات ثبت شده است. در صورت وضعیت نامطمئن، نتیجه واقعی را بررسی کنید؛ بازگردانی خودکار انجام نمی‌شود.</p><pre dir="ltr">' . esc_html( wp_json_encode( $s['group_journal'], JSON_PRETTY_PRINT ) ) . '</pre>';
+		}
+		if ( ! empty( $s['stored_links_journal'] ) ) {
+			echo '<h2>گزارش ذخیره لینک‌ها</h2><pre dir="ltr">' . esc_html( wp_json_encode( $s['stored_links_journal'], JSON_PRETTY_PRINT ) ) . '</pre>';
+		}
 		if ( $s['state'] === 'pending' ) {
 			echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="' . esc_attr( $r['id'] ) . '">';
 			wp_nonce_field( 'wp_mcp_operation_' . $r['id'] );
@@ -158,7 +186,9 @@ final class WP_MCP_Operation_Review {
 		try {
 			$id = isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '';
 			check_admin_referer( 'wp_mcp_operation_' . $id );
-			if (( $_POST['decision'] ?? '' ) !== 'deny')WP_MCP_Step_Up::require_code();
+			if ( ( $_POST['decision'] ?? '' ) !== 'deny' ) {
+				WP_MCP_Step_Up::require_code();
+			}
 			self::decide( $id, isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '' );
 			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-operation-review&proposal_id=' . $id ) );
 			exit;} catch ( Throwable $e ) {
@@ -177,18 +207,28 @@ final class WP_MCP_Operation_Review {
 		// later expired records. Bounded work per maintenance invocation.
 		$cursor = max( 0, (int) WP_MCP_Lock::fresh_option( 'wp_mcp_operation_cleanup_cursor', 0 ) );
 		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT option_id,option_name FROM {$wpdb->options} WHERE option_id > %d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500", $cursor, $wpdb->esc_like( 'wp_mcp_operation_' ) . '%' ), ARRAY_A );
-		if ( ! is_array( $rows ) || $wpdb->last_error !== '')return;
+		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
+			return;
+		}
 		foreach ( $rows as $row ) {
 			$cursor = (int) $row['option_id'];
 			$k      = $row['option_name'];
-			if ( ! preg_match( '/^wp_mcp_operation_[a-f0-9]{32}$/D', $k ))continue;
+			if ( ! preg_match( '/^wp_mcp_operation_[a-f0-9]{32}$/D', $k ) ) {
+				continue;
+			}
 			$r = WP_MCP_Lock::fresh_option( $k );
-			if ( ! is_array( $r ) || ! in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) || max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) >= time() - 7 * DAY_IN_SECONDS)continue;
+			if ( ! is_array( $r ) || ! in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) || max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) >= time() - 7 * DAY_IN_SECONDS ) {
+				continue;
+			}
 			$lock = $k . '_lock';
-			if ( ! WP_MCP_Lock::acquire( $lock ))continue;
+			if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+				continue;
+			}
 			try {
 				$r = WP_MCP_Lock::fresh_option( $k );
-				if (is_array( $r ) && in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) && max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) < time() - 7 * DAY_IN_SECONDS)delete_option( $k );
+				if ( is_array( $r ) && in_array( $r['state'] ?? '', array( 'applied', 'denied', 'pending', 'reconciled' ), true ) && max( (int) ( $r['expires'] ?? 0 ), (int) ( $r['reconciled_at'] ?? 0 ) ) < time() - 7 * DAY_IN_SECONDS ) {
+					delete_option( $k );
+				}
 			} finally {
 				WP_MCP_Lock::release( $lock );}
 		}
