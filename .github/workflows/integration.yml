@@ -155,7 +155,6 @@ jobs:
           recipient=$(age-keygen -y /tmp/mcp-test-identity)
           python3 ops/scheduled-backup.py --root /tmp/mcp-wp --output-dir /tmp/mcp-test-backups --recipient "$recipient" --interval-hours 24
           python3 ops/scheduled-backup.py --root /tmp/mcp-wp --output-dir /tmp/mcp-test-backups --recipient "$recipient" --interval-hours 24 | grep -Fx 'Backup not due'
-          MCP_BACKUP_TEST_DIR=/tmp/mcp-test-backups wp eval-file "$GITHUB_WORKSPACE/tests/backup-dashboard.php" --path=/tmp/mcp-wp
           archive=$(find /tmp/mcp-test-backups -maxdepth 1 -name '*.tar.age' -print -quit)
           test -n "$archive"
           bash ops/verify-backup.sh "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify
@@ -171,6 +170,13 @@ jobs:
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_posts WHERE post_title='Recovery fixture' AND post_type='post' AND post_status='publish'" | grep -Fx 1
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_mcp_oauth_grants" >/dev/null
           MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci -Nse "SELECT COUNT(*) FROM mcp_restore_ci.wp_mcp_audit_events" >/dev/null
+          MYSQL_PWD=testpass python3 tests/compare-restored-db.py --confirm-disposable --source wordpress --restored mcp_restore_ci
+          # A deliberate change in the isolated copy must be detected.
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci mcp_restore_ci -e "UPDATE wp_options SET option_value='Altered fixture' WHERE option_name='blogname'"
+          if MYSQL_PWD=testpass python3 tests/compare-restored-db.py --confirm-disposable --source wordpress --restored mcp_restore_ci; then exit 1; fi
+          MYSQL_PWD=restore-ci-only mysql -h127.0.0.1 -P3306 -umcp_restore_ci mcp_restore_ci -e "UPDATE wp_options SET option_value='MCPTest' WHERE option_name='blogname'"
+          MYSQL_PWD=testpass python3 tests/compare-restored-db.py --confirm-disposable --source wordpress --restored mcp_restore_ci
+          MCP_BACKUP_TEST_DIR=/tmp/mcp-test-backups wp eval-file "$GITHUB_WORKSPACE/tests/backup-dashboard.php" --path=/tmp/mcp-wp
           cmp /tmp/mcp-wp/wp-content/plugins/wordpress-mcp/wordpress-mcp.php "$restored/wordpress/wp-content/plugins/wordpress-mcp/wordpress-mcp.php"
           echo "OK: encrypted backup restored into separate private filesystem and isolated database; no archived PHP executed"
           rm -rf /tmp/mcp-test-backups /tmp/mcp-test-verify /tmp/mcp-test-identity

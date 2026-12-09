@@ -150,3 +150,6 @@ Manager-only metadata inventory, bounded scans, owner-only detail links, explici
 
 ## Scheduled encrypted backup metadata
 Added a local host scheduler with nonblocking flock, due-time checks, atomic status, encrypted archive hash and last-success preservation; direct backup script also takes a kernel lock. Browser-only manager inventory is bounded and does not decrypt or hash archives, exposes no absolute paths or credentials, and clearly distinguishes reported creation from recovery verification. CI exercises real encrypted creation, due skip, manager inventory and subscriber denial. Host cron, separate-account permissions, offsite copies, disk quotas, abnormal plaintext staging and shared storage remain operational responsibilities.
+
+## Full fixture database restoration verification
+Extended the isolated encrypted backup round trip to compare all base tables present in the disposable source and restored schema via schema definition, exact row count and native extended checksum. Deliberate restored-record alteration must fail the comparison, then correction must pass. Database root is only used for read-only comparison in the disposable runner; actual import uses the restricted new-db user. No production restore or verification of external storage, views/routines/events or later-installed providers.
