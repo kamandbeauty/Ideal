@@ -16,7 +16,7 @@ This is not a stable production release. The versioned sections below record his
 | Security and recovery | OAuth, native capabilities, exact-tool policy, browser approval, optional step-up, audit and guarded recovery | Independent security review and actual ChatGPT OAuth testing remain release gates |
 | Backup | Host-operated encrypted backup, scheduled inventory and disposable restoration verification | No remote production restore or proof of a user's offsite backup |
 
-No central multi-site dashboard is included. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) before deployment.
+No central multi-site dashboard is included. See [SECURITY-AUDIT.md](SECURITY-AUDIT.md) before deployment. The current test evidence and incomplete release gates are tracked in [RELEASE-READINESS.md](RELEASE-READINESS.md).
 
 ## Install
 
