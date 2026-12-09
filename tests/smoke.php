@@ -235,11 +235,18 @@ mcp_assert($text_id->get_data()['id'] === '00042', 'String request ID preserved 
 $catalog_caps = $init->get_data()['result']['capabilities'];
 mcp_assert(isset($catalog_caps['prompts'], $catalog_caps['resources']) && is_object($catalog_caps['prompts']) && is_object($catalog_caps['resources']), 'Initialization declares both static catalog capabilities');
 $plist = mcp_http(mcp_request('prompts/list'))->get_data()['result'];
-mcp_assert(count($plist['prompts']) === 3 && !isset($plist['nextCursor']) && !isset($plist['prompts'][0]['text']), 'Prompt discovery returns one page of descriptors');
+mcp_assert(count($plist['prompts']) === 15 && !isset($plist['nextCursor']) && !isset($plist['prompts'][0]['text']), 'Prompt discovery returns one page of descriptors');
 $prompt = mcp_http(mcp_request('prompts/get', array('name' => 'audit_public_page', 'arguments' => (object) array())))->get_data()['result'];
 mcp_assert($prompt['messages'][0]['role'] === 'user' && $prompt['messages'][0]['content']['type'] === 'text', 'Prompt can be selected as a user message');
 $prompt = mcp_http(mcp_request('prompts/get', array('name' => 'audit_public_page', 'arguments' => array('unexpected' => 'value'))))->get_data();
 mcp_assert($prompt['error']['code'] === -32602, 'Static prompts refuse unexpected arguments');
+$dynamic_prompt=mcp_http(mcp_request('prompts/get',array('name'=>'optimize_seo','arguments'=>array('content_id'=>'42'))))->get_data();
+mcp_assert(isset($dynamic_prompt['result']['messages'][0]['content']['text'])&&strpos($dynamic_prompt['result']['messages'][0]['content']['text'],'"content_id":"42"')!==false,'Parameterized prompt binds explicit task data');
+foreach(array(array(),array('content_id'=>'../42'),array('content_id'=>42),array('content_id'=>'42','extra'=>'x')) as $bad_prompt_args){
+    $bad_prompt=mcp_http(mcp_request('prompts/get',array('name'=>'optimize_seo','arguments'=>(object)$bad_prompt_args)))->get_data();
+    mcp_assert($bad_prompt['error']['code']===-32602,'Parameterized prompt rejects missing invalid and unexpected arguments');
+}
+
 $resources = mcp_http(mcp_request('resources/list'))->get_data()['result']['resources'];
 $resource = mcp_http(mcp_request('resources/read', array('uri' => $resources[0]['uri'])))->get_data()['result']['contents'][0];
 mcp_assert($resource['uri'] === $resources[0]['uri'] && $resource['mimeType'] === 'text/plain' && $resource['text'] !== '', 'Discovered guide can be read in exact resource format');
