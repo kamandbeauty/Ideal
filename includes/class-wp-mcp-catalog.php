@@ -294,7 +294,7 @@ final class WP_MCP_Catalog {
 		}}
 	private static function checked( $r ) {
 		if ( is_wp_error( $r ) ) {
-			throw new Exception( $r->get_error_message() );
+			throw new Exception( 'Catalog provider operation failed.' );
 		}return $r;}
 	private static function label( $s ) {
 		$v = trim( sanitize_text_field( $s ) );
@@ -311,7 +311,7 @@ final class WP_MCP_Catalog {
 	private static function term( $id, $tax ) {
 		$t = get_term( $id, $tax );
 		if ( ! $t || is_wp_error( $t ) ) {
-			throw new Exception( 'Invalid term ID for ' . $tax );
+			throw new Exception( 'Invalid global term.' );
 		}return $t;}
 	private static function term_data( $t ) {
 		return array(
@@ -503,7 +503,7 @@ final class WP_MCP_Catalog {
 						break;}
 				}
 				if ( $match ) {
-					throw new Exception( 'Existing variation overlaps requested combination: ' . $v['id'] );
+					throw new Exception( 'Existing variation overlaps requested combination.' );
 				}
 			}
 			if ( isset( $r['quantity'] ) && $p->get_manage_stock() ) {
