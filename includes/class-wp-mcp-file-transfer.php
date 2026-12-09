@@ -40,9 +40,16 @@ final class WP_MCP_File_Transfer {
 			'filename'    => $txt,
 			'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 		);
+		$upload_id = array( 'type' => 'string', 'pattern' => '^[a-f0-9]{32}$' );
+		$checksum = array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' );
 		$document_meta = $meta;
 		unset( $document_meta['alt'] );
 		return array(
+			array( 'wp_start_media_upload', 'Start a private resumable PDF/MP4 upload (max 32 MiB, host limit applies; expires after one hour). Requires owner opt-in.', self::schema( array( 'filename' => $txt, 'title' => $txt, 'bytes' => array( 'type' => 'integer', 'minimum' => 12, 'maximum' => 33554432 ), 'sha256' => $checksum ), array( 'filename', 'bytes', 'sha256' ) ), false ),
+			array( 'wp_append_media_chunk', 'Append one sequential base64 chunk up to 512 KiB with its SHA-256 and exact byte offset. Identical previously stored chunks can be safely recognized.', self::schema( array( 'upload_id' => $upload_id, 'offset' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 33554432 ), 'base64' => array( 'type' => 'string', 'maxLength' => 699052 ), 'chunk_sha256' => $checksum ), array( 'upload_id', 'offset', 'base64', 'chunk_sha256' ) ), false ),
+			array( 'wp_get_media_upload', 'Read private upload progress or completed result for the owning WordPress user.', self::schema( array( 'upload_id' => $upload_id ), array( 'upload_id' ) ), true ),
+			array( 'wp_finish_media_upload', 'Verify the entire staged document checksum and import through native WordPress media. Never retry an uncertain commit blindly.', self::schema( array( 'upload_id' => $upload_id ), array( 'upload_id' ) ), false ),
+			array( 'wp_cancel_media_upload', 'Discard an incomplete private upload; cannot cancel an uncertain or completed commit.', self::schema( array( 'upload_id' => $upload_id ), array( 'upload_id' ) ), false ),
 			array( 'wp_import_chatgpt_document', 'Import a user-authorized PDF or MP4 from a ChatGPT file reference. Requires owner opt-in, native upload permission and expected SHA-256. Maximum 16 MiB. Files are not malware-scanned.', self::schema( array_merge( array( 'file' => $file ), $document_meta ), array( 'file', 'expected_sha256' ) ), false ),
 			array( 'wp_verify_media_file', 'Verify supported original local media bytes in the native media library against an optional expected SHA-256. Does not read arbitrary paths or download external media.', self::schema( array(
 				'id' => array( 'type' => 'integer', 'minimum' => 1 ),
@@ -321,34 +328,8 @@ final class WP_MCP_File_Transfer {
 			if ( ! is_string( $digest ) || ! hash_equals( $expected, $digest ) ) {
 				throw new Exception( 'Downloaded file SHA-256 mismatch.' );
 			}
-			$info = new finfo( FILEINFO_MIME_TYPE );
-			$mime = $info->file( $tmp );
-			$head = file_get_contents( $tmp, false, null, 0, 12 );
-			$allowed = array( 'application/pdf' => 'pdf', 'video/mp4' => 'mp4' );
-			if ( ! is_string( $head ) || ! is_string( $mime ) || ! isset( $allowed[ $mime ] ) || ( 'application/pdf' === $mime && 0 !== strpos( $head, '%PDF-' ) ) || ( 'video/mp4' === $mime && 'ftyp' !== substr( $head, 4, 4 ) ) ) {
-				throw new Exception( 'Only actual PDF and MP4 files are accepted.' );
-			}
-			$provided_name = $a['filename'] ?? $file['file_name'] ?? 'mcp-document';
-			if ( ! is_string( $provided_name ) || strlen( $provided_name ) > 240 ) {
-				throw new Exception( 'Invalid file name.' );
-			}
-			$base = sanitize_file_name( pathinfo( sanitize_file_name( $provided_name ), PATHINFO_FILENAME ) );
-			$name = ( '' === $base ? 'mcp-document' : $base ) . '.' . $allowed[ $mime ];
-			$native = wp_check_filetype_and_ext( $tmp, $name, get_allowed_mime_types() );
-			if ( $mime !== ( $native['type'] ?? null ) || $allowed[ $mime ] !== ( $native['ext'] ?? null ) ) {
-				throw new Exception( 'File type denied by WordPress upload policy.' );
-			}
-			$fields = array( 'post_title' => sanitize_text_field( $a['title'] ?? $base ), 'post_excerpt' => sanitize_textarea_field( $a['caption'] ?? '' ), 'post_content' => sanitize_textarea_field( $a['description'] ?? '' ), 'post_status' => 'inherit', 'post_mime_type' => $mime );
-			$stored = wp_handle_sideload( array( 'name' => $name, 'tmp_name' => $tmp, 'size' => $size, 'error' => UPLOAD_ERR_OK, 'type' => $mime ), array( 'test_form' => false, 'mimes' => array( $allowed[ $mime ] => $mime ) ) );
-			if ( ! empty( $stored['error'] ) || empty( $stored['file'] ) || $mime !== ( $stored['type'] ?? null ) ) {
-				throw new Exception( 'Native document upload failed; inspect before retrying.' );
-			}
-			$id = wp_insert_attachment( wp_slash( $fields ), $stored['file'], 0, true );
-			if ( is_wp_error( $id ) || ! $id ) {
-				// Do not delete an ambiguous provider-owned path after a failed insert.
-				throw new Exception( 'Native attachment creation failed; inspect uploads before retrying.' );
-			}
-			return array( 'attachment' => WordPress_MCP_Bridge::media_data( get_post( $id ) ), 'source_sha256' => $digest, 'local_verification' => self::verify_media_file( $id, $digest ), 'malware_scanned' => false, 'preview_generated' => false, 'transfer' => 'chatgpt_document_bytes' );
+			$a['filename'] = $a['filename'] ?? $file['file_name'] ?? 'mcp-document';
+			return self::store_document( $tmp, $size, $digest, $a, 'chatgpt_document_bytes' );
 		} finally {
 			if ( is_file( $tmp ) ) {
 				wp_delete_file( $tmp );
@@ -356,7 +337,141 @@ final class WP_MCP_File_Transfer {
 		}
 	}
 
+	/** Validate and store a private document through native media APIs. */
+	private static function store_document( $tmp, $size, $digest, $a, $transfer ) {
+		require_once ABSPATH . 'wp-admin/includes/file.php';
+		$info = new finfo( FILEINFO_MIME_TYPE );
+		$mime = $info->file( $tmp );
+		$head = file_get_contents( $tmp, false, null, 0, 12 );
+		$allowed = array( 'application/pdf' => 'pdf', 'video/mp4' => 'mp4' );
+		if ( ! is_string( $head ) || ! is_string( $mime ) || ! isset( $allowed[ $mime ] ) || ( 'application/pdf' === $mime && 0 !== strpos( $head, '%PDF-' ) ) || ( 'video/mp4' === $mime && 'ftyp' !== substr( $head, 4, 4 ) ) ) {
+			throw new Exception( 'Only actual PDF and MP4 files are accepted.' );
+		}
+		$provided_name = $a['filename'] ?? 'mcp-document';
+		if ( ! is_string( $provided_name ) || strlen( $provided_name ) > 240 ) {
+			throw new Exception( 'Invalid file name.' );
+		}
+		$base = sanitize_file_name( pathinfo( sanitize_file_name( $provided_name ), PATHINFO_FILENAME ) );
+		$name = ( '' === $base ? 'mcp-document' : $base ) . '.' . $allowed[ $mime ];
+		$native = wp_check_filetype_and_ext( $tmp, $name, get_allowed_mime_types() );
+		if ( $mime !== ( $native['type'] ?? null ) || $allowed[ $mime ] !== ( $native['ext'] ?? null ) ) {
+			throw new Exception( 'File type denied by WordPress upload policy.' );
+		}
+		$fields = array( 'post_title' => sanitize_text_field( $a['title'] ?? $base ), 'post_excerpt' => sanitize_textarea_field( $a['caption'] ?? '' ), 'post_content' => sanitize_textarea_field( $a['description'] ?? '' ), 'post_status' => 'inherit', 'post_mime_type' => $mime );
+		$stored = wp_handle_sideload( array( 'name' => $name, 'tmp_name' => $tmp, 'size' => $size, 'error' => UPLOAD_ERR_OK, 'type' => $mime ), array( 'test_form' => false, 'mimes' => array( $allowed[ $mime ] => $mime ) ) );
+		if ( ! empty( $stored['error'] ) || empty( $stored['file'] ) || $mime !== ( $stored['type'] ?? null ) ) {
+			throw new Exception( 'Native document upload failed; inspect before retrying.' );
+		}
+		$id = wp_insert_attachment( wp_slash( $fields ), $stored['file'], 0, true );
+		if ( is_wp_error( $id ) || ! $id ) {
+			// Do not delete an ambiguous provider-owned path after a failed insert.
+			throw new Exception( 'Native attachment creation failed; inspect uploads before retrying.' );
+		}
+		return array( 'attachment' => WordPress_MCP_Bridge::media_data( get_post( $id ) ), 'source_sha256' => $digest, 'local_verification' => self::verify_media_file( $id, $digest ), 'malware_scanned' => false, 'preview_generated' => false, 'transfer' => $transfer );
+	}
+
+	/** Owner-opt-in bounded sequential resumable uploads. */
+	private static function chunk_operation( $name, $a ) {
+		if ( ! defined( 'WP_MCP_ALLOW_DOCUMENT_IMPORT' ) || true !== WP_MCP_ALLOW_DOCUMENT_IMPORT || ! current_user_can( 'upload_files' ) || ! class_exists( 'finfo' ) ) {
+			throw new Exception( 'Document import requires owner opt-in and upload permission.' );
+		}
+		$max = min( 32 * 1024 * 1024, (int) wp_max_upload_size() );
+		if ( 'wp_start_media_upload' === $name ) {
+			$size = $a['bytes'] ?? null;
+			$digest = $a['sha256'] ?? null;
+			$filename = $a['filename'] ?? null;
+			if ( ! is_int( $size ) || $size < 12 || $size > $max || ! is_string( $digest ) || ! preg_match( '/^[a-f0-9]{64}$/D', $digest ) || ! is_string( $filename ) || strlen( $filename ) > 240 || ! in_array( strtolower( pathinfo( $filename, PATHINFO_EXTENSION ) ), array( 'pdf', 'mp4' ), true ) ) {
+				throw new Exception( 'Invalid upload size, type or checksum.' );
+			}
+			$file = WP_MCP_Temp::create();
+			try {
+				$state = array( 'type' => 'chunked_document_v1', 'user_id' => get_current_user_id(), 'bytes' => $size, 'sha256' => $digest, 'filename' => sanitize_file_name( $filename ), 'title' => sanitize_text_field( $a['title'] ?? '' ), 'expires' => time() + HOUR_IN_SECONDS, 'status' => 'receiving' );
+				WP_MCP_Temp::save_state( $file, $state );
+				return array( 'upload_id' => WP_MCP_Temp::lease_id( $file ), 'received_bytes' => 0, 'total_bytes' => $size, 'chunk_max_bytes' => 524288, 'expires_utc' => gmdate( 'c', $state['expires'] ) );
+			} catch ( Throwable $e ) {
+				WP_MCP_Temp::release( $file );
+				throw $e;
+			} finally {
+				WP_MCP_Temp::pause( $file );
+			}
+		}
+		$file = WP_MCP_Temp::resume( $a['upload_id'] ?? '' );
+		try {
+			$state = WP_MCP_Temp::load_state( $file );
+			if ( 'chunked_document_v1' !== ( $state['type'] ?? null ) || get_current_user_id() !== ( $state['user_id'] ?? null ) || time() >= ( $state['expires'] ?? 0 ) ) {
+				throw new Exception( 'Upload lease unavailable.' );
+			}
+			if ( 'wp_cancel_media_upload' === $name ) {
+				if ( 'receiving' !== $state['status'] ) {
+					throw new Exception( 'Upload already finalized or requires review.' );
+				}
+				WP_MCP_Temp::release( $file );
+				return array( 'cancelled' => true );
+			}
+			if ( 'complete' === $state['status'] && 'wp_get_media_upload' === $name ) {
+				return array( 'status' => 'complete', 'result' => $state['result'] );
+			}
+			if ( 'receiving' !== $state['status'] ) {
+				throw new Exception( 'Upload requires review before retrying.' );
+			}
+			clearstatcache( true, $file );
+			$received = is_file( $file ) ? filesize( $file ) : false;
+			if ( ! is_int( $received ) || $received < 0 || $received > $state['bytes'] || $state['bytes'] > $max ) {
+				throw new Exception( 'Invalid upload state.' );
+			}
+			if ( 'wp_append_media_chunk' === $name ) {
+				$offset = $a['offset'] ?? null;
+				$encoded = $a['base64'] ?? null;
+				$chunk = is_string( $encoded ) && strlen( $encoded ) <= 699052 ? base64_decode( $encoded, true ) : false;
+				if ( ! is_int( $offset ) || $offset < 0 || ! is_string( $chunk ) || strlen( $chunk ) < 1 || strlen( $chunk ) > 524288 || $offset + strlen( $chunk ) > $state['bytes'] || ! is_string( $a['chunk_sha256'] ?? null ) || ! hash_equals( hash( 'sha256', $chunk ), $a['chunk_sha256'] ) ) {
+					throw new Exception( 'Invalid upload chunk.' );
+				}
+				if ( $offset < $received && $offset + strlen( $chunk ) <= $received ) {
+					$existing = file_get_contents( $file, false, null, $offset, strlen( $chunk ) );
+					if ( ! is_string( $existing ) || ! hash_equals( $chunk, $existing ) ) {
+						throw new Exception( 'Upload chunk conflicts with stored bytes.' );
+					}
+				} elseif ( $offset === $received ) {
+					$fh = fopen( $file, 'r+b' );
+					if ( ! $fh ) {
+						throw new Exception( 'Upload payload unavailable.' );
+					}
+					try {
+						if ( 0 !== fseek( $fh, $received ) || fwrite( $fh, $chunk ) !== strlen( $chunk ) || ! fflush( $fh ) || ( function_exists( 'fsync' ) && ! fsync( $fh ) ) ) {
+							throw new Exception( 'Upload write incomplete; read status before retrying.' );
+						}
+					} finally {
+						fclose( $fh );
+					}
+					$received += strlen( $chunk );
+				} else {
+					throw new Exception( 'Upload offset mismatch; read status before retrying.' );
+				}
+			} elseif ( 'wp_finish_media_upload' === $name ) {
+				$digest = $received === $state['bytes'] ? hash_file( 'sha256', $file ) : false;
+				if ( ! is_string( $digest ) || ! hash_equals( $state['sha256'], $digest ) ) {
+					throw new Exception( 'Upload incomplete or SHA-256 mismatch.' );
+				}
+				$state['status'] = 'committing';
+				WP_MCP_Temp::save_state( $file, $state );
+				$result = self::store_document( $file, $received, $digest, $state, 'chunked_document_bytes' );
+				$state['status'] = 'complete';
+				$state['result'] = $result;
+				WP_MCP_Temp::save_state( $file, $state );
+				return $result;
+			} elseif ( 'wp_get_media_upload' !== $name ) {
+				throw new Exception( 'Unknown transfer tool.' );
+			}
+			return array( 'status' => 'receiving', 'received_bytes' => $received, 'total_bytes' => $state['bytes'], 'progress_percent' => round( 100 * $received / $state['bytes'], 2 ), 'expires_utc' => gmdate( 'c', $state['expires'] ) );
+		} finally {
+			WP_MCP_Temp::pause( $file );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
+		if ( in_array( $n, array( 'wp_start_media_upload', 'wp_append_media_chunk', 'wp_get_media_upload', 'wp_finish_media_upload', 'wp_cancel_media_upload' ), true ) ) {
+			return self::chunk_operation( $n, $a );
+		}
 		if ( 'wp_import_chatgpt_document' === $n ) {
 			return self::import_document( $a );
 		}
