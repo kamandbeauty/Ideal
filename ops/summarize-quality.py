@@ -27,7 +27,7 @@ def summarize(root,tool):
         for file,data in report["files"].items():
             for item in data["messages"]:
                 counts[item.get("identifier") or "unclassified"]+=1
-                if len(findings)<30:
+                if len(findings)<150:
                     findings.append({"file":Path(file).name,"line":item.get("line"),"message":item.get("message","")[:500]})
         result.update(phpstan_file_errors=totals["file_errors"],phpstan_general_errors=totals["errors"],
                       phpstan_top_identifiers=counts.most_common(20),first_findings=findings)

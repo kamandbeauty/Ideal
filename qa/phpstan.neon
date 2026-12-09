@@ -9,4 +9,5 @@ parameters:
     scanFiles:
         - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
         - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
+        - vendor/arts/elementor-stubs/elementor-stubs.php
     tmpDir: /tmp/mcp-phpstan-cache
