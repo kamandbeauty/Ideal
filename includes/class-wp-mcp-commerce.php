@@ -1255,7 +1255,7 @@ $g['paid_orders']++;
 			$req->set_body_params( $body );
 			$res = rest_do_request( $req );
 			if ( $res->is_error() ) {
-				throw new Exception( $res->as_error()->get_error_message() );
+				throw new Exception( 'Native commerce request failed; inspect before retrying.' );
 			}
 			$data = $res->get_data();
 			$iid  = (int) ( $data['instance_id'] ?? $data['id'] ?? 0 );
@@ -1318,7 +1318,7 @@ $g['paid_orders']++;
 			$req->set_body_params( array( 'enabled' => $a['enabled'] ) );
 			$res = rest_do_request( $req );
 			if ( $res->is_error() ) {
-				throw new Exception( $res->as_error()->get_error_message() );
+				throw new Exception( 'Native commerce request failed; inspect before retrying.' );
 			}
 			WC_Cache_Helper::get_transient_version( 'shipping', true );
 			$result = self::method_data( self::method( self::zone( $a['zone_id'] ), $m->instance_id ) );
@@ -1384,7 +1384,7 @@ $g['paid_orders']++;
 						)
 					);
 				if ( is_wp_error( $refund ) ) {
-					throw new Exception( $refund->get_error_message() );
+					throw new Exception( 'Refund operation failed; reconcile before retrying.' );
 				}
 				if ( ! $refund || ! $refund->get_id() ) {
 					throw new Exception( 'Refund record missing.' );
