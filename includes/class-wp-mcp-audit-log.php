@@ -73,6 +73,57 @@ final class WP_MCP_Audit_Log {
 			error_log( 'WordPress MCP: audit event persistence failed.' );
 			return false;}
 	}
+	/**
+	 * Record a client-attributed outcome in the existing authenticated log.
+	 * The client reference is a non-secret stable digest, not a credential.
+	 *
+	 * @param string $client_id Authenticated public client identifier.
+	 * @param bool $success Tool outcome.
+	 * @return bool Persistence result.
+	 */
+	public static function append_client( $client_id, $success ) {
+		if ( ! is_string( $client_id ) || '' === $client_id || strlen( $client_id ) > 256 ) {
+			return false;
+		}
+		return self::append( 'oauth_client_' . hash( 'sha256', $client_id ), $success );
+	}
+
+	/**
+	 * Read a bounded history for a public client identifier.
+	 *
+	 * @param string $client_id Public identifier.
+	 * @param int $before Exclusive event cursor.
+	 * @param int $limit Maximum returned events.
+	 * @return array Verified activity metadata.
+	 */
+	public static function client_activity( $client_id, $before = 0, $limit = 20 ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+		}
+		if ( ! is_string( $client_id ) || '' === $client_id || strlen( $client_id ) > 256 ) {
+			throw new Exception( 'Invalid client identifier.' );
+		}
+		$before = max( 0, (int) $before );
+		$limit = max( 1, min( 50, (int) $limit ) );
+		$tag = 'oauth_client_' . hash( 'sha256', $client_id );
+		global $wpdb;
+		$table = self::table();
+		$rows = $before
+			? $wpdb->get_results( $wpdb->prepare( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i WHERE tool=%s AND id<%d ORDER BY id DESC LIMIT %d', $table, $tag, $before, $limit + 1 ), ARRAY_A )
+			: $wpdb->get_results( $wpdb->prepare( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i WHERE tool=%s ORDER BY id DESC LIMIT %d', $table, $tag, $limit + 1 ), ARRAY_A );
+		if ( ! is_array( $rows ) || '' !== $wpdb->last_error ) {
+			throw new Exception( 'Audit log unavailable.' );
+		}
+		$more = count( $rows ) > $limit;
+		$rows = array_slice( $rows, 0, $limit );
+		$events = array();
+		foreach ( $rows as $row ) {
+			$verified = is_string( $row['signature'] ) && hash_equals( self::signature( $row ), $row['signature'] );
+			$events[] = array( 'id' => (int) $row['id'], 'time_utc' => $verified ? gmdate( 'c', (int) $row['occurred_at'] ) : null, 'user_id' => $verified ? (int) $row['user_id'] : null, 'success' => $verified ? (bool) $row['success'] : null, 'integrity_verified' => $verified );
+		}
+		return array( 'client_id' => $client_id, 'events' => $events, 'next_before' => $more ? (int) end( $rows )['id'] : null, 'scope' => 'Recorded authenticated tool outcomes only; local retention and audit availability apply.' );
+	}
+
 	public static function recent() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );
