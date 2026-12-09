@@ -29,6 +29,9 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_list_native_comments', 'List comments by approved moderation state, without email, IP address or private metadata. Administrator only.', self::schema( array( 'status' => array( 'type' => 'string', 'enum' => array( 'approve', 'hold', 'spam', 'trash' ) ), 'post_id' => $tid, 'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ), 'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ) ), array( 'status' ) ), true ),
+			array( 'wp_get_native_comment', 'Read an authorized comment and moderation state checksum, excluding contact and network identifiers.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_request_comment_moderation', 'Stage one native comment approval, hold, spam, trash or restore-to-hold operation for browser approval. No permanent deletion.', self::schema( array( 'id' => $tid, 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ), 'action' => array( 'type' => 'string', 'enum' => array( 'approve', 'hold', 'spam', 'trash', 'restore' ) ) ), array( 'id', 'expected_sha256', 'action' ) ), false ),
 			array( 'wp_list_editable_custom_fields', 'Discover explicitly allowed registered scalar post metadata and supported ACF fields for one editable draft. Never returns protected keys or unrelated plugin data.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_get_editable_custom_field', 'Read an allowlisted scalar field and its current checksum. Provider must be native or acf.', self::schema( array( 'id' => $tid, 'provider' => array( 'type' => 'string', 'enum' => array( 'native', 'acf' ) ), 'field' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z][a-zA-Z0-9_-]{0,99}$' ) ), array( 'id', 'provider', 'field' ) ), true ),
 			array( 'wp_update_editable_custom_field', 'Update an existing allowed scalar field on a draft, with current checksum. No arbitrary metadata, serialized objects, repeater or relationship writes.', self::schema( array( 'id' => $tid, 'provider' => array( 'type' => 'string', 'enum' => array( 'native', 'acf' ) ), 'field' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z][a-zA-Z0-9_-]{0,99}$' ), 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ), 'value_json' => array( 'type' => 'string', 'maxLength' => 10000 ) ), array( 'id', 'provider', 'field', 'expected_sha256', 'value_json' ) ), false ),
@@ -1258,8 +1261,108 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Read a bounded comment record without disclosing email or IP address. */
+	private static function comment_record( $comment ) {
+		if ( ! $comment instanceof WP_Comment || ! current_user_can( 'moderate_comments' ) || ! current_user_can( 'edit_comment', $comment->comment_ID ) ) {
+			throw new Exception( 'Comment unavailable.' );
+		}
+		$p = get_post( (int) $comment->comment_post_ID );
+		if ( ! $p instanceof WP_Post || ! WordPress_MCP_Bridge::can_read_content( $p ) ) {
+			throw new Exception( 'Comment content unavailable.' );
+		}
+		$raw = (string) $comment->comment_content;
+		if ( strlen( $raw ) > 50000 ) {
+			throw new Exception( 'Comment exceeds read limit.' );
+		}
+		$record = array( 'id' => (int) $comment->comment_ID, 'post_id' => (int) $comment->comment_post_ID, 'parent_id' => (int) $comment->comment_parent, 'author_name' => sanitize_text_field( $comment->comment_author ), 'content' => wp_strip_all_tags( $raw ), 'status' => (string) $comment->comment_approved, 'type' => (string) $comment->comment_type, 'date_utc' => $comment->comment_date_gmt );
+		$record['sha256'] = hash( 'sha256', (string) wp_json_encode( array( $record, $raw ) ) );
+		return $record;
+	}
+
+	private static function comment_inventory( $a ) {
+		if ( ! current_user_can( 'moderate_comments' ) || ! in_array( $a['status'] ?? null, array( 'approve', 'hold', 'spam', 'trash' ), true ) ) {
+			throw new Exception( 'Comment moderation unavailable.' );
+		}
+		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+		$args = array( 'status' => $a['status'], 'number' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'comment_ID', 'order' => 'ASC', 'no_found_rows' => true, 'update_comment_meta_cache' => false );
+		if ( isset( $a['post_id'] ) ) {
+			$args['post_id'] = $a['post_id'];
+		}
+		$comments = get_comments( $args );
+		$out = array();
+		foreach ( array_slice( $comments, 0, $limit ) as $comment ) {
+			try {
+				$out[] = self::comment_record( $comment );
+			} catch ( Throwable $e ) {
+				continue;
+			}
+		}
+		return array( 'items' => $out, 'page' => $page, 'has_more' => count( $comments ) > $limit, 'scope' => 'Authorized comments; contact and IP fields excluded.' );
+	}
+
+	/** Browser-reviewed moderation, with status checks before and after native effects. */
+	public static function review_comment_moderation( $a, $write ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		$action = $a['action'] ?? null;
+		$hash = $a['expected_sha256'] ?? null;
+		$targets = array( 'approve' => '1', 'hold' => '0', 'spam' => 'spam', 'trash' => 'trash', 'restore' => '0' );
+		if ( ! is_int( $id ) || $id < 1 || ! is_string( $action ) || ! isset( $targets[ $action ] ) || ! is_string( $hash ) || ! preg_match( '/^[a-f0-9]{64}$/D', $hash ) ) {
+			throw new Exception( 'Invalid moderation request.' );
+		}
+		$lock = 'wp_mcp_comment_lock_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Comment edit busy.' );
+		}
+		try {
+			clean_comment_cache( $id );
+			$before = self::comment_record( get_comment( $id ) );
+			if ( ! hash_equals( $before['sha256'], $hash ) || ! in_array( $before['status'], array( '0', '1', 'spam', 'trash' ), true ) ) {
+				throw new Exception( 'Comment changed; read again.' );
+			}
+			if ( 'restore' === $action && ! in_array( $before['status'], array( 'spam', 'trash' ), true ) ) {
+				throw new Exception( 'Only spam or trashed comments can be restored.' );
+			}
+			if ( 'trash' === $action && ( ! defined( 'EMPTY_TRASH_DAYS' ) || EMPTY_TRASH_DAYS < 1 ) ) {
+				throw new Exception( 'Recoverable comment trash is unavailable.' );
+			}
+			if ( 'restore' !== $action && in_array( $before['status'], array( 'trash', 'spam' ), true ) && $before['status'] !== $targets[ $action ] ) {
+				throw new Exception( 'Restore the comment to moderation first.' );
+			}
+			if ( ! $write ) {
+				return null;
+			}
+			if ( $before['status'] !== $targets[ $action ] ) {
+				// Explicit hold never republishes a previously spammed or trashed comment.
+				$status = 'restore' === $action ? 'hold' : $action;
+				$result = wp_set_comment_status( $id, $status, true );
+				if ( is_wp_error( $result ) || ! $result ) {
+					throw new Exception( 'Native moderation failed; inspect before retrying.' );
+				}
+			}
+			clean_comment_cache( $id );
+			$after = self::comment_record( get_comment( $id ) );
+			if ( $after['status'] !== $targets[ $action ] || $after['post_id'] !== $before['post_id'] || $after['content'] !== $before['content'] ) {
+				throw new Exception( 'Comment moderation readback differed; inspect before retrying.' );
+			}
+			return array( 'id' => $id, 'previous_status' => $before['status'], 'comment' => $after, 'verified' => true, 'permanent_deletion' => false );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_list_native_comments' === $n ) {
+			return self::comment_inventory( $a );
+		}
+		if ( 'wp_get_native_comment' === $n ) {
+			return self::comment_record( get_comment( $a['id'] ) );
+		}
+		if ( 'wp_request_comment_moderation' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'comment_moderation', $a );
+		}
 		if ( in_array( $n, array( 'wp_list_editable_custom_fields', 'wp_get_editable_custom_field', 'wp_update_editable_custom_field' ), true ) ) {
 			return self::editable_fields( $n, $a );
 		}
