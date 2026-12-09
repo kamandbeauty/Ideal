@@ -26,6 +26,70 @@ if($discovery['available']){
 $denied=false;
 try{WP_MCP_Integrations::dispatch('wp_integration_run_read_ability',array('name'=>'mcp-test/not-allowlisted'));}catch(Exception $e){$denied=true;}
 mcp_assert($denied,'discovery does not grant ability execution');
+// Native administration fixtures; only disposable core data, no external services.
+define('WP_MCP_ALLOWED_CONTENT_TYPES',array('mcp_ci_content'));
+define('WP_MCP_WRITABLE_CONTENT_TYPES',array('mcp_ci_content'));
+define('WP_MCP_ALLOWED_TAXONOMIES',array('mcp_ci_topic'));
+define('WP_MCP_WRITABLE_TAXONOMIES',array('mcp_ci_topic'));
+define('WP_MCP_ALLOWED_POST_FIELDS',array('mcp_ci_score'));
+define('WP_MCP_ASSIGNABLE_ROLES',array('subscriber','contributor'));
+register_post_type('mcp_ci_content',array('public'=>true,'show_ui'=>true,'supports'=>array('title','editor','excerpt','revisions')));
+register_taxonomy('mcp_ci_topic',array('mcp_ci_content'),array('public'=>true,'show_ui'=>true,'hierarchical'=>true));
+register_post_meta('mcp_ci_content','mcp_ci_score',array('type'=>'integer','single'=>true,'show_in_rest'=>true,'auth_callback'=>function(){return current_user_can('manage_options');}));
+$native_ids=array();$native_terms=array();$native_proposals=array();$native_uid=0;$native_comment=0;
+try{
+    $inventory=WP_MCP_Integrations::dispatch('wp_list_native_content_types',array());
+    mcp_assert(in_array('mcp_ci_content',array_column($inventory['types'],'type'),true),'Native content discovery includes fixture CPT');
+    $created=WP_MCP_Integrations::dispatch('wp_create_custom_content',array('type'=>'mcp_ci_content','title'=>'MCP CPT fixture','content'=>'Plain draft'));
+    $cid=$created['record']['id'];$native_ids[]=$cid;
+    mcp_assert($created['verified']&&get_post($cid)->post_status==='draft','Native custom draft creation verified');
+    $edited=WP_MCP_Integrations::dispatch('wp_update_custom_content',array('id'=>$cid,'expected_sha256'=>$created['record']['sha256'],'title'=>'Edited fixture'));
+    mcp_assert($edited['verified']&&get_post($cid)->post_title==='Edited fixture'&&$edited['revision_id']>0,'Custom edit preserves pre-edit revision');
+    $denied=false;try{WP_MCP_Integrations::dispatch('wp_update_custom_content',array('id'=>$cid,'expected_sha256'=>$created['record']['sha256'],'title'=>'Stale'));}catch(Exception $e){$denied=true;}
+    mcp_assert($denied,'Stale custom content hash rejected');
+    add_post_meta($cid,'mcp_ci_score',7,true);
+    $field=WP_MCP_Integrations::dispatch('wp_get_editable_custom_field',array('id'=>$cid,'provider'=>'native','field'=>'mcp_ci_score'));
+    $changed=WP_MCP_Integrations::dispatch('wp_update_editable_custom_field',array('id'=>$cid,'provider'=>'native','field'=>'mcp_ci_score','expected_sha256'=>$field['sha256'],'value_json'=>'9'));
+    mcp_assert($changed['verified']&&(int)get_post_meta($cid,'mcp_ci_score',true)===9,'Native registered integer metadata update verified');
+    $denied=false;try{WP_MCP_Integrations::dispatch('wp_get_editable_custom_field',array('id'=>$cid,'provider'=>'native','field'=>'_edit_lock'));}catch(Exception $e){$denied=true;}
+    mcp_assert($denied,'Protected metadata not exposed');
+    foreach(array('Source fixture','Target fixture','Other fixture') as $label){
+        $term=WP_MCP_Integrations::dispatch('wp_create_native_term',array('taxonomy'=>'mcp_ci_topic','name'=>$label));
+        mcp_assert($term['verified'],'Native term created');
+        $native_terms[]=$term['term']['id'];
+    }
+    $assigned=WP_MCP_Integrations::dispatch('wp_set_native_term_assignments',array('taxonomy'=>'mcp_ci_topic','post_id'=>$cid,'expected_term_ids'=>array(),'term_ids'=>array($native_terms[0],$native_terms[2])));
+    mcp_assert($assigned['verified'],'Native term assignments verified');
+    $plan=WP_MCP_Integrations::dispatch('wp_preview_native_term_merge',array('taxonomy'=>'mcp_ci_topic','source_id'=>$native_terms[0],'target_id'=>$native_terms[1]));
+    mcp_assert(count($plan['items'])===1&&in_array($native_terms[2],$plan['items'][0]['term_ids'],true),'Merge preview preserves unrelated term');
+    $proposal=WP_MCP_Integrations::dispatch('wp_request_native_term_merge',array('taxonomy'=>'mcp_ci_topic','source_id'=>$native_terms[0],'target_id'=>$native_terms[1],'expected_sha256'=>$plan['sha256']));
+    $native_proposals[]=$proposal['proposal_id'];
+    mcp_assert($proposal['state']==='pending'&&in_array($native_terms[0],wp_get_object_terms($cid,'mcp_ci_topic',array('fields'=>'ids')),true),'Merge proposal does not write before approval');
+    $native_comment=wp_insert_comment(array('comment_post_ID'=>$cid,'comment_content'=>'Fixture comment','comment_author'=>'Fixture','comment_author_email'=>'fixture@example.test','comment_author_IP'=>'192.0.2.1','comment_approved'=>0));
+    $comment=WP_MCP_Integrations::dispatch('wp_get_native_comment',array('id'=>(int)$native_comment));
+    mcp_assert(!isset($comment['comment_author_email'],$comment['comment_author_IP'])&&$comment['status']==='0','Comment read excludes email and IP');
+    $moderation=WP_MCP_Integrations::dispatch('wp_request_comment_moderation',array('id'=>(int)$native_comment,'expected_sha256'=>$comment['sha256'],'action'=>'approve'));
+    $native_proposals[]=$moderation['proposal_id'];
+    mcp_assert($moderation['state']==='pending'&&get_comment($native_comment)->comment_approved==='0','Moderation requires separate approval');
+    $native_uid=wp_insert_user(array('user_login'=>'mcp-ci-'.bin2hex(random_bytes(5)),'user_pass'=>wp_generate_password(32,true,true),'role'=>'subscriber'));
+    if(is_wp_error($native_uid))throw new RuntimeException('Fixture user creation failed');
+    $user=WP_MCP_Integrations::dispatch('wp_get_native_user',array('id'=>(int)$native_uid));
+    $role=WP_MCP_Integrations::dispatch('wp_request_user_role_change',array('id'=>(int)$native_uid,'role'=>'contributor','expected_sha256'=>$user['sha256']));
+    $native_proposals[]=$role['proposal_id'];
+    mcp_assert($role['state']==='pending'&&get_userdata($native_uid)->roles===array('subscriber'),'Role proposal has no immediate effect');
+    wp_set_current_user($native_uid);
+    $denied=false;try{WP_MCP_Integrations::dispatch('wp_list_native_roles',array());}catch(Exception $e){$denied=true;}
+    mcp_assert($denied,'Low privilege user denied administration tools');
+}finally{
+    wp_set_current_user($admin->ID);
+    if($native_comment)wp_delete_comment($native_comment,true);
+    foreach($native_ids as $id)wp_delete_post($id,true);
+    foreach($native_terms as $id)wp_delete_term($id,'mcp_ci_topic');
+    if(is_int($native_uid)&&$native_uid>0){require_once ABSPATH.'wp-admin/includes/user.php';wp_delete_user($native_uid);}
+    $decision=new ReflectionMethod('WP_MCP_Operation_Review','decide');$decision->setAccessible(true);
+    foreach($native_proposals as $id)$decision->invoke(null,$id,'deny');
+    unregister_taxonomy('mcp_ci_topic');unregister_post_type('mcp_ci_content');
+}
 $g=WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'MCP smoke page','items'=>array(array('kind'=>'heading','text'=>'Smoke heading'),array('kind'=>'paragraph','text'=>'Smoke body'))));
 mcp_assert($g['status']==='draft'&&has_blocks(get_post($g['id'])),'native Gutenberg draft');
 $old=get_post($g['id'])->post_content;$digest=hash('sha256',$old);
