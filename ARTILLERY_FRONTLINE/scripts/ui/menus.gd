@@ -7,6 +7,7 @@ extends CanvasLayer
 
 signal play_requested
 signal survival_requested
+signal checkpoint_requested
 signal resume_requested
 signal restart_requested
 signal menu_requested
@@ -431,6 +432,11 @@ func _build_main() -> void:
 	_zone(buttons, Rect2(0.68, 0.23, 0.29, 0.62), "MainActions")
 	play_button = UITheme.button(Loc.t("play"), show_campaign, "accent", "ui_start")
 	play_button.name = "MainPlay"
+	var saved: Dictionary = Profile.pending_match()
+	if not saved.is_empty():
+		var resume_button: Button = UITheme.button(Loc.t("continue_saved"), func() -> void: checkpoint_requested.emit(), "accent")
+		resume_button.name = "ContinueCheckpoint"
+		buttons.add_child(resume_button)
 	buttons.add_child(play_button)
 	buttons.add_child(UITheme.button(Loc.t("survival"), func() -> void: survival_requested.emit()))
 	buttons.add_child(UITheme.button(Loc.t("armory"), show_equipment))

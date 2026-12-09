@@ -788,13 +788,16 @@ func _on_loadout_changed() -> void:
 
 
 func _on_match_started() -> void:
-	kills = 0
-	wave_index = -1
-	waves_cleared = 0
+	kills = level.stats.kills if level != null else 0
+	waves_cleared = level.stats.waves_cleared if level != null else 0
+	wave_index = waves_cleared - 1
 	hostiles_shown = -1
 	hint_stage = 0
 	_show_hint()
-	gate_meter.broken = false
+	gate_meter.broken = level.defense.gate_destroyed if level != null else false
+	if level != null:
+		wall_meter.set_fraction(level.defense.wall_fraction(), true)
+		gate_meter.set_fraction(level.defense.gate_fraction(), true)
 	_refresh_values()
 
 

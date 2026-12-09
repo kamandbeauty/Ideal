@@ -410,7 +410,7 @@ func apply_quality(_tier: String, settings: Dictionary) -> void:
 
 
 # -- Match flow ------------------------------------------------------------------
-func begin_match() -> void:
+func begin_match(checkpoint: Dictionary = {}) -> void:
 	if running:
 		return
 	running = true
@@ -428,11 +428,14 @@ func begin_match() -> void:
 	defender.aim.reset()
 	defender.set_zoom(false, true)
 	defender.set_input_enabled(true)
+	if not checkpoint.is_empty():
+		_restore_checkpoint(checkpoint)
 	Events.weapon_changed.emit(defender.weapon_index, defender.weapon)
 	Events.ammo_changed.emit(defender.weapon.state.ammo, defender.weapon.data.magazine_size)
 	Events.grenades_changed.emit(defender.grenade_count, defender.grenade_data.capacity)
-	director.begin()
+	director.begin(stats.waves_cleared)
 	Events.match_started.emit()
+	_save_checkpoint(stats.waves_cleared)
 
 
 func _process(delta: float) -> void:
@@ -474,6 +477,39 @@ func _on_wave_cleared(index: int, total: int) -> void:
 	if taken.rockets > 0 or taken.grenades > 0:
 		Sound.play("resupply", -5.0)
 		Events.resupplied.emit(taken.rockets, taken.grenades)
+	if running and not over and horde.alive_count() == 0:
+		_save_checkpoint(index + 1)
+
+
+func _save_checkpoint(next_wave: int) -> void:
+	var supplies: Dictionary = {}
+	for item: Weapon in defender.weapons:
+		supplies[String(item.data.id)] = {"ammo": item.state.ammo, "reserve": item.state.reserve}
+	Profile.save_checkpoint({"schema": 1, "stage": stage, "survival": survival,
+		"next_wave": next_wave, "wall": defense.wall_health, "gate": defense.gate_health,
+		"stats": stats.to_dict(), "ammo": supplies, "grenades": defender.grenade_count,
+		"gun": String(Profile.setting("gun")), "launcher": String(Profile.setting("launcher")), "grenade": String(Profile.setting("grenade"))})
+
+
+func _restore_checkpoint(saved: Dictionary) -> void:
+	var prior: Dictionary = saved.stats
+	for key: String in ["shots", "hits", "rockets", "grenades", "blast_kills", "special_kills", "bosses", "kills", "support_kills", "headshots"]:
+		stats.set(key, clampi(int(prior.get(key, 0)), 0, 100000000))
+	stats.time = clampf(float(prior.get("time", 0.0)), 0.0, 100000000.0)
+	stats.waves_cleared = int(saved.next_wave)
+	stats.wave = stats.waves_cleared
+	defense.wall_health = clampf(float(saved.wall), 1.0, defense.data.wall_max_health)
+	defense.gate_health = clampf(float(saved.get("gate", defense.data.gate_max_health)), 0.0, defense.data.gate_max_health)
+	if defense.gate_health <= 0.0:
+		defense.gate_destroyed = true
+		Events.gate_destroyed.emit()
+		horde.open_breach("gate")
+	for item: Weapon in defender.weapons:
+		var entry: Variant = saved.ammo.get(String(item.data.id), {})
+		if entry is Dictionary:
+			item.state.ammo = clampi(int(entry.get("ammo", item.state.ammo)), 0, item.data.magazine_size)
+			item.state.reserve = -1 if item.data.reserve < 0 else clampi(int(entry.get("reserve", item.state.reserve)), 0, maxi(item.data.reserve_max, item.data.reserve))
+	defender.grenade_count = clampi(int(saved.get("grenades", defender.grenade_count)), 0, defender.grenade_data.capacity)
 
 
 func _on_weapon_fired(weapon: Node) -> void:

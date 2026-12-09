@@ -32,6 +32,7 @@ func _ready() -> void:
 	hud.pause_pressed.connect(pause)
 	menus.play_requested.connect(start_match)
 	menus.survival_requested.connect(start_survival)
+	menus.checkpoint_requested.connect(continue_checkpoint)
 	menus.resume_requested.connect(resume)
 	menus.restart_requested.connect(start_match)
 	menus.menu_requested.connect(to_menu)
@@ -190,7 +191,20 @@ func start_survival() -> void:
 	start_match()
 
 
-func start_match() -> void:
+func continue_checkpoint() -> void:
+	if transitioning or mode != Mode.MENU:
+		return
+	var saved: Dictionary = Profile.pending_match()
+	if saved.is_empty():
+		return
+	survival = bool(saved.survival)
+	stage = int(saved.stage)
+	for key: String in ["gun", "launcher", "grenade"]:
+		Profile.set_setting(key, saved[key], false)
+	start_match(saved)
+
+
+func start_match(checkpoint: Dictionary = {}) -> void:
 	if transitioning:
 		return
 	transitioning = true
@@ -212,7 +226,7 @@ func start_match() -> void:
 		return
 	menus.hide_all()
 	hud.set_active(true)
-	level.begin_match()
+	level.begin_match(checkpoint)
 	mode = Mode.PLAYING
 	Sound.start_loop("wind", "Effects", -28.0)
 

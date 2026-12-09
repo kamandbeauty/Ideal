@@ -31,14 +31,14 @@ func wave_count() -> int:
 	return 0 if survival else (wave_set.waves.size() if wave_set else 0)
 
 
-func begin() -> void:
+func begin(next_wave: int = 0) -> void:
 	if wave_set == null or wave_set.waves.is_empty() or horde == null:
 		return
-	index = -1
+	index = next_wave - 1
 	phase = Phase.OPENING
 	clock = wave_set.opening_delay
-	horde.prepare_for(wave_at(0))
-	Events.intermission_started.emit(clock, 0)
+	horde.prepare_for(wave_at(next_wave))
+	Events.intermission_started.emit(clock, next_wave)
 
 
 func stop() -> void:

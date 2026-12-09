@@ -5,6 +5,7 @@ signal changed
 
 const DEFAULTS: Dictionary = {
 	"version": 3,
+	"checkpoint": {},
 	"settings": {
 		"language": "fa",
 		"sensitivity": 1.0,
@@ -64,6 +65,8 @@ func load_profile() -> void:
 ## Takes a stored profile as the player's own: unknown keys dropped, missing ones filled in, every value made sane.
 func adopt(stored: Dictionary) -> void:
 	data = SaveManager.merge_defaults(DEFAULTS, stored)
+	var saved: Variant = stored.get("checkpoint", {})
+	data.checkpoint = saved.duplicate(true) if saved is Dictionary else {}
 	_migrate_wave_record(stored)
 	_credit_old_career(stored)
 	_sanitize()
@@ -161,6 +164,36 @@ func _sync_missions() -> void:
 	while next < Campaign.count() and (mask & (1 << next)) != 0:
 		next += 1
 	data.stats.stages_cleared = next
+
+
+## Checkpoints contain stable wave boundaries, never live physics objects.
+func pending_match() -> Dictionary:
+	var saved: Dictionary = data.get("checkpoint", {})
+	if int(saved.get("schema", 0)) != 1:
+		return {}
+	var next: int = int(saved.get("next_wave", -1))
+	var mission: int = int(saved.get("stage", -1))
+	if mission < 0 or mission >= Campaign.count() or next < 0:
+		return {}
+	if not bool(saved.get("survival", false)) and next >= Campaign.waves(mission).waves.size():
+		return {}
+	if next > 1000000 or float(saved.get("wall", 0.0)) <= 0.0:
+		return {}
+	if not GUNS.has(saved.get("gun")) or not LAUNCHERS.has(saved.get("launcher")) or not GRENADES.has(saved.get("grenade")):
+		return {}
+	if not saved.get("stats") is Dictionary or not saved.get("ammo") is Dictionary:
+		return {}
+	return saved.duplicate(true)
+
+
+func save_checkpoint(saved: Dictionary) -> bool:
+	var previous: Dictionary = data.get("checkpoint", {})
+	data.checkpoint = saved.duplicate(true)
+	if not save():
+		data.checkpoint = previous
+		push_warning("Could not save wave checkpoint")
+		return false
+	return true
 
 
 func save() -> bool:
@@ -262,6 +295,8 @@ func buy_upgrade(id: String) -> bool:
 
 
 func record_match(stats: Dictionary) -> void:
+	# Checkpoint removal and the reward are persisted together.
+	data.checkpoint = {}
 	var totals: Dictionary = data.stats
 	data.economy.coins = mini(100000000, int(data.economy.coins) + reward_for(stats))
 	totals.matches += 1
