@@ -54,7 +54,7 @@ final class WP_MCP_OAuth {
      */
     public static function throttle($kind,$identity,$limit,$window=60){
         global $wpdb;
-        if(!in_array($kind,array('mcp','mcp_global','mcp_user','token','register','consent','image','stepup'),true))return false;
+        if(!in_array($kind,array('mcp','mcp_global','mcp_user','token','register','consent','image','stepup','stepup_enroll'),true))return false;
         $window=max(60,min(3600,(int)$window));$epoch=(int)floor(time()/$window);
         $bucket=hexdec(substr(hash_hmac('sha256',(string)$identity,wp_salt('auth')),0,3))%256;
         $key='wp_mcp_rate_'.$kind.'_'.$bucket;

@@ -21,6 +21,8 @@ WP_MCP_Temp::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-tool-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-step-up.php';
+require_once __DIR__ . '/includes/class-wp-mcp-totp-enrollment.php';
+WP_MCP_TOTP_Enrollment::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-audit-log.php';
 WP_MCP_Audit_Log::boot();
 WP_MCP_Security_Policy::boot();

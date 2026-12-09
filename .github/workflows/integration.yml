@@ -100,6 +100,9 @@ jobs:
       - name: Test graphical per-account policy enforcement and atomic updates
         run: wp eval-file "$GITHUB_WORKSPACE/tests/tool-policy.php" --path=/tmp/mcp-wp
 
+      - name: Test encrypted authenticator enrollment and one-time recovery codes
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/totp-enrollment.php" --path=/tmp/mcp-wp
+
       - name: Test exact per-tool OAuth scopes and queue authority
         run: wp eval-file "$GITHUB_WORKSPACE/tests/granular-oauth.php" --path=/tmp/mcp-wp
 

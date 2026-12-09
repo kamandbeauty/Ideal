@@ -4,7 +4,7 @@ if (!defined('ABSPATH')) exit;
 final class WP_MCP_Step_Up {
     public static function enabled(){return defined('WP_MCP_REQUIRE_TOTP')&&WP_MCP_REQUIRE_TOTP===true;}
     public static function field(){
-        if(self::enabled())echo '<p><label>کد یک‌بارمصرف برنامه احراز هویت <input type="text" name="mcp_totp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label></p>';
+        if(self::enabled())echo '<p><label>کد برنامه احراز هویت یا کد بازیابی یک‌بارمصرف <input type="text" name="mcp_totp" autocomplete="one-time-code" maxlength="32" autocapitalize="off" spellcheck="false"></label></p>';
     }
     private static function secret($uid){
         $all=defined('WP_MCP_TOTP_SECRETS')?WP_MCP_TOTP_SECRETS:null;
@@ -26,11 +26,19 @@ final class WP_MCP_Step_Up {
         $number=unpack('N',substr($hash,$offset,4))[1]&0x7fffffff;
         return str_pad((string)($number%1000000),6,'0',STR_PAD_LEFT);
     }
-    private static function verify($uid,$code,$now){
-        if(!is_string($code)||!preg_match('/^[0-9]{6}$/D',$code)||!(int)$uid)return false;
-        $secret=self::secret((int)$uid);if($secret===false)return false;
+    public static function match_step($secret,$code,$now){
+        if(!is_string($secret)||strlen($secret)<20||!is_string($code)||!preg_match('/^[0-9]{6}$/D',$code))return -1;
         $step=intdiv($now,30);$matched=-1;
         foreach(array($step-1,$step,$step+1) as $candidate)if($candidate>=0&&hash_equals(self::code($secret,$candidate),$code))$matched=max($matched,$candidate);
+        return $matched;
+    }
+    private static function verify($uid,$code,$now){
+        if(!is_string($code)||!(int)$uid)return false;
+        $all=defined('WP_MCP_TOTP_SECRETS')?WP_MCP_TOTP_SECRETS:array();
+        if(!is_array($all))return false;
+        if(!array_key_exists((int)$uid,$all))return WP_MCP_TOTP_Enrollment::verify((int)$uid,$code,$now);
+        $secret=self::secret((int)$uid);if($secret===false)return false;
+        $matched=self::match_step($secret,$code,$now);
         if($matched<0)return false;
         global $wpdb;
         $key='wp_mcp_totp_step_'.(int)$uid;
