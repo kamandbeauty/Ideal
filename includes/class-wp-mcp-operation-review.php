@@ -28,6 +28,9 @@ final class WP_MCP_Operation_Review {
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
 		switch ( $kind ) {
+			case 'native_term_merge':
+			case 'native_term_batch':
+				return WP_MCP_Integrations::review_native_term_batch( $kind, $args, $write );
 			case 'native_term_structure':
 				return WP_MCP_Integrations::review_native_term_structure( $args, $write );
 			case 'custom_content_status':
@@ -170,7 +173,7 @@ final class WP_MCP_Operation_Review {
 			$executing = $r;
 			try {
 				$r['result'] = self::execute( $r['kind'], $r['args'], true, $r['id'] );
-				$r['state']  = $r['kind'] === 'content_group_restore' && ! empty( $r['result']['needs_review'] ) ? 'needs_review' : 'applied';} catch ( Throwable $e ) {
+				$r['state']  = in_array( $r['kind'], array( 'content_group_restore', 'native_term_merge', 'native_term_batch' ), true ) && ! empty( $r['result']['needs_review'] ) ? 'needs_review' : 'applied';} catch ( Throwable $e ) {
 				$r['state']  = 'needs_review';
 				$r['result'] = array( 'error' => 'Operation failed or result uncertain. Inspect native WordPress state before any new request.' );}
 				WP_MCP_Lock::transition( self::key( $id ), $executing, $r );
