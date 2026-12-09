@@ -21,6 +21,11 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_discover_rest_routes', 'Inventory registered REST route patterns and supported HTTP methods, without invoking handlers. Administrator only; does not grant execution.', self::schema( array(
+				'namespace' => array( 'type' => 'string', 'maxLength' => 100, 'pattern' => '^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$' ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
 			array( 'wp_discover_native_abilities', 'Discover registered public REST abilities and their read/write annotations; discovery does not grant execution access.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -285,8 +290,68 @@ final class WP_MCP_Integrations {
 		return array( 'available' => true, 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'abilities' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'scope' => 'Discovery only. Native permissions and owner allowlists still apply; writes require separate approval.' );
 	}
 
+	/**
+	 * List registered native route patterns and methods, never call a handler.
+	 *
+	 * @param array $args Optional namespace and pagination.
+	 * @return array Bounded route inventory.
+	 */
+	private static function discover_rest_routes( $args ) {
+		$namespace = $args['namespace'] ?? '';
+		if ( ! is_string( $namespace ) || strlen( $namespace ) > 100 || ( '' !== $namespace && ! preg_match( '~^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$~D', $namespace ) ) ) {
+			throw new Exception( 'Invalid REST namespace.' );
+		}
+		$server = rest_get_server();
+		$namespaces = $server->get_namespaces();
+		sort( $namespaces, SORT_STRING );
+		$routes = $server->get_routes( $namespace );
+		$reads = self::routes();
+		$writes = self::write_routes();
+		$rows = array();
+		foreach ( $routes as $pattern => $handlers ) {
+			if ( ! is_string( $pattern ) || strlen( $pattern ) > 500 || 0 === stripos( $pattern, '/wp-mcp/' ) ) {
+				continue;
+			}
+			$methods = array();
+			$reviewed = array();
+			foreach ( $handlers as $handler ) {
+				if ( ! is_array( $handler ) || ! is_callable( $handler['permission_callback'] ?? null ) ) {
+					continue;
+				}
+				foreach ( array( 'GET', 'POST', 'PUT', 'PATCH', 'DELETE' ) as $method ) {
+					if ( empty( $handler['methods'][ $method ] ) ) {
+						continue;
+					}
+					$methods[ $method ] = true;
+					if ( ( 'GET' === $method && in_array( $pattern, $reads, true ) ) || ( 'GET' !== $method && in_array( $method . ' ' . $pattern, $writes, true ) ) ) {
+						$reviewed[ $method ] = true;
+					}
+				}
+			}
+			if ( $methods ) {
+				$rows[ $pattern ] = array( 'route_pattern' => $pattern, 'methods' => array_keys( $methods ), 'exact_allowlisted_methods' => array_keys( $reviewed ) );
+			}
+		}
+		ksort( $rows, SORT_STRING );
+		$page = max( 1, min( 1000, (int) ( $args['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
+		return array(
+			'namespace' => $namespace,
+			'namespaces' => array_slice( $namespaces, 0, 100 ),
+			'namespaces_total' => count( $namespaces ),
+			'total' => count( $rows ),
+			'page' => $page,
+			'limit' => $limit,
+			'routes' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ),
+			'scope' => 'Registration metadata only; patterns are not executable URLs. Native permission checks and exact owner allowlists remain mandatory.',
+		);
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_discover_rest_routes' === $n ) {
+			return self::discover_rest_routes( $a );
+		}
 		if ( 'wp_discover_native_abilities' === $n ) {
 			return self::discover_abilities( $a );
 		}
