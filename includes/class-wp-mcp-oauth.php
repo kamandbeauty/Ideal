@@ -677,6 +677,38 @@ final class WP_MCP_OAuth {
 		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
 		exit;
 	}
+	/**
+	 * Return active connection metadata without exposing token hashes or secrets.
+	 *
+	 * @param int $page Page number.
+	 * @param int $limit Maximum rows per page.
+	 * @return array Bounded administrative inventory.
+	 */
+	public static function connection_inventory( $page = 1, $limit = 20 ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+		}
+		$page = max( 1, min( 1000, (int) $page ) );
+		$limit = max( 1, min( 50, (int) $limit ) );
+		if ( '1' !== get_option( 'wp_mcp_oauth_db_version' ) ) {
+			return array( 'available' => false, 'connections' => array(), 'page' => $page, 'limit' => $limit );
+		}
+		global $wpdb;
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT user_id,expires,payload FROM %i WHERE kind=%s AND expires>%d ORDER BY expires DESC, token_hash ASC LIMIT %d OFFSET %d', self::table(), 'family', time(), $limit + 1, ( $page - 1 ) * $limit ), ARRAY_A );
+		if ( ! is_array( $rows ) ) {
+			throw new Exception( 'Connection inventory unavailable.' );
+		}
+		$items = array();
+		foreach ( array_slice( $rows, 0, $limit ) as $row ) {
+			$data = json_decode( $row['payload'], true );
+			if ( ! is_array( $data ) || ! is_string( $data['binding'] ?? null ) || ! hash_equals( self::binding(), $data['binding'] ) || ! get_user_by( 'id', (int) $row['user_id'] ) ) {
+				continue;
+			}
+			$items[] = array( 'user_id' => (int) $row['user_id'], 'client_id' => is_string( $data['client_id'] ?? null ) ? substr( $data['client_id'], 0, 256 ) : 'legacy', 'scopes' => array_values( array_intersect( self::supported_scopes(), is_array( $data['scopes'] ?? null ) ? $data['scopes'] : array() ) ), 'expires_utc' => gmdate( 'c', (int) $row['expires'] ) );
+		}
+		return array( 'available' => self::enabled(), 'connections' => $items, 'page' => $page, 'limit' => $limit, 'has_more' => count( $rows ) > $limit, 'scope' => 'Current-binding unexpired grants on this page; no tokens, hashes or credentials. Revoke in the administrator dashboard.' );
+	}
+
 	private static function connection_list() {
 		global $wpdb;
 		if ( get_option( 'wp_mcp_oauth_db_version' ) !== '1' ) {
