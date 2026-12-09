@@ -49,6 +49,16 @@ final class WP_MCP_Rank_Math {
 		) );
 		return array(
 			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
+			array( 'rank_math_edit_redirect', 'Edit the destination of an inactive exact native redirect to a public post on this site; preserves the inactive status.', self::schema( array(
+				'id' => $target['id'],
+				'destination_id' => $target['id'],
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id', 'destination_id', 'expected_sha256' ) ), false ),
+			array( 'rank_math_trash_redirect', 'Move a reviewed inactive exact redirect to the native trash, or restore a trashed rule as inactive.', self::schema( array(
+				'id' => $target['id'],
+				'action' => array( 'type' => 'string', 'enum' => array( 'trash', 'restore' ) ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id', 'action', 'expected_sha256' ) ), false ),
 			array( 'rank_math_get_redirect', 'Read an exact native redirect state and fingerprint for review.', self::schema( array( 'id' => $target['id'] ), array( 'id' ) ), true ),
 			array( 'rank_math_deactivate_redirect', 'Disable a reviewed exact native redirect without deleting it. Requires current fingerprint.', self::schema( array(
 				'id' => $target['id'],
@@ -528,7 +538,7 @@ final class WP_MCP_Rank_Math {
 		$source = reset( $row['sources'] );
 		$url = $row['url_to'] ?? null;
 		$home = trailingslashit( home_url( '/' ) );
-		if ( ! is_array( $source ) || 'exact' !== ( $source['comparison'] ?? null ) || ! is_string( $source['pattern'] ?? null ) || strlen( $source['pattern'] ) > 512 || ! preg_match( '~^/?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?$~D', $source['pattern'] ) || ! is_string( $url ) || 0 !== strpos( $url, $home ) || 'https' !== wp_parse_url( $url, PHP_URL_SCHEME ) || wp_parse_url( $url, PHP_URL_QUERY ) !== null || wp_parse_url( $url, PHP_URL_FRAGMENT ) !== null || 301 !== (int) ( $row['header_code'] ?? 0 ) || ! in_array( $row['status'] ?? null, array( 'active', 'inactive' ), true ) ) {
+		if ( ! is_array( $source ) || 'exact' !== ( $source['comparison'] ?? null ) || ! is_string( $source['pattern'] ?? null ) || strlen( $source['pattern'] ) > 512 || ! preg_match( '~^/?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?$~D', $source['pattern'] ) || ! is_string( $url ) || 0 !== strpos( $url, $home ) || 'https' !== wp_parse_url( $url, PHP_URL_SCHEME ) || wp_parse_url( $url, PHP_URL_QUERY ) !== null || wp_parse_url( $url, PHP_URL_FRAGMENT ) !== null || 301 !== (int) ( $row['header_code'] ?? 0 ) || ! in_array( $row['status'] ?? null, array( 'active', 'inactive', 'trashed' ), true ) ) {
 			throw new Exception( 'Unsupported redirect rule.' );
 		}
 		$state = array( 'id' => $id, 'sources' => $row['sources'], 'url_to' => $url, 'header_code' => 301, 'status' => $row['status'] );
@@ -569,8 +579,72 @@ final class WP_MCP_Rank_Math {
 		}
 	}
 
+	/**
+	 * Mutate an inactive or trashed exact rule, preserving its source.
+	 *
+	 * @param string $name Tool name.
+	 * @param array  $a Reviewed rule identity and parameters.
+	 * @return array Verified stored state and prior state.
+	 */
+	private static function edit_inactive_redirect( $name, $a ) {
+		$class = '\\RankMath\\Redirections\\DB';
+		if ( ! is_callable( array( $class, 'update' ) ) || ! is_callable( array( $class, 'match_redirections' ) ) ) {
+			throw new Exception( 'Native redirect writer unavailable.' );
+		}
+		$key = 'wp_mcp_rank_math_redirect_lock';
+		if ( ! WP_MCP_Lock::acquire( $key ) ) {
+			throw new Exception( 'SEO operation busy.' );
+		}
+		try {
+			$before = self::redirect_state( (int) $a['id'] );
+			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Redirect changed or does not match the proposal.' );
+			}
+			$patch = $before;
+			unset( $patch['sha256'] );
+			if ( 'rank_math_trash_redirect' === $name ) {
+				if ( 'trash' === $a['action'] && 'inactive' === $before['status'] ) {
+					$patch['status'] = 'trashed';
+				} elseif ( 'restore' === $a['action'] && 'trashed' === $before['status'] ) {
+					$patch['status'] = 'inactive';
+				} else {
+					throw new Exception( 'Redirect changed or does not match the proposal.' );
+				}
+			} else {
+				if ( 'inactive' !== $before['status'] || defined( 'WPSEO_VERSION' ) ) {
+					throw new Exception( 'Inactive redirect and nonconflicting provider required.' );
+				}
+				$post = self::target( array( 'id' => (int) $a['destination_id'], 'object_type' => 'post' ) );
+				if ( 'publish' !== $post->post_status || ! is_post_publicly_viewable( $post ) ) {
+					throw new Exception( 'Published public destination required.' );
+				}
+				$url = get_permalink( $post );
+				$home = trailingslashit( home_url( '/' ) );
+				if ( ! is_string( $url ) || 0 !== strpos( $url, $home ) || 'https' !== wp_parse_url( $url, PHP_URL_SCHEME ) || null !== wp_parse_url( $url, PHP_URL_QUERY ) || null !== wp_parse_url( $url, PHP_URL_FRAGMENT ) ) {
+					throw new Exception( 'Same-site HTTPS permalink required.' );
+				}
+				$destination = trim( substr( $url, strlen( $home ) ), '/' );
+				$source = reset( $before['sources'] );
+				if ( '' === $destination || 0 === strcasecmp( $destination, trim( $source['pattern'], '/' ) ) || call_user_func( array( $class, 'match_redirections' ), $destination ) ) {
+					throw new Exception( 'Redirect conflict or existing source requires review.' );
+				}
+				$patch['url_to'] = $url;
+			}
+			$result = call_user_func( array( $class, 'update' ), $patch );
+			$after = self::redirect_state( (int) $a['id'] );
+			$actual = $after;
+			unset( $actual['sha256'] );
+			return array( 'verified' => false !== $result && $patch === $actual, 'stored' => $after, 'previous' => $before, 'scope' => 'No activation. Native trash retention applies; review before restoring or activating.' );
+		} finally {
+			WP_MCP_Lock::release( $key );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( in_array( $n, array( 'rank_math_edit_redirect', 'rank_math_trash_redirect' ), true ) ) {
+			return self::edit_inactive_redirect( $n, $a );
+		}
 		if ( 'rank_math_get_redirect' === $n ) {
 			return self::redirect_state( (int) $a['id'] );
 		}
