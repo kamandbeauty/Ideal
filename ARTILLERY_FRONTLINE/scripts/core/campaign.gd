@@ -45,9 +45,12 @@ static func waves(stage: int) -> WaveSet:
 	return load(STAGES[clampi(stage, 0, STAGES.size() - 1)]) as WaveSet
 
 
-## The first eight districts have their own scenery. The later dedicated scenes
-## keep the city route/defense contract; remaining districts use the city scene.
+## All ten districts have dedicated scenery and preserve the route/defense contract.
 static func scene(stage: int) -> String:
+	if stage >= 27 and stage < count():
+		return "res://scenes/levels/citadel_siege.tscn"
+	if stage >= 24 and stage < 27:
+		return "res://scenes/levels/refinery_siege.tscn"
 	if stage >= 21 and stage < 24:
 		return "res://scenes/levels/stadium_siege.tscn"
 	if stage >= 18 and stage < 21:

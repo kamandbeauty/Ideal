@@ -147,12 +147,14 @@ func _stages(t: TestContext) -> void:
 	var city: LevelLayout = load("res://resources/levels/city_siege_layout.tres")
 	for stage: int in range(9, Campaign.count()):
 		t.equal(Campaign.district(stage), stage / 3, "later stage belongs to its district")
-		var expected: String = "industrial" if stage < 12 else ("bazaar" if stage < 15 else ("terminal" if stage < 18 else ("residential" if stage < 21 else ("stadium" if stage < 24 else "city"))))
+		var expected: String = "industrial" if stage < 12 else ("bazaar" if stage < 15 else ("terminal" if stage < 18 else ("residential" if stage < 21 else ("stadium" if stage < 24 else ("refinery" if stage < 27 else "citadel")))))
 		t.check(Campaign.scene(stage).contains(expected), "later district selects its scene")
 		for wave: WaveData in Campaign.waves(stage).waves:
 			for group: SpawnGroup in wave.groups:
 				for route: String in group.routes:
 					t.check(city.has_route(route), "later wave route exists: " + route)
+	for stage: int in [23, 26, 29]:
+		t.check(Campaign.waves(stage).waves[2].count_of(&"boss") >= 1, "late district finale has a boss")
 	t.equal(Campaign.open_stages(0), Campaign.count(), "a new player may start any stage")
 	t.equal(Campaign.open_stages(1), Campaign.count(), "all stages remain available")
 	t.equal(Campaign.open_stages(Campaign.count()), Campaign.count(), "and nothing opens past the last")

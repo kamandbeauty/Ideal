@@ -309,6 +309,9 @@ func run(t: TestContext) -> void:
 				t.check(batch != null and batch.multimesh.instance_count > 0, "metro detail %s is batched" % batch_name)
 				if batch != null:
 					t.check(batch.find_children("*", "CollisionObject3D", true, false).is_empty(), "metro decoration does not block routes")
+		if index >= 24:
+			var landmark_name: String = "RefineryStorageTanks" if index < 27 else "CitadelReinforcedBastions"
+			t.check(level.geometry.get_node_or_null(landmark_name) != null, "late district has dedicated geometry")
 		if index >= 9:
 			var landmarks: Node3D = level.geometry.get_node_or_null("DistrictLandmarks%d" % Campaign.district(index))
 			t.check(landmarks != null, "stage %d has its district landmarks" % (index + 1))

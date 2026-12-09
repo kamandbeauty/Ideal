@@ -133,14 +133,22 @@ burst = 2
 routes = PackedStringArray()
 target = "any"
 
+[sub_resource type="Resource" id="Resource_final_boss"]
+script = ExtResource("3_ywpqh")
+zombie = &"boss"
+count = 1
+start_time = 32.0
+interval = 14.0
+routes = PackedStringArray("ring_right", "alley_right")
+
 [sub_resource type="Resource" id="Resource_6ky5e"]
 script = ExtResource("2_7gmmm")
-groups = Array[ExtResource("3_ywpqh")]([SubResource("Resource_5twhb"), SubResource("Resource_xfqln"), SubResource("Resource_asots"), SubResource("Resource_sfgjm"), SubResource("Resource_gddej")])
+groups = Array[ExtResource("3_ywpqh")]([SubResource("Resource_5twhb"), SubResource("Resource_xfqln"), SubResource("Resource_asots"), SubResource("Resource_sfgjm"), SubResource("Resource_gddej"), SubResource("Resource_final_boss")])
 max_alive = 50
 intermission = 8.0
 resupply_rockets = 2
 resupply_grenades = 2
-hint_key = "wave_hint_swarm"
+hint_key = "wave_hint_boss"
 
 [resource]
 script = ExtResource("1_uqeon")
