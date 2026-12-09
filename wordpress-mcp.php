@@ -12,6 +12,7 @@ if (!defined('ABSPATH')) { exit; }
 
 require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
 require_once __DIR__ . '/includes/class-wp-mcp-lock.php';
+require_once __DIR__ . '/includes/class-wp-mcp-stock.php';
 require_once __DIR__ . '/includes/class-wp-mcp-stable-file.php';
 require_once __DIR__ . '/includes/class-wp-mcp-security-policy.php';
 require_once __DIR__ . '/includes/class-wp-mcp-step-up.php';
@@ -215,7 +216,7 @@ final class WordPress_MCP_Bridge {
             $tools[] = self::tool('wc_list_products', 'List WooCommerce products and variations; use parent_id for variations.', array('type'=>'object','properties'=>array('limit'=>$limit,'page'=>$id,'parent_id'=>$id,'sku'=>array('type'=>'string'))));
             $tools[] = self::tool('wc_get_product', 'Read WooCommerce product or variation by ID.', array('type'=>'object','properties'=>array('id'=>$id),'required'=>array('id')));
             $tools[] = self::tool('wc_update_product_price', 'Set regular or sale price; empty sale_price clears sale.', array('type'=>'object','properties'=>array('id'=>$id,'regular_price'=>$price,'sale_price'=>array('type'=>'string','pattern'=>'^([0-9]+(\.[0-9]{1,6})?)?$')),'required'=>array('id')));
-            $tools[] = self::tool('wc_update_product_stock', 'Set absolute quantity or stock status for untracked stock.', array('type'=>'object','properties'=>array('id'=>$id,'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'status'=>array('type'=>'string','enum'=>array('instock','outofstock','onbackorder'))),'required'=>array('id')));
+            $tools[] = self::tool('wc_update_product_stock', 'Adjust tracked stock using explicit mode and fresh expected quantity; relative_increase preserves native checkout decrements; absolute_quiesced requires host maintenance. Untracked stock permits status only.', array('type'=>'object','properties'=>array('id'=>$id,'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'expected_quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'mode'=>array('type'=>'string','enum'=>array('relative_increase','absolute_quiesced')),'status'=>array('type'=>'string','enum'=>array('instock','outofstock','onbackorder'))),'required'=>array('id')));
         }
         $tools[] = self::tool('wp_site_info', 'Read site identity and store currency.', array('type'=>'object'));
         foreach (WP_MCP_Store_Tools::definitions() as $def) $tools[] = self::tool($def[0],$def[1],$def[2]);
@@ -420,6 +421,8 @@ final class WordPress_MCP_Bridge {
         $p = wc_get_product($a['id']);
         if (!$p || !current_user_can('edit_post', $p->get_id())) self::deny();
         if ($name === 'wc_get_product') return self::product_data($p);
+        return WP_MCP_Lock::product($a['id'],function()use($name,$a){
+        $p=wc_get_product($a['id']);if(!$p||!current_user_can('edit_post',$p->get_id()))self::deny();
         if (!in_array($p->get_type(), array('simple','variation'), true)) throw new Exception('Update a simple product or individual variation, not a variable parent.');
         if ($p->get_parent_id() && !current_user_can('edit_post', $p->get_parent_id())) self::deny();
         if ($name === 'wc_update_product_price') {
@@ -435,7 +438,8 @@ final class WordPress_MCP_Bridge {
             if (isset($a['quantity'])) {
                 if (!$p->managing_stock()) throw new Exception('Stock quantity tracking is not enabled for this product.');
                 if (isset($a['status'])) throw new Exception('Set quantity alone for tracked inventory.');
-                $p->set_stock_quantity($a['quantity']);
+                $adjustment=WP_MCP_Stock::adjust($p,$a);
+                return array_merge(self::product_data(wc_get_product($p->get_id())),$adjustment);
             } else {
                 if ($p->managing_stock()) throw new Exception('Set quantity for tracked inventory.');
                 $p->set_stock_status($a['status']);
@@ -443,6 +447,7 @@ final class WordPress_MCP_Bridge {
         }
         $p->save();
         return self::product_data(wc_get_product($p->get_id()));
+        });
     }
 
     public static function content_data($p) { return array('id' => (int) $p->ID, 'type' => $p->post_type, 'title' => get_the_title($p), 'content' => $p->post_content, 'excerpt' => $p->post_excerpt, 'status' => $p->post_status, 'url' => get_permalink($p), 'date' => $p->post_date_gmt, 'author' => (int) $p->post_author); }

@@ -197,3 +197,24 @@ try{
         wc_mcp_assert($blocked&&wc_get_order($guard_order->get_id())->get_status()==='pending','Order status write cannot overlap a guarded refund');
     }finally{WP_MCP_Lock::release($guard_key);}
 }finally{$guard_order->delete(true);}
+
+$stock_fixture=new WC_Product_Simple();$stock_fixture->set_name('MCP checkout overlap fixture');$stock_fixture->set_manage_stock(true);$stock_fixture->set_stock_quantity(10);$stock_fixture->set_regular_price('10');$stock_fixture->set_status('publish');$stock_id=$stock_fixture->save();
+try{
+    $bridge=new ReflectionMethod('WordPress_MCP_Bridge','woocommerce');$bridge->setAccessible(true);
+    $blocked=false;try{$bridge->invoke(null,'wc_update_product_stock',array('id'=>$stock_id,'quantity'=>15));}catch(Exception $e){$blocked=true;}
+    wc_mcp_assert($blocked&&(int)wc_get_product($stock_id)->get_stock_quantity()===10,'Blind absolute stock denied');
+    $blocked=false;try{$bridge->invoke(null,'wc_update_product_stock',array('id'=>$stock_id,'quantity'=>5,'expected_quantity'=>10,'mode'=>'relative_increase'));}catch(Exception $e){$blocked=true;}
+    wc_mcp_assert($blocked,'Live decrement denied without maintenance');
+    // Simulate native checkout subtraction inside the precise read/write gap.
+    $checkout=function($p)use($stock_id,&$checkout){
+        if($p->get_id()!==$stock_id)return;
+        remove_action('woocommerce_product_before_set_stock',$checkout,10);
+        wc_update_product_stock($stock_id,1,'decrease');
+    };
+    add_action('woocommerce_product_before_set_stock',$checkout,10,1);
+    try{$r=$bridge->invoke(null,'wc_update_product_stock',array('id'=>$stock_id,'expected_quantity'=>10,'quantity'=>15,'mode'=>'relative_increase'));}
+    finally{remove_action('woocommerce_product_before_set_stock',$checkout,10);}
+    wc_mcp_assert((int)wc_get_product($stock_id)->get_stock_quantity()===14&&$r['stock_quantity']===14&&$r['needs_review']===true,'Native checkout decrement preserved during relative increase; drift reported');
+    $r=$bridge->invoke(null,'wc_update_product_stock',array('id'=>$stock_id,'expected_quantity'=>14,'quantity'=>16,'mode'=>'relative_increase'));
+    wc_mcp_assert($r['stock_quantity']===16&&$r['needs_review']===false,'Relative increase verified without overlap');
+}finally{wp_delete_post($stock_id,true);}

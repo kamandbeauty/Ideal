@@ -9,6 +9,11 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'Stock adjustment outcome uncertain; inspect before retrying.'=>true,
+            'Choose relative_increase or absolute_quiesced stock mode.'=>true,
+            'Absolute stock requires host-confirmed checkout and stock writer maintenance.'=>true,
+            'Live relative mode only permits stock increases.'=>true,
+            'Fresh expected quantity and target quantity required.'=>true,
             'Invalid linking boolean.'=>true,
             'Invalid linking limit.'=>true,
             'Invalid linking list.'=>true,

@@ -11,7 +11,7 @@ final class WP_MCP_Batch {
             array('wp_queue_article_schedule','Queue scheduling of up to 30 existing drafts, with explicit UTC dates.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'utc'=>array('type'=>'string','pattern'=>'^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$')),array('id','utc')))),array('items')),false)
         );
         if(function_exists('wc_get_product')){
-            $out[]=array('wc_queue_stock_batch','Queue absolute independent stock quantity updates; each item requires expected current quantity. Never adjusts parent-managed variation stock.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'expected_quantity'=>array('type'=>'integer'),'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000)),array('id','expected_quantity','quantity')))),array('items')),false);
+            $out[]=array('wc_queue_stock_batch','Queue independent stock adjustments with explicit mode: relative_increase for live additions, absolute_quiesced only with host maintenance. Each item requires fresh expected quantity.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'expected_quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'quantity'=>array('type'=>'integer','minimum'=>0,'maximum'=>1000000000),'mode'=>array('type'=>'string','enum'=>array('relative_increase','absolute_quiesced'))),array('id','expected_quantity','quantity','mode')))),array('items')),false);
             $out[]=array('wc_queue_price_batch','Queue regular price updates in store currency with expected previous regular price. Existing sale price is preserved unless invalid, in which case item fails.',self::schema(array('items'=>array('type'=>'array','minItems'=>1,'maxItems'=>30,'items'=>self::schema(array('id'=>$id,'expected_regular_price'=>array('type'=>'string','maxLength'=>24),'regular_price'=>array('type'=>'string','pattern'=>'^[0-9]{1,14}(\.[0-9]{1,6})?$')),array('id','expected_regular_price','regular_price')))),array('items')),false);
         }
         return $out;
@@ -38,6 +38,7 @@ final class WP_MCP_Batch {
         if($n==='wp_queue_article_schedule'){if(!current_user_can('publish_posts'))throw new Exception('Permission denied.');}
         elseif(!current_user_can('edit_products'))throw new Exception('Permission denied.');
         $seen=array();foreach($a['items'] as $i){if(isset($seen[$i['id']]))throw new Exception('Duplicate item ID.');$seen[$i['id']]=true;if(!current_user_can('edit_post',$i['id']))throw new Exception('Permission denied for item.');}
+        if($n==='wc_queue_stock_batch')foreach($a['items'] as $item)WP_MCP_Stock::validate($item);
         $authority=WordPress_MCP_Bridge::delegation();
         // Non-OAuth credentials cannot be safely revalidated in a cron request.
         // Require an explicit browser approval in a future independent pathway.
@@ -76,11 +77,7 @@ final class WP_MCP_Batch {
         $p=wc_get_product($a['id']);if(!$p||!in_array($p->get_type(),array('simple','variation'),true))throw new Exception('Unsupported product.');
         if($p->get_parent_id()&&!current_user_can('edit_post',$p->get_parent_id()))throw new Exception('Parent permission denied.');
         if($kind==='wc_queue_stock_batch'){
-            if(!$p->managing_stock()||(method_exists($p,'get_stock_managed_by_id')&&(int)$p->get_stock_managed_by_id()!==$p->get_id()))throw new Exception('Independent stock tracking required.');
-            $old=$p->get_stock_quantity();if($old===null||(int)$old!==$a['expected_quantity']||(float)$old!==(float)(int)$old)throw new Exception('Stock changed or not an integer.');
-            // WooCommerce data-store update; expected value check is best effort, not an atomic compare-and-swap.
-            wc_update_product_stock($p,$a['quantity'],'set');
-            $p=wc_get_product($a['id']);return array('id'=>$p->get_id(),'stock_quantity'=>$p->get_stock_quantity());
+            return array_merge(array('id'=>$p->get_id()),WP_MCP_Stock::adjust($p,$a));
         }
         if($kind==='wc_queue_price_batch'){
             if((string)$p->get_regular_price('edit')!==$a['expected_regular_price'])throw new Exception('Regular price changed.');
@@ -108,7 +105,14 @@ final class WP_MCP_Batch {
                 if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j,$stored);return;}
                 $a=$j['items'][$j['next']];
                 $j['inflight']=$j['next'];self::save($j,$stored);
-                try{$result=self::process($j['kind'],$a);$j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);}
+                try{
+                    $result=self::process($j['kind'],$a);
+                    if(!empty($result['needs_review'])){
+                        $j['results'][]=array('id'=>$a['id'],'ok'=>false,'uncertain'=>true,'result'=>$result);
+                        $j['state']='needs_review';self::save($j,$stored);return;
+                    }
+                    $j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);
+                }
                 catch(Throwable $e){
                     // Provider failures can occur after a mutation. Keep the durable
                     // inflight marker and stop instead of reporting a definitive failure.
