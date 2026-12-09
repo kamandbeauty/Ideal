@@ -21,6 +21,11 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_get_mcp_client_activity', 'Read signed, paginated authenticated tool outcomes for one public OAuth client ID. Administrator only; no request payloads or credentials.', self::schema( array(
+				'client_id' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 256 ),
+				'before' => array( 'type' => 'integer', 'minimum' => 0 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			), array( 'client_id' ) ), true ),
 			array( 'wp_list_mcp_connections', 'List current active OAuth connection metadata for administrators. Never returns credentials or token hashes; revocation remains in the admin dashboard.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -353,6 +358,13 @@ final class WP_MCP_Integrations {
 
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_get_mcp_client_activity' === $n ) {
+			$report = WP_MCP_Audit_Log::client_activity( $a['client_id'], $a['before'] ?? 0, $a['limit'] ?? 20 );
+			if ( empty( $a['before'] ) ) {
+				$report['latest_recorded_activity_utc'] = $report['events'][0]['time_utc'] ?? null;
+			}
+			return $report;
+		}
 		if ( 'wp_list_mcp_connections' === $n ) {
 			return WP_MCP_OAuth::connection_inventory( $a['page'] ?? 1, $a['limit'] ?? 20 );
 		}
