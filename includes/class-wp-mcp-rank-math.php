@@ -50,9 +50,13 @@ final class WP_MCP_Rank_Math {
 		return array(
 			array( 'rank_math_list_404', 'Read native 404 monitor records by hit count, without query strings, referrers or user agents.', $page, true ),
 			array( 'rank_math_list_redirects', 'Read native Rank Math redirect inventory with bounded pagination.', $page, true ),
-			array( 'rank_math_save_native_schema', 'Create or replace one supported native Schema on an editable draft with a current Schema hash. Existing node edits must preserve type; returns readback and previous node for review.', self::schema( array(
+			array( 'rank_math_save_native_schema', 'Create or edit one draft article Schema through the native editor with readback.', self::schema( array(
 				'id' => $target['id'],
-				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64} 'Read stored native Schema for an editable post; no changes.', self::schema( array( 'id' => $target['id'] ), array( 'id' ) ), true ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'node_id' => array( 'type' => 'string', 'pattern' => '^(new|schema-[1-9][0-9]*)$' ),
+				'schema_json' => array( 'type' => 'string', 'maxLength' => 16000 ),
+			), array( 'id', 'expected_sha256', 'node_id', 'schema_json' ) ), false ),
+			array( 'rank_math_get_native_schema', 'Read stored native Schema for an editable post; no changes.', self::schema( array( 'id' => $target['id'] ), array( 'id' ) ), true ),
 			array( 'rank_math_status', 'Discover installed Rank Math compatibility and conflicting active SEO providers.', self::schema( array() ), true ),
 			array( 'rank_math_get_seo', 'Read Rank Math SEO fields, bounded advanced metadata for review, and a current ordinary-edit state hash for one editable post or term.', self::schema( $target, array( 'id', 'object_type' ) ), true ),
 			array(
