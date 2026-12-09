@@ -286,17 +286,21 @@ final class WP_MCP_Skills {
 			wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'wp_mcp_custom_skill' );
+		$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
+		if ( ! in_array( $decision, array( 'save', 'delete' ), true ) ) {
+			wp_die( 'Invalid decision.', '', array( 'response' => 400 ) );
+		}
 		$raw = isset( $_POST['skill_json'] ) && is_string( $_POST['skill_json'] ) ? wp_unslash( $_POST['skill_json'] ) : '';
 		if ( strlen( $raw ) > 70000 ) {
 			wp_die( 'Skill too large.' );
 		}
-		$m  = json_decode( $raw, true );
+		$m  = json_decode( $raw, true, 16 );
 		$id = is_array( $m ) ? ( $m['id'] ?? '' ) : '';
 		if ( ! self::slug_valid( $id ) || strpos( $id, 'custom-' ) !== 0 ) {
 			wp_die( 'Use a valid custom- skill ID.' );
 		}
 		$all = self::custom();
-		if ( ( $_POST['decision'] ?? '' ) === 'delete' ) {
+		if ( 'delete' === $decision ) {
 			unset( $all[ $id ] );} else {
 			foreach ( array( 'title', 'description', 'version', 'instructions' ) as $k ) {
 				if ( ! isset( $m[ $k ] ) || ! is_string( $m[ $k ] ) || trim( $m[ $k ] ) === '' ) {
