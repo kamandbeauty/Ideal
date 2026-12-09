@@ -1,12 +1,33 @@
 <?php
+/**
+ * Public error boundary for WordPress MCP operations.
+ *
+ * @package WordPress_MCP
+ */
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 /** Only explicitly classified, fixed user-facing messages may cross an error boundary. */
 final class WP_MCP_Public_Error extends Exception {
+	/**
+	 * Convert an exception to a classified public error message.
+	 *
+	 * @param Throwable $e Exception from the operation boundary.
+	 * @return string Allowlisted message or a generic failure message.
+	 */
 	public static function message( Throwable $e ) {
 		return self::text( $e->getMessage() );
 	}
+	/**
+	 * Return an exact allowlisted message without exposing arbitrary input.
+	 *
+	 * This is a disclosure boundary, not HTML escaping. Browser callers must
+	 * still escape the returned text for the output context.
+	 *
+	 * @param mixed $m Candidate error message.
+	 * @return string Classified public error text.
+	 */
 	public static function text( $m ) {
 		// Exact matching also permits these existing fixed messages from legacy code.
 		// Never expose arbitrary provider messages, PHP errors, stack traces or paths.
