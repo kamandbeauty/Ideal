@@ -19,6 +19,22 @@ environment and evidence when closing a gate. An unrun check is not a pass.
 - Python: 11 passing tests. Bundled skills: 46 validated.
 - WordPress Coding Standards 3.4.1 / PHP_CodeSniffer 3.13.6, same production file scope: 9,309 before this iteration and 2,536 after (2,132 errors and 404 warnings). No baseline or new suppression. The standards gate is still failing.
 
+## Follow-up formatting check
+
+The formatting pass reduced the same PHPCS report from **2,536 to 2,239**
+(1,863 errors and 376 warnings). The number marked fixable by PHPCS went from
+378 to 102; the inline control-structure finding went from 141 to zero. No
+checks were disabled. This is separate from application security and rollout.
+
+The PHP 7.4-target parser comparison preserved the program structure,
+comments, and inline HTML, allowing only the equivalent spelling of standalone
+plain-variable counters. PHP lint, PHPStan and all 11 Python tests passed.
+The rebuilt package passed 255 assertions on disposable WordPress 6.9 / PHP 8.4 with the SQLite test adapter, including internal linking, SEO output, and actual notification serialization.
+Four reported loose comparisons were deliberately not rewritten as strict
+comparisons: that can change application behavior. Direct DB reads, cache
+policy, SQL parameter binding, and nonce and input warnings still need
+individual review. Do not treat PHPCS counts as a vulnerability count.
+
 ## Repeat the checks
 
 - With the lockfiles, run `composer --working-dir=qa install --no-plugins --no-scripts`
