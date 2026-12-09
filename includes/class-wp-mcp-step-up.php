@@ -94,7 +94,10 @@ final class WP_MCP_Step_Up {
 			return;
 		}
 		$uid  = get_current_user_id();
-		$code = $_POST['mcp_totp'] ?? null;
+		$code = isset( $_POST['mcp_totp'] ) && is_string( $_POST['mcp_totp'] ) ? wp_unslash( $_POST['mcp_totp'] ) : null;
+		if ( ! is_string( $code ) || ! preg_match( '/^(?:[0-9]{6}|[a-f0-9]{24})$/D', $code ) ) {
+			$code = null;
+		}
 		$ok   = is_ssl() && ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
 		if ( ! $ok ) {
 			if ( $uid ) {
