@@ -135,6 +135,32 @@ $report=WP_MCP_Editorial::dispatch('wp_article_seo_audit',array('id'=>$with_imag
 mcp_assert($report['images']===1&&empty($report['missing_alt']),'embedded image and ALT audit');
 $blocked=false;try{WP_MCP_Store_Tools::dispatch('wp_upload_image',array('filename'=>'bad.png','base64'=>base64_encode('not an image')));}catch(Exception $e){$blocked=true;}
 mcp_assert($blocked,'invalid image rejected');
+// Real native gallery, exact duplicate reporting and optional WebP crop.
+$gallery_page=0;$second_media=0;$cropped_media=0;
+try{
+    $copy=WP_MCP_Store_Tools::dispatch('wp_upload_image',array('filename'=>'mcp-smoke-copy.png','base64'=>base64_encode($png),'alt'=>'Duplicate test square'));
+    $second_media=(int)$copy['id'];
+    $dup=WP_MCP_Image_Optimization::dispatch('wp_compare_media_duplicates',array('ids'=>array((int)$media['id'],$second_media)));
+    mcp_assert(count($dup['duplicate_groups'])===1&&$dup['verified_count']===2,'Exact selected-image duplicate group verified');
+    $page=WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'MCP gallery fixture','items'=>array(array('kind'=>'paragraph','text'=>'Keep existing paragraph'))));
+    $gallery_page=(int)$page['id'];$before=get_post($gallery_page)->post_content;
+    $result=WP_MCP_Builders::dispatch('wp_append_gutenberg_gallery',array('id'=>$gallery_page,'expected_sha256'=>hash('sha256',$before),'image_ids'=>array((int)$media['id'],$second_media),'columns'=>2,'crop'=>true));
+    $after=get_post($gallery_page)->post_content;
+    $blocks=array_values(array_filter(parse_blocks($after),function($b){return $b['blockName']==='core/gallery';}));
+    mcp_assert(strpos($after,$before)===0&&count($blocks)===1&&count($blocks[0]['innerBlocks'])===2,'Gallery retains previous content and stores two editable image blocks');
+    mcp_assert($blocks[0]['innerBlocks'][0]['attrs']['id']===(int)$media['id']&&$blocks[0]['innerBlocks'][1]['attrs']['id']===$second_media,'Gallery preserves exact media IDs');
+    if(wp_image_editor_supports(array('mime_type'=>'image/webp'))){
+        $info=WP_MCP_Image_Optimization::dispatch('wp_get_image_optimization_info',array('id'=>(int)$media['id']));
+        $crop=WP_MCP_Image_Optimization::dispatch('wp_create_cropped_image',array('id'=>(int)$media['id'],'expected_sha256'=>$info['sha256'],'x'=>4,'y'=>4,'width'=>16,'height'=>16,'alt'=>'Cropped test square'));
+        $cropped_media=(int)$crop['attachment_id'];
+        mcp_assert($crop['width']===16&&$crop['height']===16&&get_post_mime_type($cropped_media)==='image/webp','Actual native WebP crop dimensions verified');
+        mcp_assert(WP_MCP_Image_Optimization::dispatch('wp_get_image_optimization_info',array('id'=>(int)$media['id']))['sha256']===$info['sha256'],'Crop preserves original image bytes');
+    }
+}finally{
+    if($gallery_page)wp_delete_post($gallery_page,true);
+    if($second_media)wp_delete_attachment($second_media,true);
+    if($cropped_media)wp_delete_attachment($cropped_media,true);
+}
 wp_delete_post($with_image['id'],true);wp_delete_attachment($media['id'],true);
 // Exercise token endpoint and refresh replay using a seeded PKCE code.
 // Browser consent and network-level OAuth remain separate integration tests.
