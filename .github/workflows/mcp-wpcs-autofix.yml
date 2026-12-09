@@ -203,6 +203,14 @@ jobs:
           rc=0
           qa/wpcs/vendor/bin/phpcbf wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs=Generic.ControlStructures.InlineControlStructure,NormalizedArrays.Arrays.CommaAfterLast || rc=$?
           test "$rc" -le 2
+          # Structural braces introduce new indentation requirements.
+          # Reformat before the AST comparison, never after validation.
+          sniffs=Generic.WhiteSpace.ScopeIndent,WordPress.Arrays.ArrayIndentation,WordPress.Arrays.MultipleStatementAlignment,Generic.Formatting.DisallowMultipleStatements,Generic.Functions.OpeningFunctionBraceKernighanRitchie,Squiz.Functions.FunctionDeclarationArgumentSpacing,WordPress.Arrays.ArrayKeySpacingRestrictions,Generic.Formatting.SpaceAfterCast,WordPress.WhiteSpace.OperatorSpacing,Generic.WhiteSpace.DisallowSpaceIndent,PEAR.Functions.FunctionCallSignature,Universal.WhiteSpace.CommaSpacing,Generic.Functions.FunctionCallArgumentSpacing,WordPress.WhiteSpace.ControlStructureSpacing,Squiz.ControlStructures.ControlSignature,NormalizedArrays.Arrays.ArrayBraceSpacing,Generic.Formatting.MultipleStatementAlignment,Squiz.Strings.ConcatenationSpacing,WordPress.Arrays.ArrayDeclarationSpacing,Generic.WhiteSpace.ArbitraryParenthesesSpacing,Generic.WhiteSpace.LanguageConstructSpacing,Squiz.WhiteSpace.ScopeClosingBrace,Squiz.WhiteSpace.SuperfluousWhitespace
+          for pass in 1 2; do
+            rc=0
+            qa/wpcs/vendor/bin/phpcbf wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs="$sniffs" || rc=$?
+            test "$rc" -le 2
+          done
           git diff --name-only -z > "$report/structural-changed.z"
           : > "$report/structural-rejected.txt"
           : > "$report/structural-accepted.txt"
@@ -211,6 +219,16 @@ jobs:
           while IFS= read -r -d '' file; do
             case "$file" in wordpress-mcp.php|includes/*.php) ;; *) exit 1 ;; esac
             git show ":$file" > "$before"
+            php -r '
+              $path=$argv[1];
+              $output="";
+              foreach (token_get_all(file_get_contents($path)) as $token) {
+                $output .= is_array($token)
+                  ? ($token[0] === T_WHITESPACE ? preg_replace("/[ \\t]+(?=\\r?\\n)/", "", $token[1]) : $token[1])
+                  : $token;
+              }
+              if (file_put_contents($path,$output) !== strlen($output)) exit(1);
+            ' "$file"
             if ! php "$parser/compare.php" "$before" "$file" || ! php -l "$file" || ! git diff --check -- "$file"; then
               printf '%s\n' "$file" >> "$report/structural-rejected.txt"
               git restore --worktree -- "$file"
