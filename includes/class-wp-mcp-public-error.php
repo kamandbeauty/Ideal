@@ -9,6 +9,11 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'Protected checkpoint capacity reached; host review required.'=>true,
+            'Checkpoint data missing or invalid; inspect on host.'=>true,
+            'Checkpoint index changed; inspect on host.'=>true,
+            'Cannot verify checkpoint index.'=>true,
+            'Checkpoint index invalid; inspect on host.'=>true,
             'Extracted package integrity check failed.'=>true,
             'Unexpected extracted package directory.'=>true,
             'Invalid official SHA256 manifest.'=>true,

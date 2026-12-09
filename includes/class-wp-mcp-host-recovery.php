@@ -6,6 +6,8 @@ final class WP_MCP_Host_Recovery {
         if(!defined('WP_CLI')||!WP_CLI)return;
         $instance=new self();
         WP_CLI::add_command('mcp-recovery status',array($instance,'status'));
+        WP_CLI::add_command('mcp-recovery checkpoint-holds',array($instance,'checkpoint_holds'),array('synopsis'=>'<post-id>'));
+        WP_CLI::add_command('mcp-recovery release-checkpoint-hold',array($instance,'release_checkpoint_hold'),array('synopsis'=>'<post-id> <checkpoint-id> <fingerprint> --confirm-quiesced=<yes> --confirm-reconciled=<yes>'));
         WP_CLI::add_command('mcp-recovery reconcile-package',array($instance,'reconcile_package'),array('synopsis'=>'<journal-id> --confirm-quiesced=<yes>'));
         WP_CLI::add_command('mcp-recovery release-lock',array($instance,'release_lock'),array('synopsis'=>'<lock-key> <fingerprint> --confirm-quiesced=<yes> --confirm-reconciled=<yes> [--confirm-gateway-reconciled=<yes>]'));
     }
@@ -22,6 +24,21 @@ final class WP_MCP_Host_Recovery {
         if(!is_array($rows)||$wpdb->last_error!=='')WP_CLI::error('Lock inventory unavailable.');
         $out=array();foreach($rows as $r)if(self::eligible($r['option_name'],$r['option_value']))$out[]=array('key'=>$r['option_name'],'fingerprint'=>hash('sha256',$r['option_value']));
         WP_CLI::line(wp_json_encode(array('locks'=>$out,'scan_limit'=>2000,'restore_journal'=>WP_MCP_Package_Recovery::host_journal()),JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));
+    }
+    private static function post_id($v){
+        if(!is_string($v)||!preg_match('/^[1-9][0-9]{0,17}$/D',$v)||(int)$v<1)WP_CLI::error('Provide a valid post ID.');
+        return (int)$v;
+    }
+    public function checkpoint_holds($args,$assoc){
+        try{WP_CLI::line(wp_json_encode(WP_MCP_Content_Recovery::host_holds(self::post_id($args[0]??''))));}
+        catch(Throwable $e){WP_CLI::error('Checkpoint hold inventory unavailable.');}
+    }
+    public function release_checkpoint_hold($args,$assoc){
+        self::gate($assoc);
+        if(($assoc['confirm-reconciled']??'')!=='yes')WP_CLI::error('Inspect all related recovery journals and back up the checkpoint before releasing its hold.');
+        try{WP_MCP_Content_Recovery::host_release_hold(self::post_id($args[0]??''),$args[1]??'',$args[2]??'');}
+        catch(Throwable $e){WP_CLI::error('Checkpoint hold not released; inspect state and fingerprint.');}
+        WP_CLI::success('Retention hold released; no checkpoint deleted or restored.');
     }
     public function reconcile_package($args,$assoc){
         self::gate($assoc);

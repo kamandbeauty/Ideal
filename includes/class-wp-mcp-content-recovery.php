@@ -33,25 +33,90 @@ final class WP_MCP_Content_Recovery {
         $json=wp_json_encode($r);if(!is_string($json)||strlen($json)>2*1024*1024)throw new Exception('Checkpoint exceeds 2 MiB.');
         $r['sha256']=hash('sha256',$json);return $r;
     }
-    private static function index($id){$v=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_index_'.$id,array());return is_array($v)?$v:array();}
-    public static function capture($id,$reason='manual',$preserve=null){
-        $state=self::state($id);if($state['builder']==='unsupported')throw new Exception('Unsupported builder cannot be fully checkpointed.');
+    private static function index($id){
+        $v=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_index_'.$id,null);
+        if($v===null)return array();
+        if(!is_array($v)||array_values($v)!==$v||count($v)>10)throw new Exception('Checkpoint index invalid; inspect on host.');
+        $seen=array();
+        foreach($v as $r){
+            if(!is_array($r)||($r['post_id']??null)!==(int)$id||!is_string($r['checkpoint_id']??null)||!preg_match('/^[a-f0-9]{32}$/D',$r['checkpoint_id'])||isset($seen[$r['checkpoint_id']])||!is_string($r['sha256']??null)||!preg_match('/^[a-f0-9]{64}$/D',$r['sha256'])||(isset($r['protected'])&&$r['protected']!==true))throw new Exception('Checkpoint index invalid; inspect on host.');
+            $seen[$r['checkpoint_id']]=true;
+        }
+        return $v;
+    }
+    private static function save_index($id,$before,$after){
+        $key='wp_mcp_checkpoint_index_'.$id;
+        $actual=WP_MCP_Lock::fresh_option($key,null);
+        if($actual===null){
+            if($before!==array()||!add_option($key,$after,'',false)||self::index($id)!==$after)throw new Exception('Cannot verify checkpoint index.');
+        }else{
+            if($actual!==$before)throw new Exception('Checkpoint index changed; inspect on host.');
+            WP_MCP_Lock::transition($key,$before,$after);
+        }
+    }
+    private static function protect_record($r){
+        $r['protected']=true;
+        $r['protected_at']=$r['protected_at']??time();
+        return $r;
+    }
+    public static function capture($id,$reason='manual',$preserve=null,$protect=false){
         $key='wp_mcp_checkpoint_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Checkpoint busy.');
         try{
-            $list=self::index($id);$first=reset($list);
-            if(is_array($first)&&$first['sha256']===$state['sha256']&&WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_'.$first['checkpoint_id']))return $first;
+            clean_post_cache($id);
+            $state=self::state($id);if($state['builder']==='unsupported')throw new Exception('Unsupported builder cannot be fully checkpointed.');
+            $list=self::index($id);$before=$list;$first=reset($list);
+            if(is_array($first)&&$first['sha256']===$state['sha256']){
+                $saved=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_'.$first['checkpoint_id']);
+                if(!is_array($saved)||($saved['state']??null)!==$state)throw new Exception('Checkpoint data missing or invalid; inspect on host.');
+                if($protect&&empty($first['protected'])){
+                    $list[0]=self::protect_record($first);self::save_index($id,$before,$list);return $list[0];
+                }
+                return $first;
+            }
+            $expired=array();
+            // The new snapshot must fit without evicting any protected
+            // recovery point or the checkpoint currently being restored.
+            while(count($list)>=10){
+                $remove=null;
+                for($i=count($list)-1;$i>=0;$i--)if(empty($list[$i]['protected'])&&$list[$i]['checkpoint_id']!==$preserve){$remove=$i;break;}
+                if($remove===null)throw new Exception('Protected checkpoint capacity reached; host review required.');
+                $expired[]=array_splice($list,$remove,1)[0];
+            }
             $cid=bin2hex(random_bytes(16));
             $record=array('checkpoint_id'=>$cid,'post_id'=>(int)$id,'created'=>gmdate('c'),'reason'=>$reason,'sha256'=>$state['sha256'],'builder'=>$state['builder'],'status'=>$state['fields']['post_status']);
-            if(!add_option('wp_mcp_checkpoint_'.$cid,array('record'=>$record,'state'=>$state),'',false))throw new Exception('Cannot persist checkpoint.');
-            array_unshift($list,$record);$expired=array();
-            while(count($list)>10){
-                $i=count($list)-1;
-                if($list[$i]['checkpoint_id']===$preserve)$i--;
-                $expired[]=array_splice($list,$i,1)[0];
-            }
-            if(!update_option('wp_mcp_checkpoint_index_'.$id,$list,false)){delete_option('wp_mcp_checkpoint_'.$cid);throw new Exception('Cannot persist checkpoint index.');}
+            if($protect)$record=self::protect_record($record);
+            $option='wp_mcp_checkpoint_'.$cid;$payload=array('record'=>$record,'state'=>$state);
+            if(!add_option($option,$payload,'',false)||WP_MCP_Lock::fresh_option($option)!==$payload)throw new Exception('Cannot persist checkpoint.');
+            array_unshift($list,$record);
+            // Do not delete the new payload on an uncertain index write:
+            // a database failure may have happened after the commit.
+            self::save_index($id,$before,$list);
             foreach($expired as $r)delete_option('wp_mcp_checkpoint_'.$r['checkpoint_id']);
             return $record;
+        }finally{WP_MCP_Lock::release($key);}
+    }
+    public static function host_holds($id){
+        if(!defined('WP_CLI')||!WP_CLI||!is_int($id)||$id<1)throw new Exception('Trusted host CLI required.');
+        $out=array();
+        foreach(self::index($id) as $r)if(!empty($r['protected']))$out[]=array('checkpoint_id'=>$r['checkpoint_id'],'sha256'=>$r['sha256'],'reason'=>$r['reason'],'protected_at'=>$r['protected_at']??null,'fingerprint'=>hash('sha256',maybe_serialize($r)));
+        return $out;
+    }
+    public static function host_release_hold($id,$cid,$fingerprint){
+        if(!defined('WP_CLI')||!WP_CLI||!defined('WP_MCP_EMERGENCY_STOP')||WP_MCP_EMERGENCY_STOP!==true||!is_int($id)||$id<1||!is_string($cid)||!preg_match('/^[a-f0-9]{32}$/D',$cid)||!is_string($fingerprint)||!preg_match('/^[a-f0-9]{64}$/D',$fingerprint))throw new Exception('Trusted stopped host and valid checkpoint required.');
+        $key='wp_mcp_checkpoint_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Checkpoint busy.');
+        try{
+            $before=self::index($id);$next=$before;
+            foreach($before as $i=>$r){
+                if($r['checkpoint_id']!==$cid)continue;
+                if(empty($r['protected'])||!hash_equals(hash('sha256',maybe_serialize($r)),$fingerprint))throw new Exception('Checkpoint hold changed; inspect again.');
+                unset($next[$i]['protected'],$next[$i]['protected_at']);
+                self::save_index($id,$before,$next);
+                // Only the retention hold is released; the snapshot stays
+                // intact until a normal later rotation.
+                WP_MCP_Admin_Tools::log('host_checkpoint_hold_released',true);
+                return true;
+            }
+            throw new Exception('Checkpoint hold unavailable.');
         }finally{WP_MCP_Lock::release($key);}
     }
     public static function capture_supported($id,$reason){
@@ -159,7 +224,7 @@ final class WP_MCP_Content_Recovery {
             foreach($items as $id=>$item){self::restore_one($item,false);if(wp_check_post_lock($id))throw new Exception('Content currently open in another editor.');}
             $backups=array();$records=array();
             foreach($items as $id=>$item){
-                $backups[$id]=self::capture($id,'before_group_restore',$item['checkpoint_id']);
+                $backups[$id]=self::capture($id,'before_group_restore',$item['checkpoint_id'],true);
                 if(!hash_equals($item['expected_sha256'],$backups[$id]['sha256']))throw new Exception('Content changed before group undo checkpoint.');
                 $records[$id]=array('id'=>$id,'target'=>$item['checkpoint_id'],'undo'=>$backups[$id]['checkpoint_id'],'state'=>'pending');
             }

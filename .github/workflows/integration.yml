@@ -141,6 +141,7 @@ jobs:
         run: |
           wp eval-file "$GITHUB_WORKSPACE/tests/recovery.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/group-content-restore.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/checkpoint-holds.php" --path=/tmp/mcp-wp
 
       - name: Test fail-closed trash-disabled configuration
         run: |

@@ -28,6 +28,8 @@ try{
     $decide=new ReflectionMethod('WP_MCP_Operation_Review','decide');$decide->setAccessible(true);
     $r=$decide->invoke(null,$proposal['proposal_id'],'approve');
     sl_assert($r['state']==='applied'&&strpos(get_post($id)->post_content,'/destination/')!==false&&$r['stored_links_journal']['state']==='applied','Approved stored links persisted with journal');
+    $list=array_column(WP_MCP_Content_Recovery::dispatch('wp_list_content_checkpoints',array('id'=>$id)),null,'checkpoint_id');
+    sl_assert(!empty($list[$r['result']['undo_checkpoint']]['protected']),'Stored-link undo checkpoint protected against rotation');
     $now=WP_MCP_Content_Recovery::dispatch('wp_get_content_checkpoint_state',array('id'=>$id));
     $undo=WP_MCP_Content_Recovery::dispatch('wp_request_content_checkpoint_restore',array('id'=>$id,'checkpoint_id'=>$r['result']['undo_checkpoint'],'expected_sha256'=>$now['sha256']));
     $r=$decide->invoke(null,$undo['proposal_id'],'approve');

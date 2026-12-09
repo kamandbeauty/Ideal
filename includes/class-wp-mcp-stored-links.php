@@ -61,7 +61,7 @@ final class WP_MCP_Stored_Links {
                 require_once ABSPATH.'wp-admin/includes/post.php';
                 if(wp_check_post_lock($id)||WP_MCP_Security_Policy::stopped())throw new Exception('Content edit busy or stopped.');
                 clean_post_cache($id);$p=self::check($a);
-                $undo=WP_MCP_Content_Recovery::capture($id,'before_stored_links');
+                $undo=WP_MCP_Content_Recovery::capture($id,'before_stored_links',null,true);
                 if(!hash_equals($undo['sha256'],$p['expected_sha256']))throw new Exception('Content changed before checkpoint.');
                 $key='wp_mcp_stored_links_'.$proposal;
                 $j=array('uid'=>get_current_user_id(),'id'=>$id,'state'=>'executing','undo_checkpoint'=>$undo['checkpoint_id'],'before_sha256'=>$p['before_sha256'],'after_sha256'=>$p['preview_sha256'],'backup_sha256'=>$a['backup_sha256'],'created'=>time());

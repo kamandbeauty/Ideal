@@ -64,6 +64,7 @@ try{
     foreach($ids as $id){
         $list=WP_MCP_Content_Recovery::dispatch('wp_list_content_checkpoints',array('id'=>$id));
         gr_assert(in_array($j['items'][$id]['undo'],array_column($list,'checkpoint_id'),true),'Pre-group undo checkpoint retained for item '.$id);
+        $by_id=array_column($list,null,'checkpoint_id');gr_assert(!empty($by_id[$j['items'][$id]['undo']]['protected']),'Pre-group undo checkpoint protected against rotation');
     }
 }finally{
     foreach($ids as $id)wp_delete_post($id,true);
