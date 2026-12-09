@@ -11,6 +11,21 @@ $tools=$ref->invoke(null);$names=array_column($tools,'name');
 mcp_assert(count($names)===count(array_unique($names)),'tool names unique');
 mcp_assert(in_array('wp_create_gutenberg_page',$names,true)&&in_array('wp_create_styled_article',$names,true)&&in_array('wp_get_batch',$names,true),'new tools registered');
 mcp_assert(count(WP_MCP_Skills::catalog())>=45,'bundled skill catalog');
+// Native ability discovery must not grant execution or expose nonpublic abilities.
+mcp_assert(in_array('wp_discover_native_abilities',$names,true),'ability discovery tool registered');
+$discovery=WP_MCP_Integrations::dispatch('wp_discover_native_abilities',array('page'=>1,'limit'=>1));
+mcp_assert($discovery['available']===function_exists('wp_get_abilities')&&count($discovery['abilities'])<=1,'ability discovery is bounded and handles older core');
+if($discovery['available']){
+    foreach($discovery['abilities'] as $entry){
+        $native=wp_get_ability($entry['name']);
+        mcp_assert($native&&true===($native->get_meta()['show_in_rest']??false),'discovery returns only REST-visible registered abilities');
+    }
+    $empty=WP_MCP_Integrations::dispatch('wp_discover_native_abilities',array('page'=>1000,'limit'=>50));
+    mcp_assert(count($empty['abilities'])<=50,'ability discovery respects page limit');
+}
+$denied=false;
+try{WP_MCP_Integrations::dispatch('wp_integration_run_read_ability',array('name'=>'mcp-test/not-allowlisted'));}catch(Exception $e){$denied=true;}
+mcp_assert($denied,'discovery does not grant ability execution');
 $g=WP_MCP_Builders::dispatch('wp_create_gutenberg_page',array('title'=>'MCP smoke page','items'=>array(array('kind'=>'heading','text'=>'Smoke heading'),array('kind'=>'paragraph','text'=>'Smoke body'))));
 mcp_assert($g['status']==='draft'&&has_blocks(get_post($g['id'])),'native Gutenberg draft');
 $old=get_post($g['id'])->post_content;$digest=hash('sha256',$old);
@@ -27,6 +42,11 @@ $r=WP_MCP_Editorial::dispatch('wp_article_seo_audit',array('id'=>$a['id']));
 mcp_assert($r['headings']['h2']===1,'SEO headings audit');
 $sub=wp_insert_user(array('user_login'=>'mcp-test-subscriber','user_pass'=>wp_generate_password(),'role'=>'subscriber'));
 if(is_wp_error($sub))throw new RuntimeException($sub->get_error_message());
+wp_set_current_user($sub);
+$denied=false;
+try{WP_MCP_Integrations::dispatch('wp_discover_native_abilities',array());}catch(Exception $e){$denied=true;}
+finally{wp_set_current_user($admin->ID);}
+mcp_assert($denied,'subscriber cannot discover administrator integrations');
 $css=WP_MCP_Theme_Preview::dispatch('wp_create_css_preview',array('css'=>'.mcp-smoke{color:#123456;}','mode'=>'replace'));
 mcp_assert($css['state']==='pending'&&$css['scope']==='additional_css_only','private CSS preview staged');
 mcp_assert(WP_MCP_Theme_Preview::dispatch('wp_get_theme_css',array())['css']!=='.mcp-smoke{color:#123456;}','CSS stage does not publish');
