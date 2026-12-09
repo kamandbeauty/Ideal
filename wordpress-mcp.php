@@ -453,10 +453,10 @@ final class WordPress_MCP_Bridge {
             return $rows;
         }
         $p = wc_get_product($a['id']);
-        if (!$p || !current_user_can('edit_post', $p->get_id())) self::deny();
+        if (!($p instanceof WC_Product) || !current_user_can('edit_post', $p->get_id())) self::deny();
         if ($name === 'wc_get_product') return self::product_data($p);
         return WP_MCP_Lock::product($a['id'],function()use($name,$a){
-        $p=wc_get_product($a['id']);if(!$p||!current_user_can('edit_post',$p->get_id()))self::deny();
+        $p=wc_get_product($a['id']);if(!($p instanceof WC_Product)||!current_user_can('edit_post',$p->get_id()))self::deny();
         if (!in_array($p->get_type(), array('simple','variation'), true)) throw new Exception('Update a simple product or individual variation, not a variable parent.');
         if ($p->get_parent_id() && !current_user_can('edit_post', $p->get_parent_id())) self::deny();
         if ($name === 'wc_update_product_price') {
@@ -473,7 +473,9 @@ final class WordPress_MCP_Bridge {
                 if (!$p->managing_stock()) throw new Exception('Stock quantity tracking is not enabled for this product.');
                 if (isset($a['status'])) throw new Exception('Set quantity alone for tracked inventory.');
                 $adjustment=WP_MCP_Stock::adjust($p,$a);
-                return array_merge(self::product_data(wc_get_product($p->get_id())),$adjustment);
+                $updated=wc_get_product($p->get_id());
+                if(!($updated instanceof WC_Product))throw new Exception('Stock adjustment outcome uncertain; inspect before retrying.');
+                return array_merge(self::product_data($updated),$adjustment);
             } else {
                 if ($p->managing_stock()) throw new Exception('Set quantity for tracked inventory.');
                 $p->set_stock_status($a['status']);

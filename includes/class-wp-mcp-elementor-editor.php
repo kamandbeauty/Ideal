@@ -466,7 +466,7 @@ final class WP_MCP_Elementor_Editor {
     }
     private static function document($id){
         $doc=\Elementor\Plugin::$instance->documents->get($id);
-        if(!$doc||!is_callable(array($doc,'save'))||!$doc->is_editable_by_current_user())throw new Exception('Elementor document is not editable.');
+        if(!is_object($doc)||!is_callable(array($doc,'save'))||!is_callable(array($doc,'is_editable_by_current_user'))||!$doc->is_editable_by_current_user())throw new Exception('Elementor document is not editable.');
         return $doc;
     }
     private static function normalize($v){

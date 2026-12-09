@@ -282,8 +282,9 @@ final class WP_MCP_Internal_Linking {
         finally{libxml_clear_errors();libxml_use_internal_errors($old);}
         if(!$ok)return $strip($html);
         $xp=new DOMXPath($doc);$found=array();
-        foreach($xp->query('//comment()') as $comment){
-            if(strpos($comment->data,$prefix)!==0)continue;
+        $comments=$xp->query('//comment()');if($comments===false)return $strip($html);
+        foreach($comments as $comment){
+            if(!($comment instanceof DOMComment)||strpos($comment->data,$prefix)!==0)continue;
             $found[$comment->data][]=$comment;
         }
         $areas=array();$ids=array();$groups=array();

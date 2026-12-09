@@ -6,4 +6,7 @@ parameters:
     paths:
         - ../wordpress-mcp.php
         - ../includes
+    scanFiles:
+        - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
+        - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
     tmpDir: /tmp/mcp-phpstan-cache

@@ -119,8 +119,8 @@ final class WP_MCP_Commerce {
     }
     private static function public_gateway($id){
         $gs=self::gateways();$g=$gs[$id]??null;
-        if(!$g||!is_callable(array($g,'get_form_fields')))throw new Exception('Gateway unavailable.');
-        $fields=$g->get_form_fields();$allowed=array();
+        if(!is_object($g)||!is_callable(array($g,'get_form_fields'))||!is_callable(array($g,'get_option'))||!is_callable(array($g,'get_option_key')))throw new Exception('Gateway unavailable.');
+        $fields=$g->get_form_fields();if(!is_array($fields))throw new Exception('Gateway unavailable.');$allowed=array();
         foreach(array('title','description') as $key){
             $field=$fields[$key]??null;
             if(is_array($field)&&in_array($field['type']??'text',array('text','safe_text','textarea'),true))$allowed[$key]=sanitize_textarea_field((string)$g->get_option($key,''));
