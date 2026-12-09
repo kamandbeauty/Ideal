@@ -245,6 +245,8 @@ final class WordPress_MCP_Bridge {
 					wp_set_current_user( $identity['uid'] );
 					self::$delegation = WP_MCP_OAuth::job_authority( $identity, $name );
 					$response         = self::call_tool( $id, $params );
+					$body = $response->get_data();
+					WP_MCP_Audit_Log::append_client( $identity['client_id'], $response->get_status() < 400 && isset( $body['result'] ) && empty( $body['result']['isError'] ) );
 					$response->header( 'Cache-Control', 'no-store' );
 					return $response;
 				} finally {
