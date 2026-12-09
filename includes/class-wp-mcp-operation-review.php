@@ -95,6 +95,9 @@ final class WP_MCP_Operation_Review {
         catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>409));}
     }
     public static function cleanup(){
+        WP_MCP_Lock::maintenance('operation_cleanup',function(){self::cleanup_locked();});
+    }
+    private static function cleanup_locked(){
         global $wpdb;
         // Cursor by immutable option_id: retained uncertain records cannot starve
         // later expired records. Bounded work per maintenance invocation.

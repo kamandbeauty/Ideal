@@ -81,6 +81,9 @@ final class WP_MCP_Audit_Log {
         }catch(Throwable $e){WP_CLI::error($e->getMessage());}
     }
     public static function cleanup(){
+        WP_MCP_Lock::maintenance('audit_cleanup',function(){self::cleanup_locked();});
+    }
+    private static function cleanup_locked(){
         // A host can retain local evidence until an external collector is
         // operational. Monitor storage if retention is suspended.
         if(defined('WP_MCP_AUDIT_PRESERVE_LOCAL')&&WP_MCP_AUDIT_PRESERVE_LOCAL===true)return;

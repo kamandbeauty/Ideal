@@ -50,17 +50,36 @@ final class WP_MCP_Batch {
         return self::summary($j);
     }
     public static function cleanup(){
+        WP_MCP_Lock::maintenance('batch_cleanup',function(){self::cleanup_locked();});
+    }
+    private static function cleanup_locked(){
         global $wpdb;
-        $rows=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 1000",$wpdb->esc_like('wp_mcp_job_').'%'));
-        foreach($rows as $name){
+        $cursor=max(0,(int)WP_MCP_Lock::fresh_option('wp_mcp_batch_cleanup_cursor',0));
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT option_id,option_name FROM {$wpdb->options} WHERE option_id>%d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500",$cursor,$wpdb->esc_like('wp_mcp_job_').'%'),ARRAY_A);
+        if(!is_array($rows)||$wpdb->last_error!=='')return;
+        foreach($rows as $row){
+            $cursor=(int)$row['option_id'];$name=$row['option_name'];
             if(!preg_match('/^wp_mcp_job_([a-f0-9]{32})$/D',$name,$m))continue;
             $j=self::get($m[1]);if(!is_array($j)||($j['created']??0)>time()-7*DAY_IN_SECONDS)continue;
             // Do not automatically replay uncertain effects; retain in-flight
             // records for administrator reconciliation rather than deleting them.
             if(isset($j['inflight'])||$j['state']==='needs_review')continue;
             if(!self::lock($m[1]))continue;
-            try{$j=self::get($m[1]);if(!is_array($j)||($j['created']??0)>time()-7*DAY_IN_SECONDS||isset($j['inflight'])||$j['state']==='needs_review')continue;wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);}finally{self::unlock($m[1]);}
+            try{
+                $j=self::get($m[1]);
+                if(!is_array($j)||($j['created']??0)>time()-7*DAY_IN_SECONDS||isset($j['inflight'])||$j['state']==='needs_review')continue;
+                // Preserve unfinished jobs as explicit expired records before
+                // retention can remove them; never discard an uncertain item.
+                if(in_array($j['state'],array('queued','running'),true)){
+                    $stored=$j;$j['state']='failed';$j['retention_marked_at']=time();self::save($j,$stored);
+                    wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));continue;
+                }
+                if(($j['retention_marked_at']??0)>time()-7*DAY_IN_SECONDS)continue;
+                if(!in_array($j['state'],array('completed','cancelled','failed','revoked','security_stopped'),true))continue;
+                wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);
+            }finally{self::unlock($m[1]);}
         }
+        update_option('wp_mcp_batch_cleanup_cursor',count($rows)<500?0:$cursor,false);
     }
     private static function summary($j){
         $results=$j['results'];

@@ -204,6 +204,9 @@ final class WP_MCP_Theme_Workspace {
         }catch(Throwable $e){if($tmp&&is_file($tmp))unlink($tmp);wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
     }
     public static function cleanup(){
+        WP_MCP_Lock::maintenance('workspace_cleanup',function(){self::cleanup_locked();});
+    }
+    private static function cleanup_locked(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_workspace_').'%'));
         foreach($keys as $k){$id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;$r=WP_MCP_Lock::fresh_option($k);if(!is_array($r)||($r['expires']??0)>=time()||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&($r['expires']??0)<time())delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }

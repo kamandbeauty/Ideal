@@ -3,6 +3,7 @@ if (!defined('ABSPATH')) exit;
 /** Persistent database mutex; never automatically steal an uncertain lock. */
 final class WP_MCP_Lock {
     private static $owners=array();
+    private static $maintenance=array();
     private static function clear_cache($key){
         wp_cache_delete($key,'options');
         wp_cache_delete('notoptions','options');
@@ -46,6 +47,31 @@ final class WP_MCP_Lock {
             if($id!==$parent)clean_post_cache($id);
             return $callback();
         }finally{self::release($key);}
+    }
+    /**
+     * Session-bound, automatically released orchestration lock. Only for
+     * idempotent maintenance scans; actual record mutations keep persistent
+     * owner-bound guards. Never use for refunds, publication or filesystem swaps.
+     */
+    public static function maintenance($name,$callback){
+        global $wpdb;
+        if(!in_array($name,array('batch_cleanup','operation_cleanup','audit_cleanup','workspace_cleanup'),true)||!is_callable($callback)||isset(self::$maintenance[$name]))return false;
+        $key='mcp:'.substr(hash('sha256',DB_NAME.'|'.$wpdb->options.'|'.$name),0,60);
+        $session=$wpdb->get_var('SELECT CONNECTION_ID()');
+        if($session===null||$wpdb->last_error!=='')return false;
+        $ok=$wpdb->get_var($wpdb->prepare('SELECT GET_LOCK(%s,0)',$key));
+        if((string)$ok!=='1'||$wpdb->last_error!=='')return false;
+        self::$maintenance[$name]=true;
+        try{
+            // A reconnect may discard named locks. Do not begin work if the
+            // session changed. Later loss is safe only because callbacks are
+            // idempotent and use their ordinary per-record protection.
+            if((string)$wpdb->get_var('SELECT CONNECTION_ID()')!==(string)$session||(string)$wpdb->get_var($wpdb->prepare('SELECT IS_USED_LOCK(%s)',$key))!==(string)$session)return false;
+            $callback();return true;
+        }finally{
+            if((string)$wpdb->get_var('SELECT CONNECTION_ID()')===(string)$session)$wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$key));
+            unset(self::$maintenance[$name]);
+        }
     }
     public static function acquire($key){
         global $wpdb;

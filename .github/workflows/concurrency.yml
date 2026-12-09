@@ -46,6 +46,12 @@ jobs:
         run: |
           wp eval-file "$GITHUB_WORKSPACE/tests/audit-export.php" --path=/tmp/mcp-stress-wp
           python3 -m unittest discover -s tests -p test_archive_audit.py
+      - name: Verify automatic maintenance lock release after process exit
+        run: |
+          set -euo pipefail
+          wp eval 'WP_MCP_Lock::maintenance("audit_cleanup",function(){exit(79);}); exit(78);' --path=/tmp/mcp-stress-wp && exit 1 || test "$?" -eq 79
+          wp eval 'if(!WP_MCP_Lock::maintenance("audit_cleanup",function(){echo "OK: maintenance mutex recovered automatically";}))exit(1);' --path=/tmp/mcp-stress-wp
+          wp eval 'if(WP_MCP_Lock::maintenance("refund",function(){exit(1);}))exit(1);' --path=/tmp/mcp-stress-wp
       - name: Test real database rejection and InnoDB lock contention
         run: wp eval-file "$GITHUB_WORKSPACE/tests/database-faults.php" --path=/tmp/mcp-stress-wp
       - name: Test real database disconnection and deadlock victim behavior
