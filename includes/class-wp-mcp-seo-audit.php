@@ -86,6 +86,26 @@ final class WP_MCP_SEO_Audit {
 				if ( $t === 'Offer' ) {
 					$keys = array( 'price', 'priceCurrency', 'availability' );
 				}
+				// Local review hints, not a Google eligibility determination.
+				$additional = array(
+					'Recipe' => array( 'name', 'image' ),
+					'VideoObject' => array( 'name', 'thumbnailUrl', 'uploadDate' ),
+					'Event' => array( 'name', 'startDate', 'location' ),
+					'JobPosting' => array( 'title', 'description', 'datePosted', 'hiringOrganization', 'jobLocation' ),
+					'SoftwareApplication' => array( 'name', 'offers' ),
+					'LocalBusiness' => array( 'name', 'address' ),
+					'Organization' => array( 'name', 'url' ),
+					'AggregateRating' => array( 'ratingValue' ),
+					'Review' => array( 'author', 'reviewRating' ),
+					'FAQPage' => array( 'mainEntity' ),
+					'Question' => array( 'name', 'acceptedAnswer' ),
+				);
+				if ( isset( $additional[ $t ] ) ) {
+					$keys = $additional[ $t ];
+				}
+				if ( 'Product' === $t && ! isset( $v['offers'] ) && ! isset( $v['review'] ) && ! isset( $v['aggregateRating'] ) ) {
+					$missing[] = 'offers_or_review_or_aggregateRating';
+				}
 				if ( $t === 'BreadcrumbList' ) {
 					$keys = array( 'itemListElement' );
 				}
@@ -272,6 +292,8 @@ final class WP_MCP_SEO_Audit {
 					)
 				),
 				'bounded'                 => $bounded,
+				'google_rich_results_verified' => false,
+				'google_rich_results_test_url' => 'https://search.google.com/test/rich-results',
 			),
 			'issues'    => $issues,
 			'scope'     => 'HTML syntax and heuristic review only; repeated IDs may be legitimate graph references; missing fields are review hints, not Google eligibility verdicts.',
