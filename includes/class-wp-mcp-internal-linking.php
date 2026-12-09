@@ -1,6 +1,7 @@
 <?php
 if (!defined('ABSPATH')) exit;
 /** Linking rules: Mohsen Tavoosi, https://mohsentavoosi.com/en/p-en/automate-internal-links-en/ */
+require_once __DIR__ . '/class-wp-mcp-orphan-content.php';
 final class WP_MCP_Internal_Linking {
     const OPTION='wp_mcp_internal_linking_v1';
     private static $request=null;
@@ -34,6 +35,7 @@ final class WP_MCP_Internal_Linking {
         $hash=array('type'=>'string','pattern'=>'^[a-f0-9]{64}$');
         $json=array('type'=>'string','maxLength'=>60000);
         return array(
+            array('wp_audit_orphan_content','Find possible orphaned published content in a bounded local editor-link graph; includes configured render-only links, not navigation or unknown builder output. Read-only.',array('type'=>'object','properties'=>array('limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>50),'offset'=>array('type'=>'integer','minimum'=>0,'maximum'=>200)),'additionalProperties'=>false),true),
             array('wp_suggest_internal_links','Suggest same-site published destinations whose titles or title phrases occur in the specified source text; read-only, administrator only.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1),'limit'=>array('type'=>'integer','minimum'=>1,'maximum'=>20)),'required'=>array('id'),'additionalProperties'=>false),true),
             array('wp_get_internal_linking','Read site-wide render-only linking rules and configuration hash. Administrator only.',array('type'=>'object','properties'=>array(),'additionalProperties'=>false),true),
             array('wp_preview_internal_links','Preview deterministic links for an accessible post or provided HTML fragments, without saving. Administrator only.',array('type'=>'object','properties'=>array('id'=>array('type'=>'integer','minimum'=>1),'areas'=>array('type'=>'array','minItems'=>1,'maxItems'=>20,'items'=>array('type'=>'string','maxLength'=>200000)),'config_json'=>$json),'required'=>array('id'),'additionalProperties'=>false),true),
@@ -46,6 +48,7 @@ final class WP_MCP_Internal_Linking {
         if($name==='wp_get_internal_linking'){
             $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>defined('WP_MCP_ALLOW_STORED_LINKS')&&WP_MCP_ALLOW_STORED_LINKS===true,'stored_content_mode'=>'explicit_per_post_review_only','cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
         }
+        if($name==='wp_audit_orphan_content')return WP_MCP_Orphan_Content::scan($a['offset']??0,$a['limit']??20);
         if($name==='wp_suggest_internal_links')return self::suggest($a['id'],max(1,min(20,(int)($a['limit']??10))));
         if($name==='wp_request_internal_linking')return WP_MCP_Operation_Review::stage('internal_linking_replace',$a);
         if($name==='wp_preview_internal_links'){
