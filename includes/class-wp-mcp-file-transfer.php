@@ -237,7 +237,7 @@ final class WP_MCP_File_Transfer {
 	 * @return array Bounded verification report.
 	 */
 	private static function verify_media_file( $id, $expected = null ) {
-		if ( ! current_user_can( 'upload_files' ) || ! current_user_can( 'edit_post', $id ) || ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4' ), true ) ) {
+		if ( ! current_user_can( 'upload_files' ) || ! current_user_can( 'edit_post', $id ) || 'attachment' !== get_post_type( $id ) || ! in_array( get_post_mime_type( $id ), array( 'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'video/mp4' ), true ) ) {
 			throw new Exception( 'Upload permission required.' );
 		}
 		if ( null !== $expected && ( ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) ) ) {
@@ -376,6 +376,10 @@ final class WP_MCP_File_Transfer {
 		if ( ! defined( 'WP_MCP_ALLOW_DOCUMENT_IMPORT' ) || true !== WP_MCP_ALLOW_DOCUMENT_IMPORT || ! current_user_can( 'upload_files' ) || ! class_exists( 'finfo' ) ) {
 			throw new Exception( 'Document import requires owner opt-in and upload permission.' );
 		}
+		$principal = WordPress_MCP_Bridge::media_principal();
+		if ( ! is_string( $principal ) || ! preg_match( '/^[a-f0-9]{64}$/D', $principal ) ) {
+			throw new Exception( 'Authenticated media session required.' );
+		}
 		$max = min( 32 * 1024 * 1024, (int) wp_max_upload_size() );
 		if ( 'wp_start_media_upload' === $name ) {
 			$size = $a['bytes'] ?? null;
@@ -386,7 +390,7 @@ final class WP_MCP_File_Transfer {
 			}
 			$file = WP_MCP_Temp::create();
 			try {
-				$state = array( 'type' => 'chunked_document_v1', 'user_id' => get_current_user_id(), 'bytes' => $size, 'sha256' => $digest, 'filename' => sanitize_file_name( $filename ), 'title' => sanitize_text_field( $a['title'] ?? '' ), 'expires' => time() + HOUR_IN_SECONDS, 'status' => 'receiving' );
+				$state = array( 'type' => 'chunked_document_v2', 'principal' => $principal, 'user_id' => get_current_user_id(), 'bytes' => $size, 'sha256' => $digest, 'filename' => sanitize_file_name( $filename ), 'title' => sanitize_text_field( $a['title'] ?? '' ), 'expires' => time() + HOUR_IN_SECONDS, 'status' => 'receiving' );
 				WP_MCP_Temp::save_state( $file, $state );
 				return array( 'upload_id' => WP_MCP_Temp::lease_id( $file ), 'received_bytes' => 0, 'total_bytes' => $size, 'chunk_max_bytes' => 524288, 'expires_utc' => gmdate( 'c', $state['expires'] ) );
 			} catch ( Throwable $e ) {
@@ -399,7 +403,7 @@ final class WP_MCP_File_Transfer {
 		$file = WP_MCP_Temp::resume( $a['upload_id'] ?? '' );
 		try {
 			$state = WP_MCP_Temp::load_state( $file );
-			if ( 'chunked_document_v1' !== ( $state['type'] ?? null ) || get_current_user_id() !== ( $state['user_id'] ?? null ) || time() >= ( $state['expires'] ?? 0 ) ) {
+			if ( 'chunked_document_v2' !== ( $state['type'] ?? null ) || ! is_string( $state['principal'] ?? null ) || ! hash_equals( $state['principal'], $principal ) || get_current_user_id() !== ( $state['user_id'] ?? null ) || time() >= ( $state['expires'] ?? 0 ) ) {
 				throw new Exception( 'Upload lease unavailable.' );
 			}
 			if ( 'wp_cancel_media_upload' === $name ) {
