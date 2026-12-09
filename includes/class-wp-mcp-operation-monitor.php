@@ -32,7 +32,7 @@ final class WP_MCP_Operation_Monitor {
         $url=$owner&&$s[2]?add_query_arg(array('page'=>$s[2],$s[3]=>$id),admin_url('options-general.php')):'';
         if($url&&self::is_journal($type))$url=add_query_arg('category',$type,$url);
         return array('id'=>$id,'uid'=>$record['uid'],'kind'=>$kind,'state'=>$state,'created'=>$created,'owner'=>$owner,'url'=>$url,
-            'reconcile'=>$owner&&$state==='needs_review'&&in_array($type,array('batch','receipt','commerce'),true)&&($type!=='commerce'||current_user_can('manage_woocommerce')),
+            'reconcile'=>$owner&&($record['state']??null)==='needs_review'&&in_array($type,array('batch','receipt','commerce'),true)&&($type!=='commerce'||current_user_can('manage_woocommerce')),
             'inflight'=>isset($record['inflight']),'preflight_failed'=>($record['failure_stage']??null)==='stock_preflight'||(!empty($record['result']['write_not_started'])&&($record['result']['failure_stage']??null)==='preflight'),'processed'=>$type==='batch'?(int)($record['next']??0):null,'total'=>$type==='batch'&&is_array($record['items']??null)?count($record['items']):null);
     }
     private static function scan($type,$before,$filter){

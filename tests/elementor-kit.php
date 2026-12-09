@@ -23,3 +23,14 @@ if(count($changes)>1){$fonts=array_column($after['groups']['system_typography'],
 $p=WP_MCP_Elementor_Kit::dispatch('wp_elementor_request_global_styles',array('expected_sha256'=>$r['result']['undo_expected_sha256'],'changes'=>$r['result']['undo_changes']));
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 kit_assert($r['state']==='applied'&&$r['result']['stored']['groups']===$b['groups'],'Global tokens restored with separate approval');
+
+$key='wp_mcp_elementor_kit_lock';
+kit_assert(WP_MCP_Lock::acquire($key),'Owner-bound global kit lock acquired');
+try{
+    $blocked=false;
+    try{WP_MCP_Elementor_Kit::review_operation('elementor_global_styles',array('expected_sha256'=>$b['sha256'],'changes'=>$changes),true);}
+    catch(Exception $e){$blocked=$e->getMessage()==='Global styles operation busy.';}
+    kit_assert($blocked&&WP_MCP_Elementor_Kit::dispatch('wp_elementor_get_global_styles',array())['sha256']===$b['sha256'],'Contending kit save refused without changing styles');
+}finally{WP_MCP_Lock::release($key);}
+kit_assert(WP_MCP_Lock::acquire($key),'Global kit lock available after owner release');
+WP_MCP_Lock::release($key);

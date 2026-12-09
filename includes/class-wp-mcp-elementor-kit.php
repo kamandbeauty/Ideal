@@ -106,7 +106,7 @@ final class WP_MCP_Elementor_Kit {
             $backup='wp_mcp_kit_previous_'.$s['id'];
             $record=array('created'=>gmdate('c'),'sha256'=>$s['public']['sha256'],'settings'=>$s['raw']);
             update_option($backup,$record,false);
-            if(get_option($backup)!==$record)throw new Exception('Cannot persist prior kit settings.');
+            if(WP_MCP_Lock::fresh_option($backup)!==$record)throw new Exception('Cannot persist prior kit settings.');
             if(!$s['doc']->save(array('settings'=>$patch)))throw new Exception('Elementor kit save failed.');
             $after=self::state();
             if($after['id']!==$s['id'])throw new Exception('Active kit changed during save.');
@@ -123,7 +123,7 @@ final class WP_MCP_Elementor_Kit {
             return array('stored'=>$after['public'],'undo_changes'=>$undo,'undo_expected_sha256'=>$after['public']['sha256'],'unexpected_native_normalization'=>$unexpected,'prior_settings_saved'=>true,'browser_visual_check_required'=>true);
         };
         if(!$write)return $fn();
-        $key='wp_mcp_elementor_kit_lock';if(!add_option($key,time(),'',false))throw new Exception('Global styles operation busy.');
-        try{return $fn();}finally{delete_option($key);}
+        $key='wp_mcp_elementor_kit_lock';if(!WP_MCP_Lock::acquire($key))throw new Exception('Global styles operation busy.');
+        try{return $fn();}finally{WP_MCP_Lock::release($key);}
     }
 }

@@ -10,6 +10,29 @@
 
 if (!defined('ABSPATH')) { exit; }
 
+// Only reviewed, declaration-only modules are loaded on demand. All hook
+// registrars and frontend features retain their normal eager boot.
+spl_autoload_register(static function($class){
+    static $files=array(
+        'wp_mcp_pagespeed'=>'class-wp-mcp-pagespeed.php',
+        'wp_mcp_link_audit'=>'class-wp-mcp-link-audit.php',
+        'wp_mcp_image_optimization'=>'class-wp-mcp-image-optimization.php',
+        'wp_mcp_seo_audit'=>'class-wp-mcp-seo-audit.php',
+        'wp_mcp_store_reports'=>'class-wp-mcp-store-reports.php',
+        'wp_mcp_rank_math'=>'class-wp-mcp-rank-math.php',
+        'wp_mcp_yoast'=>'class-wp-mcp-yoast.php',
+        'wp_mcp_theme_packages'=>'class-wp-mcp-theme-packages.php',
+        'wp_mcp_plugin_packages'=>'class-wp-mcp-plugin-packages.php',
+        'wp_mcp_catalog'=>'class-wp-mcp-catalog.php',
+        'wp_mcp_stored_links'=>'class-wp-mcp-stored-links.php',
+        'wp_mcp_elementor_kit'=>'class-wp-mcp-elementor-kit.php',
+        'wp_mcp_widget_layout'=>'class-wp-mcp-widget-layout.php',
+        'wp_mcp_php_log_summary'=>'class-wp-mcp-php-log-summary.php',
+    );
+    $name=strtolower($class);
+    if(isset($files[$name]))require_once __DIR__.'/includes/'.$files[$name];
+});
+
 require_once __DIR__ . '/includes/class-wp-mcp-public-error.php';
 require_once __DIR__ . '/includes/class-wp-mcp-lock.php';
 require_once __DIR__ . '/includes/class-wp-mcp-storage.php';
@@ -45,14 +68,12 @@ require_once __DIR__ . '/includes/class-wp-mcp-image-receiver.php';
 WP_MCP_Image_Receiver::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-editorial.php';
 WP_MCP_Editorial::boot();
-require_once __DIR__ . '/includes/class-wp-mcp-yoast.php';
 require_once __DIR__ . '/includes/class-wp-mcp-builders.php';
 require_once __DIR__ . '/includes/class-wp-mcp-admin-tools.php';
 WP_MCP_Admin_Tools::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-batch.php';
 WP_MCP_Batch::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-theme-preview.php';
-require_once __DIR__ . '/includes/class-wp-mcp-pagespeed.php';
 WP_MCP_Theme_Preview::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-block-theme.php';
 WP_MCP_Block_Theme::boot();
@@ -60,14 +81,12 @@ require_once __DIR__ . '/includes/class-wp-mcp-elementor-editor.php';
 WP_MCP_Elementor_Editor::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-elementor-shop.php';
 WP_MCP_Elementor_Shop::boot();
-require_once __DIR__ . '/includes/class-wp-mcp-catalog.php';
 require_once __DIR__ . '/includes/class-wp-mcp-commerce.php';
 WP_MCP_Commerce::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-integrations.php';
 require_once __DIR__ . '/includes/class-wp-mcp-operation-review.php';
 WP_MCP_Operation_Review::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-package-integrity.php';
-require_once __DIR__ . '/includes/class-wp-mcp-plugin-packages.php';
 require_once __DIR__ . '/includes/class-wp-mcp-theme-workspace.php';
 WP_MCP_Theme_Workspace::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-file-transfer.php';
@@ -77,19 +96,9 @@ require_once __DIR__ . '/includes/class-wp-mcp-package-recovery.php';
 require_once __DIR__ . '/includes/class-wp-mcp-host-recovery.php';
 WP_MCP_Host_Recovery::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-security-review.php';
-require_once __DIR__ . '/includes/class-wp-mcp-theme-packages.php';
-require_once __DIR__ . '/includes/class-wp-mcp-seo-audit.php';
-require_once __DIR__ . '/includes/class-wp-mcp-image-optimization.php';
-require_once __DIR__ . '/includes/class-wp-mcp-store-reports.php';
-require_once __DIR__ . '/includes/class-wp-mcp-rank-math.php';
-require_once __DIR__ . '/includes/class-wp-mcp-link-audit.php';
 require_once __DIR__ . '/includes/class-wp-mcp-internal-link-engine.php';
 require_once __DIR__ . '/includes/class-wp-mcp-internal-linking.php';
 WP_MCP_Internal_Linking::boot();
-require_once __DIR__ . '/includes/class-wp-mcp-stored-links.php';
-require_once __DIR__ . '/includes/class-wp-mcp-elementor-kit.php';
-require_once __DIR__ . '/includes/class-wp-mcp-widget-layout.php';
-require_once __DIR__ . '/includes/class-wp-mcp-php-log-summary.php';
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_activation_hook(__FILE__,array('WP_MCP_Audit_Log','install'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Batch','deactivate'));
