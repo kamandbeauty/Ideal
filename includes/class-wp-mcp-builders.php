@@ -52,6 +52,19 @@ final class WP_MCP_Builders {
 			),
 		);
 		$out   = array(
+			array( 'wp_get_gutenberg_tree', 'Inspect native Gutenberg block paths and exact draft checksum, including nested blocks up to eight levels.', array(
+				'type' => 'object', 'additionalProperties' => false,
+				'properties' => array( 'id' => $id ), 'required' => array( 'id' ),
+			), true ),
+			array( 'wp_replace_gutenberg_nested_block', 'Replace one supported nested leaf in a native group, column, cover or gallery draft without altering surrounding wrapper markup or sibling blocks.', array(
+				'type' => 'object', 'additionalProperties' => false,
+				'properties' => array(
+					'id' => $id,
+					'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+					'path' => array( 'type' => 'array', 'minItems' => 2, 'maxItems' => 8, 'items' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 299 ) ),
+					'item' => $item,
+				), 'required' => array( 'id', 'expected_sha256', 'path', 'item' ),
+			), false ),
 			array( 'wp_get_gutenberg_outline', 'Read bounded top-level native Gutenberg block positions and exact document checksum for an editable draft.', array(
 				'type' => 'object', 'additionalProperties' => false,
 				'properties' => array( 'id' => $id ), 'required' => array( 'id' ),
@@ -566,6 +579,83 @@ final class WP_MCP_Builders {
 		return array( 'id' => (int) $state['post']->ID, 'sha256' => $state['sha256'], 'blocks' => $rows );
 	}
 
+	/** Traverse bounded native block trees without evaluating dynamic blocks. */
+	private static function tree_rows( $blocks, $prefix, &$rows ) {
+		if ( count( $prefix ) >= 8 ) {
+			return;
+		}
+		foreach ( $blocks as $index => $block ) {
+			if ( count( $rows ) >= 300 ) {
+				throw new Exception( 'Block tree exceeds inspection limit.' );
+			}
+			$path = array_merge( $prefix, array( $index ) );
+			$rows[] = array( 'path' => $path, 'name' => $block['blockName'], 'children' => count( $block['innerBlocks'] ), 'text' => wp_html_excerpt( wp_strip_all_tags( $block['innerHTML'] ), 160, '…' ) );
+			self::tree_rows( $block['innerBlocks'], $path, $rows );
+		}
+	}
+
+	/** Recursively replace a same-type leaf, preserving wrapper tokens and sibling nodes. */
+	private static function replace_nested_leaf( $blocks, $path, $replacement, $parent = null ) {
+		$index = array_shift( $path );
+		if ( ! is_int( $index ) || ! isset( $blocks[ $index ] ) ) {
+			throw new Exception( 'Invalid block path.' );
+		}
+		$block = $blocks[ $index ];
+		if ( ! $path ) {
+			if ( ! empty( $block['innerBlocks'] ) || ! empty( $replacement['innerBlocks'] ) || $block['blockName'] !== $replacement['blockName'] || ! in_array( $block['blockName'], array( 'core/paragraph', 'core/heading', 'core/image', 'core/spacer', 'core/separator' ), true ) || ( 'core/gallery' === $parent && 'core/image' !== $block['blockName'] ) ) {
+				throw new Exception( 'Only same-type supported leaf replacements are allowed.' );
+			}
+			$blocks[ $index ] = $replacement;
+			return $blocks;
+		}
+		if ( ! in_array( $block['blockName'], array( 'core/group', 'core/columns', 'core/column', 'core/cover', 'core/gallery' ), true ) || count( array_filter( $block['innerContent'], static function ( $part ) { return null === $part; } ) ) !== count( $block['innerBlocks'] ) ) {
+			throw new Exception( 'Unsupported nested wrapper.' );
+		}
+		$blocks[ $index ]['innerBlocks'] = self::replace_nested_leaf( $block['innerBlocks'], $path, $replacement, $block['blockName'] );
+		return $blocks;
+	}
+
+	private static function replace_nested_block( $a ) {
+		$id = $a['id'];
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Content edit busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			$state = self::editable_block_state( $id );
+			$path = $a['path'] ?? null;
+			if ( ! is_array( $path ) || count( $path ) < 2 || count( $path ) > 8 || ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $state['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Block path invalid or document changed.' );
+			}
+			$rows = array();
+			self::tree_rows( $state['blocks'], array(), $rows );
+			$replacement = parse_blocks( self::gutenberg( array( $a['item'] ) ) );
+			if ( 1 !== count( $replacement ) ) {
+				throw new Exception( 'Single native replacement required.' );
+			}
+			$blocks = self::replace_nested_leaf( $state['blocks'], $path, $replacement[0] );
+			$new = serialize_blocks( $blocks );
+			if ( strlen( $new ) > 300000 || serialize_blocks( parse_blocks( $new ) ) !== $new ) {
+				throw new Exception( 'Nested layout exceeds limit or fails round-trip validation.' );
+			}
+			WP_MCP_Content_Recovery::capture( $id, 'before_gutenberg_nested_edit' );
+			clean_post_cache( $id );
+			if ( ! hash_equals( $state['sha256'], self::editable_block_state( $id )['sha256'] ) ) {
+				throw new Exception( 'Document changed during preparation.' );
+			}
+			$saved = wp_update_post( wp_slash( array( 'ID' => $id, 'post_content' => $new ) ), true );
+			clean_post_cache( $id );
+			$actual = self::page( $id );
+			if ( is_wp_error( $saved ) || ! $saved || 'draft' !== $actual->post_status || $new !== $actual->post_content ) {
+				throw new Exception( 'Nested block save not verified; inspect before retrying.' );
+			}
+			return array( 'id' => $id, 'path' => $path, 'sha256' => hash( 'sha256', $new ), 'verified' => true );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	private static function edit_block( $a ) {
 		$id = $a['id'];
 		$lock = 'wp_mcp_builder_lock_' . $id;
@@ -719,6 +809,15 @@ final class WP_MCP_Builders {
 	}
 	public static function dispatch( $n, $a ) {
 		self::cap( 'edit_pages' );
+		if ( 'wp_get_gutenberg_tree' === $n ) {
+			$state = self::editable_block_state( $a['id'] );
+			$rows = array();
+			self::tree_rows( $state['blocks'], array(), $rows );
+			return array( 'id' => (int) $state['post']->ID, 'sha256' => $state['sha256'], 'blocks' => $rows, 'max_depth' => 8 );
+		}
+		if ( 'wp_replace_gutenberg_nested_block' === $n ) {
+			return self::replace_nested_block( $a );
+		}
 		if ( 'wp_get_gutenberg_outline' === $n ) {
 			return self::block_outline( self::editable_block_state( $a['id'] ) );
 		}
