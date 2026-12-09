@@ -63,7 +63,7 @@ final class WP_MCP_Lock {
         global $wpdb;
         if(!isset(self::$owners[$key]))return false;
         $owner=self::$owners[$key];
-        $result=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND option_value=%s",$key,$owner));
+        $result=$wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s",$key,$owner));
         if($result!==false)unset(self::$owners[$key]);
         self::clear_cache($key);
         return $result===1;

@@ -1,0 +1,65 @@
+name: Concurrency stress and Redis cache
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  stress:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: testpass
+          MYSQL_DATABASE: wordpress
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=10
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+        options: --health-cmd="redis-cli ping" --health-interval=10s --health-timeout=5s --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli, dom, mbstring, gd, zip, redis
+          tools: wp-cli
+          coverage: none
+      - name: Install disposable WordPress
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/mcp-stress-wp
+          wp core download --path=/tmp/mcp-stress-wp --version=6.9
+          wp config create --path=/tmp/mcp-stress-wp --dbname=wordpress --dbuser=root --dbpass=testpass --dbhost=127.0.0.1:3306
+          wp config set WP_ENVIRONMENT_TYPE local --path=/tmp/mcp-stress-wp
+          wp core install --path=/tmp/mcp-stress-wp --url=https://example.test --title=MCPStress --admin_user=mcp-ci --admin_password='test-only-password-123' --admin_email=test@example.test --skip-email
+          mkdir /tmp/mcp-stress-wp/wp-content/plugins/wordpress-mcp
+          cp wordpress-mcp.php README.md /tmp/mcp-stress-wp/wp-content/plugins/wordpress-mcp/
+          cp -r includes assets skills /tmp/mcp-stress-wp/wp-content/plugins/wordpress-mcp/
+          wp plugin activate wordpress-mcp --path=/tmp/mcp-stress-wp
+      - name: 10, 50 and 100 independent workers without persistent cache
+        run: |
+          set -euo pipefail
+          python3 tests/stress-concurrency.py --root /tmp/mcp-stress-wp | tee stress-local.jsonl
+      - name: Install real Redis Object Cache
+        run: |
+          wp config set WP_REDIS_HOST 127.0.0.1 --path=/tmp/mcp-stress-wp
+          wp config set WP_REDIS_CLIENT phpredis --path=/tmp/mcp-stress-wp
+          wp plugin install redis-cache --activate --path=/tmp/mcp-stress-wp
+          wp redis enable --path=/tmp/mcp-stress-wp
+          wp redis status --path=/tmp/mcp-stress-wp
+          wp eval 'if(!wp_using_ext_object_cache())exit(1);' --path=/tmp/mcp-stress-wp
+      - name: 10, 50 and 100 independent workers with Redis
+        run: |
+          set -euo pipefail
+          python3 tests/stress-concurrency.py --root /tmp/mcp-stress-wp --redis | tee stress-redis.jsonl
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: concurrency-stress-results
+          path: stress-*.jsonl

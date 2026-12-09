@@ -98,3 +98,7 @@ Content edits, trash, featured image changes and legacy revision restore now sha
 ## Live stock adjustment policy
 
 Direct and queued tracked-stock changes now require a fresh expected count and explicit mode. Native relative positive increases avoid overwriting checkout decrements; observed divergence is reported and halts batches for reconciliation. Absolute counts/decreases require owner-confirmed quiescence. Direct price/stock tools also take the product-family mutex. Added regression injecting a native decrease at the before-stock hook between validation and the increase. This is not a checkout load test or a universal CAS across third-party stores. Host quiescence must be enforced independently. Existing callers must migrate explicit mode and expectation.
+
+## Independent-process stress and real Redis cache
+
+Added a separate disposable WordPress CI workflow with MySQL and Redis. At 10, 50 and 100 synchronized independent PHP workers, exactly one persistent mutex acquisition and exactly one compare-and-swap must succeed. All workers then verify authoritative state despite deliberately injected stale cache; a second run uses the actual Redis Object Cache drop-in. Records wall time, lock p50/p95/max and per-worker peak PHP memory as JSONL artifacts. This tests the mutex/state layer, not HTTP throughput or full production checkout. It is not a shared-filesystem or database-failure drill. New workflow results must be checked before release.
