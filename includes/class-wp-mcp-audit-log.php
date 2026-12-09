@@ -78,7 +78,7 @@ final class WP_MCP_Audit_Log {
 			throw new Exception( 'Administrator permission required.' );
 		}
 		global $wpdb;
-		$rows = $wpdb->get_results( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM ' . self::table() . ' ORDER BY id DESC LIMIT 200', ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i ORDER BY id DESC LIMIT 200', self::table() ), ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Audit log unavailable.' );
 		}
@@ -174,11 +174,11 @@ final class WP_MCP_Audit_Log {
 		$start = $date->getTimestamp();
 		$end   = $start + DAY_IN_SECONDS;
 		$table = self::table();
-		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM $table WHERE occurred_at>=%d AND occurred_at<%d", $start, $end ) );
+		$count = $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM %i WHERE occurred_at>=%d AND occurred_at<%d", $table, $start, $end ) );
 		if ( $wpdb->last_error !== '' || $count === null ) {
 			throw new Exception( 'Audit export unavailable.' );
 		}
-		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM $table WHERE occurred_at>=%d AND occurred_at<%d AND id>%d ORDER BY id ASC LIMIT %d", $start, $end, $after, $limit ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT id,event_id,occurred_at,user_id,tool,success,signature FROM %i WHERE occurred_at>=%d AND occurred_at<%d AND id>%d ORDER BY id ASC LIMIT %d", $table, $start, $end, $after, $limit ), ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			throw new Exception( 'Audit export unavailable.' );
 		}
@@ -236,6 +236,6 @@ final class WP_MCP_Audit_Log {
 		}
 		global $wpdb;
 		// Bounded retention; no deletion interface is exposed to MCP.
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM ' . self::table() . ' WHERE occurred_at<%d ORDER BY occurred_at ASC LIMIT 5000', time() - 90 * DAY_IN_SECONDS ) );
+		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE occurred_at<%d ORDER BY occurred_at ASC LIMIT 5000', self::table(), time() - 90 * DAY_IN_SECONDS ) );
 	}
 }
