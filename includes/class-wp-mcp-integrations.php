@@ -12,6 +12,14 @@ final class WP_MCP_Integrations {
 			'additionalProperties' => false,
 		);}
 	public static function definitions() {
+		$tax = array( 'type' => 'string', 'pattern' => '^[a-z0-9_-]{1,32}$' );
+		$tid = array( 'type' => 'integer', 'minimum' => 1 );
+		$term_ids = array( 'type' => 'array', 'maxItems' => 100, 'uniqueItems' => true, 'items' => $tid );
+		$term_fields = array(
+			'name' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 200 ),
+			'description' => array( 'type' => 'string', 'maxLength' => 5000 ),
+			'parent' => array( 'type' => 'integer', 'minimum' => 0 ),
+		);
 		$name = array(
 			'type'      => 'string',
 			'maxLength' => 180,
@@ -21,6 +29,12 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_list_native_terms', 'List native terms in an explicitly owner-allowlisted non-commerce taxonomy.', self::schema( array( 'taxonomy' => $tax, 'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ), 'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ) ), array( 'taxonomy' ) ), true ),
+			array( 'wp_get_native_term', 'Read native term metadata and current state checksum.', self::schema( array( 'taxonomy' => $tax, 'id' => $tid ), array( 'taxonomy', 'id' ) ), true ),
+			array( 'wp_create_native_term', 'Create a native term in an explicitly writable taxonomy; optional existing parent and slug.', self::schema( $term_fields + array( 'taxonomy' => $tax, 'slug' => array( 'type' => 'string', 'maxLength' => 200 ) ), array( 'taxonomy', 'name' ) ), false ),
+			array( 'wp_update_native_term', 'Update name or description with expected checksum; URL and parent changes require a separate reviewed workflow.', self::schema( array( 'taxonomy' => $tax, 'id' => $tid, 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ), 'name' => $term_fields['name'], 'description' => $term_fields['description'] ), array( 'taxonomy', 'id', 'expected_sha256' ) ), false ),
+			array( 'wp_get_native_term_assignments', 'Read current term IDs for an authorized post and allowlisted taxonomy.', self::schema( array( 'taxonomy' => $tax, 'post_id' => $tid ), array( 'taxonomy', 'post_id' ) ), true ),
+			array( 'wp_set_native_term_assignments', 'Replace term assignments for an authorized post using exact expected existing term IDs. Never creates terms implicitly.', self::schema( array( 'taxonomy' => $tax, 'post_id' => $tid, 'expected_term_ids' => $term_ids, 'term_ids' => $term_ids ), array( 'taxonomy', 'post_id', 'expected_term_ids', 'term_ids' ) ), false ),
 			array( 'wp_list_native_content_types', 'Discover native WordPress post types and associated taxonomies with supported fields and current user capabilities. Administrator only; no custom field values.', self::schema( array() ), true ),
 			array( 'wp_list_custom_content', 'List bounded metadata of a custom post type explicitly allowlisted by the site owner. Enforces per-record read permissions; does not expose raw private custom fields.', self::schema( array(
 				'type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_-]{1,20}$' ),
@@ -631,8 +645,183 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Allowlist taxonomies explicitly, keeping WooCommerce in its native adapter. */
+	private static function native_taxonomy( $name, $write = false ) {
+		$allowed = defined( 'WP_MCP_ALLOWED_TAXONOMIES' ) ? WP_MCP_ALLOWED_TAXONOMIES : array();
+		$writable = defined( 'WP_MCP_WRITABLE_TAXONOMIES' ) ? WP_MCP_WRITABLE_TAXONOMIES : array();
+		$t = is_string( $name ) ? get_taxonomy( $name ) : false;
+		if ( ! $t || ! $t->show_ui || ! is_array( $allowed ) || count( $allowed ) > 50 || ! in_array( $name, $allowed, true ) || preg_match( '/^(?:pa_|product_|shop_|wc_)/', $name ) || ( $write && ( ! is_array( $writable ) || count( $writable ) > 50 || ! in_array( $name, $writable, true ) ) ) ) {
+			throw new Exception( 'Taxonomy is not explicitly enabled.' );
+		}
+		foreach ( $t->object_type as $type ) {
+			if ( ! in_array( $type, array( 'post', 'page' ), true ) && ! ( $write ? self::custom_write_allowed( $type ) : self::custom_type_allowed( $type ) ) ) {
+				throw new Exception( 'Taxonomy is shared with an unsupported content type.' );
+			}
+		}
+		return $t;
+	}
+
+	private static function native_term_record( $term ) {
+		$row = array( 'id' => (int) $term->term_id, 'taxonomy' => $term->taxonomy, 'name' => $term->name, 'slug' => $term->slug, 'description' => $term->description, 'parent' => (int) $term->parent );
+		$row['sha256'] = hash( 'sha256', (string) wp_json_encode( $row ) );
+		$row['count'] = (int) $term->count;
+		return $row;
+	}
+
+	private static function native_term( $id, $tax ) {
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new Exception( 'Invalid term ID.' );
+		}
+		$term = get_term( $id, $tax );
+		if ( ! $term instanceof WP_Term || $term->taxonomy !== $tax ) {
+			throw new Exception( 'Term unavailable.' );
+		}
+		return $term;
+	}
+
+	private static function native_term_ids( $id, $tax ) {
+		$ids = wp_get_object_terms( $id, $tax, array( 'fields' => 'ids' ) );
+		if ( is_wp_error( $ids ) || ! is_array( $ids ) || count( $ids ) > 100 ) {
+			throw new Exception( 'Term assignment read unavailable or exceeds limit.' );
+		}
+		$ids = array_map( 'intval', $ids );
+		sort( $ids, SORT_NUMERIC );
+		return $ids;
+	}
+
+	private static function native_taxonomy_dispatch( $n, $a ) {
+		$write = in_array( $n, array( 'wp_create_native_term', 'wp_update_native_term', 'wp_set_native_term_assignments' ), true );
+		$t = self::native_taxonomy( $a['taxonomy'] ?? null, $write );
+		$tax = $t->name;
+		if ( 'wp_get_native_term_assignments' === $n || 'wp_set_native_term_assignments' === $n ) {
+			$id = $a['post_id'];
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || ! is_object_in_taxonomy( $p->post_type, $tax ) || ! WordPress_MCP_Bridge::can_read_content( $p ) || ! current_user_can( $t->cap->assign_terms ) || ( $write && ! current_user_can( 'edit_post', $id ) ) ) {
+				throw new Exception( 'Content or assignment permission unavailable.' );
+			}
+			if ( ! $write ) {
+				return array( 'post_id' => $id, 'taxonomy' => $tax, 'term_ids' => self::native_term_ids( $id, $tax ) );
+			}
+			$lock = 'wp_mcp_builder_lock_' . $id;
+			if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+				throw new Exception( 'Content edit busy.' );
+			}
+			try {
+				clean_post_cache( $id );
+				$p = get_post( $id );
+				if ( ! $p instanceof WP_Post || ! is_object_in_taxonomy( $p->post_type, $tax ) || ! current_user_can( 'edit_post', $id ) || ! in_array( $p->post_status, array( 'draft', 'pending', 'publish', 'private', 'future' ), true ) ) {
+					throw new Exception( 'Content changed.' );
+				}
+				$expected = $a['expected_term_ids'];
+				$target = $a['term_ids'];
+				foreach ( array( $expected, $target ) as $ids ) {
+					if ( ! is_array( $ids ) || count( $ids ) > 100 || count( array_unique( $ids ) ) !== count( $ids ) ) {
+						throw new Exception( 'Invalid term selection.' );
+					}
+					foreach ( $ids as $term_id ) {
+						self::native_term( $term_id, $tax );
+					}
+				}
+				sort( $expected, SORT_NUMERIC );
+				sort( $target, SORT_NUMERIC );
+				$before = self::native_term_ids( $id, $tax );
+				if ( $expected !== $before || ( 'category' === $tax && 'post' === $p->post_type && ! $target ) ) {
+					throw new Exception( 'Assignments changed or default category would be removed.' );
+				}
+				$result = wp_set_object_terms( $id, $target, $tax, false );
+				if ( is_wp_error( $result ) ) {
+					throw new Exception( 'Assignment failed; inspect before retrying.' );
+				}
+				$after = self::native_term_ids( $id, $tax );
+				return array( 'post_id' => $id, 'taxonomy' => $tax, 'previous_term_ids' => $before, 'term_ids' => $after, 'verified' => $target === $after, 'needs_review' => $target !== $after );
+			} finally {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+		if ( ! current_user_can( $write ? $t->cap->edit_terms : $t->cap->manage_terms ) ) {
+			throw new Exception( 'Taxonomy permission denied.' );
+		}
+		if ( 'wp_list_native_terms' === $n ) {
+			$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+			$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+			$terms = get_terms( array( 'taxonomy' => $tax, 'hide_empty' => false, 'number' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'term_id', 'order' => 'ASC' ) );
+			if ( is_wp_error( $terms ) || ! is_array( $terms ) ) {
+				throw new Exception( 'Term inventory unavailable.' );
+			}
+			return array( 'taxonomy' => $tax, 'items' => array_map( array( __CLASS__, 'native_term_record' ), array_slice( $terms, 0, $limit ) ), 'page' => $page, 'has_more' => count( $terms ) > $limit );
+		}
+		if ( 'wp_get_native_term' === $n ) {
+			return self::native_term_record( self::native_term( $a['id'], $tax ) );
+		}
+		$lock = 'wp_mcp_taxonomy_' . $tax;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Taxonomy edit busy.' );
+		}
+		try {
+			$fields = array();
+			foreach ( array( 'name', 'description' ) as $key ) {
+				if ( isset( $a[ $key ] ) ) {
+					$max = 'name' === $key ? 200 : 5000;
+					if ( ! is_string( $a[ $key ] ) || strlen( $a[ $key ] ) > $max ) {
+						throw new Exception( 'Invalid term field.' );
+					}
+					$fields[ $key ] = 'name' === $key ? sanitize_text_field( $a[ $key ] ) : sanitize_textarea_field( $a[ $key ] );
+				}
+			}
+			if ( isset( $fields['name'] ) && '' === $fields['name'] ) {
+				throw new Exception( 'Term name required.' );
+			}
+			if ( 'wp_create_native_term' === $n ) {
+				if ( ! isset( $fields['name'] ) || ! current_user_can( $t->cap->manage_terms ) ) {
+					throw new Exception( 'Term creation denied.' );
+				}
+				if ( isset( $a['parent'] ) ) {
+					if ( ! is_int( $a['parent'] ) || $a['parent'] < 0 || ( $a['parent'] && ! $t->hierarchical ) ) {
+						throw new Exception( 'Invalid parent term.' );
+					}
+					if ( $a['parent'] ) {
+						self::native_term( $a['parent'], $tax );
+					}
+					$fields['parent'] = $a['parent'];
+				}
+				if ( isset( $a['slug'] ) ) {
+					$fields['slug'] = sanitize_title( $a['slug'] );
+					if ( '' === $fields['slug'] || strlen( $fields['slug'] ) > 200 ) {
+						throw new Exception( 'Invalid term slug.' );
+					}
+				}
+				$r = wp_insert_term( $fields['name'], $tax, wp_slash( $fields ) );
+			} elseif ( 'wp_update_native_term' === $n ) {
+				$before = self::native_term_record( self::native_term( $a['id'], $tax ) );
+				if ( ! $fields || ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $before['sha256'], $a['expected_sha256'] ) || ! current_user_can( 'edit_term', $a['id'] ) ) {
+					throw new Exception( 'Term changed or update denied.' );
+				}
+				$r = wp_update_term( $a['id'], $tax, wp_slash( $fields ) );
+			} else {
+				throw new Exception( 'Unknown taxonomy operation.' );
+			}
+			if ( is_wp_error( $r ) || ! is_array( $r ) || empty( $r['term_id'] ) ) {
+				throw new Exception( 'Native term write failed; inspect before retrying.' );
+			}
+			$after = self::native_term_record( self::native_term( (int) $r['term_id'], $tax ) );
+			$verified = true;
+			foreach ( $fields as $key => $value ) {
+				$verified = $verified && $after[ $key ] === $value;
+			}
+			if ( isset( $before ) ) {
+				$verified = $verified && $before['slug'] === $after['slug'] && $before['parent'] === $after['parent'];
+			}
+			return array( 'term' => $after, 'verified' => $verified, 'needs_review' => ! $verified );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( in_array( $n, array( 'wp_list_native_terms', 'wp_get_native_term', 'wp_create_native_term', 'wp_update_native_term', 'wp_get_native_term_assignments', 'wp_set_native_term_assignments' ), true ) ) {
+			return self::native_taxonomy_dispatch( $n, $a );
+		}
 		if ( 'wp_request_custom_content_status' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'custom_content_status', $a );
 		}
