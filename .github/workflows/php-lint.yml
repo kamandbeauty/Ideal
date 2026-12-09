@@ -18,5 +18,7 @@ jobs:
           coverage: none
       - name: Enforce CI dependency pinning
         run: python3 ops/check-ci-pins.py
+      - name: Count tracked source and documentation lines
+        run: python3 ops/count-lines.py
       - name: Lint plugin
         run: find . -name '*.php' -not -path './vendor/*' -print0 | xargs -0 -n1 php -l

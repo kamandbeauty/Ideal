@@ -43,6 +43,15 @@ final class WP_MCP_Backup_Dashboard {
         usort($files,function($a,$b){return $b['mtime']<=>$a['mtime'];});
         return array('configured'=>true,'status'=>$s?array('state'=>$s['state'],'started_at'=>$s['started_at'],'interval_hours'=>$s['interval_hours']):null,'last'=>$success,'files'=>array_slice($files,0,50),'truncated'=>$truncated||count($files)>50);
     }
+    // Host attestation is deliberately separate from a creation report.
+    // The owner verifies the encrypted archive offline before setting this
+    // exact digest in protected configuration; no key is exposed to PHP.
+    public static function require_verified_backup($digest){
+        if(!is_string($digest)||!preg_match('/^[a-f0-9]{64}$/D',$digest)||!defined('WP_MCP_VERIFIED_BACKUP_SHA256')||!is_string(WP_MCP_VERIFIED_BACKUP_SHA256)||!hash_equals(WP_MCP_VERIFIED_BACKUP_SHA256,$digest))throw new WP_MCP_Public_Error('Host-verified full backup required.');
+        $r=self::inventory();$last=$r['last']??null;
+        if(!$last||!$last['size_matches']||($r['status']['state']??null)!=='created'||!hash_equals($last['sha256'],$digest)||$last['finished_at']<time()-3600||$last['finished_at']>time())throw new WP_MCP_Public_Error('Recent host-verified full backup required.');
+        return $last['sha256'];
+    }
     public static function page(){
         if(!current_user_can('manage_options'))return;
         nocache_headers();

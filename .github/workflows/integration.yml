@@ -60,7 +60,9 @@ jobs:
         run: wp eval-file "$GITHUB_WORKSPACE/tests/smoke.php" --path=/tmp/mcp-wp
 
       - name: Test Tavoosi internal-link engine and administrator configuration
-        run: wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
+        run: |
+          wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
+          wp eval-file "$GITHUB_WORKSPACE/tests/stored-links.php" --path=/tmp/mcp-wp
 
       - name: Test atomic database mutex with parallel PHP workers
         run: |

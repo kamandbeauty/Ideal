@@ -26,6 +26,7 @@ final class WP_MCP_Operation_Review {
             case 'theme_install':case 'theme_update':case 'theme_switch':return WP_MCP_Theme_Packages::review_operation($kind,$args,$write);
             case 'elementor_global_styles':return WP_MCP_Elementor_Kit::review_operation($kind,$args,$write);
             case 'internal_linking_replace':return WP_MCP_Internal_Linking::review_operation($args,$write);
+            case 'internal_linking_store':return WP_MCP_Stored_Links::review($args,$write,$proposal);
             case 'widget_move':return WP_MCP_Widget_Layout::review_operation($kind,$args,$write);
             default:throw new Exception('Unknown operation.');
         }
@@ -42,6 +43,7 @@ final class WP_MCP_Operation_Review {
     private static function summary($r){
         $summary=array('proposal_id'=>$r['id'],'kind'=>$r['kind'],'state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'review_url'=>admin_url('options-general.php?page=wp-mcp-operation-review&proposal_id='.$r['id']),'result'=>$r['result']??null);
         if($r['kind']==='content_group_restore')$summary['group_journal']=WP_MCP_Content_Recovery::group_journal($r['id']);
+        if($r['kind']==='internal_linking_store')$summary['stored_links_journal']=WP_MCP_Stored_Links::journal($r['id']);
         return $summary;
     }
     public static function definitions(){
@@ -84,6 +86,7 @@ final class WP_MCP_Operation_Review {
         $s=self::summary($r);
         echo '<div class="wrap" dir="rtl"><h1>بررسی عملیات MCP همین سایت</h1><p>وضعیت: '.esc_html($s['state']).'</p><p>عملیات زیر ممکن است سایت را تغییر دهد. قبل از تأیید، نسخه پشتیبان و اثر عملیات را بررسی کنید.</p><pre dir="ltr" style="white-space:pre-wrap">'.esc_html(wp_json_encode(array('kind'=>$r['kind'],'arguments'=>$r['args']??array()),JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if(!empty($s['group_journal']))echo '<h2>ژورنال بازگردانی گروهی</h2><p>برای هر صفحه، شناسه نسخه بازگردانی و نسخه قبل از عملیات ثبت شده است. در صورت وضعیت نامطمئن، نتیجه واقعی را بررسی کنید؛ بازگردانی خودکار انجام نمی‌شود.</p><pre dir="ltr">'.esc_html(wp_json_encode($s['group_journal'],JSON_PRETTY_PRINT)).'</pre>';
+        if(!empty($s['stored_links_journal']))echo '<h2>گزارش ذخیره لینک‌ها</h2><pre dir="ltr">'.esc_html(wp_json_encode($s['stored_links_journal'],JSON_PRETTY_PRINT)).'</pre>';
         if($s['state']==='pending'){
             echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_operation_review"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';
             wp_nonce_field('wp_mcp_operation_'.$r['id']);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';

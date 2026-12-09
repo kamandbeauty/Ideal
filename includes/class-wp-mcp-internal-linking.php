@@ -19,11 +19,11 @@ final class WP_MCP_Internal_Linking {
         add_filter('term_description',array(__CLASS__,'term_description'),PHP_INT_MAX,3);
     }
     private static function cap(){if(!current_user_can('manage_options'))throw new WP_MCP_Public_Error('Administrator permission required.');}
-    private static function config(){
+    public static function config(){
         $raw=WP_MCP_Lock::fresh_option(self::OPTION,WP_MCP_Internal_Link_Engine::defaults());
         return WP_MCP_Internal_Link_Engine::validate($raw);
     }
-    private static function stamp($c){return hash('sha256',wp_json_encode($c,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));}
+    public static function stamp($c){return hash('sha256',wp_json_encode($c,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));}
     private static function decode($json){
         if(!is_string($json)||strlen($json)>60000)throw new WP_MCP_Public_Error('Invalid or oversized linking JSON.');
         $data=json_decode($json,true,20);
@@ -44,7 +44,7 @@ final class WP_MCP_Internal_Linking {
     public static function dispatch($name,$a){
         self::cap();
         if($name==='wp_get_internal_linking'){
-            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>false,'cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
+            $c=self::config();return array('config'=>$c,'sha256'=>self::stamp($c),'stored_content_writes'=>defined('WP_MCP_ALLOW_STORED_LINKS')&&WP_MCP_ALLOW_STORED_LINKS===true,'stored_content_mode'=>'explicit_per_post_review_only','cache_purge_required_on_change'=>true,'frontend_scope'=>'supported singular, main-loop listing, Elementor content and archive/commerce hooks');
         }
         if($name==='wp_suggest_internal_links')return self::suggest($a['id'],max(1,min(20,(int)($a['limit']??10))));
         if($name==='wp_request_internal_linking')return WP_MCP_Operation_Review::stage('internal_linking_replace',$a);
@@ -93,7 +93,7 @@ final class WP_MCP_Internal_Linking {
         usort($out,function($a,$b){return ($b['score']<=>$a['score'])?:($a['target_id']<=>$b['target_id']);});
         return array('suggestions'=>array_slice($out,0,$limit),'scope'=>'up_to_200_recent_published_targets_title_matching','requires_human_review'=>true,'stored_content_changed'=>false);
     }
-    private static function purge_known_caches(){
+    public static function purge_known_caches(){
         $result=array();
         foreach(array('wp_rocket','litespeed') as $provider){
             try{
@@ -129,7 +129,7 @@ final class WP_MCP_Internal_Linking {
         self::cap();
         try{$c=self::config();}catch(Throwable $e){echo '<div class="notice notice-error"><p>تنظیمات ذخیره‌شده معتبر نیست.</p></div>';return;}
         $url=admin_url('options-general.php?page=wp-mcp-internal-linking');
-        echo '<div class="wrap" dir="rtl"><h1>لینک‌سازی داخلی هوشمند MCP</h1><p>قواعد لینک‌سازی: <a href="https://mohsentavoosi.com/en/p-en/automate-internal-links-en/" target="_blank" rel="noopener noreferrer">محسن طاووسی</a></p><p>وضعیت: '.esc_html($c['enabled']?'فعال':'غیرفعال').' — تعداد گروه‌ها: '.esc_html((string)count($c['groups'])).'</p><p>محتوای اصلی تغییر نمی‌کند. پس از هر تغییر، کش صفحه و CDN را پاک کنید.</p>';
+        echo '<div class="wrap" dir="rtl"><h1>لینک‌سازی داخلی هوشمند MCP</h1><p>قواعد لینک‌سازی: <a href="https://mohsentavoosi.com/en/p-en/automate-internal-links-en/" target="_blank" rel="noopener noreferrer">محسن طاووسی</a></p><p>وضعیت: '.esc_html($c['enabled']?'فعال':'غیرفعال').' — تعداد گروه‌ها: '.esc_html((string)count($c['groups'])).'</p><p>حالت پیش‌فرض فقط هنگام نمایش لینک می‌سازد. ذخیره دائمی برای نوشته کلاسیک صرفاً با مجوز هاست، بکاپ کامل تأییدشده و تأیید جداگانه مدیر امکان‌پذیر است. پس از تغییر، کش صفحه و CDN را بررسی کنید.</p>';
         echo '<form method="get" action="'.esc_url(admin_url('options-general.php')).'"><input type="hidden" name="page" value="wp-mcp-internal-linking"><label>جستجوی عنوان صفحه برای استثنا: <input name="link_search" value="'.esc_attr(is_string($_GET['link_search']??null)?sanitize_text_field(wp_unslash($_GET['link_search'])):'').'"></label><button class="button">جستجو</button></form>';
         echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_internal_linking_save"><input type="hidden" name="expected_sha256" value="'.esc_attr(self::stamp($c)).'">';
         wp_nonce_field('wp_mcp_internal_linking_save');WP_MCP_Step_Up::field();
