@@ -21,6 +21,10 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_discover_native_abilities', 'Discover registered public REST abilities and their read/write annotations; discovery does not grant execution access.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
 			array( 'wp_list_allowed_integrations', 'Discover the exact owner-allowlisted REST read routes and native read abilities.', self::schema( array() ), true ),
 			array(
 				'wp_integration_rest_read',
@@ -247,8 +251,45 @@ final class WP_MCP_Integrations {
 		}
 		throw new Exception( 'Unknown integration operation.' );
 	}
+	/**
+	 * Inventory publicly registered ability descriptions without executing them.
+	 *
+	 * @param array $args Pagination.
+	 * @return array Bounded discovery report.
+	 */
+	private static function discover_abilities( $args ) {
+		if ( ! function_exists( 'wp_get_abilities' ) ) {
+			return array( 'available' => false, 'abilities' => array(), 'total' => 0 );
+		}
+		$registered = wp_get_abilities();
+		$read = self::abilities();
+		$write = self::write_abilities();
+		$rows = array();
+		foreach ( $registered as $name => $ability ) {
+			$meta = $ability->get_meta();
+			if ( true !== ( $meta['show_in_rest'] ?? false ) || ! is_string( $name ) ) {
+				continue;
+			}
+			$readonly = $meta['annotations']['readonly'] ?? null;
+			$rows[ $name ] = array(
+				'name' => $name,
+				'description' => wp_check_invalid_utf8( substr( wp_strip_all_tags( $ability->get_description() ), 0, 1000 ), true ),
+				'read_only' => is_bool( $readonly ) ? $readonly : null,
+				'owner_allowlisted_read' => true === $readonly && in_array( $name, $read, true ),
+				'owner_allowlisted_write' => false === $readonly && in_array( $name, $write, true ),
+			);
+		}
+		ksort( $rows, SORT_STRING );
+		$page = max( 1, min( 1000, (int) ( $args['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
+		return array( 'available' => true, 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'abilities' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'scope' => 'Discovery only. Native permissions and owner allowlists still apply; writes require separate approval.' );
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_discover_native_abilities' === $n ) {
+			return self::discover_abilities( $a );
+		}
 		if ( $n === 'wp_request_rest_write' ) {
 			return WP_MCP_Operation_Review::stage( 'rest_write', $a );
 		}
