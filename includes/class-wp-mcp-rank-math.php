@@ -45,7 +45,7 @@ final class WP_MCP_Rank_Math {
 		);
 		return array(
 			array( 'rank_math_status', 'Discover installed Rank Math compatibility and conflicting active SEO providers.', self::schema( array() ), true ),
-			array( 'rank_math_get_seo', 'Read ordinary Rank Math SEO fields and a current state hash for one editable post or term.', self::schema( $target, array( 'id', 'object_type' ) ), true ),
+			array( 'rank_math_get_seo', 'Read Rank Math SEO fields, bounded advanced metadata for review, and a current ordinary-edit state hash for one editable post or term.', self::schema( $target, array( 'id', 'object_type' ) ), true ),
 			array(
 				'rank_math_apply_seo',
 				'Update ordinary in-scope SEO through native Rank Math REST editor, exact target and current hash. Preserves omitted fields and indexability. Does not modify Schema settings.',
@@ -162,6 +162,24 @@ final class WP_MCP_Rank_Math {
 		}
 		throw new Exception( 'Invalid target type.' );
 	}
+	/**
+	 * Read bounded advanced metadata for review without permitting writes.
+	 *
+	 * @param int  $id   Target identifier.
+	 * @param bool $post Whether the target is a post.
+	 * @return array Stored metadata, not effective rendered SEO settings.
+	 */
+	private static function advanced( $id, $post ) {
+		$fn = $post ? 'get_post_meta' : 'get_term_meta';
+		$fields = array();
+		foreach ( array( 'canonical_url', 'robots', 'advanced_robots', 'facebook_title', 'facebook_description', 'facebook_image', 'twitter_title', 'twitter_description', 'twitter_image', 'twitter_use_facebook', 'twitter_card_type', 'seo_score' ) as $key ) {
+			$value = $fn( $id, 'rank_math_' . $key, true );
+			$encoded = wp_json_encode( $value );
+			$fields[ $key ] = is_string( $encoded ) && strlen( $encoded ) <= 8192 ? $value : null;
+		}
+		return $fields;
+	}
+
 	private static function state( $a ) {
 		$obj    = self::target( $a );
 		$id     = (int) $a['id'];
@@ -178,6 +196,8 @@ final class WP_MCP_Rank_Math {
 			'object_type'                     => $a['object_type'],
 			'fields'                          => $fields,
 			'primary_focus_keyword_supported' => $post,
+			'advanced_read_only'              => self::advanced( $id, $post ),
+			'advanced_scope'                  => 'Stored metadata only; empty values may inherit provider defaults. Inspect rendered HTML for effective settings.',
 			'sha256'                          => hash( 'sha256', serialize( array( $context, $fields, $sensitive ) ) ),
 			'indexability_hash'               => hash( 'sha256', serialize( $sensitive ) ),
 		);
@@ -192,6 +212,8 @@ final class WP_MCP_Rank_Math {
 				'registration_setup_required' => is_callable( array( '\\RankMath\\Helper', 'is_invalid_registration' ) ) ? call_user_func( array( '\\RankMath\\Helper', 'is_invalid_registration' ) ) : null,
 				'yoast_conflict'              => defined( 'WPSEO_VERSION' ),
 				'supported_scope'             => 'title, description, primary post keyword; public category/tag title and description',
+				'advanced_metadata_read_only' => true,
+				'schema_write_supported'      => false,
 			);
 		}
 		if ( $n === 'rank_math_get_seo' ) {
