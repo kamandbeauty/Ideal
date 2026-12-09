@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Narrow site settings and classic navigation mutations, reviewed in the browser. */
 final class WP_MCP_Site_Settings {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$id     = array(
 			'type'    => 'integer',
@@ -159,22 +160,25 @@ final class WP_MCP_Site_Settings {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap( $c = 'manage_options' ) {
 		if ( ! current_user_can( $c ) || is_multisite() ) {
 			throw new Exception( 'Single-site permission required.' );
 		}
 	}
-	private static function stamp( $v ) {$v['sha256'] = hash( 'sha256', wp_json_encode( $v ) );
+	private static function stamp( $v ) {
+		$v['sha256'] = hash( 'sha256', wp_json_encode( $v ) );
 		return $v;}
-	private static function match( $v, $a ) {if ( ! hash_equals( $v['sha256'], $a['expected_sha256'] ?? '' ) ) {
+	private static function match( $v, $a ) {
+		if ( ! hash_equals( $v['sha256'], $a['expected_sha256'] ?? '' ) ) {
 			throw new Exception( 'State changed; read again before requesting changes.' );
-	}}
+		}}
 	private static function published( $id, $type ) {
 		$p = get_post( $id );
 		if ( ! $p || $p->post_type !== $type || $p->post_status !== 'publish' || $p->post_password !== '' || ! current_user_can( 'read_post', $id ) ) {
@@ -231,7 +235,13 @@ final class WP_MCP_Site_Settings {
 				'id'        => (int) $m->term_id,
 				'name'      => $m->name,
 				'items'     => $out,
-				'locations' => array_keys( array_filter( get_nav_menu_locations(), function( $n )use( $m ){return (int) $n === (int) $m->term_id;} ) ),
+				'locations' => array_keys(
+					array_filter(
+						get_nav_menu_locations(),
+						function ( $n ) use ( $m ) {
+							return (int) $n === (int) $m->term_id;}
+					)
+				),
 				'theme'     => get_stylesheet(),
 			)
 		);
@@ -301,7 +311,7 @@ final class WP_MCP_Site_Settings {
 	public static function review_operation( $kind, $a, $write ) {
 		self::cap();
 		if ( $kind === 'site_settings' ) {
-			$fn = function()use( $a, $write ){
+			$fn = function () use ( $a, $write ) {
 				$old = self::settings();
 				self::match( $old, $a );
 				$next = $old;
@@ -407,7 +417,7 @@ final class WP_MCP_Site_Settings {
 		}
 		self::cap( 'edit_theme_options' );
 		if ( $kind === 'menu_assignment' ) {
-			$fn = function()use( $a, $write ){
+			$fn = function () use ( $a, $write ) {
 				$old = self::locations();
 				self::match( $old, $a );
 				if ( ! array_key_exists( $a['location'], $old['registered'] ) ) {
@@ -437,7 +447,7 @@ final class WP_MCP_Site_Settings {
 			};
 			return $write ? self::locked( 'menu_locations', $fn ) : $fn();
 		}
-		$fn = function()use( $kind, $a, $write ){
+		$fn = function () use ( $kind, $a, $write ) {
 			$old = self::menu( $a['menu_id'] );
 			self::match( $old, $a );
 			$by = array_column( $old['items'], null, 'id' );

@@ -91,7 +91,13 @@ final class WP_MCP_Skills {
 				'missing_dependencies' => $missing,
 				'reviewed_on'          => is_string( $m['reviewed_on'] ?? null ) ? $m['reviewed_on'] : null,
 				'review_interval_days' => max( 30, min( 365, (int) ( $m['review_interval_days'] ?? 90 ) ) ),
-				'references'           => array_values( array_filter( is_array( $m['references'] ?? null ) ? $m['references'] : array(), function( $u ){return is_string( $u ) && strpos( $u, 'https://' ) === 0 && strlen( $u ) <= 500;} ) ),
+				'references'           => array_values(
+					array_filter(
+						is_array( $m['references'] ?? null ) ? $m['references'] : array(),
+						function ( $u ) {
+							return is_string( $u ) && strpos( $u, 'https://' ) === 0 && strlen( $u ) <= 500;}
+					)
+				),
 				'mode'                 => ( $m['mode'] ?? 'workflow' ) === 'advisory' ? 'advisory' : 'workflow',
 			);
 		}
@@ -169,7 +175,8 @@ final class WP_MCP_Skills {
 		}
 		$names   = array_column( WordPress_MCP_Bridge::registered_tools(), 'name' );
 		$catalog = array_map(
-			function( $s )use( $names ){return self::assessed( $s, $names );
+			function ( $s ) use ( $names ) {
+				return self::assessed( $s, $names );
 			},
 			self::catalog()
 		);
@@ -182,7 +189,8 @@ final class WP_MCP_Skills {
 		}
 		$active = array_filter(
 			$catalog,
-			function( $s ){return $s['ready'];
+			function ( $s ) {
+				return $s['ready'];
 			}
 		);
 		if ( $name === 'wp_list_skills' ) {
@@ -217,7 +225,8 @@ final class WP_MCP_Skills {
 		}
 		$names    = array_column( WordPress_MCP_Bridge::registered_tools(), 'name' );
 		$catalog  = array_map(
-			function( $s )use( $names ){return self::assessed( $s, $names );
+			function ( $s ) use ( $names ) {
+				return self::assessed( $s, $names );
 			},
 			self::catalog()
 		);

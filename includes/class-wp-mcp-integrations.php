@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Explicit owner allowlists. No arbitrary REST proxy or arbitrary PHP execution. */
 final class WP_MCP_Integrations {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$name = array(
 			'type'      => 'string',
@@ -76,15 +77,17 @@ final class WP_MCP_Integrations {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );
-	}}
+		}}
 	private static function config( $constant, $pattern ) {
 		if ( ! defined( $constant ) ) {
 			return array();
@@ -108,12 +111,14 @@ final class WP_MCP_Integrations {
 		return array_values(
 			array_filter(
 				$routes,
-				function( $r ){return stripos( $r, '/wp-mcp/' ) !== 0;
+				function ( $r ) {
+					return stripos( $r, '/wp-mcp/' ) !== 0;
 				}
 			)
 		);
 	}
-	private static function abilities() {return self::config( 'WP_MCP_ALLOWED_READ_ABILITIES', '~^[a-z0-9-]+/[a-z0-9-]+$~D' );}
+	private static function abilities() {
+		return self::config( 'WP_MCP_ALLOWED_READ_ABILITIES', '~^[a-z0-9-]+/[a-z0-9-]+$~D' );}
 	private static function decode( $json, $object = false ) {
 		if ( ! is_string( $json ) || strlen( $json ) > 30000 ) {
 			throw new Exception( 'Invalid JSON input.' );
@@ -150,12 +155,14 @@ final class WP_MCP_Integrations {
 		return array_values(
 			array_filter(
 				$r,
-				function( $x ){return stripos( explode( ' ', $x, 2 )[1], '/wp-mcp/' ) !== 0;
+				function ( $x ) {
+					return stripos( explode( ' ', $x, 2 )[1], '/wp-mcp/' ) !== 0;
 				}
 			)
 		);
 	}
-	private static function write_abilities() {return self::config( 'WP_MCP_ALLOWED_WRITE_ABILITIES', '~^[a-z0-9-]+/[a-z0-9-]+$~D' );}
+	private static function write_abilities() {
+		return self::config( 'WP_MCP_ALLOWED_WRITE_ABILITIES', '~^[a-z0-9-]+/[a-z0-9-]+$~D' );}
 	private static function safe_payload( $v, $depth = 0 ) {
 		if ( $depth > 16 ) {
 			throw new Exception( 'Payload too deeply nested.' );

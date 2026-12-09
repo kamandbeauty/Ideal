@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Install/update only reviewed wordpress.org packages using the native upgrader. */
 final class WP_MCP_Plugin_Packages {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$slug    = array(
 			'type'    => 'string',
@@ -52,11 +53,12 @@ final class WP_MCP_Plugin_Packages {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap( $action ) {
 		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( $action ) || is_multisite() ) {
@@ -187,7 +189,7 @@ final class WP_MCP_Plugin_Packages {
 		$skin     = new Automatic_Upgrader_Skin();
 		$upgrader = new Plugin_Upgrader( $skin );
 		return WP_MCP_Package_Recovery::lock(
-			function()use( $install, $upgrader, $package, $a, $slug, $version ){
+			function () use ( $install, $upgrader, $package, $a, $slug, $version ) {
 				// Revalidate after acquiring the common package lock.
 				self::review_operation( $install ? 'plugin_install' : 'plugin_update', $a, false );
 				$strict     = WP_MCP_Package_Integrity::required();
@@ -196,7 +198,7 @@ final class WP_MCP_Plugin_Packages {
 				$checkpoint = null;
 				if ( $strict ) {
 					$manifest = WP_MCP_Package_Integrity::manifest( $slug, $version );
-					$filter   = function( $source, $remote, $instance, $extra )use( $upgrader, $slug, $manifest, &$verified ){
+					$filter   = function ( $source, $remote, $instance, $extra ) use ( $upgrader, $slug, $manifest, &$verified ) {
 						if ( $instance !== $upgrader || is_wp_error( $source ) ) {
 							return $source;
 						}

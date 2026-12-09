@@ -16,7 +16,8 @@ final class WP_MCP_TOTP_Enrollment {
 		$users = defined( 'WP_MCP_MANAGED_TOTP_USERS' ) ? WP_MCP_MANAGED_TOTP_USERS : array();
 		return WP_MCP_Step_Up::enabled() && is_array( $all ) && ! array_key_exists( $uid, $all ) && is_array( $users ) && count( $users ) <= 100 && in_array( $uid, $users, true ) && self::key() !== false;
 	}
-	private static function option( $uid ) {return 'wp_mcp_totp_managed_' . (int) $uid;}
+	private static function option( $uid ) {
+		return 'wp_mcp_totp_managed_' . (int) $uid;}
 	private static function state( $uid ) {
 		$v = WP_MCP_Lock::fresh_option( self::option( $uid ), null );
 		if ( $v === null ) {
@@ -109,7 +110,8 @@ final class WP_MCP_TOTP_Enrollment {
 		self::store( $uid, $before, $after );
 		return self::base32( $secret );
 	}
-	private static function recovery_hash( $uid, $code ) {return hash_hmac( 'sha256', 'mcp-recovery-v1|' . $uid . '|' . $code, self::key() );}
+	private static function recovery_hash( $uid, $code ) {
+		return hash_hmac( 'sha256', 'mcp-recovery-v1|' . $uid . '|' . $code, self::key() );}
 	private static function confirm( $uid, $session, $code, $now ) {
 		if ( ! self::allowed( $uid ) ) {
 			throw new Exception( 'Enrollment unavailable.' );
@@ -189,7 +191,8 @@ final class WP_MCP_TOTP_Enrollment {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_totp_enroll', array( __CLASS__, 'handle' ) );
 	}
-	public static function menu() {add_options_page( 'MCP Authenticator', 'MCP احراز هویت دومرحله‌ای', 'manage_options', 'wp-mcp-totp', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Authenticator', 'MCP احراز هویت دومرحله‌ای', 'manage_options', 'wp-mcp-totp', array( __CLASS__, 'page' ) );}
 	private static function form( $mode ) {
 		ob_start();
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_totp_enroll"><input type="hidden" name="mode" value="' . esc_attr( $mode ) . '">';

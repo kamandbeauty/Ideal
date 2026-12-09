@@ -7,12 +7,13 @@ final class WP_MCP_Package_Recovery {
 	const MAX_BYTES = 134217728;
 	const MAX_FILES = 10000;
 	const JOURNAL   = 'wp_mcp_package_restore_journal';
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$kind   = array(
 			'type' => 'string',
@@ -70,11 +71,12 @@ final class WP_MCP_Package_Recovery {
 			array( 'wp_request_package_checkpoint_delete', 'Stage deletion of a recovery checkpoint; does not change installed files.', self::schema( array( 'checkpoint_id' => $id ), array( 'checkpoint_id' ) ), false ),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap( $kind = null ) {
 		if ( ! current_user_can( 'manage_options' ) || is_multisite() ) {
@@ -87,7 +89,8 @@ final class WP_MCP_Package_Recovery {
 			throw new Exception( 'Package file modifications disabled.' );
 		}
 	}
-	private static function inside( $p, $root ) {return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
+	private static function inside( $p, $root ) {
+		return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
 	private static function root( $create = true ) {
 		if ( ! defined( 'WP_MCP_RECOVERY_DIR' ) || ! is_string( WP_MCP_RECOVERY_DIR ) || ! class_exists( 'ZipArchive' ) ) {
 			throw new Exception( 'Configure a private WP_MCP_RECOVERY_DIR outside the web root and enable ZIP.' );
@@ -429,10 +432,13 @@ final class WP_MCP_Package_Recovery {
 		}
 		rmdir( $path );
 	}
-	public static function capture_under_lock( $kind, $slug ) {return self::save( $kind, $slug );}
-	public static function capture( $kind, $slug ) {self::cap( $kind );
+	public static function capture_under_lock( $kind, $slug ) {
+		return self::save( $kind, $slug );}
+	public static function capture( $kind, $slug ) {
+		self::cap( $kind );
 		return self::lock(
-			function()use( $kind, $slug ){return self::save( $kind, $slug );
+			function () use ( $kind, $slug ) {
+				return self::save( $kind, $slug );
 			}
 		);}
 	public static function dispatch( $n, $a ) {
@@ -558,12 +564,13 @@ final class WP_MCP_Package_Recovery {
 			'review_original_proposal'    => true,
 		);
 	}
-	private static function assert_idle() {if ( WP_MCP_Lock::fresh_option( 'wp_mcp_package_recovery_lock', false ) !== false || WP_MCP_Lock::fresh_option( self::JOURNAL, false ) !== false ) {
+	private static function assert_idle() {
+		if ( WP_MCP_Lock::fresh_option( 'wp_mcp_package_recovery_lock', false ) !== false || WP_MCP_Lock::fresh_option( self::JOURNAL, false ) !== false ) {
 			throw new Exception( 'Package recovery busy.' );
-	}}
+		}}
 	public static function review_operation( $kind, $a, $write ) {
 		self::cap();
-		$fn = function()use( $kind, $a, $write ){
+		$fn = function () use ( $kind, $a, $write ) {
 			$r    = self::record( $a['checkpoint_id'] );
 			$root = self::root( false );
 			$zip  = $root . '/' . $r['checkpoint_id'] . '.zip';

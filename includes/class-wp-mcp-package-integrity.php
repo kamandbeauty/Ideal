@@ -4,7 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Optional strict WordPress.org published SHA-256 file manifest verification before native installation. */
 final class WP_MCP_Package_Integrity {
-	public static function required() {return defined( 'WP_MCP_REQUIRE_PLUGIN_SHA256' ) && WP_MCP_REQUIRE_PLUGIN_SHA256 === true;}
+	public static function required() {
+		return defined( 'WP_MCP_REQUIRE_PLUGIN_SHA256' ) && WP_MCP_REQUIRE_PLUGIN_SHA256 === true;}
 	private static function path( $p ) {
 		return is_string( $p ) && strlen( $p ) <= 512 && $p !== '' && $p[0] !== '/' && strpos( $p, chr( 92 ) ) === false && ! preg_match( '/[\x00-\x1f\x7f]/', $p ) && ! array_intersect( explode( '/', $p ), array( '', '.', '..' ) );
 	}

@@ -106,6 +106,21 @@ function mcp_http($payload,$token=null,$headers=array()){
 function mcp_request($method,$params=array(),$id=1){return array('jsonrpc'=>'2.0','id'=>$id,'method'=>$method,'params'=>(object)$params);}
 $init=mcp_http(mcp_request('initialize',array('protocolVersion'=>'2025-11-25','clientInfo'=>array('name'=>'CI','version'=>'1.0'),'capabilities'=>(object)array())));
 mcp_assert($init->get_status()===200&&$init->get_data()['result']['protocolVersion']==='2025-11-25','REST MCP initialize');
+$valid_init_params = array('protocolVersion' => '2025-11-25', 'clientInfo' => array('name' => 'CI', 'version' => '1.0'), 'capabilities' => (object) array());
+foreach (array(
+    array('capabilities' => array()),
+    array('capabilities' => null),
+    array('clientInfo' => array('CI', '1.0')),
+    array('clientInfo' => array('name' => 'CI')),
+    array('clientInfo' => array('name' => 'CI', 'version' => 1)),
+) as $invalid_init) {
+    $rejected = mcp_http(mcp_request('initialize', array_replace($valid_init_params, $invalid_init), 'init-test'));
+    mcp_assert($rejected->get_data()['error']['code'] === -32602 && $rejected->get_data()['id'] === 'init-test', 'Malformed initialization rejected with original string ID');
+}
+$null_id = mcp_http(mcp_request('ping', array(), null));
+mcp_assert($null_id->get_data()['error']['code'] === -32600, 'Explicit null request ID rejected');
+$text_id = mcp_http(mcp_request('ping', array(), '00042'));
+mcp_assert($text_id->get_data()['id'] === '00042', 'String request ID preserved exactly');
 $list=mcp_http(mcp_request('tools/list'));mcp_assert(count($list->get_data()['result']['tools'])>30,'REST MCP tool discovery');
 $bad=mcp_http(mcp_request('ping'),null,array('MCP-Protocol-Version'=>'1900-01-01'));mcp_assert($bad->get_status()===400,'Unknown MCP protocol header rejected');
 $bad=mcp_http(mcp_request('ping'),null,array('Content-Type'=>'text/plain'));mcp_assert($bad->get_status()===415,'Invalid content type rejected');

@@ -9,10 +9,12 @@ final class WP_MCP_Operation_Review {
 		add_action( 'admin_post_wp_mcp_operation_review', array( __CLASS__, 'review' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );
-	}}
-	private static function key( $id ) {return 'wp_mcp_operation_' . $id;}
+		}}
+	private static function key( $id ) {
+		return 'wp_mcp_operation_' . $id;}
 	private static function load( $id ) {
 		self::cap();
 		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
@@ -26,18 +28,41 @@ final class WP_MCP_Operation_Review {
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
 		switch ( $kind ) {
-			case 'rest_write':case 'ability_write':return WP_MCP_Integrations::review_operation( $kind, $args, $write );
-			case 'plugin_install':case 'plugin_update':return WP_MCP_Plugin_Packages::review_operation( $kind, $args, $write );
-			case 'site_settings':case 'menu_layout':case 'menu_add':case 'menu_remove':case 'menu_rename':case 'menu_assignment':case 'cache_purge':return WP_MCP_Site_Settings::review_operation( $kind, $args, $write );
-			case 'content_checkpoint_restore':return WP_MCP_Content_Recovery::review_operation( $kind, $args, $write );
-			case 'content_group_restore':return WP_MCP_Content_Recovery::review_group( $args, $write, $proposal );
-			case 'package_restore':case 'package_checkpoint_delete':return WP_MCP_Package_Recovery::review_operation( $kind, $args, $write );
-			case 'theme_install':case 'theme_update':case 'theme_switch':return WP_MCP_Theme_Packages::review_operation( $kind, $args, $write );
-			case 'elementor_global_styles':return WP_MCP_Elementor_Kit::review_operation( $kind, $args, $write );
-			case 'internal_linking_replace':return WP_MCP_Internal_Linking::review_operation( $args, $write );
-			case 'internal_linking_store':return WP_MCP_Stored_Links::review( $args, $write, $proposal );
-			case 'widget_move':return WP_MCP_Widget_Layout::review_operation( $kind, $args, $write );
-			default:throw new Exception( 'Unknown operation.' );
+			case 'rest_write':
+			case 'ability_write':
+				return WP_MCP_Integrations::review_operation( $kind, $args, $write );
+			case 'plugin_install':
+			case 'plugin_update':
+				return WP_MCP_Plugin_Packages::review_operation( $kind, $args, $write );
+			case 'site_settings':
+			case 'menu_layout':
+			case 'menu_add':
+			case 'menu_remove':
+			case 'menu_rename':
+			case 'menu_assignment':
+			case 'cache_purge':
+				return WP_MCP_Site_Settings::review_operation( $kind, $args, $write );
+			case 'content_checkpoint_restore':
+				return WP_MCP_Content_Recovery::review_operation( $kind, $args, $write );
+			case 'content_group_restore':
+				return WP_MCP_Content_Recovery::review_group( $args, $write, $proposal );
+			case 'package_restore':
+			case 'package_checkpoint_delete':
+				return WP_MCP_Package_Recovery::review_operation( $kind, $args, $write );
+			case 'theme_install':
+			case 'theme_update':
+			case 'theme_switch':
+				return WP_MCP_Theme_Packages::review_operation( $kind, $args, $write );
+			case 'elementor_global_styles':
+				return WP_MCP_Elementor_Kit::review_operation( $kind, $args, $write );
+			case 'internal_linking_replace':
+				return WP_MCP_Internal_Linking::review_operation( $args, $write );
+			case 'internal_linking_store':
+				return WP_MCP_Stored_Links::review( $args, $write, $proposal );
+			case 'widget_move':
+				return WP_MCP_Widget_Layout::review_operation( $kind, $args, $write );
+			default:
+				throw new Exception( 'Unknown operation.' );
 		}
 	}
 	public static function stage( $kind, $args ) {
@@ -97,8 +122,10 @@ final class WP_MCP_Operation_Review {
 			),
 		);
 	}
-	public static function find( $n ) {return $n === 'wp_get_operation_review' ? self::definitions()[0] : null;}
-	public static function dispatch( $n, $a ) {return self::summary( self::load( $a['proposal_id'] ) );}
+	public static function find( $n ) {
+		return $n === 'wp_get_operation_review' ? self::definitions()[0] : null;}
+	public static function dispatch( $n, $a ) {
+		return self::summary( self::load( $a['proposal_id'] ) );}
 	private static function decide( $id, $decision ) {
 		self::load( $id );
 		$lock = self::key( $id ) . '_lock';
@@ -146,7 +173,8 @@ final class WP_MCP_Operation_Review {
 		} finally {
 			WP_MCP_Lock::release( $lock );}
 	}
-	public static function menu() {add_options_page( 'MCP Operation Review', 'MCP بررسی عملیات', 'manage_options', 'wp-mcp-operation-review', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Operation Review', 'MCP بررسی عملیات', 'manage_options', 'wp-mcp-operation-review', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		try {
 			$r = self::load( isset( $_GET['proposal_id'] ) && is_string( $_GET['proposal_id'] ) ? wp_unslash( $_GET['proposal_id'] ) : '' );} catch ( Throwable $e ) {
@@ -197,7 +225,8 @@ final class WP_MCP_Operation_Review {
 	public static function cleanup() {
 		WP_MCP_Lock::maintenance(
 			'operation_cleanup',
-			function(){self::cleanup_locked();
+			function () {
+				self::cleanup_locked();
 			}
 		);
 	}

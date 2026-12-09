@@ -33,17 +33,18 @@ final class WP_MCP_Yoast {
 		}
 		return $out;
 	}
-	private static function fields() {return array(
-		'seo_title'           => 'title',
-		'meta_description'    => 'metadesc',
-		'focus_keyphrase'     => 'focuskw',
-		'og_title'            => 'opengraph-title',
-		'og_description'      => 'opengraph-description',
-		'twitter_title'       => 'twitter-title',
-		'twitter_description' => 'twitter-description',
-		'schema_page_type'    => 'schema_page_type',
-		'schema_article_type' => 'schema_article_type',
-	);}
+	private static function fields() {
+		return array(
+			'seo_title'           => 'title',
+			'meta_description'    => 'metadesc',
+			'focus_keyphrase'     => 'focuskw',
+			'og_title'            => 'opengraph-title',
+			'og_description'      => 'opengraph-description',
+			'twitter_title'       => 'twitter-title',
+			'twitter_description' => 'twitter-description',
+			'schema_page_type'    => 'schema_page_type',
+			'schema_article_type' => 'schema_article_type',
+		);}
 	/** Read actual Yoast editor type options, never invent a Schema enum. */
 	private static function schema_choices( $p ) {
 		$callback = array( 'WPSEO_Meta', 'get_meta_field_defs' );
@@ -63,7 +64,8 @@ final class WP_MCP_Yoast {
 			$out[ $k ] = array_values(
 				array_filter(
 					array_keys( $opts ),
-					function( $v ){return is_string( $v ) && preg_match( '/^[A-Za-z][A-Za-z0-9]{0,80}$/D', $v );
+					function ( $v ) {
+						return is_string( $v ) && preg_match( '/^[A-Za-z][A-Za-z0-9]{0,80}$/D', $v );
 					}
 				)
 			);
@@ -203,7 +205,8 @@ final class WP_MCP_Yoast {
 				}
 			}
 			$changed_keys = array_map(
-				function( $k ){return self::term_fields()[ $k ];
+				function ( $k ) {
+					return self::term_fields()[ $k ];
 				},
 				array_keys( $expected )
 			);
@@ -362,13 +365,15 @@ final class WP_MCP_Yoast {
 		}
 		return $out;
 	}
-	public static function find( $name ) {foreach ( self::definitions() as $d ) {
+	public static function find( $name ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $name ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	private static function meta_read( $p ) {$out = array( 'id' => $p->ID );
+	private static function meta_read( $p ) {
+		$out = array( 'id' => $p->ID );
 		foreach ( self::fields() as $k => $v ) {
 			$out[ $k ] = get_post_meta( $p->ID, '_yoast_wpseo_' . $v, true );
 		}
@@ -394,10 +399,11 @@ final class WP_MCP_Yoast {
 			)
 		);
 	}
-	private static function native_name( $k ) {return array(
-		'og_title'       => 'open_graph_title',
-		'og_description' => 'open_graph_description',
-	)[ $k ] ?? $k;}
+	private static function native_name( $k ) {
+		return array(
+			'og_title'       => 'open_graph_title',
+			'og_description' => 'open_graph_description',
+		)[ $k ] ?? $k;}
 	private static function apply( $p, $a ) {
 		$lock = 'wp_mcp_yoast_lock_' . $p->ID;
 		if ( ! WP_MCP_Lock::acquire( $lock ) ) {

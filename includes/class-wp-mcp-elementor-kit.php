@@ -4,13 +4,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Narrow native active-kit editing. Site-wide mutations require browser approval. */
 final class WP_MCP_Elementor_Kit {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
-	private static function available() {return WP_MCP_Elementor_Editor::available() && isset( \Elementor\Plugin::$instance->kits_manager );}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
+	private static function available() {
+		return WP_MCP_Elementor_Editor::available() && isset( \Elementor\Plugin::$instance->kits_manager );}
 	public static function definitions() {
 		if ( ! self::available() ) {
 			return array();
@@ -77,18 +79,20 @@ final class WP_MCP_Elementor_Kit {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap() {
 		if ( ! self::available() || is_multisite() || ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_theme_options' ) ) {
 			throw new Exception( 'Elementor site administrator required.' );
 		}
 	}
-	private static function groups() {return array( 'system_colors', 'custom_colors', 'system_typography', 'custom_typography' );}
+	private static function groups() {
+		return array( 'system_colors', 'custom_colors', 'system_typography', 'custom_typography' );}
 	private static function kit() {
 		self::cap();
 		$m  = \Elementor\Plugin::$instance->kits_manager;
@@ -260,7 +264,7 @@ final class WP_MCP_Elementor_Kit {
 	}
 	public static function review_operation( $kind, $a, $write ) {
 		self::cap();
-		$fn = function()use( $a, $write ){
+		$fn = function () use ( $a, $write ) {
 			$s                             = self::state();
 			list($patch, $undo, $expected) = self::plan( $a, $s );
 			if ( ! $write ) {

@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Classic widget assignment only; never edits arbitrary widget options. */
 final class WP_MCP_Widget_Layout {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$key = array(
 			'type'    => 'string',
@@ -41,11 +42,12 @@ final class WP_MCP_Widget_Layout {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap() {
 		if ( is_multisite() || ! current_user_can( 'manage_options' ) || ! current_user_can( 'edit_theme_options' ) ) {
@@ -112,7 +114,7 @@ final class WP_MCP_Widget_Layout {
 	}
 	public static function review_operation( $kind, $a, $write ) {
 		self::cap();
-		$fn = function()use( $a, $write ){
+		$fn = function () use ( $a, $write ) {
 			$s = self::state();
 			if ( ! hash_equals( $s['public']['sha256'], $a['expected_sha256'] ) ) {
 				throw new Exception( 'Widget layout changed; read again.' );
@@ -141,7 +143,8 @@ final class WP_MCP_Widget_Layout {
 			$raw[ $from ] = array_values(
 				array_filter(
 					$raw[ $from ],
-					function( $v )use( $id ){return $v !== $id;
+					function ( $v ) use ( $id ) {
+						return $v !== $id;
 					}
 				)
 			);

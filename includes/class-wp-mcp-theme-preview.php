@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** CSS-only draft preview and revision-safe publishing. Never modifies executable theme files. */
 final class WP_MCP_Theme_Preview {
-	private static function schema( $p = array(), $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p = array(), $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$key = array(
 			'type'    => 'string',
@@ -40,11 +41,12 @@ final class WP_MCP_Theme_Preview {
 			array( 'wp_request_css_rollback', 'Stage restoration of the previous additional CSS from a published proposal; browser approval required.', self::schema( array( 'proposal_id' => $key ), array( 'proposal_id' ) ), false ),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	public static function boot() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
@@ -52,10 +54,12 @@ final class WP_MCP_Theme_Preview {
 		add_action( 'template_redirect', array( __CLASS__, 'preview' ), 0 );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
-	private static function cap() {if ( ! current_user_can( 'edit_theme_options' ) || ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'edit_theme_options' ) || ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator theme permission required.' );
-	}}
-	private static function key( $id ) {return 'wp_mcp_css_' . $id;}
+		}}
+	private static function key( $id ) {
+		return 'wp_mcp_css_' . $id;}
 	private static function load( $id ) {
 		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
 			throw new Exception( 'Invalid proposal ID.' );
@@ -158,13 +162,15 @@ final class WP_MCP_Theme_Preview {
 		header( 'Referrer-Policy: no-referrer', true );
 		add_filter(
 			'wp_get_custom_css',
-			function( $css, $stylesheet )use( $r ){return $stylesheet === $r['theme'] ? $r['after'] : $css;
+			function ( $css, $stylesheet ) use ( $r ) {
+				return $stylesheet === $r['theme'] ? $r['after'] : $css;
 			},
 			999,
 			2
 		);
 	}
-	public static function menu() {add_options_page( 'MCP CSS Preview', 'MCP پیش‌نمایش قالب', 'manage_options', 'wp-mcp-css', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP CSS Preview', 'MCP پیش‌نمایش قالب', 'manage_options', 'wp-mcp-css', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		try {
 			self::cap();

@@ -4,13 +4,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Narrow adapter around the installed Rank Math editor's native bulk-meta route. */
 final class WP_MCP_Rank_Math {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
-	private static function available() {return defined( 'RANK_MATH_VERSION' ) && is_callable( array( '\\RankMath\\Helper', 'has_cap' ) );}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
+	private static function available() {
+		return defined( 'RANK_MATH_VERSION' ) && is_callable( array( '\\RankMath\\Helper', 'has_cap' ) );}
 	public static function definitions() {
 		if ( ! self::available() ) {
 			return array();
@@ -65,11 +67,12 @@ final class WP_MCP_Rank_Math {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function route() {
 		// Match only the two known native editor routes, case-insensitively

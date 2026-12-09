@@ -4,22 +4,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Owner-configured local log, bounded severity counts only. No raw lines. */
 final class WP_MCP_PHP_Log_Summary {
-	public static function definitions() {return array(
-		array(
-			'wp_php_log_summary',
-			'Read bounded counts of recognizable PHP severity markers in an owner-configured private local log. Does not disclose raw messages, paths, request data, credentials or stack traces.',
+	public static function definitions() {
+		return array(
 			array(
-				'type'                 => 'object',
-				'properties'           => array(),
-				'additionalProperties' => false,
+				'wp_php_log_summary',
+				'Read bounded counts of recognizable PHP severity markers in an owner-configured private local log. Does not disclose raw messages, paths, request data, credentials or stack traces.',
+				array(
+					'type'                 => 'object',
+					'properties'           => array(),
+					'additionalProperties' => false,
+				),
+				true,
 			),
-			true,
-		),
-	);}
-	public static function find( $n ) {return $n === 'wp_php_log_summary' ? self::definitions()[0] : null;}
-	private static function inside( $p, $root ) {return $root && ( $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0 );}
-	private static function regular( $st ) {return is_array( $st ) && isset( $st['mode'], $st['dev'], $st['ino'], $st['size'] ) && ( $st['mode'] & 0170000 ) === 0100000;}
-	private static function same_file( $a, $b ) {return self::regular( $a ) && self::regular( $b ) && $a['dev'] === $b['dev'] && $a['ino'] === $b['ino'];}
+		);}
+	public static function find( $n ) {
+		return $n === 'wp_php_log_summary' ? self::definitions()[0] : null;}
+	private static function inside( $p, $root ) {
+		return $root && ( $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0 );}
+	private static function regular( $st ) {
+		return is_array( $st ) && isset( $st['mode'], $st['dev'], $st['ino'], $st['size'] ) && ( $st['mode'] & 0170000 ) === 0100000;}
+	private static function same_file( $a, $b ) {
+		return self::regular( $a ) && self::regular( $b ) && $a['dev'] === $b['dev'] && $a['ino'] === $b['ino'];}
 	public static function dispatch( $n, $a ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );

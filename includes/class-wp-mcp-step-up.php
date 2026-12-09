@@ -4,7 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Optional browser-only TOTP step-up. Secrets remain in protected host config. */
 final class WP_MCP_Step_Up {
-	public static function enabled() {return defined( 'WP_MCP_REQUIRE_TOTP' ) && WP_MCP_REQUIRE_TOTP === true;}
+	public static function enabled() {
+		return defined( 'WP_MCP_REQUIRE_TOTP' ) && WP_MCP_REQUIRE_TOTP === true;}
 	public static function field() {
 		if ( self::enabled() ) {
 			echo '<p><label>کد برنامه احراز هویت یا کد بازیابی یک‌بارمصرف <input type="text" name="mcp_totp" autocomplete="one-time-code" maxlength="32" autocapitalize="off" spellcheck="false"></label></p>';

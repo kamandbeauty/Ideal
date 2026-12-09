@@ -27,8 +27,10 @@ def endpoint_parts(endpoint):
         raise CheckError("Use the exact HTTPS root-domain MCP endpoint.")
     return p
 
-def get_json(opener, url, method="GET", body=None, token=None):
+def exchange(opener, url, method="GET", body=None, token=None, *, status=200, protocol=None):
     headers = {"Accept": "application/json, text/event-stream"}
+    if protocol is not None:
+        headers["MCP-Protocol-Version"] = protocol
     data = None
     if body is not None:
         data = json.dumps(body).encode("utf-8")
@@ -38,8 +40,14 @@ def get_json(opener, url, method="GET", body=None, token=None):
     req = urllib.request.Request(url, data=data, headers=headers, method=method)
     try:
         with opener.open(req, timeout=15) as response:
-            if response.status != 200:
+            if response.status != status:
                 raise CheckError("Unexpected HTTP status: " + str(response.status))
+            if status == 202:
+                if response.read(1):
+                    raise CheckError("MCP notification response must have an empty body.")
+                return None
+            if response.headers.get_content_type() != "application/json":
+                raise CheckError("Expected an application/json response.")
             raw = response.read(LIMIT + 1)
     except urllib.error.HTTPError as e:
         raise CheckError("HTTP status " + str(e.code) + "; check server routing and authorization.") from None
@@ -55,11 +63,16 @@ def get_json(opener, url, method="GET", body=None, token=None):
         raise CheckError("Expected a JSON object.")
     return result
 
-def rpc(opener, endpoint, method, params, ident, token=None):
+def get_json(opener, url, method="GET", body=None, token=None, *, protocol=None):
+    return exchange(opener, url, method, body, token, protocol=protocol)
+
+def rpc(opener, endpoint, method, params, ident, token=None, *, protocol=None):
     request = {"jsonrpc": "2.0", "id": ident, "method": method, "params": params}
-    result = get_json(opener, endpoint, "POST", request, token)
-    if result.get("jsonrpc") != "2.0" or result.get("id") != ident or "error" in result or "result" not in result:
+    result = get_json(opener, endpoint, "POST", request, token, protocol=protocol)
+    if result.get("jsonrpc") != "2.0" or type(result.get("id")) is not type(ident) or result.get("id") != ident or "error" in result or "result" not in result:
         raise CheckError("MCP JSON-RPC response failed validation: " + method)
+    if not isinstance(result["result"], dict):
+        raise CheckError("Expected an MCP result object: " + method)
     return result["result"]
 
 def check(endpoint, token=None):
@@ -82,9 +95,12 @@ def check(endpoint, token=None):
         "clientInfo": {"name": "wordpress-mcp-preflight", "version": "1.0"},
         "capabilities": {}
     }, 1)
-    if init.get("protocolVersion") not in PROTOCOLS or not isinstance(init.get("serverInfo"), dict):
+    negotiated = init.get("protocolVersion")
+    if negotiated not in PROTOCOLS or not isinstance(init.get("serverInfo"), dict):
         raise CheckError("MCP initialization failed.")
-    listing = rpc(opener, endpoint, "tools/list", {}, 2)
+    exchange(opener, endpoint, "POST", {"jsonrpc": "2.0", "method": "notifications/initialized"},
+             status=202, protocol=negotiated)
+    listing = rpc(opener, endpoint, "tools/list", {}, 2, protocol=negotiated)
     tools = listing.get("tools", [])
     if not isinstance(tools, list):
         raise CheckError("Invalid tool listing.")
@@ -92,12 +108,13 @@ def check(endpoint, token=None):
     if len(names) != len(tools) or "wp_site_info" not in names or any(n.startswith("wp_fleet_") for n in names):
         raise CheckError("Tool listing is invalid or not single-site.")
     file_tool = names.get("wp_import_chatgpt_image", {})
-    if file_tool.get("_meta", {}).get("openai/fileParams") != ["file"]:
+    metadata = file_tool.get("_meta")
+    if not isinstance(metadata, dict) or metadata.get("openai/fileParams") != ["file"]:
         raise CheckError("Native ChatGPT file parameter metadata missing.")
     print("OK: MCP initialization, " + str(len(names)) + " unique tools and image file descriptor")
     if token:
-        result = rpc(opener, endpoint, "tools/call", {"name": "wp_site_info", "arguments": {}}, 3, token)
-        if not isinstance(result, dict) or result.get("isError") is not False:
+        result = rpc(opener, endpoint, "tools/call", {"name": "wp_site_info", "arguments": {}}, 3, token, protocol=negotiated)
+        if result.get("isError") is not False:
             raise CheckError("Authenticated read-only tool failed.")
         print("OK: authenticated read-only MCP tool call")
     else:

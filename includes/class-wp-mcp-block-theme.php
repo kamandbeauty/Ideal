@@ -54,16 +54,19 @@ final class WP_MCP_Block_Theme {
 			),
 		);
 	}
-	public static function find( $n ) {return $n === 'wp_generate_block_theme' ? self::definitions()[0] : null;}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'install_themes' ) ) {
+	public static function find( $n ) {
+		return $n === 'wp_generate_block_theme' ? self::definitions()[0] : null;}
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( 'install_themes' ) ) {
 			throw new Exception( 'Theme installation permission required.' );
-	}}
+		}}
 	public static function boot() {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_mcp_download_theme', array( __CLASS__, 'download' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
-	private static function key( $id ) {return 'wp_mcp_theme_proposal_' . $id;}
+	private static function key( $id ) {
+		return 'wp_mcp_theme_proposal_' . $id;}
 	public static function package( $a ) {
 		$name = sanitize_text_field( $a['name'] );
 		$slug = $a['slug'];
@@ -215,7 +218,8 @@ final class WP_MCP_Block_Theme {
 		}
 		return $r;
 	}
-	public static function menu() {add_theme_page( 'MCP Block Theme', 'MCP ساخت قالب', 'install_themes', 'mcp-block-theme', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_theme_page( 'MCP Block Theme', 'MCP ساخت قالب', 'install_themes', 'mcp-block-theme', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		try {
 			self::cap();

@@ -4,7 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Append-only application log with per-record authentication; external anchoring required for deletion detection. */
 final class WP_MCP_Audit_Log {
-	private static function table() {global $wpdb;
+	private static function table() {
+		global $wpdb;
 		return $wpdb->prefix . 'mcp_audit_events';}
 	public static function boot() {
 		if ( defined( 'WP_CLI' ) && WP_CLI ) {
@@ -13,9 +14,10 @@ final class WP_MCP_Audit_Log {
 		add_action( 'admin_init', array( __CLASS__, 'upgrade' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );
 	}
-	public static function upgrade() {if ( get_option( 'wp_mcp_audit_db_version' ) !== '1' ) {
+	public static function upgrade() {
+		if ( get_option( 'wp_mcp_audit_db_version' ) !== '1' ) {
 			self::install();
-	}}
+		}}
 	public static function install() {
 		global $wpdb;
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -221,7 +223,8 @@ final class WP_MCP_Audit_Log {
 	public static function cleanup() {
 		WP_MCP_Lock::maintenance(
 			'audit_cleanup',
-			function(){self::cleanup_locked();
+			function () {
+				self::cleanup_locked();
 			}
 		);
 	}

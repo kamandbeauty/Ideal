@@ -4,8 +4,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Private, read-only browser security overview; no remote export or secrets. */
 final class WP_MCP_Security_Dashboard {
-	public static function boot() {add_action( 'admin_menu', array( __CLASS__, 'menu' ) );}
-	public static function menu() {add_options_page( 'MCP Security Report', 'MCP گزارش امنیتی', 'manage_options', 'wp-mcp-security-dashboard', array( __CLASS__, 'page' ) );}
+	public static function boot() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Security Report', 'MCP گزارش امنیتی', 'manage_options', 'wp-mcp-security-dashboard', array( __CLASS__, 'page' ) );}
 	private static function query( $name, $default = '' ) {
 		return isset( $_GET[ $name ] ) && is_string( $_GET[ $name ] ) ? wp_unslash( $_GET[ $name ] ) : $default;
 	}

@@ -7,12 +7,13 @@ final class WP_MCP_Theme_Workspace {
 	const MAX_TOTAL = 8388608;
 	const MAX_FILE  = 1048576;
 	const MAX_FILES = 500;
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$key  = array(
 			'type'    => 'string',
@@ -147,13 +148,15 @@ final class WP_MCP_Theme_Workspace {
 			array( 'wp_theme_workspace_discard', 'Discard your private workspace; installed themes remain unchanged.', self::schema( array( 'workspace_id' => $key ), array( 'workspace_id' ) ), false ),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	public static function boot() {add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+	public static function boot() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_theme_workspace_zip', array( __CLASS__, 'download' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
 	private static function cap() {
@@ -161,8 +164,10 @@ final class WP_MCP_Theme_Workspace {
 			throw new Exception( 'Single-site theme administrator required.' );
 		}
 	}
-	private static function key( $id ) {return 'wp_mcp_theme_workspace_' . $id;}
-	private static function id_ok( $id ) {return is_string( $id ) && preg_match( '/^[a-f0-9]{32}$/D', $id );}
+	private static function key( $id ) {
+		return 'wp_mcp_theme_workspace_' . $id;}
+	private static function id_ok( $id ) {
+		return is_string( $id ) && preg_match( '/^[a-f0-9]{32}$/D', $id );}
 	private static function path_ok( $path ) {
 		if ( ! is_string( $path ) || strlen( $path ) > 240 || ! preg_match( '~^[a-zA-Z0-9_-][a-zA-Z0-9_. /-]*$~D', $path ) || strpos( $path, '\\' ) !== false ) {
 			return false;
@@ -174,8 +179,10 @@ final class WP_MCP_Theme_Workspace {
 		}
 		return true;
 	}
-	private static function text_path( $p ) {return self::path_ok( $p ) && preg_match( '/\.(php|css|js|json|html|txt|md|po|pot|xml)$/iD', $p );}
-	private static function allowed( $p ) {return self::text_path( $p ) || ( self::path_ok( $p ) && preg_match( '/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|mo)$/iD', $p ) );}
+	private static function text_path( $p ) {
+		return self::path_ok( $p ) && preg_match( '/\.(php|css|js|json|html|txt|md|po|pot|xml)$/iD', $p );}
+	private static function allowed( $p ) {
+		return self::text_path( $p ) || ( self::path_ok( $p ) && preg_match( '/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|mo)$/iD', $p ) );}
 	private static function record( $id ) {
 		self::cap();
 		if ( ! self::id_ok( $id ) ) {
@@ -187,17 +194,24 @@ final class WP_MCP_Theme_Workspace {
 		}
 		return $r;
 	}
-	private static function summary( $r ) {return array(
-		'workspace_id' => $r['id'],
-		'slug'         => $r['slug'],
-		'name'         => $r['name'],
-		'source_theme' => $r['source'],
-		'files'        => count( $r['files'] ),
-		'bytes'        => array_sum( array_map( function( $x ){return $x['bytes'];}, $r['files'] ) ),
-		'expires_at'   => gmdate( 'c', $r['expires'] ),
-		'skipped'      => $r['skipped'],
-		'scope'        => 'inert_private_workspace',
-	);}
+	private static function summary( $r ) {
+		return array(
+			'workspace_id' => $r['id'],
+			'slug'         => $r['slug'],
+			'name'         => $r['name'],
+			'source_theme' => $r['source'],
+			'files'        => count( $r['files'] ),
+			'bytes'        => array_sum(
+				array_map(
+					function ( $x ) {
+						return $x['bytes'];},
+					$r['files']
+				)
+			),
+			'expires_at'   => gmdate( 'c', $r['expires'] ),
+			'skipped'      => $r['skipped'],
+			'scope'        => 'inert_private_workspace',
+		);}
 	private static function file_record( $data ) {
 		if ( strlen( $data ) > self::MAX_FILE ) {
 			throw new Exception( 'File exceeds 1 MiB.' );
@@ -283,7 +297,8 @@ final class WP_MCP_Theme_Workspace {
 			$css = base64_decode( $files['style.css']['data'], true );
 			$css = preg_replace_callback(
 				'/^(\s*(?:\*\s*)?Theme Name\s*:\s*).*$/mi',
-				function( $m )use( $name ){return $m[1] . $name;
+				function ( $m ) use ( $name ) {
+					return $m[1] . $name;
 				},
 				$css,
 				1,
@@ -540,7 +555,8 @@ final class WP_MCP_Theme_Workspace {
 		}
 		throw new Exception( 'Unknown workspace operation.' );
 	}
-	public static function menu() {add_theme_page( 'MCP Theme Workspace', 'MCP محیط قالب', 'manage_options', 'wp-mcp-theme-workspace', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_theme_page( 'MCP Theme Workspace', 'MCP محیط قالب', 'manage_options', 'wp-mcp-theme-workspace', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		try {
 			$r = self::record( isset( $_GET['workspace_id'] ) && is_string( $_GET['workspace_id'] ) ? wp_unslash( $_GET['workspace_id'] ) : '' );} catch ( Throwable $e ) {
@@ -603,7 +619,8 @@ final class WP_MCP_Theme_Workspace {
 	public static function cleanup() {
 		WP_MCP_Lock::maintenance(
 			'workspace_cleanup',
-			function(){self::cleanup_locked();
+			function () {
+				self::cleanup_locked();
 			}
 		);
 	}

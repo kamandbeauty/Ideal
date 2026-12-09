@@ -3,8 +3,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 abstract class WP_MCP_Shop_Widget_Base extends \Elementor\Widget_Base {
-	public function get_categories() {return array( 'general' );}
-	public function get_style_depends() {return array( 'wp-mcp-elementor-shop' );}
+	public function get_categories() {
+		return array( 'general' );}
+	public function get_style_depends() {
+		return array( 'wp-mcp-elementor-shop' );}
 	protected function id_control( $key, $label ) {
 		$this->add_control(
 			$key,
@@ -34,14 +36,19 @@ abstract class WP_MCP_Shop_Widget_Base extends \Elementor\Widget_Base {
 			)
 		);
 	}
-	protected function cols( $s ) {return max( 2, min( 6, absint( $s['columns'] ?? 4 ) ) );}
-	protected function color( $s, $key, $fallback ) {$v = sanitize_hex_color( $s[ $key ] ?? '' );
+	protected function cols( $s ) {
+		return max( 2, min( 6, absint( $s['columns'] ?? 4 ) ) );}
+	protected function color( $s, $key, $fallback ) {
+		$v = sanitize_hex_color( $s[ $key ] ?? '' );
 		return $v ?: $fallback;}
 }
 final class WP_MCP_Banner_Widget extends WP_MCP_Shop_Widget_Base {
-	public function get_name() {return 'mcp-shop-banner';}
-	public function get_title() {return 'MCP – Shop Banner';}
-	public function get_icon() {return 'eicon-banner';}
+	public function get_name() {
+		return 'mcp-shop-banner';}
+	public function get_title() {
+		return 'MCP – Shop Banner';}
+	public function get_icon() {
+		return 'eicon-banner';}
 	protected function register_controls() {
 		$this->start_controls_section( 'content', array( 'label' => 'Banner' ) );
 		$this->add_control(
@@ -130,9 +137,12 @@ final class WP_MCP_Banner_Widget extends WP_MCP_Shop_Widget_Base {
 	}
 }
 final class WP_MCP_Products_Widget extends WP_MCP_Shop_Widget_Base {
-	public function get_name() {return 'mcp-shop-products';}
-	public function get_title() {return 'MCP – Products / Carousel';}
-	public function get_icon() {return 'eicon-products';}
+	public function get_name() {
+		return 'mcp-shop-products';}
+	public function get_title() {
+		return 'MCP – Products / Carousel';}
+	public function get_icon() {
+		return 'eicon-products';}
 	protected function register_controls() {
 		$this->start_controls_section( 'content', array( 'label' => 'Products' ) );
 		$this->id_control( 'product_ids', 'Product IDs' );
@@ -167,9 +177,12 @@ final class WP_MCP_Products_Widget extends WP_MCP_Shop_Widget_Base {
 	}
 }
 final class WP_MCP_Categories_Widget extends WP_MCP_Shop_Widget_Base {
-	public function get_name() {return 'mcp-shop-categories';}
-	public function get_title() {return 'MCP – Product Categories';}
-	public function get_icon() {return 'eicon-product-categories';}
+	public function get_name() {
+		return 'mcp-shop-categories';}
+	public function get_title() {
+		return 'MCP – Product Categories';}
+	public function get_icon() {
+		return 'eicon-product-categories';}
 	protected function register_controls() {
 		$this->start_controls_section( 'content', array( 'label' => 'Categories' ) );
 		$this->id_control( 'category_ids', 'Category IDs' );

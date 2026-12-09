@@ -4,7 +4,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Receive actual file bytes from a client using HTTPS multipart/form-data. */
 final class WP_MCP_Image_Receiver {
-	public static function boot() {add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );}
+	public static function boot() {
+		add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );}
 	public static function routes() {
 		register_rest_route(
 			'wp-mcp/v1',

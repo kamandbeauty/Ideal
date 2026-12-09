@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Accept ChatGPT file parameters and transfer actual image bytes into local media. */
 final class WP_MCP_File_Transfer {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$txt  = array(
 			'type'      => 'string',
@@ -59,13 +60,15 @@ final class WP_MCP_File_Transfer {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	public static function metadata( $name ) {return $name === 'wp_import_chatgpt_image' ? array( 'openai/fileParams' => array( 'file' ) ) : array();}
+	public static function metadata( $name ) {
+		return $name === 'wp_import_chatgpt_image' ? array( 'openai/fileParams' => array( 'file' ) ) : array();}
 	public static function validate_url( $url, $chatgpt ) {
 		if ( ! is_string( $url ) || strlen( $url ) > 8192 || ( strpos( $url, chr( 92 ) ) !== false || preg_match( '/[\x00-\x20\x7f]/', $url ) ) ) {
 			throw new Exception( 'Invalid download URL.' );
@@ -182,12 +185,14 @@ final class WP_MCP_File_Transfer {
 		$options                           = self::pinned_options( $url, $address );
 		$bytes                             = '';
 		$headers                           = 0;
-		$options[ CURLOPT_HEADERFUNCTION ] = function( $ch, $line )use( &$headers ){$headers += strlen( $line );
+		$options[ CURLOPT_HEADERFUNCTION ] = function ( $ch, $line ) use ( &$headers ) {
+			$headers += strlen( $line );
 			return $headers > 65536 ? 0 : strlen( $line );
 		};
-		$options[ CURLOPT_WRITEFUNCTION ]  = function( $ch, $chunk )use( &$bytes ){if ( strlen( $bytes ) + strlen( $chunk ) > 5 * 1024 * 1024 ) {
+		$options[ CURLOPT_WRITEFUNCTION ]  = function ( $ch, $chunk ) use ( &$bytes ) {
+			if ( strlen( $bytes ) + strlen( $chunk ) > 5 * 1024 * 1024 ) {
 				return 0;
-		}
+			}
 			$bytes .= $chunk;
 			return strlen( $chunk );
 		};

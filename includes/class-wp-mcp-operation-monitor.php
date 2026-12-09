@@ -22,10 +22,12 @@ final class WP_MCP_Operation_Monitor {
 		}
 		return $all[ $type ];
 	}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );
-	}}
-	private static function id_ok( $id, $length ) {return is_string( $id ) && strlen( $id ) === $length && preg_match( '/^[a-f0-9]+$/D', $id );}
+		}}
+	private static function id_ok( $id, $length ) {
+		return is_string( $id ) && strlen( $id ) === $length && preg_match( '/^[a-f0-9]+$/D', $id );}
 	private static function row( $type, $id, $record, $generation = null ) {
 		if ( ! is_array( $record ) || ! is_int( $record['uid'] ?? null ) || $record['uid'] < 1 || ! is_string( $record['state'] ?? null ) ) {
 			return null;
@@ -141,7 +143,8 @@ final class WP_MCP_Operation_Monitor {
 			'scanned' => count( $rows ),
 		);
 	}
-	private static function is_journal( $type ) {return in_array( $type, array( 'group_restore', 'stored_links' ), true );}
+	private static function is_journal( $type ) {
+		return in_array( $type, array( 'group_restore', 'stored_links' ), true );}
 	/** A bounded standalone view; proposal retention never hides recovery evidence. */
 	private static function journal_details( $type, $id ) {
 		self::cap();
@@ -283,8 +286,10 @@ final class WP_MCP_Operation_Monitor {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_monitor_reconcile', array( __CLASS__, 'handle' ) );
 	}
-	public static function menu() {add_options_page( 'MCP Operations', 'MCP وضعیت عملیات', 'manage_options', 'wp-mcp-operation-monitor', array( __CLASS__, 'page' ) );}
-	private static function query( $key, $default = '' ) {return isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? wp_unslash( $_GET[ $key ] ) : $default;}
+	public static function menu() {
+		add_options_page( 'MCP Operations', 'MCP وضعیت عملیات', 'manage_options', 'wp-mcp-operation-monitor', array( __CLASS__, 'page' ) );}
+	private static function query( $key, $default = '' ) {
+		return isset( $_GET[ $key ] ) && is_string( $_GET[ $key ] ) ? wp_unslash( $_GET[ $key ] ) : $default;}
 	public static function page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;

@@ -6,8 +6,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 final class WP_MCP_Receipt {
 	const PREFIX      = 'wp_mcp_receipt_';
 	const MAX_RECORDS = 20000;
-	public static function boot() {add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
-	public static function required() {return defined( 'WP_MCP_REQUIRE_IDEMPOTENCY' ) && WP_MCP_REQUIRE_IDEMPOTENCY === true;}
+	public static function boot() {
+		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
+	public static function required() {
+		return defined( 'WP_MCP_REQUIRE_IDEMPOTENCY' ) && WP_MCP_REQUIRE_IDEMPOTENCY === true;}
 	private static function canonical( $value ) {
 		if ( ! is_array( $value ) ) {
 			return $value;
@@ -119,7 +121,7 @@ final class WP_MCP_Receipt {
 	public static function cleanup() {
 		WP_MCP_Lock::maintenance(
 			'receipt_cleanup',
-			function(){
+			function () {
 				global $wpdb;
 				$cursor = max( 0, (int) WP_MCP_Lock::fresh_option( 'wp_mcp_receipt_cleanup_cursor', 0 ) );
 				$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT option_id,option_name,option_value FROM {$wpdb->options} WHERE option_id>%d AND option_name LIKE %s ORDER BY option_id ASC LIMIT 500", $cursor, $wpdb->esc_like( self::PREFIX ) . '%' ), ARRAY_A );

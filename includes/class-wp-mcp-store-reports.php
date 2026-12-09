@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Bounded operational reports using WooCommerce CRUD, not direct order SQL. */
 final class WP_MCP_Store_Reports {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		if ( ! function_exists( 'wc_get_orders' ) ) {
 			return array();
@@ -57,11 +58,12 @@ final class WP_MCP_Store_Reports {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap() {
 		if ( ! function_exists( 'wc_get_orders' ) || ! current_user_can( 'manage_woocommerce' ) || ! current_user_can( 'edit_products' ) || ! current_user_can( 'edit_others_products' ) || ! current_user_can( 'edit_shop_orders' ) || ! current_user_can( 'edit_others_shop_orders' ) ) {
@@ -164,7 +166,8 @@ final class WP_MCP_Store_Reports {
 				}
 			}
 		}
-		$sort = function( $x, $y ){$c = $y['units'] <=> $x['units'];
+		$sort = function ( $x, $y ) {
+			$c = $y['units'] <=> $x['units'];
 			return $c ?: ( $x['product_id'] <=> $y['product_id'] );
 		};
 		$top  = array_values( $rows );
@@ -172,14 +175,16 @@ final class WP_MCP_Store_Reports {
 		$slow = $top;
 		usort(
 			$slow,
-			function( $x, $y ){$c = $x['units'] <=> $y['units'];
+			function ( $x, $y ) {
+				$c = $x['units'] <=> $y['units'];
 				return $c ?: ( $x['product_id'] <=> $y['product_id'] );
 			}
 		);
 		$v = array_values( $variants );
 		usort(
 			$v,
-			function( $x, $y ){return ( $y['units'] <=> $x['units'] ) ?: ( $x['variation_id'] <=> $y['variation_id'] );
+			function ( $x, $y ) {
+				return ( $y['units'] <=> $x['units'] ) ?: ( $x['variation_id'] <=> $y['variation_id'] );
 			}
 		);
 		$limit = $a['limit'] ?? 20;

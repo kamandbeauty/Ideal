@@ -23,16 +23,18 @@ final class WP_MCP_Security_Policy {
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", self::STOP ) );
 		return $wpdb->last_error !== '' || $value === 'yes';
 	}
-	public static function stop_error() {return new WP_Error( 'mcp_emergency_stop', 'MCP is stopped by site security policy.', array( 'status' => 503 ) );}
+	public static function stop_error() {
+		return new WP_Error( 'mcp_emergency_stop', 'MCP is stopped by site security policy.', array( 'status' => 503 ) );}
 	public static function rest_gate( $result, $server, $request ) {
 		if ( stripos( $request->get_route(), '/wp-mcp/v1/' ) === 0 && self::stopped() ) {
 			return self::stop_error();
 		}
 		return $result;
 	}
-	public static function browser_gate() {if ( self::stopped() ) {
+	public static function browser_gate() {
+		if ( self::stopped() ) {
 			wp_die( 'MCP is stopped by site security policy.', '', array( 'response' => 503 ) );
-	}}
+		}}
 	public static function allows( $uid, $tool ) {
 		if ( ! (int) $uid || ! is_string( $tool ) ) {
 			return false;
@@ -61,7 +63,8 @@ final class WP_MCP_Security_Policy {
 		}
 		return true;
 	}
-	public static function menu() {add_options_page( 'MCP Security', 'MCP امنیت', 'manage_options', 'wp-mcp-security', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Security', 'MCP امنیت', 'manage_options', 'wp-mcp-security', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;

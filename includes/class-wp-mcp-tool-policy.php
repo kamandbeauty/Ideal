@@ -10,11 +10,12 @@ final class WP_MCP_Tool_Policy {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_tool_policy', array( __CLASS__, 'save' ) );
 	}
-	private static function initial() {return array(
-		'enabled'  => false,
-		'rules'    => array(),
-		'revision' => 'initial',
-	);}
+	private static function initial() {
+		return array(
+			'enabled'  => false,
+			'rules'    => array(),
+			'revision' => 'initial',
+		);}
 	private static function state() {
 		$v = WP_MCP_Lock::fresh_option( self::KEY, null );
 		if ( $v === null ) {
@@ -111,7 +112,8 @@ final class WP_MCP_Tool_Policy {
 		} finally {
 			WP_MCP_Lock::release( self::LOCK );}
 	}
-	public static function menu() {add_options_page( 'MCP Access', 'MCP دسترسی کاربران', 'manage_options', 'wp-mcp-tool-policy', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Access', 'MCP دسترسی کاربران', 'manage_options', 'wp-mcp-tool-policy', array( __CLASS__, 'page' ) );}
 	private static function start( $s ) {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_tool_policy"><input type="hidden" name="revision" value="' . esc_attr( $s['revision'] ) . '">';
 		wp_nonce_field( 'wp_mcp_tool_policy' );

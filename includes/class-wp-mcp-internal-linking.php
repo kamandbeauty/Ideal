@@ -25,14 +25,16 @@ final class WP_MCP_Internal_Linking {
 		add_filter( 'get_the_archive_description', array( __CLASS__, 'archive' ), PHP_INT_MAX );
 		add_filter( 'term_description', array( __CLASS__, 'term_description' ), PHP_INT_MAX, 3 );
 	}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new WP_MCP_Public_Error( 'Administrator permission required.' );
-	}}
+		}}
 	public static function config() {
 		$raw = WP_MCP_Lock::fresh_option( self::OPTION, WP_MCP_Internal_Link_Engine::defaults() );
 		return WP_MCP_Internal_Link_Engine::validate( $raw );
 	}
-	public static function stamp( $c ) {return hash( 'sha256', wp_json_encode( $c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );}
+	public static function stamp( $c ) {
+		return hash( 'sha256', wp_json_encode( $c, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES ) );}
 	private static function decode( $json ) {
 		if ( ! is_string( $json ) || strlen( $json ) > 60000 ) {
 			throw new WP_MCP_Public_Error( 'Invalid or oversized linking JSON.' );
@@ -147,11 +149,12 @@ final class WP_MCP_Internal_Linking {
 			),
 		);
 	}
-	public static function find( $name ) {foreach ( self::definitions() as $d ) {
+	public static function find( $name ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $name ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	public static function dispatch( $name, $a ) {
 		self::cap();
@@ -272,7 +275,8 @@ final class WP_MCP_Internal_Linking {
 		}
 		usort(
 			$out,
-			function( $a, $b ){return ( $b['score'] <=> $a['score'] ) ?: ( $a['target_id'] <=> $b['target_id'] );
+			function ( $a, $b ) {
+				return ( $b['score'] <=> $a['score'] ) ?: ( $a['target_id'] <=> $b['target_id'] );
 			}
 		);
 		return array(
@@ -352,7 +356,8 @@ final class WP_MCP_Internal_Linking {
 		} finally {
 			WP_MCP_Lock::release( $key );}
 	}
-	public static function menu() {add_options_page( 'MCP Internal Linking', 'MCP لینک‌سازی داخلی', 'manage_options', 'wp-mcp-internal-linking', array( __CLASS__, 'page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Internal Linking', 'MCP لینک‌سازی داخلی', 'manage_options', 'wp-mcp-internal-linking', array( __CLASS__, 'page' ) );}
 	public static function page() {
 		self::cap();
 		try {
@@ -437,7 +442,8 @@ final class WP_MCP_Internal_Linking {
 		echo wp_json_encode( self::config(), JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
 		exit;
 	}
-	private static function page_cache_allowed() {return defined( 'WP_MCP_LINKING_ALLOW_PAGE_CACHE' ) && WP_MCP_LINKING_ALLOW_PAGE_CACHE === true;}
+	private static function page_cache_allowed() {
+		return defined( 'WP_MCP_LINKING_ALLOW_PAGE_CACHE' ) && WP_MCP_LINKING_ALLOW_PAGE_CACHE === true;}
 	public static function cache_policy() {
 		if ( self::page_cache_allowed() || is_admin() || wp_doing_ajax() || is_feed() || is_preview() || is_embed() || is_404() || is_search() || ( defined( 'REST_REQUEST' ) && REST_REQUEST ) ) {
 			return;
@@ -567,7 +573,8 @@ final class WP_MCP_Internal_Linking {
 		}
 		return self::marked( $html, 'product_short', self::$request['id'] );
 	}
-	public static function archive( $html ) {return self::$request && self::$request['kind'] === 'archive' ? self::marked( $html, 'category' ) : $html;}
+	public static function archive( $html ) {
+		return self::$request && self::$request['kind'] === 'archive' ? self::marked( $html, 'category' ) : $html;}
 	public static function term_description( $html, $id, $taxonomy ) {
 		if ( ! self::$request || self::$request['kind'] !== 'archive' || (int) $id !== self::$request['id'] || $taxonomy !== 'product_cat' || ! doing_action( 'woocommerce_archive_description' ) ) {
 			return $html;
@@ -610,7 +617,8 @@ final class WP_MCP_Internal_Linking {
 		}
 		$prefix = 'mcpil-' . self::$request['nonce'] . '-';
 		$quoted = preg_quote( $prefix, '~' );
-		$strip  = function( $s )use( $quoted ){return preg_replace( '~<!--' . $quoted . '[0-9]+-[se]-->~', '', $s );
+		$strip  = function ( $s ) use ( $quoted ) {
+			return preg_replace( '~<!--' . $quoted . '[0-9]+-[se]-->~', '', $s );
 		};
 		if ( ! ( $phase & PHP_OUTPUT_HANDLER_FINAL ) ) {
 			self::$aborted = true;

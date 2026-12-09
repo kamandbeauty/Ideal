@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Bounded, resumable per-site batches; explicit user identity and item-level results. */
 final class WP_MCP_Batch {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$id    = array(
 			'type'    => 'integer',
@@ -115,13 +116,15 @@ final class WP_MCP_Batch {
 		}
 		return $out;
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	public static function boot() {add_action( 'wp_mcp_batch_tick', array( __CLASS__, 'tick' ), 10, 1 );
+	public static function boot() {
+		add_action( 'wp_mcp_batch_tick', array( __CLASS__, 'tick' ), 10, 1 );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
 	const GENERATION = 'wp_mcp_batch_generation';
 	public static function generation() {
@@ -158,18 +161,24 @@ final class WP_MCP_Batch {
 		}
 		return $state;
 	}
-	private static function key( $id ) {return 'wp_mcp_job_' . $id;}
-	private static function get( $id ) {return WP_MCP_Lock::fresh_option( self::key( $id ) );}
+	private static function key( $id ) {
+		return 'wp_mcp_job_' . $id;}
+	private static function get( $id ) {
+		return WP_MCP_Lock::fresh_option( self::key( $id ) );}
 	private static function save( $j, &$stored ) {
 		WP_MCP_Lock::transition( self::key( $j['id'] ), $stored, $j );
 		$stored = $j;
 	}
-	private static function check( $j ) {if ( ! is_array( $j ) || $j['uid'] !== get_current_user_id() ) {
+	private static function check( $j ) {
+		if ( ! is_array( $j ) || $j['uid'] !== get_current_user_id() ) {
 			throw new Exception( 'Job not found.' );
-	}}
-	private static function lock( $id ) {return WP_MCP_Lock::acquire( self::key( $id ) . '_lock' );}
-	private static function unlock( $id ) {WP_MCP_Lock::release( self::key( $id ) . '_lock' );}
-	private static function schedule( $id ) {return wp_schedule_single_event( time() + 5, 'wp_mcp_batch_tick', array( $id ), true );}
+		}}
+	private static function lock( $id ) {
+		return WP_MCP_Lock::acquire( self::key( $id ) . '_lock' );}
+	private static function unlock( $id ) {
+		WP_MCP_Lock::release( self::key( $id ) . '_lock' );}
+	private static function schedule( $id ) {
+		return wp_schedule_single_event( time() + 5, 'wp_mcp_batch_tick', array( $id ), true );}
 	public static function dispatch( $n, $a ) {
 		if ( $n === 'wp_get_batch' || $n === 'wp_cancel_batch' ) {
 			$j = self::get( $a['job_id'] );
@@ -243,7 +252,8 @@ final class WP_MCP_Batch {
 	public static function cleanup() {
 		WP_MCP_Lock::maintenance(
 			'batch_cleanup',
-			function(){self::cleanup_locked();
+			function () {
+				self::cleanup_locked();
 			}
 		);
 	}
@@ -329,7 +339,8 @@ final class WP_MCP_Batch {
 		}
 		return WP_MCP_Lock::product(
 			$a['id'],
-			function()use( $kind, $a ){return self::process_product( $kind, $a );
+			function () use ( $kind, $a ) {
+				return self::process_product( $kind, $a );
 			}
 		);
 	}

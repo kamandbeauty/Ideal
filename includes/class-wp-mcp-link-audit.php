@@ -34,7 +34,8 @@ final class WP_MCP_Link_Audit {
 			),
 		);
 	}
-	public static function find( $n ) {return $n === 'wp_audit_internal_links' ? self::definitions()[0] : null;}
+	public static function find( $n ) {
+		return $n === 'wp_audit_internal_links' ? self::definitions()[0] : null;}
 	private static function origin( $u ) {
 		if ( ! is_array( $u ) || ( $u['scheme'] ?? '' ) !== 'https' || empty( $u['host'] ) || isset( $u['user'] ) || isset( $u['pass'] ) || ( $u['port'] ?? 443 ) !== 443 ) {
 			return null;

@@ -5,13 +5,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Targeted native Elementor editing, with immutable preview proposals for published pages. */
 final class WP_MCP_Elementor_Editor {
 	const MAX_BYTES = 1000000;
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
-	public static function available() {return did_action( 'elementor/loaded' ) && class_exists( '\Elementor\Plugin' );}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
+	public static function available() {
+		return did_action( 'elementor/loaded' ) && class_exists( '\Elementor\Plugin' );}
 	public static function definitions() {
 		if ( ! self::available() ) {
 			return array();
@@ -438,13 +440,15 @@ final class WP_MCP_Elementor_Editor {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	public static function boot() {add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
+	public static function boot() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_elementor_review', array( __CLASS__, 'review' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
 	private static function page( $id ) {
@@ -502,13 +506,16 @@ final class WP_MCP_Elementor_Editor {
 			self::outline( $n['elements'] ?? array(), $rows, $n['id'], $depth + 1 );
 		}
 	}
-	private static function uid( &$seen ) {do {
+	private static function uid( &$seen ) {
+		do {
 			$id = bin2hex( random_bytes( 4 ) );
-	} while ( isset( $seen[ $id ] ) );
-	$seen[ $id ] = true;
-	return $id;}
-	private static function literal( $s ) {return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $s ) );}
-	private static function text( $v ) {return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), sanitize_text_field( $v ) );}
+		} while ( isset( $seen[ $id ] ) );
+		$seen[ $id ] = true;
+		return $id;}
+	private static function literal( $s ) {
+		return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), esc_html( $s ) );}
+	private static function text( $v ) {
+		return str_replace( array( '[', ']' ), array( '&#91;', '&#93;' ), sanitize_text_field( $v ) );}
 	private static function image( $i ) {
 		$id = (int) ( $i['image_id'] ?? 0 );
 		$p  = get_post( $id );
@@ -538,19 +545,21 @@ final class WP_MCP_Elementor_Editor {
 			'nofollow'    => '',
 		);
 	}
-	private static function dimensions( $v ) {return array(
-		'unit'     => 'px',
-		'top'      => (string) $v,
-		'right'    => (string) $v,
-		'bottom'   => (string) $v,
-		'left'     => (string) $v,
-		'isLinked' => true,
-	);}
-	private static function slider( $v ) {return array(
-		'unit'  => 'px',
-		'size'  => $v,
-		'sizes' => array(),
-	);}
+	private static function dimensions( $v ) {
+		return array(
+			'unit'     => 'px',
+			'top'      => (string) $v,
+			'right'    => (string) $v,
+			'bottom'   => (string) $v,
+			'left'     => (string) $v,
+			'isLinked' => true,
+		);}
+	private static function slider( $v ) {
+		return array(
+			'unit'  => 'px',
+			'size'  => $v,
+			'sizes' => array(),
+		);}
 	private static function images( $i ) {
 		$images = array();
 		foreach ( $i['image_ids'] ?? array() as $id ) {
@@ -620,39 +629,46 @@ final class WP_MCP_Elementor_Editor {
 		$s    = array();
 		$type = '';
 		switch ( $kind ) {
-			case 'heading':$type = 'heading';$s = array(
-				'title'       => $t,
-				'header_size' => 'h' . (int) ( $i['level'] ?? 2 ),
-			);
-break;
-			case 'paragraph':$type = 'text-editor';
-				$s                 = array( 'editor' => '<p>' . nl2br( self::literal( $i['text'] ?? '' ), false ) . '</p>' );
-break;
-			case 'image':$type = 'image';$s = array(
-				'image'      => self::image( $i ),
-				'image_size' => 'large',
-			);
-break;
-			case 'button':$type = 'button';$s = array(
-				'text' => $t,
-				'link' => self::link( $i ),
-			);
-break;
-			case 'spacer':$type = 'spacer';
-				$s              = array( 'space' => self::slider( (int) ( $i['height'] ?? 24 ) ) );
-break;
-			case 'divider':$type = 'divider';
-break;
-			case 'image_box':$type = 'image-box';$s = array(
-				'image'            => self::image( $i ),
-				'title_text'       => self::text( $i['title'] ?? '' ),
-				'description_text' => $t,
-				'image_size'       => 'large',
-			);
-			if ( isset( $i['target_id'] ) ) {
-				$s['link'] = self::link( $i );
-			}
-break;
+			case 'heading':
+				$type = 'heading';$s = array(
+					'title'       => $t,
+					'header_size' => 'h' . (int) ( $i['level'] ?? 2 ),
+				);
+				break;
+			case 'paragraph':
+				$type = 'text-editor';
+				$s    = array( 'editor' => '<p>' . nl2br( self::literal( $i['text'] ?? '' ), false ) . '</p>' );
+				break;
+			case 'image':
+				$type = 'image';$s = array(
+					'image'      => self::image( $i ),
+					'image_size' => 'large',
+				);
+				break;
+			case 'button':
+				$type = 'button';$s = array(
+					'text' => $t,
+					'link' => self::link( $i ),
+				);
+				break;
+			case 'spacer':
+				$type = 'spacer';
+				$s    = array( 'space' => self::slider( (int) ( $i['height'] ?? 24 ) ) );
+				break;
+			case 'divider':
+				$type = 'divider';
+				break;
+			case 'image_box':
+				$type = 'image-box';$s = array(
+					'image'            => self::image( $i ),
+					'title_text'       => self::text( $i['title'] ?? '' ),
+					'description_text' => $t,
+					'image_size'       => 'large',
+				);
+				if ( isset( $i['target_id'] ) ) {
+					$s['link'] = self::link( $i );
+				}
+				break;
 			case 'icon_list':
 				$type           = 'icon-list';
 				$s['icon_list'] = array();
@@ -669,14 +685,14 @@ break;
 				if ( ! $s['icon_list'] ) {
 					throw new Exception( 'Icon list needs items.' );
 				}
-break;
+				break;
 			case 'gallery':
 				$type = 'image-gallery';$s = array(
 					'wp_gallery'      => self::images( $i ),
 					'gallery_columns' => (string) ( $i['columns'] ?? 3 ),
 					'thumbnail_size'  => 'large',
 				);
-break;
+				break;
 			case 'image_carousel':
 				$type = 'image-carousel';$s = array(
 					'carousel'       => self::images( $i ),
@@ -684,7 +700,7 @@ break;
 					'thumbnail_size' => 'large',
 					'autoplay'       => 'no',
 				);
-break;
+				break;
 			case 'icon_box':
 				$type = 'icon-box';$icons = array(
 					'check'  => 'check',
@@ -708,7 +724,7 @@ break;
 				if ( isset( $i['target_id'] ) ) {
 					$s['link'] = self::link( $i );
 				}
-break;
+				break;
 			case 'progress':
 				if ( ! isset( $i['percent'] ) ) {
 					throw new Exception( 'Specify the real progress percentage.' );
@@ -722,7 +738,7 @@ break;
 					),
 					'inner_text' => $t,
 				);
-break;
+				break;
 			case 'shop_banner':
 				$type = 'mcp-shop-banner';$s = array(
 					'title'       => self::text( $i['title'] ?? '' ),
@@ -754,7 +770,7 @@ break;
 					'columns'     => (string) max( 2, (int) ( $i['columns'] ?? 4 ) ),
 					'layout'      => $i['layout'] ?? 'grid',
 				);
-break;
+				break;
 			case 'shop_categories':
 				$type = 'mcp-shop-categories';
 				$ids  = WP_MCP_Elementor_Shop::category_ids( $i['category_ids'] ?? array() );
@@ -765,8 +781,9 @@ break;
 					'category_ids' => implode( ',', $ids ),
 					'columns'      => (string) max( 2, (int) ( $i['columns'] ?? 4 ) ),
 				);
-break;
-			default:throw new Exception( 'Unsupported widget type.' );
+				break;
+			default:
+				throw new Exception( 'Unsupported widget type.' );
 		}
 		$widget = \Elementor\Plugin::$instance->widgets_manager->get_widget_types( $type );
 		if ( ! $widget ) {
@@ -1604,7 +1621,8 @@ break;
 		}
 		return self::raw( $id );
 	}
-	public static function validate_checkpoint( $id, $raw ) {self::page( $id );
+	public static function validate_checkpoint( $id, $raw ) {
+		self::page( $id );
 		self::document( $id );
 		self::tree( $raw );}
 	public static function restore_checkpoint( $id, $raw ) {
@@ -1649,7 +1667,8 @@ break;
 		} finally {
 			WP_MCP_Lock::release( $key );}
 	}
-	private static function key( $id ) {return 'wp_mcp_elementor_proposal_' . $id;}
+	private static function key( $id ) {
+		return 'wp_mcp_elementor_proposal_' . $id;}
 	private static function load( $id ) {
 		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
 			throw new Exception( 'Invalid proposal.' );
@@ -1800,7 +1819,7 @@ break;
 		}
 		return self::locked(
 			$id,
-			function()use( $id, $a, $n ){
+			function () use ( $id, $a, $n ) {
 				$p   = self::page( $id );
 				$raw = self::raw( $id );
 				if ( ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) ) {
@@ -1830,7 +1849,8 @@ break;
 			}
 		);
 	}
-	public static function menu() {add_options_page( 'MCP Elementor Review', 'MCP بررسی المنتور', 'manage_options', 'wp-mcp-elementor-review', array( __CLASS__, 'review_page' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Elementor Review', 'MCP بررسی المنتور', 'manage_options', 'wp-mcp-elementor-review', array( __CLASS__, 'review_page' ) );}
 	public static function review_page() {
 		try {
 			$r = self::load( isset( $_GET['proposal_id'] ) && is_string( $_GET['proposal_id'] ) ? wp_unslash( $_GET['proposal_id'] ) : '' );
@@ -1878,7 +1898,7 @@ break;
 		$r = self::load( $proposal_id );
 		return self::locked(
 			$r['page'],
-			function()use( $r, $decision ){
+			function () use ( $r, $decision ) {
 				$r  = self::load( $r['id'] );
 				$id = $r['page'];
 				$p  = self::page( $id );

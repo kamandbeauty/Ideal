@@ -4,28 +4,31 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Local configuration evidence; deliberately not an external vulnerability scanner. */
 final class WP_MCP_Security_Review {
-	public static function definitions() {return array(
-		array(
-			'wp_security_review',
-			'Read-only site security configuration review; no secrets, exploitation, malware scanning or external vulnerability claims.',
+	public static function definitions() {
+		return array(
 			array(
-				'type'                 => 'object',
-				'additionalProperties' => false,
+				'wp_security_review',
+				'Read-only site security configuration review; no secrets, exploitation, malware scanning or external vulnerability claims.',
+				array(
+					'type'                 => 'object',
+					'additionalProperties' => false,
+				),
+				true,
 			),
-			true,
-		),
-	);}
-	public static function find( $n ) {return $n === 'wp_security_review' ? self::definitions()[0] : null;}
+		);}
+	public static function find( $n ) {
+		return $n === 'wp_security_review' ? self::definitions()[0] : null;}
 	public static function dispatch( $n, $a ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Administrator permission required.' );
 		}
 		$checks = array();
-		$add    = function( $id, $state, $note )use( &$checks ){$checks[] = array(
-			'check' => $id,
-			'state' => $state,
-			'note'  => $note,
-		);
+		$add    = function ( $id, $state, $note ) use ( &$checks ) {
+			$checks[] = array(
+				'check' => $id,
+				'state' => $state,
+				'note'  => $note,
+			);
 		};
 		$https  = is_ssl() && wp_parse_url( home_url( '/' ), PHP_URL_SCHEME ) === 'https' && wp_parse_url( site_url( '/' ), PHP_URL_SCHEME ) === 'https';
 		$add( 'https', $https ? 'pass' : 'warning', 'HTTPS configuration and current request; certificate and proxy security are not independently tested.' );

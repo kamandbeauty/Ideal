@@ -31,7 +31,8 @@ final class WP_MCP_PageSpeed {
 			),
 		);
 	}
-	public static function find( $n ) {return $n === 'wp_pagespeed_audit' ? self::definitions()[0] : null;}
+	public static function find( $n ) {
+		return $n === 'wp_pagespeed_audit' ? self::definitions()[0] : null;}
 	public static function dispatch( $n, $a ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new Exception( 'Permission denied.' );

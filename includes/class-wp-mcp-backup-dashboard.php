@@ -4,9 +4,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Read-only metadata from the owner-operated local backup scheduler. */
 final class WP_MCP_Backup_Dashboard {
-	public static function boot() {add_action( 'admin_menu', array( __CLASS__, 'menu' ) );}
-	public static function menu() {add_options_page( 'MCP Backups', 'MCP نسخه‌های پشتیبان', 'manage_options', 'wp-mcp-backups', array( __CLASS__, 'page' ) );}
-	private static function inside( $p, $root ) {return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
+	public static function boot() {
+		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );}
+	public static function menu() {
+		add_options_page( 'MCP Backups', 'MCP نسخه‌های پشتیبان', 'manage_options', 'wp-mcp-backups', array( __CLASS__, 'page' ) );}
+	private static function inside( $p, $root ) {
+		return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
 	private static function root() {
 		if ( ! defined( 'WP_MCP_BACKUP_STATUS_DIR' ) || ! is_string( WP_MCP_BACKUP_STATUS_DIR ) ) {
 			return null;
@@ -45,7 +48,8 @@ final class WP_MCP_Backup_Dashboard {
 			}
 		}
 		$last       = $s['last_success'] ?? null;
-		$valid_name = function( $n ){return is_string( $n ) && preg_match( '/^wordpress-[0-9]{8}T[0-9]{6}Z-\.mcp-backup\.[A-Za-z0-9]+\.tar\.age$/D', $n );
+		$valid_name = function ( $n ) {
+			return is_string( $n ) && preg_match( '/^wordpress-[0-9]{8}T[0-9]{6}Z-\.mcp-backup\.[A-Za-z0-9]+\.tar\.age$/D', $n );
 		};
 		$success    = null;
 		if ( $last !== null ) {
@@ -81,7 +85,8 @@ final class WP_MCP_Backup_Dashboard {
 		}
 		usort(
 			$files,
-			function( $a, $b ){return $b['mtime'] <=> $a['mtime'];
+			function ( $a, $b ) {
+				return $b['mtime'] <=> $a['mtime'];
 			}
 		);
 		return array(

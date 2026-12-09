@@ -7,8 +7,10 @@ final class WP_MCP_Temp {
 	const MAX_LEASES       = 32;
 	const MIN_FREE         = 67108864;
 	private static $leases = array();
-	public static function boot() {add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
-	private static function inside( $p, $root ) {return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
+	public static function boot() {
+		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
+	private static function inside( $p, $root ) {
+		return $p === $root || strpos( $p, $root . DIRECTORY_SEPARATOR ) === 0;}
 	private static function private_dir( $p ) {
 		clearstatcache( true );
 		return is_dir( $p ) && ! is_link( $p ) && realpath( $p ) === $p && ( fileperms( $p ) & 0777 ) === 0700 && ( ! function_exists( 'posix_geteuid' ) || fileowner( $p ) === posix_geteuid() );

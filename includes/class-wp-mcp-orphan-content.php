@@ -173,7 +173,8 @@ final class WP_MCP_Orphan_Content {
 		}
 		usort(
 			$candidates,
-			function( $a, $b ){return count( $b['suggestions'] ) <=> count( $a['suggestions'] ) ?: $a['id'] <=> $b['id'];
+			function ( $a, $b ) {
+				return count( $b['suggestions'] ) <=> count( $a['suggestions'] ) ?: $a['id'] <=> $b['id'];
 			}
 		);
 		return array(

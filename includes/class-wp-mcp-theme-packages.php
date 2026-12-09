@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Official theme packages and explicitly reviewed theme switches. */
 final class WP_MCP_Theme_Packages {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$slug   = array(
 			'type'    => 'string',
@@ -64,11 +65,12 @@ final class WP_MCP_Theme_Packages {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function cap( $action ) {
 		if ( ! current_user_can( 'manage_options' ) || ! current_user_can( $action ) || is_multisite() ) {
@@ -183,7 +185,7 @@ final class WP_MCP_Theme_Packages {
 	}
 	public static function review_operation( $kind, $a, $write ) {
 		if ( $kind === 'theme_switch' ) {
-			$fn = function()use( $a, $write ){
+			$fn = function () use ( $a, $write ) {
 				self::cap( 'switch_themes' );
 				$before = self::active();
 				$theme  = wp_get_theme( $a['slug'] );
@@ -230,7 +232,7 @@ final class WP_MCP_Theme_Packages {
 		require_once ABSPATH . 'wp-admin/includes/class-wp-upgrader.php';
 		require_once ABSPATH . 'wp-admin/includes/class-theme-upgrader.php';
 		return WP_MCP_Package_Recovery::lock(
-			function()use( $kind, $a ){
+			function () use ( $kind, $a ) {
 				$p          = self::validate_package( $kind, $a );
 				$install    = $kind === 'theme_install';
 				$checkpoint = null;

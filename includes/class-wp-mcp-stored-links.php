@@ -44,15 +44,17 @@ final class WP_MCP_Stored_Links {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
-	private static function cap() {if ( ! current_user_can( 'manage_options' ) ) {
+	private static function cap() {
+		if ( ! current_user_can( 'manage_options' ) ) {
 			throw new WP_MCP_Public_Error( 'Administrator permission required.' );
-	}}
+		}}
 	private static function preview( $id ) {
 		self::cap();
 		$p = get_post( $id );

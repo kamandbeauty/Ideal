@@ -4,12 +4,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Lossy optimization creates a separate attachment; never replaces live assets. */
 final class WP_MCP_Image_Optimization {
-	private static function schema( $p, $r = array() ) {return array(
-		'type'                 => 'object',
-		'properties'           => $p,
-		'required'             => $r,
-		'additionalProperties' => false,
-	);}
+	private static function schema( $p, $r = array() ) {
+		return array(
+			'type'                 => 'object',
+			'properties'           => $p,
+			'required'             => $r,
+			'additionalProperties' => false,
+		);}
 	public static function definitions() {
 		$id = array(
 			'type'    => 'integer',
@@ -55,11 +56,12 @@ final class WP_MCP_Image_Optimization {
 			),
 		);
 	}
-	public static function find( $n ) {foreach ( self::definitions() as $d ) {
+	public static function find( $n ) {
+		foreach ( self::definitions() as $d ) {
 			if ( $d[0] === $n ) {
 				return $d;
 			}
-	}
+		}
 		return null;}
 	private static function source( $id ) {
 		if ( ! current_user_can( 'upload_files' ) || ! current_user_can( 'edit_post', $id ) ) {
@@ -118,7 +120,8 @@ final class WP_MCP_Image_Optimization {
 			'data'   => $bytes,
 		);
 	}
-	private static function public_info( $s ) {unset( $s['post'], $s['path'], $s['data'] );
+	private static function public_info( $s ) {
+		unset( $s['post'], $s['path'], $s['data'] );
 		return $s;}
 	private static function convert( $a, $quality, $width ) {
 		$s = self::source( $a['id'] );
