@@ -52,6 +52,23 @@ final class WP_MCP_Builders {
 			),
 		);
 		$out   = array(
+			array(
+				'wp_append_gutenberg_gallery',
+				'Append an editable core gallery block with 2–20 selected media IDs to a native Gutenberg draft. Uses exact content checksum, checkpoint and native save verification.',
+				array(
+					'type' => 'object',
+					'additionalProperties' => false,
+					'properties' => array(
+						'id' => $id,
+						'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+						'image_ids' => array( 'type' => 'array', 'minItems' => 2, 'maxItems' => 20, 'uniqueItems' => true, 'items' => $id ),
+						'columns' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 6 ),
+						'crop' => array( 'type' => 'boolean' ),
+					),
+					'required' => array( 'id', 'expected_sha256', 'image_ids' ),
+				),
+				false,
+			),
 			array( 'wp_builder_status', 'Identify supported native page builders and theme types.', array( 'type' => 'object' ), true ),
 			array(
 				'wp_create_gutenberg_page',
@@ -477,6 +494,38 @@ final class WP_MCP_Builders {
 			'display_conditions' => 'Configure manually in Elementor Pro after review.',
 		);
 	}
+	/** Use core gallery and nested image blocks rather than raw HTML widgets. */
+	private static function gallery( $a ) {
+		$ids = $a['image_ids'] ?? null;
+		$columns = $a['columns'] ?? 3;
+		$crop = $a['crop'] ?? true;
+		if ( ! is_array( $ids ) || count( $ids ) < 2 || count( $ids ) > 20 || count( array_unique( $ids ) ) !== count( $ids ) || ! is_int( $columns ) || $columns < 1 || $columns > 6 || ! is_bool( $crop ) ) {
+			throw new Exception( 'Invalid gallery settings.' );
+		}
+		$registry = WP_Block_Type_Registry::get_instance();
+		if ( ! $registry->is_registered( 'core/gallery' ) || ! $registry->is_registered( 'core/image' ) ) {
+			throw new Exception( 'Native gallery blocks unavailable.' );
+		}
+		$images = array();
+		foreach ( $ids as $id ) {
+			if ( ! is_int( $id ) || $id < 1 ) {
+				throw new Exception( 'Invalid gallery attachment.' );
+			}
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || 'attachment' !== $p->post_type || 'trash' === $p->post_status || ( $p->post_parent && ! WordPress_MCP_Bridge::can_read_content( get_post( $p->post_parent ) ) ) ) {
+				throw new Exception( 'Gallery attachment unavailable.' );
+			}
+			$m = self::img( array( 'image_id' => $id ) );
+			if ( ! is_string( $m['url'] ) || '' === esc_url( $m['url'] ) ) {
+				throw new Exception( 'Gallery image URL unavailable.' );
+			}
+			$images[] = self::block( 'image', array( 'id' => $id, 'sizeSlug' => 'full', 'linkDestination' => 'none' ), '<figure class="wp-block-image size-full"><img src="' . esc_url( $m['url'] ) . '" alt="' . esc_attr( $m['alt'] ) . '" class="wp-image-' . $id . '"/></figure>' );
+		}
+		$open = '<figure class="wp-block-gallery has-nested-images columns-' . $columns . ( $crop ? ' is-cropped' : '' ) . '">';
+		$parts = array_merge( array( $open ), array_fill( 0, count( $images ), null ), array( '</figure>' ) );
+		return serialize_block( self::block( 'gallery', array( 'columns' => $columns, 'imageCrop' => $crop, 'linkTo' => 'none' ), $open . '</figure>', $images, $parts ) );
+	}
+
 	private static function append_draft( $n, $a ) {
 		$p = self::page( $a['id'] );
 		if ( $p->post_status !== 'draft' ) {
@@ -492,7 +541,7 @@ final class WP_MCP_Builders {
 			if ( $p->post_status !== 'draft' ) {
 				throw new Exception( 'Page status changed.' );
 			}
-			if ( $n === 'wp_append_gutenberg_blocks' ) {
+			if ( in_array( $n, array( 'wp_append_gutenberg_blocks', 'wp_append_gutenberg_gallery' ), true ) ) {
 				if ( get_post_meta( $id, '_elementor_data', true ) || ! has_blocks( $p ) || has_shortcode( $p->post_content, 'vc_row' ) || get_post_meta( $id, '_bricks_page_content_2', true ) || get_post_meta( $id, '_et_pb_use_builder', true ) === 'on' ) {
 					throw new Exception( 'Native Gutenberg draft required.' );
 				}
@@ -500,7 +549,7 @@ final class WP_MCP_Builders {
 				if ( ! hash_equals( hash( 'sha256', $old ), $a['expected_sha256'] ) ) {
 					throw new Exception( 'Content changed. Read the draft again.' );
 				}
-				$new = $old . "\n\n" . self::gutenberg( $a['items'] );
+				$new = $old . "\n\n" . ( 'wp_append_gutenberg_gallery' === $n ? self::gallery( $a ) : self::gutenberg( $a['items'] ) );
 				if ( strlen( $new ) > 300000 ) {
 					throw new Exception( 'Layout exceeds supported size.' );
 				}
@@ -603,7 +652,7 @@ final class WP_MCP_Builders {
 				);
 			}return $rows;
 		}
-		if ( in_array( $n, array( 'wp_append_gutenberg_blocks', 'wp_append_elementor_widgets' ), true ) ) {
+		if ( in_array( $n, array( 'wp_append_gutenberg_blocks', 'wp_append_gutenberg_gallery', 'wp_append_elementor_widgets' ), true ) ) {
 			return self::append_draft( $n, $a );
 		}
 		if ( $n === 'wp_get_page_builder' ) {
