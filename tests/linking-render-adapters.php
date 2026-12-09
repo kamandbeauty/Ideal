@@ -39,8 +39,13 @@ try{
     if(!$doc->save(array('elements'=>$layout)))throw new RuntimeException('Elementor document unavailable.');
     $original=get_post_meta($page,'_elementor_data',true);
     lir_reset($page,$c);
-    $rendered=\Elementor\Plugin::$instance->frontend->get_builder_content_for_display($page);
-    lir_assert(is_string($rendered)&&strpos($rendered,'Anchor phrase')!==false,'Native Elementor render unavailable');
+    // WP-CLI is not a public template request, so render the actual
+    // persisted native widget using Elementor's own element renderer.
+    $tree=json_decode($original,true);
+    $widget=\Elementor\Plugin::$instance->elements_manager->create_element_instance($tree[0]['elements'][0]['elements'][0]);
+    lir_assert(is_object($widget),'Native Elementor widget unavailable');
+    ob_start();$widget->print_element();$rendered=ob_get_clean();
+    lir_assert(is_string($rendered)&&strpos($rendered,'Anchor phrase')!==false,'Native Elementor widget render unavailable');
     // Same registered main-content adapter used by host integrations, with
     // real provider HTML. Repeated nested filters must not duplicate links.
     $marked=apply_filters('wp_mcp_internal_linking_main_content',$rendered);
@@ -58,5 +63,5 @@ try{
     foreach($ids as $id)if(is_int($id))wp_delete_post($id,true);
     ob_end_clean();
 }
-echo "OK: native block and Elementor HTML, shared cap, unchanged stored data, nested marker cleanup and excluded header\n";
+echo "OK: native block and Elementor widget HTML, shared cap, unchanged stored data, nested marker cleanup and excluded header\n";
 echo "OK: cooperative cache bypass policy applied to eligible request\n";
