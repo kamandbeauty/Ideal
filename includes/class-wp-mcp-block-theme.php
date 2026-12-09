@@ -64,12 +64,12 @@ final class WP_MCP_Block_Theme {
     }
     public static function download(){
         try{self::cap();$id=isset($_POST['id'])&&is_string($_POST['id'])?wp_unslash($_POST['id']):'';check_admin_referer('mcp_download_theme_'.$id);WP_MCP_Step_Up::require_code();$r=self::load($id);if(!class_exists('ZipArchive'))throw new Exception('ZipArchive required.');
-            $tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file failed.');
+            $tmp=WP_MCP_Temp::create();if(!$tmp)throw new Exception('Temporary file failed.');
             try{$zip=new ZipArchive();if($zip->open($tmp,ZipArchive::OVERWRITE)!==true)throw new Exception('ZIP creation failed.');
                 foreach($r['files'] as $path=>$body)if(!$zip->addFromString($r['slug'].'/'.$path,$body))throw new Exception('ZIP entry failed.');
                 if(!$zip->close())throw new Exception('ZIP close failed.');
                 nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('Content-Length: '.filesize($tmp));readfile($tmp);
-            }finally{if(is_file($tmp))unlink($tmp);}
+            }finally{WP_MCP_Temp::release($tmp);}
             exit;
         }catch(Throwable $e){wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
     }

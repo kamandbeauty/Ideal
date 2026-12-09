@@ -41,7 +41,7 @@ final class WP_MCP_Image_Optimization {
         $s=self::source($a['id']);if(!hash_equals($s['sha256'],$a['expected_sha256']))throw new Exception('Source image changed.');
         $p=$s['post'];$alt=trim((string)get_post_meta($p->ID,'_wp_attachment_image_alt',true));if($alt==='')throw new Exception('Set meaningful ALT on source first.');
         require_once ABSPATH.'wp-admin/includes/file.php';
-        $temp=wp_tempnam('mcp-webp');if(!$temp)throw new Exception('Cannot create temporary image.');
+        $temp=WP_MCP_Temp::create();if(!$temp)throw new Exception('Cannot create temporary image.');
         $out=$temp.'.webp';
         try{
             if(!chmod($temp,0600)||file_put_contents($temp,$s['data'])!==strlen($s['data']))throw new Exception('Cannot create temporary image.');
@@ -58,7 +58,7 @@ final class WP_MCP_Image_Optimization {
             if(!$id||get_post_mime_type($id)!=='image/webp')throw new Exception('Media readback failed; inspect library.');
             update_post_meta($id,'_wp_mcp_optimized_from',$p->ID);
             return array('id'=>$p->ID,'state'=>'created','attachment_id'=>$id,'original_bytes'=>$s['bytes'],'optimized_bytes'=>strlen($data),'saved_bytes'=>$s['bytes']-strlen($data),'source_sha256'=>$s['sha256'],'original_preserved'=>true,'references_changed'=>false);
-        }finally{if(is_file($temp))unlink($temp);if(is_file($out))unlink($out);}
+        }finally{WP_MCP_Temp::release($temp);}
     }
     public static function dispatch($n,$a){
         if(!current_user_can('upload_files'))throw new Exception('Upload permission required.');

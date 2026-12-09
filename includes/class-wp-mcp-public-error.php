@@ -9,6 +9,9 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'MCP temporary storage capacity reached.'=>true,
+            'Temporary storage busy; retry.'=>true,
+            'Private MCP temporary directory unavailable.'=>true,
             'Direct image transport blocked by site network policy.'=>true,
             'Pinned HTTPS transport unavailable; use multipart upload instead.'=>true,
             'Stock adjustment outcome uncertain; inspect before retrying.'=>true,

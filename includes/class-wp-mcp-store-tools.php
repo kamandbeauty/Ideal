@@ -65,7 +65,7 @@ final class WP_MCP_Store_Tools {
         require_once ABSPATH.'wp-admin/includes/file.php';
         require_once ABSPATH.'wp-admin/includes/image.php';
         require_once ABSPATH.'wp-admin/includes/media.php';
-        $tmp = wp_tempnam($filename);
+        $tmp = WP_MCP_Temp::create();
         if (!$tmp) throw new Exception('Cannot allocate temporary file.');
         try {
             if (file_put_contents($tmp,$bytes) !== strlen($bytes)) throw new Exception('Cannot write temporary image.');
@@ -75,7 +75,7 @@ final class WP_MCP_Store_Tools {
             if (is_wp_error($id)) throw new Exception($id->get_error_message());
             if (isset($a['alt'])) update_post_meta($id,'_wp_attachment_image_alt',sanitize_text_field($a['alt']));
             return WordPress_MCP_Bridge::media_data(get_post($id));
-        } finally { if (is_file($tmp)) wp_delete_file($tmp); }
+        } finally { WP_MCP_Temp::release($tmp); }
     }
     private static function product_summary($p) {
         return array('id'=>$p->get_id(),'name'=>$p->get_name(),'type'=>$p->get_type(),'sku'=>$p->get_sku(),'status'=>$p->get_status(),'price'=>$p->get_price(),'currency'=>get_woocommerce_currency(),'category_ids'=>$p->get_category_ids(),'image_id'=>$p->get_image_id(),'gallery_ids'=>$p->get_gallery_image_ids(),'stock_status'=>$p->get_stock_status());

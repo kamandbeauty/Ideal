@@ -198,10 +198,10 @@ final class WP_MCP_Theme_Workspace {
         $tmp=null;
         try{
             $id=isset($_POST['workspace_id'])&&is_string($_POST['workspace_id'])?wp_unslash($_POST['workspace_id']):'';$r=self::record($id);check_admin_referer('wp_mcp_workspace_zip_'.$id);WP_MCP_Step_Up::require_code();
-            require_once ABSPATH.'wp-admin/includes/file.php';$tmp=wp_tempnam('mcp-theme.zip');if(!$tmp)throw new Exception('Temporary file unavailable.');
+            require_once ABSPATH.'wp-admin/includes/file.php';$tmp=WP_MCP_Temp::create();if(!$tmp)throw new Exception('Temporary file unavailable.');
             self::package($r,$tmp);
-            nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('X-Content-Type-Options: nosniff');header('Content-Length: '.filesize($tmp));readfile($tmp);unlink($tmp);exit;
-        }catch(Throwable $e){if($tmp&&is_file($tmp))unlink($tmp);wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
+            nocache_headers();header('Content-Type: application/zip');header('Content-Disposition: attachment; filename="'.$r['slug'].'.zip"');header('X-Content-Type-Options: nosniff');header('Content-Length: '.filesize($tmp));readfile($tmp);WP_MCP_Temp::release($tmp);exit;
+        }catch(Throwable $e){if($tmp)WP_MCP_Temp::release($tmp);wp_die(esc_html(WP_MCP_Public_Error::message($e)),'',array('response'=>400));}
     }
     public static function cleanup(){
         WP_MCP_Lock::maintenance('workspace_cleanup',function(){self::cleanup_locked();});

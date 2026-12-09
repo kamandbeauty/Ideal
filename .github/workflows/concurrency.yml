@@ -52,6 +52,50 @@ jobs:
           wp eval 'WP_MCP_Lock::maintenance("audit_cleanup",function(){exit(79);}); exit(78);' --path=/tmp/mcp-stress-wp && exit 1 || test "$?" -eq 79
           wp eval 'if(!WP_MCP_Lock::maintenance("audit_cleanup",function(){echo "OK: maintenance mutex recovered automatically";}))exit(1);' --path=/tmp/mcp-stress-wp
           wp eval 'if(WP_MCP_Lock::maintenance("refund",function(){exit(1);}))exit(1);' --path=/tmp/mcp-stress-wp
+      - name: Kill actual package worker and recover private temporary lease
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          mkdir -m 700 "$fixture/recovery"
+          export MCP_CRASH_FIXTURE_DIR="$fixture"
+          wp config set WP_MCP_RECOVERY_DIR "$fixture/recovery" --path=/tmp/mcp-stress-wp
+          trap 'wp config delete WP_MCP_RECOVERY_DIR --path=/tmp/mcp-stress-wp || true; wp config delete WP_MCP_EMERGENCY_STOP --path=/tmp/mcp-stress-wp || true; rm -rf "$fixture"' EXIT
+          wp eval-file "$GITHUB_WORKSPACE/tests/package-crash-worker.php" --path=/tmp/mcp-stress-wp &
+          worker=$!
+          for i in $(seq 1 200); do test -f "$fixture/ready" && break; sleep .1; done
+          test -f "$fixture/ready"
+          temp=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["temp"])' "$fixture/ready")
+          journal=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["id"])' "$fixture/ready")
+          before=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["before"])' "$fixture/ready")
+          wp eval 'WP_MCP_Temp::cleanup();' --path=/tmp/mcp-stress-wp
+          test -f "$temp"
+          kill -KILL "$worker"
+          wait "$worker" && exit 1 || test "$?" -eq 137
+          wp eval 'WP_MCP_Temp::cleanup();' --path=/tmp/mcp-stress-wp
+          test ! -e "$temp"
+          test ! -d /tmp/mcp-stress-wp/wp-content/plugins/mcp-crash-fixture
+          wp config set WP_MCP_EMERGENCY_STOP true --raw --path=/tmp/mcp-stress-wp
+          wp mcp-recovery reconcile-package "$journal" --confirm-quiesced=yes --path=/tmp/mcp-stress-wp
+          fingerprint=$(wp mcp-recovery status --path=/tmp/mcp-stress-wp | python3 -c 'import json,sys; print(next(x["fingerprint"] for x in json.load(sys.stdin)["locks"] if x["key"]=="wp_mcp_package_recovery_lock"))')
+          wp mcp-recovery release-lock wp_mcp_package_recovery_lock "$fingerprint" --confirm-quiesced=yes --confirm-reconciled=yes --path=/tmp/mcp-stress-wp
+          actual=$(wp eval 'wp_set_current_user(get_user_by("login","mcp-ci")->ID); echo WP_MCP_Package_Recovery::dispatch("wp_get_package_fingerprint",array("kind"=>"plugin","slug"=>"mcp-crash-fixture"))["sha256"];' --path=/tmp/mcp-stress-wp)
+          test "$actual" = "$before"
+          echo "OK: actual SIGKILL, guarded package restore, exact fingerprint, abandoned temp reclaimed"
+      - name: Concurrent readers and atomic file replacement on shared local path
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          python3 -c 'import sys; open(sys.argv[1],"wb").write(b"A"*262144)' "$fixture/shared"
+          pids=()
+          for mode in writer reader1 reader2 reader3 reader4; do
+            php "$GITHUB_WORKSPACE/tests/file-race-worker.php" /tmp/mcp-stress-wp "$fixture" "$mode" &
+            pids+=("$!")
+          done
+          for i in $(seq 1 200); do test "$(find "$fixture" -name '*.ready' | wc -l)" -eq 5 && break; sleep .1; done
+          test "$(find "$fixture" -name '*.ready' | wc -l)" -eq 5
+          touch "$fixture/go"
+          for pid in "${pids[@]}"; do wait "$pid"; done
       - name: Test real database rejection and InnoDB lock contention
         run: wp eval-file "$GITHUB_WORKSPACE/tests/database-faults.php" --path=/tmp/mcp-stress-wp
       - name: Test real database disconnection and deadlock victim behavior
