@@ -206,7 +206,7 @@ final class WP_MCP_Commerce {
     }
     private static function expense_key($date){return 'wp_mcp_expenses_'.self::date($date)->format('Ym');}
     private static function expense_rows($key){
-        $r=get_option($key,array());if(!is_array($r)||count($r)>500)throw new Exception('Expense ledger requires manual review.');
+        $r=WP_MCP_Lock::fresh_option($key,array());if(!is_array($r)||count($r)>500)throw new Exception('Expense ledger requires manual review.');
         return $r;
     }
     private static function expense_row($r){
@@ -308,7 +308,7 @@ final class WP_MCP_Commerce {
     private static function key($id){return 'wp_mcp_commerce_'.$id;}
     private static function load($id){
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal.');
-        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');return $r;
+        $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');return $r;
     }
     private static function summary($r){
         $result=$r['result']??null;
@@ -430,7 +430,7 @@ final class WP_MCP_Commerce {
         if(in_array($n,array('wc_request_manual_refund','wc_request_gateway_refund','wc_request_item_refund'),true)){
             $itemized=$n==='wc_request_item_refund';$gateway=$n==='wc_request_gateway_refund'||($itemized&&$a['mode']==='gateway');
             $guard='wp_mcp_refund_order_'.$a['id'];
-            if(!$write){if(get_option($guard,false)!==false)throw new Exception('Previous refund requires reconciliation; review in WooCommerce.');if($itemized)self::item_refund_plan($a);else self::validate_refund($a,$gateway);return;}
+            if(!$write){if(WP_MCP_Lock::fresh_option($guard,false)!==false)throw new Exception('Previous refund requires reconciliation; review in WooCommerce.');if($itemized)self::item_refund_plan($a);else self::validate_refund($a,$gateway);return;}
             if(!WP_MCP_Lock::acquire($guard))throw new Exception('Another refund is executing or needs reconciliation.');
             $attempted=false;$success=false;
             try{
@@ -493,14 +493,14 @@ final class WP_MCP_Commerce {
         self::cap('manage_options');self::cap('manage_woocommerce');$r=self::load($id);
         $lock=self::key($id).'_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Proposal busy or already attempted.');
         try{
-            $r=self::load($id);if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
-            if($decision==='deny'){$r['state']='denied';update_option(self::key($id),$r,false);return self::summary($r);}
+            $r=self::load($id);$before=$r;if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
+            if($decision==='deny'){$r['state']='denied';WP_MCP_Lock::transition(self::key($id),$before,$r);return self::summary($r);}
             if($decision!=='approve')throw new Exception('Invalid decision.');
             // Persist executing before effects. No automatic replay after crash.
-            $r['state']='executing';if(!update_option(self::key($id),$r,false))throw new Exception('Could not lock proposal state.');
+            $r['state']='executing';WP_MCP_Lock::transition(self::key($id),$before,$r);$executing=$r;
             try{$r['result']=self::apply($r['kind'],$r['args'],true);$r['state']='applied';}
             catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>WP_MCP_Public_Error::message($e),'note'=>'An effect may have occurred; inspect before retry.');}
-            update_option(self::key($id),$r,false);WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');return self::summary($r);
+            WP_MCP_Lock::transition(self::key($id),$executing,$r);WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');return self::summary($r);
         }finally{WP_MCP_Lock::release($lock);}
     }
     public static function review(){
@@ -509,6 +509,6 @@ final class WP_MCP_Commerce {
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
-        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
+        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }
 }

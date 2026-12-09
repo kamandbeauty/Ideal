@@ -41,7 +41,7 @@ final class WP_MCP_Theme_Workspace {
     private static function allowed($p){return self::text_path($p)||(self::path_ok($p)&&preg_match('/\.(png|jpe?g|gif|webp|avif|ico|svg|woff2?|ttf|otf|eot|mo)$/iD',$p));}
     private static function record($id){
         self::cap();if(!self::id_ok($id))throw new Exception('Invalid workspace.');
-        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['expires']<time())throw new Exception('Workspace unavailable or expired.');return $r;
+        $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['expires']<time())throw new Exception('Workspace unavailable or expired.');return $r;
     }
     private static function summary($r){return array('workspace_id'=>$r['id'],'slug'=>$r['slug'],'name'=>$r['name'],'source_theme'=>$r['source'],'files'=>count($r['files']),'bytes'=>array_sum(array_map(function($x){return $x['bytes'];},$r['files'])),'expires_at'=>gmdate('c',$r['expires']),'skipped'=>$r['skipped'],'scope'=>'inert_private_workspace');}
     private static function file_record($data){
@@ -56,7 +56,7 @@ final class WP_MCP_Theme_Workspace {
         $keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_workspace_').'%'));
         foreach($keys as $k){
             $id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;
-            $r=get_option($k);if(is_array($r)&&$r['uid']===get_current_user_id()&&$r['expires']>=time())$out[]=self::summary($r);
+            $r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&$r['uid']===get_current_user_id()&&$r['expires']>=time())$out[]=self::summary($r);
         }return $out;
     }
     private static function create($a){
@@ -205,6 +205,6 @@ final class WP_MCP_Theme_Workspace {
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_theme_workspace_').'%'));
-        foreach($keys as $k){$id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;$r=get_option($k);if(!is_array($r)||($r['expires']??0)>=time()||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time())delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
+        foreach($keys as $k){$id=substr($k,strlen('wp_mcp_theme_workspace_'));if(!self::id_ok($id))continue;$r=WP_MCP_Lock::fresh_option($k);if(!is_array($r)||($r['expires']??0)>=time()||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&($r['expires']??0)<time())delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }
 }

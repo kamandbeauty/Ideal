@@ -22,7 +22,7 @@ final class WP_MCP_Theme_Preview {
     private static function key($id){return 'wp_mcp_css_'.$id;}
     private static function load($id){
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal ID.');
-        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
+        $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
         return $r;
     }
     private static function validate($css){
@@ -82,13 +82,14 @@ final class WP_MCP_Theme_Preview {
             $lock='wp_mcp_css_publish_lock';if(!WP_MCP_Lock::acquire($lock))throw new Exception('Another publication is running.');
             try{
                 $r=self::load($r['id']);if($r['expires']<time()||$r['state']!=='pending')throw new Exception('Proposal expired.');
+                $before=$r;$executing=null;
                 if(($_POST['decision']??'')==='publish'){
                     if($r['theme']!==get_stylesheet()||!hash_equals($r['base_hash'],hash('sha256',self::raw_css($r['theme']))))throw new Exception('CSS changed since preview; create a new proposal.');
-                    self::validate($r['after']);$updated=wp_update_custom_css_post($r['after'],array('stylesheet'=>$r['theme']));
+                    self::validate($r['after']);$r['state']='executing';WP_MCP_Lock::transition(self::key($r['id']),$before,$r);$executing=$r;$updated=wp_update_custom_css_post($r['after'],array('stylesheet'=>$r['theme']));
                     if(is_wp_error($updated)||!hash_equals(hash('sha256',$r['after']),hash('sha256',self::raw_css($r['theme']))))throw new Exception('CSS write failed verification.');
                     $r['state']='published';
                 }else $r['state']='denied';
-                update_option(self::key($r['id']),$r,false);
+                WP_MCP_Lock::transition(self::key($r['id']),$executing??$before,$r);
             }finally{WP_MCP_Lock::release($lock);}
             WP_MCP_Admin_Tools::log('css_browser_decision',true);
             wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-css&proposal_id='.$r['id']));exit;
@@ -98,7 +99,7 @@ final class WP_MCP_Theme_Preview {
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_css_').'%'));
         foreach($keys as $k){
             if(!preg_match('/^wp_mcp_css_[a-f0-9]{32}$/D',$k))continue;
-            $r=get_option($k);if(is_array($r)&&($r['state']??'')!=='published'&&($r['expires']??0)<time()-DAY_IN_SECONDS)delete_option($k);
+            $lock='wp_mcp_css_publish_lock';if(!WP_MCP_Lock::acquire($lock))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&in_array($r['state']??'',array('pending','denied'),true)&&($r['expires']??0)<time()-DAY_IN_SECONDS)delete_option($k);}finally{WP_MCP_Lock::release($lock);}
         }
     }
 }

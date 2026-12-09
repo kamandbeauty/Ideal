@@ -164,6 +164,16 @@ mcp_assert(!WP_MCP_Lock::release($lock),'Old owner cannot delete replacement loc
 mcp_assert($wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s",$lock))==='other-owner','Replacement lock preserved');
 delete_option($lock);
 mcp_assert(WP_MCP_Lock::acquire($lock)&&WP_MCP_Lock::release($lock),'Lock can be reacquired and released by its owner');
+$state_key='wp_mcp_ci_cas_'.bin2hex(random_bytes(6));$pending=array('state'=>'pending');$running=array('state'=>'executing');
+add_option($state_key,$pending,'',false);
+try{
+    $cached=get_option($state_key);
+    WP_MCP_Lock::transition($state_key,$pending,$running);
+    wp_cache_set($state_key,maybe_serialize($pending),'options');
+    mcp_assert(WP_MCP_Lock::fresh_option($state_key)===$running,'Direct read ignores injected stale option cache');
+    $rejected=false;try{WP_MCP_Lock::transition($state_key,$cached,array('state'=>'denied'));}catch(Exception $e){$rejected=true;}
+    mcp_assert($rejected&&WP_MCP_Lock::fresh_option($state_key)===$running,'Compare-and-swap rejects stale transition');
+}finally{wp_cache_delete($state_key,'options');delete_option($state_key);}
 update_option(WP_MCP_Security_Policy::STOP,'yes',false);
 try{
     $stopped=mcp_http(mcp_request('ping'));

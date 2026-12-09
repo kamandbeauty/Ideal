@@ -31,7 +31,7 @@ final class WP_MCP_Content_Recovery {
         $json=wp_json_encode($r);if(!is_string($json)||strlen($json)>2*1024*1024)throw new Exception('Checkpoint exceeds 2 MiB.');
         $r['sha256']=hash('sha256',$json);return $r;
     }
-    private static function index($id){$v=get_option('wp_mcp_checkpoint_index_'.$id,array());return is_array($v)?$v:array();}
+    private static function index($id){$v=WP_MCP_Lock::fresh_option('wp_mcp_checkpoint_index_'.$id,array());return is_array($v)?$v:array();}
     public static function capture($id,$reason='manual'){
         $state=self::state($id);if($state['builder']==='unsupported')throw new Exception('Unsupported builder cannot be fully checkpointed.');
         $key='wp_mcp_checkpoint_lock_'.$id;if(!WP_MCP_Lock::acquire($key))throw new Exception('Checkpoint busy.');

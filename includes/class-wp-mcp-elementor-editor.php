@@ -397,7 +397,7 @@ final class WP_MCP_Elementor_Editor {
         if(!self::available()||is_multisite()||!current_user_can('manage_options')||!current_user_can('edit_pages'))throw new Exception('Single-site Elementor administrator required.');
     }
     private static function library_index(){
-        $r=get_option('wp_mcp_section_library',array());
+        $r=WP_MCP_Lock::fresh_option('wp_mcp_section_library',array());
         if(!is_array($r)||count($r)>40)throw new Exception('Invalid section library index.');
         return $r;
     }
@@ -515,7 +515,7 @@ final class WP_MCP_Elementor_Editor {
     private static function key($id){return 'wp_mcp_elementor_proposal_'.$id;}
     private static function load($id){
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal.');
-        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
+        $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
         self::page($r['page']);return $r;
     }
     private static function summary($r){
@@ -595,27 +595,29 @@ final class WP_MCP_Elementor_Editor {
         $r=self::load($proposal_id);
         return self::locked($r['page'],function()use($r,$decision){
                 $r=self::load($r['id']);$id=$r['page'];$p=self::page($id);if($p->post_status!=='publish')throw new Exception('Source status changed.');
-                $current=self::raw($id);
+                $current=self::raw($id);$before=$r;$executing=null;
                 if($r['state']==='pending'&&$r['expires']>=time()){
                     if($decision==='deny')$r['state']='denied';
                     elseif($decision==='apply'){
                         if(empty($r['source_fingerprint'])||empty($r['preview_fingerprint'])||!hash_equals($r['source_fingerprint'],self::fingerprint($id))||!hash_equals($r['preview_fingerprint'],self::fingerprint($r['draft']))||!hash_equals(hash('sha256',$r['before']),hash('sha256',$current))||get_post_status($r['draft'])!=='draft'||!hash_equals($r['preview_hash'],hash('sha256',self::raw($r['draft']))))throw new Exception('Source or preview changed; create a new proposal.');
+                        $r['state']='executing';WP_MCP_Lock::transition(self::key($r['id']),$before,$r);$executing=$r;
                         try{$saved=self::verified_save($id,$current,array('tree'=>$r['after'],'new_ids'=>$r['new_ids'],'operation'=>$r['operation']??'insert'),'publish');}
                         catch(Throwable $e){try{self::save($id,self::tree($current));}catch(Throwable $restore){throw new Exception('Save and recovery failed; inspect Elementor revisions.');}throw new Exception('Save rejected; restoration attempted.');}
                         $r['applied_hash']=hash('sha256',$saved);$r['applied_fingerprint']=self::fingerprint($id);$r['state']='applied';$r['expires']=time()+30*DAY_IN_SECONDS;
                     }else throw new Exception('Invalid decision.');
                 }elseif($r['state']==='applied'&&$decision==='rollback'&&$r['expires']>=time()){
                     if(empty($r['applied_fingerprint'])||!hash_equals($r['applied_fingerprint'],self::fingerprint($id))||!hash_equals($r['applied_hash'],hash('sha256',$current)))throw new Exception('Page changed since publication; manual merge required.');
+                    $r['state']='executing';WP_MCP_Lock::transition(self::key($r['id']),$before,$r);$executing=$r;
                     $saved=self::save($id,self::tree($r['before']));
                     if(self::normalize(self::tree($saved))!==self::normalize(self::tree($r['before']))||get_post_status($id)!=='publish')throw new Exception('Restore verification failed; inspect page.');
                     $r['state']='rolled_back';
                 }else throw new Exception('Proposal expired or already handled.');
-                update_option(self::key($r['id']),$r,false);
+                WP_MCP_Lock::transition(self::key($r['id']),$executing??$before,$r);
                 return self::summary($r);
             });
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_elementor_proposal_').'%'));
-        foreach($keys as $k){$r=get_option($k);if(is_array($r)&&($r['expires']??0)<time()-DAY_IN_SECONDS)delete_option($k);}
+        foreach($keys as $k){$r=WP_MCP_Lock::fresh_option($k);if(!is_array($r)||empty($r['page']))continue;$lock='wp_mcp_builder_lock_'.(int)$r['page'];if(!WP_MCP_Lock::acquire($lock))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&in_array($r['state']??'',array('pending','denied','applied','rolled_back'),true)&&($r['expires']??0)<time()-DAY_IN_SECONDS)delete_option($k);}finally{WP_MCP_Lock::release($lock);}}
     }
 }

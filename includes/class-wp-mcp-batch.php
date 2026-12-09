@@ -19,7 +19,7 @@ final class WP_MCP_Batch {
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
     public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
     private static function key($id){return 'wp_mcp_job_'.$id;}
-    private static function get($id){return get_option(self::key($id));}
+    private static function get($id){return WP_MCP_Lock::fresh_option(self::key($id));}
     private static function save($j){
         $key=self::key($j['id']);
         if(!update_option($key,$j,false)){
@@ -63,7 +63,7 @@ final class WP_MCP_Batch {
             // records for administrator reconciliation rather than deleting them.
             if(isset($j['inflight'])||$j['state']==='needs_review')continue;
             if(!self::lock($m[1]))continue;
-            try{wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);}finally{self::unlock($m[1]);}
+            try{$j=self::get($m[1]);if(!is_array($j)||($j['created']??0)>time()-7*DAY_IN_SECONDS||isset($j['inflight'])||$j['state']==='needs_review')continue;wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);}finally{self::unlock($m[1]);}
         }
     }
     private static function summary($j){

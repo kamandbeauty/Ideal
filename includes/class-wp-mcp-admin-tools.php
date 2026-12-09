@@ -69,7 +69,7 @@ final class WP_MCP_Admin_Tools {
         $id=isset($_GET['approval_id'])&&is_string($_GET['approval_id'])?sanitize_text_field(wp_unslash($_GET['approval_id'])):'';
         echo '<div class="wrap" dir="rtl"><h1>تأیید عملیات MCP</h1>';
         if(!preg_match('/^[a-f0-9]{32}$/D',$id)){echo '<p>لینک تأیید را از پاسخ ابزار باز کنید.</p></div>';return;}
-        $r=get_option(self::approval_key($id));
+        $r=WP_MCP_Lock::fresh_option(self::approval_key($id));
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['expires']<time()){echo '<p>درخواست در دسترس نیست یا منقضی شده است.</p></div>';return;}
         echo '<p>'.esc_html($r['type']).' / '.esc_html($r['state']).'</p><pre dir="ltr">'.esc_html(wp_json_encode($r['args'],JSON_PRETTY_PRINT|JSON_UNESCAPED_UNICODE)).'</pre>';
         if($r['state']==='pending'){echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_approve"><input type="hidden" name="id" value="'.esc_attr($id).'">';wp_nonce_field('wp_mcp_approve_'.$id);WP_MCP_Step_Up::field();echo '<button class="button button-primary" name="decision" value="approve">تأیید و اجرا</button> <button class="button" name="decision" value="deny">رد</button></form>';}
@@ -80,18 +80,18 @@ final class WP_MCP_Admin_Tools {
         $id=isset($_POST['id'])&&is_string($_POST['id'])?sanitize_text_field(wp_unslash($_POST['id'])):'';
         if(!preg_match('/^[a-f0-9]{32}$/D',$id))wp_die('Invalid approval.');
         check_admin_referer('wp_mcp_approve_'.$id);if(($_POST['decision']??'')!=='deny')WP_MCP_Step_Up::require_code();
-        $key=self::approval_key($id);$r=get_option($key);
+        $key=self::approval_key($id);$r=WP_MCP_Lock::fresh_option($key);
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time())wp_die('Approval unavailable.');
         // Use an atomic unique option lock to prevent duplicate execution.
         $lock=$key.'_lock';if(!WP_MCP_Lock::acquire($lock))wp_die('Already processing.');
         // Re-read under the lock: a prior reviewer might have completed
         // between the initial read and acquisition of the lock.
-        $r=get_option($key);
+        $r=WP_MCP_Lock::fresh_option($key);
         if(!is_array($r)||$r['uid']!==get_current_user_id()||$r['state']!=='pending'||$r['expires']<time()){WP_MCP_Lock::release($lock);wp_die('Approval unavailable.');}
-        $r['state']='denied';
+        $before=$r;$executing=null;$r['state']='denied';
         try{
             if(($_POST['decision']??'')==='approve'){
-                $r['state']='executing';if(!update_option($key,$r,false))throw new Exception('Could not persist execution state.');
+                $r['state']='executing';WP_MCP_Lock::transition($key,$before,$r);$executing=$r;
                 $a=$r['args'];
                 if($r['type']==='restore'){
                     $p=self::post($a['id']);$rev=wp_get_post_revision($a['revision_id']);if(!$rev||(int)$rev->post_parent!==(int)$a['id'])throw new Exception('Revision not found.');
@@ -112,8 +112,8 @@ final class WP_MCP_Admin_Tools {
                 }else throw new Exception('Unknown operation.');
                 $r['state']='completed';
             }
-        }catch(Throwable $e){$r['state']='failed';$r['error']='Operation failed; inspect site state.';}
-        finally{update_option($key,$r,false);WP_MCP_Lock::release($lock);}
+        }catch(Throwable $e){if($executing===null)throw $e;$r['state']='needs_review';$r['error']='Operation failed; inspect site state.';}
+        finally{try{if($executing!==null||$r['state']==='denied')WP_MCP_Lock::transition($key,$executing??$before,$r);}finally{WP_MCP_Lock::release($lock);}}
         wp_safe_redirect(admin_url('options-general.php?page=wp-mcp-approvals&approval_id='.$id));exit;
     }
     private static function plugin_allowed($a){
@@ -131,7 +131,7 @@ final class WP_MCP_Admin_Tools {
         foreach($keys as $key){
             if(!preg_match('/^wp_mcp_approval_[a-f0-9]{32}$/D',$key))continue;
             $lock=$key.'_lock';if(!WP_MCP_Lock::acquire($lock))continue;
-            try{$r=get_option($key);if(is_array($r)&&($r['expires']??0)<time()-86400&&in_array($r['state']??'',array('pending','denied','completed'),true))delete_option($key);}
+            try{$r=WP_MCP_Lock::fresh_option($key);if(is_array($r)&&($r['expires']??0)<time()-86400&&in_array($r['state']??'',array('pending','denied','completed'),true))delete_option($key);}
             finally{WP_MCP_Lock::release($lock);}
         }
     }
@@ -183,7 +183,7 @@ final class WP_MCP_Admin_Tools {
                 $a['expected_sha256']=$state['sha256'];return self::request('restore',$a);
             case 'wp_request_plugin_action':self::plugin_allowed($a);$a['was_active']=is_plugin_active($a['plugin']);if($a['was_active']===($a['action']==='activate'))throw new Exception('Plugin is already in the requested state.');return self::request('plugin',$a);
             case 'wp_get_approval_status':
-                self::admin();$r=get_option(self::approval_key($a['approval_id']));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Approval not found.');return array('state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'id'=>$r['id'],'error'=>$r['error']??null,'result'=>$r['result']??null);
+                self::admin();$r=WP_MCP_Lock::fresh_option(self::approval_key($a['approval_id']));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Approval not found.');return array('state'=>$r['state']==='pending'&&$r['expires']<time()?'expired':$r['state'],'id'=>$r['id'],'error'=>$r['error']??null,'result'=>$r['result']??null);
             case 'wp_get_activity_log':self::admin();return WP_MCP_Audit_Log::recent();
             case 'wp_stage_theme_css':
                 self::cap('edit_theme_options');$css=$a['css'];if(preg_match('/<|@import|url\s*\(/i',$css))throw new Exception('External URLs/imports and markup are not permitted in CSS proposals.');$id=wp_insert_post(wp_slash(array('post_type'=>'post','post_status'=>'draft','post_title'=>'MCP CSS proposal — '.get_stylesheet(),'post_content'=>'<pre>'.esc_html($css).'</pre>','post_author'=>get_current_user_id())),true);if(is_wp_error($id))throw new Exception($id->get_error_message());return array('id'=>$id,'status'=>'draft_proposal_only','edit_url'=>get_edit_post_link($id,'raw'));

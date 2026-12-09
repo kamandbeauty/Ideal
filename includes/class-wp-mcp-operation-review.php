@@ -12,7 +12,7 @@ final class WP_MCP_Operation_Review {
     private static function load($id){
         self::cap();
         if(!is_string($id)||!preg_match('/^[a-f0-9]{32}$/D',$id))throw new Exception('Invalid proposal ID.');
-        $r=get_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
+        $r=WP_MCP_Lock::fresh_option(self::key($id));if(!is_array($r)||$r['uid']!==get_current_user_id())throw new Exception('Proposal unavailable.');
         return $r;
     }
     private static function execute($kind,$args,$write){
@@ -50,26 +50,26 @@ final class WP_MCP_Operation_Review {
         self::load($id);$lock=self::key($id).'_lock';
         if(!WP_MCP_Lock::acquire($lock))throw new Exception('Proposal busy or already attempted.');
         try{
-            $r=self::load($id);
+            $r=self::load($id);$before=$r;
             // An uncertain outcome is retained until its owner explicitly acknowledges
             // reconciliation. Never retry effects or delete an executing record here.
             if($decision==='reconcile'){
                 if($r['state']!=='needs_review')throw new Exception('Only uncertain completed attempts can be reconciled.');
                 $r['state']='reconciled';$r['reconciled_at']=time();
                 unset($r['args'],$r['result']);
-                if(!update_option(self::key($id),$r,false))throw new Exception('Could not save reconciliation.');
+                WP_MCP_Lock::transition(self::key($id),$before,$r);
                 WP_MCP_Admin_Tools::log('review_reconcile',true);
                 return self::summary($r);
             }
             if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
-            if($decision==='deny'){$r['state']='denied';update_option(self::key($id),$r,false);return self::summary($r);}
+            if($decision==='deny'){$r['state']='denied';WP_MCP_Lock::transition(self::key($id),$before,$r);return self::summary($r);}
             if($decision!=='approve')throw new Exception('Invalid decision.');
             // Persist executing before effects; never automatically replay.
             $r['state']='executing';
-            if(!update_option(self::key($id),$r,false))throw new Exception('Could not persist execution state.');
+            WP_MCP_Lock::transition(self::key($id),$before,$r);$executing=$r;
             try{$r['result']=self::execute($r['kind'],$r['args'],true);$r['state']='applied';}
             catch(Throwable $e){$r['state']='needs_review';$r['result']=array('error'=>'Operation failed or result uncertain. Inspect native WordPress state before any new request.');}
-            update_option(self::key($id),$r,false);
+            WP_MCP_Lock::transition(self::key($id),$executing,$r);
             WP_MCP_Admin_Tools::log('review_'.$r['kind'],$r['state']==='applied');
             return self::summary($r);
         }finally{WP_MCP_Lock::release($lock);}
@@ -104,12 +104,12 @@ final class WP_MCP_Operation_Review {
         foreach($rows as $row){
             $cursor=(int)$row['option_id'];$k=$row['option_name'];
             if(!preg_match('/^wp_mcp_operation_[a-f0-9]{32}$/D',$k))continue;
-            $r=get_option($k);
+            $r=WP_MCP_Lock::fresh_option($k);
             if(!is_array($r)||!in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)||max((int)($r['expires']??0),(int)($r['reconciled_at']??0))>=time()-7*DAY_IN_SECONDS)continue;
             $lock=$k.'_lock';
             if(!WP_MCP_Lock::acquire($lock))continue;
             try{
-                $r=get_option($k);
+                $r=WP_MCP_Lock::fresh_option($k);
                 if(is_array($r)&&in_array($r['state']??'',array('applied','denied','pending','reconciled'),true)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-7*DAY_IN_SECONDS)delete_option($k);
             }finally{WP_MCP_Lock::release($lock);}
         }

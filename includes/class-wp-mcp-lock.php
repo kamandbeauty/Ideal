@@ -13,6 +13,20 @@ final class WP_MCP_Lock {
         if($wpdb->last_error!=='')throw new Exception('Database state unavailable.');
         return $value===null?$default:maybe_unserialize($value);
     }
+    /** Compare exact serialized bytes for MCP-owned, non-autoloaded state. */
+    public static function transition($key,$before,$after){
+        global $wpdb;
+        if(!is_string($key)||!preg_match('/^wp_mcp_[a-zA-Z0-9_]+$/D',$key)||!is_array($before)||!is_array($after))throw new Exception('Invalid state transition.');
+        if($before===$after){
+            if(self::fresh_option($key)!==$before)throw new Exception('Operation state changed; inspect before retrying.');
+            return;
+        }
+        $old=maybe_serialize($before);$new=maybe_serialize($after);
+        $changed=$wpdb->query($wpdb->prepare("UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND BINARY option_value=%s",$new,$key,$old));
+        self::clear_cache($key);
+        if($changed!==1)throw new Exception('Operation state changed; inspect before retrying.');
+        if(self::fresh_option($key)!==$after)throw new Exception('Operation state could not be verified.');
+    }
     public static function acquire($key){
         global $wpdb;
         if(!is_string($key)||strlen($key)>191||!preg_match('/^wp_mcp_[a-zA-Z0-9_]+$/D',$key)||isset(self::$owners[$key]))return false;

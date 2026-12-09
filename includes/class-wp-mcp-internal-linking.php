@@ -20,7 +20,7 @@ final class WP_MCP_Internal_Linking {
     }
     private static function cap(){if(!current_user_can('manage_options'))throw new WP_MCP_Public_Error('Administrator permission required.');}
     private static function config(){
-        $raw=get_option(self::OPTION,WP_MCP_Internal_Link_Engine::defaults());
+        $raw=WP_MCP_Lock::fresh_option(self::OPTION,WP_MCP_Internal_Link_Engine::defaults());
         return WP_MCP_Internal_Link_Engine::validate($raw);
     }
     private static function stamp($c){return hash('sha256',wp_json_encode($c,JSON_UNESCAPED_UNICODE|JSON_UNESCAPED_SLASHES));}
