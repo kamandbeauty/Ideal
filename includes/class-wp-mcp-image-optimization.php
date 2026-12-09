@@ -17,6 +17,19 @@ final class WP_MCP_Image_Optimization {
 			'minimum' => 1,
 		);
 		return array(
+			array( 'wp_compare_media_duplicates', 'Compare SHA-256 of up to 20 selected readable local JPEG/PNG attachments. Reports exact byte duplicates only; never deletes or rewrites references.', self::schema( array(
+				'ids' => array( 'type' => 'array', 'minItems' => 2, 'maxItems' => 20, 'uniqueItems' => true, 'items' => $id ),
+			), array( 'ids' ) ), true ),
+			array( 'wp_create_cropped_image', 'Create a separate WebP attachment by cropping an authorized JPEG/PNG image with exact pixel coordinates and source checksum. Original and references remain unchanged.', self::schema( array(
+				'id' => $id,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'x' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 5999 ),
+				'y' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 5999 ),
+				'width' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 2400 ),
+				'height' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 2400 ),
+				'quality' => array( 'type' => 'integer', 'minimum' => 50, 'maximum' => 95 ),
+				'alt' => array( 'type' => 'string', 'minLength' => 1, 'maxLength' => 500 ),
+			), array( 'id', 'expected_sha256', 'x', 'y', 'width', 'height', 'alt' ) ), false ),
 			array( 'wp_image_optimization_status', 'Discover actual WordPress WebP encoder support.', self::schema( array() ), true ),
 			array( 'wp_get_image_optimization_info', 'Read local image size, dimensions and source SHA256, without changing media.', self::schema( array( 'id' => $id ), array( 'id' ) ), true ),
 			array(
@@ -123,13 +136,16 @@ final class WP_MCP_Image_Optimization {
 	private static function public_info( $s ) {
 		unset( $s['post'], $s['path'], $s['data'] );
 		return $s;}
-	private static function convert( $a, $quality, $width ) {
+	private static function convert( $a, $quality, $width, $crop = false ) {
 		$s = self::source( $a['id'] );
 		if ( ! hash_equals( $s['sha256'], $a['expected_sha256'] ) ) {
 			throw new Exception( 'Source image changed.' );
 		}
 		$p   = $s['post'];
-		$alt = trim( (string) get_post_meta( $p->ID, '_wp_attachment_image_alt', true ) );
+		$alt = $crop ? trim( sanitize_text_field( $a['alt'] ) ) : trim( (string) get_post_meta( $p->ID, '_wp_attachment_image_alt', true ) );
+		if ( $crop && ( $a['x'] + $a['width'] > $s['width'] || $a['y'] + $a['height'] > $s['height'] ) ) {
+			throw new Exception( 'Crop exceeds source image bounds.' );
+		}
 		if ( $alt === '' ) {
 			throw new Exception( 'Set meaningful ALT on source first.' );
 		}
@@ -151,7 +167,16 @@ final class WP_MCP_Image_Optimization {
 			if ( is_wp_error( $q ) ) {
 				throw new Exception( 'Encoder quality not supported.' );
 			}
-			if ( $s['width'] > $width ) {
+			if ( $crop ) {
+				$size = $ed->get_size();
+				if ( ! is_array( $size ) || $size['width'] !== $s['width'] || $size['height'] !== $s['height'] ) {
+					throw new Exception( 'Image editor dimensions differ from source; crop unavailable.' );
+				}
+				$r = $ed->crop( $a['x'], $a['y'], $a['width'], $a['height'], $a['width'], $a['height'], false );
+				if ( is_wp_error( $r ) || ! $r ) {
+					throw new Exception( 'Native crop failed.' );
+				}
+			} elseif ( $s['width'] > $width ) {
 				$r = $ed->resize( $width, null, false );
 				if ( is_wp_error( $r ) ) {
 					throw new Exception( 'Resize failed.' );
@@ -169,7 +194,10 @@ final class WP_MCP_Image_Optimization {
 			if ( ! hash_equals( $s['sha256'], hash( 'sha256', WP_MCP_Stable_File::snapshot( $s['path'], 5 * 1024 * 1024 ) ) ) ) {
 				throw new Exception( 'Source changed during conversion.' );
 			}
-			if ( strlen( $data ) >= $s['bytes'] ) {
+			if ( $crop && ( $im[0] !== $a['width'] || $im[1] !== $a['height'] ) ) {
+				throw new Exception( 'Unexpected crop dimensions.' );
+			}
+			if ( ! $crop && strlen( $data ) >= $s['bytes'] ) {
 				return array(
 					'id'              => $p->ID,
 					'state'           => 'not_smaller',
@@ -180,7 +208,7 @@ final class WP_MCP_Image_Optimization {
 			$result = WP_MCP_Store_Tools::dispatch(
 				'wp_upload_image',
 				array(
-					'filename'    => sanitize_file_name( pathinfo( basename( $s['path'] ), PATHINFO_FILENAME ) ) . '-optimized.webp',
+					'filename'    => sanitize_file_name( pathinfo( basename( $s['path'] ), PATHINFO_FILENAME ) ) . ( $crop ? '-cropped.webp' : '-optimized.webp' ),
 					'base64'      => base64_encode( $data ),
 					'alt'         => $alt,
 					'title'       => $p->post_title,
@@ -200,6 +228,9 @@ final class WP_MCP_Image_Optimization {
 				'original_bytes'     => $s['bytes'],
 				'optimized_bytes'    => strlen( $data ),
 				'saved_bytes'        => $s['bytes'] - strlen( $data ),
+				'width'              => $im[0],
+				'height'             => $im[1],
+				'operation'          => $crop ? 'crop' : 'optimization',
 				'source_sha256'      => $s['sha256'],
 				'original_preserved' => true,
 				'references_changed' => false,
@@ -210,6 +241,56 @@ final class WP_MCP_Image_Optimization {
 	public static function dispatch( $n, $a ) {
 		if ( ! current_user_can( 'upload_files' ) ) {
 			throw new Exception( 'Upload permission required.' );
+		}
+		if ( 'wp_compare_media_duplicates' === $n ) {
+			$ids = $a['ids'] ?? null;
+			if ( ! is_array( $ids ) || count( $ids ) < 2 || count( $ids ) > 20 || count( array_unique( $ids ) ) !== count( $ids ) ) {
+				throw new Exception( 'Select 2–20 distinct images.' );
+			}
+			$groups = array();
+			$unavailable = array();
+			foreach ( $ids as $id ) {
+				if ( ! is_int( $id ) || $id < 1 ) {
+					throw new Exception( 'Invalid attachment ID.' );
+				}
+				try {
+					$source = self::source( $id );
+					$groups[ $source['sha256'] ][] = $id;
+					unset( $source );
+				} catch ( Throwable $e ) {
+					$unavailable[] = $id;
+				}
+			}
+			$duplicates = array();
+			foreach ( $groups as $sha => $matches ) {
+				if ( count( $matches ) > 1 ) {
+					$duplicates[] = array( 'sha256' => $sha, 'attachment_ids' => $matches );
+				}
+			}
+			return array( 'duplicate_groups' => $duplicates, 'unavailable_ids' => $unavailable, 'selected_count' => count( $ids ), 'verified_count' => count( $ids ) - count( $unavailable ), 'scope' => 'Exact current attached bytes of selected local images; no reference or visual similarity analysis.', 'deleted' => false );
+		}
+		if ( 'wp_create_cropped_image' === $n ) {
+			if ( ! wp_image_editor_supports( array( 'mime_type' => 'image/webp' ) ) ) {
+				throw new Exception( 'WebP encoder unavailable.' );
+			}
+			foreach ( array( 'x', 'y', 'width', 'height' ) as $field ) {
+				if ( ! is_int( $a[ $field ] ?? null ) || $a[ $field ] < ( in_array( $field, array( 'x', 'y' ), true ) ? 0 : 1 ) || $a[ $field ] > ( in_array( $field, array( 'x', 'y' ), true ) ? 5999 : 2400 ) ) {
+					throw new Exception( 'Invalid crop coordinates.' );
+				}
+			}
+			$quality = $a['quality'] ?? 82;
+			if ( ! is_int( $quality ) || $quality < 50 || $quality > 95 || ! is_string( $a['alt'] ?? null ) || strlen( $a['alt'] ) > 500 ) {
+				throw new Exception( 'Invalid crop settings.' );
+			}
+			$key = 'wp_mcp_webp_lock_' . (int) $a['id'];
+			if ( ! WP_MCP_Lock::acquire( $key ) ) {
+				throw new Exception( 'Image edit busy.' );
+			}
+			try {
+				return self::convert( $a, $quality, $a['width'], true );
+			} finally {
+				WP_MCP_Lock::release( $key );
+			}
 		}
 		if ( $n === 'wp_image_optimization_status' ) {
 			return array(
