@@ -214,10 +214,14 @@ final class WP_MCP_Operation_Review {
 		try {
 			$id = isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '';
 			check_admin_referer( 'wp_mcp_operation_' . $id );
-			if ( ( $_POST['decision'] ?? '' ) !== 'deny' ) {
+			$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
+			if ( ! in_array( $decision, array( 'approve', 'deny', 'reconcile' ), true ) ) {
+				throw new Exception( 'Invalid decision.' );
+			}
+			if ( 'deny' !== $decision ) {
 				WP_MCP_Step_Up::require_code();
 			}
-			self::decide( $id, isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '' );
+			self::decide( $id, $decision );
 			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-operation-review&proposal_id=' . $id ) );
 			exit;} catch ( Throwable $e ) {
 			wp_die( esc_html( WP_MCP_Public_Error::message( $e ) ), '', array( 'response' => 409 ) );}
