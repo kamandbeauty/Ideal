@@ -22,6 +22,13 @@ $download=function($reply,$package)use($slug,&$target,&$fetches){
     $zip->addFromString($slug.'/'.$slug.'.php',"<?php\n/**\n * Plugin Name: MCP CI Fixture\n * Version: ".$target."\n */\nif(!defined('ABSPATH'))exit;\n");
     $zip->close();return $tmp;
 };
+define('WP_MCP_REQUIRE_PLUGIN_SHA256',true);
+$manifest_mock=function($pre,$args,$url)use($slug,&$target){
+    if($url!=='https://downloads.wordpress.org/plugin-checksums/'.$slug.'/'.$target.'.json')return $pre;
+    $body="<?php\n/**\n * Plugin Name: MCP CI Fixture\n * Version: ".$target."\n */\nif(!defined('ABSPATH'))exit;\n";
+    return array('headers'=>array(),'body'=>wp_json_encode(array('files'=>array($slug.'.php'=>array('sha256'=>hash('sha256',$body))))),'response'=>array('code'=>200,'message'=>'OK'),'cookies'=>array(),'filename'=>null);
+};
+add_filter('pre_http_request',$manifest_mock,10,3);
 add_filter('plugins_api',$api,10,3);add_filter('upgrader_pre_download',$download,10,2);
 $review=new ReflectionMethod('WP_MCP_Operation_Review','decide');$review->setAccessible(true);
 $info=WP_MCP_Plugin_Packages::dispatch('wp_plugin_directory_info',array('slug'=>$slug));
@@ -31,6 +38,7 @@ pkg_assert($p['state']==='pending'&&!file_exists(WP_PLUGIN_DIR.'/'.$slug)&&$fetc
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_plugins_cache(false);$installed=get_plugins();
 pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.0.0'&&!is_plugin_active($key)&&$fetches===1,'Native approved install succeeds without activation: '.wp_json_encode($r));
+pkg_assert($r['result']['official_sha256_verified']===true,'Official manifest checked before installation');
 $replay=false;try{$review->invoke(null,$p['proposal_id'],'approve');}catch(Exception $e){$replay=true;}
 pkg_assert($replay&&$fetches===1,'Install approval cannot be replayed');
 $target='1.1.0';
@@ -41,6 +49,7 @@ pkg_assert(get_plugins()[$key]['Version']==='1.0.0'&&$fetches===1,'Update propos
 $r=$review->invoke(null,$p['proposal_id'],'approve');
 wp_clean_plugins_cache(false);$installed=get_plugins();
 pkg_assert($r['state']==='applied'&&($installed[$key]['Version']??null)==='1.1.0'&&!is_plugin_active($key)&&$fetches===2,'Native approved update verifies target version: '.wp_json_encode($r));
+pkg_assert($r['result']['official_sha256_verified']===true,'Official manifest checked before update');
 $checkpoint=$r['result']['undo_checkpoint'];
 pkg_assert(WP_MCP_Package_Recovery::host_journal()===null,'No interrupted restore journal before restoration');
 $state=WP_MCP_Package_Recovery::dispatch('wp_get_package_fingerprint',array('kind'=>'plugin','slug'=>$slug));
@@ -142,8 +151,22 @@ try{
 }
 remove_filter('themes_api',$theme_api,10);remove_filter('upgrader_pre_download',$theme_download,10);
 $wp_filesystem->delete(get_theme_root().'/'.$official_theme,true);wp_clean_themes_cache(true);
+remove_filter('pre_http_request',$manifest_mock,10);
 remove_filter('plugins_api',$api,10);remove_filter('upgrader_pre_download',$download,10);
 require_once ABSPATH.'wp-admin/includes/file.php';
 WP_Filesystem();global $wp_filesystem;$wp_filesystem->delete(WP_PLUGIN_DIR.'/'.$slug,true);
 wp_clean_plugins_cache(true);
 echo "Native plugin package tests complete with synthetic official metadata and ZIP; no external package downloaded.\n";
+
+$verify_root=sys_get_temp_dir().'/mcp-integrity-'.bin2hex(random_bytes(6));mkdir($verify_root,0700);mkdir($verify_root.'/fixture',0700);
+try{
+    $file=$verify_root.'/fixture/a.php';file_put_contents($file,'official bytes');
+    $manifest=array('a.php'=>array(hash('sha256','official bytes')));
+    pkg_assert(WP_MCP_Package_Integrity::verify_tree($verify_root.'/fixture',$verify_root,'fixture',$manifest),'Exact extracted package fixture accepted');
+    file_put_contents($file,'altered bytes');
+    $blocked=false;try{WP_MCP_Package_Integrity::verify_tree($verify_root.'/fixture',$verify_root,'fixture',$manifest);}catch(Exception $e){$blocked=true;}
+    pkg_assert($blocked,'Modified extracted package rejected');
+    file_put_contents($file,'official bytes');file_put_contents($verify_root.'/fixture/extra.php','unexpected');
+    $blocked=false;try{WP_MCP_Package_Integrity::verify_tree($verify_root.'/fixture',$verify_root,'fixture',$manifest);}catch(Exception $e){$blocked=true;}
+    pkg_assert($blocked,'Unexpected executable file rejected before installation');
+}finally{foreach(glob($verify_root.'/fixture/*') as $f)unlink($f);rmdir($verify_root.'/fixture');rmdir($verify_root);}

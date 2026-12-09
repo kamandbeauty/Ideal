@@ -54,6 +54,7 @@ WP_MCP_Commerce::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-integrations.php';
 require_once __DIR__ . '/includes/class-wp-mcp-operation-review.php';
 WP_MCP_Operation_Review::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-package-integrity.php';
 require_once __DIR__ . '/includes/class-wp-mcp-plugin-packages.php';
 require_once __DIR__ . '/includes/class-wp-mcp-theme-workspace.php';
 WP_MCP_Theme_Workspace::boot();

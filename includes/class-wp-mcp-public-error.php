@@ -9,6 +9,11 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'Extracted package integrity check failed.'=>true,
+            'Unexpected extracted package directory.'=>true,
+            'Invalid official SHA256 manifest.'=>true,
+            'Official SHA256 manifest unavailable.'=>true,
+            'Invalid package checksum identity.'=>true,
             'Could not persist idempotency receipt.'=>true,
             'Idempotency receipt capacity reached; contact the site owner.'=>true,
             'Idempotency key conflicts with an existing request.'=>true,

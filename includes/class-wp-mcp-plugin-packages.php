@@ -77,18 +77,30 @@ final class WP_MCP_Plugin_Packages {
         return WP_MCP_Package_Recovery::lock(function()use($install,$upgrader,$package,$a,$slug,$version){
             // Revalidate after acquiring the common package lock.
             self::review_operation($install?'plugin_install':'plugin_update',$a,false);
-            if($install)$result=$upgrader->install($package,array('overwrite_package'=>false,'clear_update_cache'=>true));
-            else { $checkpoint=WP_MCP_Package_Recovery::capture_under_lock('plugin',$slug);$result=$upgrader->upgrade($a['plugin']); }
-            if(is_wp_error($result)||$result!==true)throw new Exception('Native package operation failed.');
+            $strict=WP_MCP_Package_Integrity::required();$verified=false;$filter=null;
+            if($strict){
+                $manifest=WP_MCP_Package_Integrity::manifest($slug,$version);
+                $filter=function($source,$remote,$instance,$extra)use($upgrader,$slug,$manifest,&$verified){
+                    if($instance!==$upgrader||is_wp_error($source))return $source;
+                    try{WP_MCP_Package_Integrity::verify_tree($source,$remote,$slug,$manifest);$verified=true;return $source;}
+                    catch(Throwable $e){return new WP_Error('mcp_package_integrity','Extracted package integrity check failed.');}
+                };
+                add_filter('upgrader_source_selection',$filter,PHP_INT_MAX,4);
+            }
+            try{
+                if($install)$result=$upgrader->install($package,array('overwrite_package'=>false,'clear_update_cache'=>true));
+                else { $checkpoint=WP_MCP_Package_Recovery::capture_under_lock('plugin',$slug);$result=$upgrader->upgrade($a['plugin']); }
+            }finally{if($filter)remove_filter('upgrader_source_selection',$filter,PHP_INT_MAX);}
+            if(is_wp_error($result)||$result!==true||($strict&&!$verified))throw new Exception('Native package operation failed.');
             wp_clean_plugins_cache(true);$now=get_plugins();
             if($install){
                 $matches=array();
                 foreach($now as $key=>$v)if(strpos($key,$slug.'/')===0&&($v['Version']??'')===$version)$matches[]=$key;
                 if(count($matches)!==1||is_plugin_active($matches[0]))throw new Exception('Installed package readback differs.');
-                return array('plugin'=>$matches[0],'version'=>$version,'active'=>false);
+                return array('plugin'=>$matches[0],'version'=>$version,'active'=>false,'official_sha256_verified'=>$verified);
             }
             if(($now[$a['plugin']]['Version']??null)!==$version)throw new Exception('Updated version readback differs.');
-            return array('plugin'=>$a['plugin'],'version'=>$version,'active'=>is_plugin_active($a['plugin']),'health_check_required'=>true,'undo_checkpoint'=>$checkpoint['checkpoint_id']);
+            return array('plugin'=>$a['plugin'],'version'=>$version,'active'=>is_plugin_active($a['plugin']),'health_check_required'=>true,'undo_checkpoint'=>$checkpoint['checkpoint_id'],'official_sha256_verified'=>$verified);
         });
     }
 }

@@ -19,7 +19,7 @@ jobs:
             yoast: '29.0'
     services:
       mysql:
-        image: mysql:8.0
+        image: mysql:8.0@sha256:7dcddc01f13bab2f15cde676d44d01f61fc9f99fe7785e86196dfc07d358ae2b
         env:
           MYSQL_ROOT_PASSWORD: testpass
           MYSQL_DATABASE: wordpress
@@ -27,8 +27,8 @@ jobs:
           - 3306:3306
         options: --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=10s --health-timeout=5s --health-retries=10
     steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # v2
         with:
           php-version: '8.3'
           extensions: mysqli, dom, mbstring, gd, zip
@@ -214,7 +214,7 @@ jobs:
         run: |
           unzip -tq wordpress-mcp.zip
           sha256sum wordpress-mcp.zip > wordpress-mcp.zip.sha256
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: wordpress-mcp-installable-wp-${{ matrix.wordpress }}
           path: |
