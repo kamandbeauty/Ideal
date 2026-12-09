@@ -59,6 +59,9 @@ final class WP_MCP_OAuth {
 	public static function cleanup() {
 		global $wpdb;
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires <= %d', self::table(), time() ) );
+		// Only remove expired client counters, using the same fixed minute window.
+		$prefix = $wpdb->esc_like( 'wp_mcp_rate_mcp_client_' ) . '%';
+		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE option_name LIKE %s AND CAST(SUBSTRING_INDEX(option_value,':',1) AS UNSIGNED) < %d LIMIT 500", $wpdb->options, $prefix, (int) floor( time() / 60 ) - 1440 ) );
 	}
 	public static function deactivate() {
 		wp_clear_scheduled_hook( 'wp_mcp_oauth_cleanup' ); }
@@ -67,12 +70,14 @@ final class WP_MCP_OAuth {
      */
     public static function throttle( $kind, $identity, $limit, $window = 60 ) {
 		global $wpdb;
-		if ( ! in_array( $kind, array( 'mcp', 'mcp_global', 'mcp_user', 'token', 'register', 'consent', 'image', 'stepup', 'stepup_enroll' ), true ) ) {
+		if ( ! in_array( $kind, array( 'mcp', 'mcp_global', 'mcp_user', 'mcp_client', 'token', 'register', 'consent', 'image', 'stepup', 'stepup_enroll' ), true ) ) {
 			return false;
 		}
 		$window = max( 60, min( 3600, (int) $window ) );
 		$epoch  = (int) floor( time() / $window );
-		$bucket = hexdec( substr( hash_hmac( 'sha256', (string) $identity, wp_salt( 'auth' ) ), 0, 3 ) ) % 256;
+		// Client IDs reaching this branch have already been authenticated.
+		// Exact hashed keys isolate clients; cleanup below bounds retired entries.
+		$bucket = 'mcp_client' === $kind ? hash_hmac( 'sha256', (string) $identity, wp_salt( 'auth' ) ) : hexdec( substr( hash_hmac( 'sha256', (string) $identity, wp_salt( 'auth' ) ), 0, 3 ) ) % 256;
 		$key    = 'wp_mcp_rate_' . $kind . '_' . $bucket;
 		$prefix = $epoch . ':';
 		// All counters live in the non-autoloaded options table. Atomic increment
@@ -84,6 +89,22 @@ final class WP_MCP_OAuth {
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", $key ) );
 		return is_string( $value ) && strpos( $value, $prefix ) === 0 && (int) substr( $value, strlen( $prefix ) ) <= $limit;
 	}
+	/**
+	 * Apply a separate minute quota to an authenticated OAuth client.
+	 *
+	 * @param array $identity Verified access grant.
+	 * @return bool Whether the client remains within its quota.
+	 */
+	public static function admit_client( $identity ) {
+		if ( ! self::valid_grant_binding( $identity ) ) {
+			return false;
+		}
+		$id = $identity['client_id'] ?? self::cfg()['client_id'];
+		$client = self::client_config( $id );
+		$limit = $client['requests_per_minute'] ?? 120;
+		return self::throttle( 'mcp_client', $id, $limit, 60 );
+	}
+
 	public static function remote_address() {
 		return isset( $_SERVER['REMOTE_ADDR'] ) && filter_var( $_SERVER['REMOTE_ADDR'], FILTER_VALIDATE_IP ) ? $_SERVER['REMOTE_ADDR'] : 'unknown';}
 	private static function chatgpt_mode() {
@@ -137,6 +158,13 @@ final class WP_MCP_OAuth {
 			$scopes = array_values( array_unique( $scopes ) );
 			sort( $scopes, SORT_STRING );
 			$out[ $id ] = array( 'client_id' => $id, 'redirect_uri' => $url, 'scopes' => $scopes );
+			if ( isset( $config['requests_per_minute'] ) ) {
+				if ( ! is_int( $config['requests_per_minute'] ) || $config['requests_per_minute'] < 1 || $config['requests_per_minute'] > 180 ) {
+					unset( $out[ $id ] );
+					continue;
+				}
+				$out[ $id ]['requests_per_minute'] = $config['requests_per_minute'];
+			}
 			if ( isset( $config['revision'] ) && is_string( $config['revision'] ) ) {
 				$out[ $id ]['revision'] = $config['revision'];
 			}
@@ -795,7 +823,7 @@ final class WP_MCP_OAuth {
 		}
 		echo '<h3>افزودن یا جایگزینی تنظیمات کلاینت</h3><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="operation" value="save">';
 		wp_nonce_field( 'wp_mcp_client_settings' );
-		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p>مجوزها:</p>';
+		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p><label>حد درخواست ابزار در دقیقه <input type="number" name="requests_per_minute" min="1" max="180" value="120" required></label></p><p>مجوزها:</p>';
 		foreach ( self::supported_scopes() as $scope ) {
 			echo '<label style="display:block" dir="ltr"><input type="checkbox" name="scopes[]" value="' . esc_attr( $scope ) . '"> ' . esc_html( $scope ) . '</label>';
 		}
@@ -847,7 +875,11 @@ final class WP_MCP_OAuth {
 						throw new Exception( 'Invalid client scope.' );
 					}
 				}
-				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ) );
+				$quota = self::str( $input, 'requests_per_minute' );
+				if ( ! preg_match( '/^[0-9]{1,3}$/D', $quota ) || (int) $quota < 1 || (int) $quota > 180 ) {
+					throw new Exception( 'Invalid client request quota.' );
+				}
+				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ), 'requests_per_minute' => (int) $quota );
 			}
 			if ( count( $manual + $saved ) > 30 || ! update_option( 'wp_mcp_oauth_clients', $saved, false ) ) {
 				throw new Exception( 'Unable to save client registry.' );
