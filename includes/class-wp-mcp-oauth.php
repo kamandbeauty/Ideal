@@ -289,7 +289,91 @@ final class WP_MCP_OAuth {
 		}
 		return hash( 'sha256', wp_json_encode( $parts ) );
 	}
+	/**
+	 * Dynamic registration is explicitly enabled by the owner.
+	 *
+	 * @return bool
+	 */
+	private static function registration_enabled() {
+		return defined( 'WP_MCP_OAUTH_DCR' ) && true === WP_MCP_OAUTH_DCR;
+	}
+
+	/**
+	 * Register a restricted public client pending administrator approval.
+	 * Registration does not confer any WordPress privileges.
+	 *
+	 * @param WP_REST_Request $request Incoming registration.
+	 * @return WP_REST_Response
+	 */
+	public static function register_client( WP_REST_Request $request ) {
+		if ( ! self::registration_enabled() || ! self::enabled() || ! is_ssl() || WP_MCP_Security_Policy::stopped() ) {
+			return self::response( array( 'error' => 'temporarily_unavailable' ), 503 );
+		}
+		if ( strlen( $request->get_body() ) > 8192 || ! $request->is_json_content_type() ) {
+			return self::response( array( 'error' => 'invalid_client_metadata' ), 400 );
+		}
+		if ( ! self::throttle( 'register', self::remote_address(), 5 ) || ! self::throttle( 'register', 'site-registration', 20 ) ) {
+			return new WP_REST_Response( array( 'error' => 'temporarily_unavailable' ), 429, array( 'Retry-After' => '60', 'Cache-Control' => 'no-store' ) );
+		}
+		$p = $request->get_json_params();
+		if ( ! is_array( $p ) || array_diff( array_keys( $p ), array( 'redirect_uris', 'client_name', 'token_endpoint_auth_method', 'grant_types', 'response_types', 'scope', 'application_type', 'software_id', 'software_version' ) ) ) {
+			return self::response( array( 'error' => 'invalid_client_metadata' ), 400 );
+		}
+		$redirects = $p['redirect_uris'] ?? null;
+		$url = is_array( $redirects ) && count( $redirects ) === 1 ? reset( $redirects ) : null;
+		$parts = is_string( $url ) ? wp_parse_url( $url ) : false;
+		if ( ! is_string( $url ) || strlen( $url ) > 2048 || preg_match( '/[\x00-\x20\x7f\\\\]/', $url ) || ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? null ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) || isset( $parts['query'] ) ) {
+			return self::response( array( 'error' => 'invalid_redirect_uri' ), 400 );
+		}
+		$grants = $p['grant_types'] ?? array( 'authorization_code' );
+		if ( 'none' !== ( $p['token_endpoint_auth_method'] ?? 'none' ) || ! is_array( $grants ) || ! in_array( 'authorization_code', $grants, true ) || array_diff( $grants, array( 'authorization_code', 'refresh_token' ) ) || array( 'code' ) !== ( $p['response_types'] ?? array( 'code' ) ) ) {
+			return self::response( array( 'error' => 'invalid_client_metadata' ), 400 );
+		}
+		$scopes = self::scopes( $p['scope'] ?? ( self::granular() ? '' : self::READ ) );
+		if ( ! $scopes ) {
+			return self::response( array( 'error' => 'invalid_client_metadata' ), 400 );
+		}
+		$name = $p['client_name'] ?? 'MCP client';
+		if ( ! is_string( $name ) || strlen( $name ) > 128 || '' === trim( $name ) || sanitize_text_field( $name ) !== $name ) {
+			return self::response( array( 'error' => 'invalid_client_metadata' ), 400 );
+		}
+		$key = 'wp_mcp_oauth_clients_lock';
+		if ( ! WP_MCP_Lock::acquire( $key ) ) {
+			return self::response( array( 'error' => 'temporarily_unavailable' ), 503 );
+		}
+		try {
+			$saved = WP_MCP_Lock::fresh_option( 'wp_mcp_oauth_clients', array() );
+			$manual = defined( 'WP_MCP_OAUTH_CLIENTS' ) ? WP_MCP_OAUTH_CLIENTS : array();
+			if ( ! is_array( $saved ) || ! is_array( $manual ) ) {
+				return self::response( array( 'error' => 'server_error' ), 500 );
+			}
+			foreach ( $saved as $existing_id => $config ) {
+				if ( is_array( $config ) && ! empty( $config['pending_registration'] ) && false === ( $config['enabled'] ?? null ) && (int) ( $config['registered_at'] ?? 0 ) < time() - DAY_IN_SECONDS ) {
+					unset( $saved[ $existing_id ] );
+				}
+			}
+			if ( count( $manual + $saved ) >= 30 ) {
+				return self::response( array( 'error' => 'temporarily_unavailable' ), 503 );
+			}
+			$id = 'mcp-' . bin2hex( random_bytes( 20 ) );
+			if ( isset( $manual[ $id ] ) || isset( $saved[ $id ] ) || $id === self::cfg()['client_id'] ) {
+				return self::response( array( 'error' => 'server_error' ), 500 );
+			}
+			$now = time();
+			$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => $scopes, 'enabled' => false, 'pending_registration' => true, 'registered_at' => $now, 'client_name' => $name, 'revision' => bin2hex( random_bytes( 16 ) ), 'requests_per_minute' => 120 );
+			if ( ! update_option( 'wp_mcp_oauth_clients', $saved, false ) ) {
+				return self::response( array( 'error' => 'server_error' ), 500 );
+			}
+			return self::response( array( 'client_id' => $id, 'client_id_issued_at' => $now, 'client_name' => $name, 'redirect_uris' => array( $url ), 'token_endpoint_auth_method' => 'none', 'grant_types' => array( 'authorization_code', 'refresh_token' ), 'response_types' => array( 'code' ), 'scope' => implode( ' ', $scopes ), 'registration_status' => 'pending_administrator_approval' ), 201 );
+		} finally {
+			WP_MCP_Lock::release( $key );
+		}
+	}
+
 	public static function routes() {
+		if ( self::registration_enabled() ) {
+			register_rest_route( 'wp-mcp/v1', '/oauth-register', array( 'methods' => 'POST', 'permission_callback' => '__return_true', 'callback' => array( __CLASS__, 'register_client' ) ) );
+		}
 		register_rest_route(
 			'wp-mcp/v1',
 			'/oauth-resource',
@@ -363,7 +447,7 @@ final class WP_MCP_OAuth {
 				'scopes_supported'                      => self::supported_scopes(),
 				'authorization_response_iss_parameter_supported' => true,
 				'client_id_metadata_document_supported' => self::chatgpt_mode(),
-			)
+			) + ( self::registration_enabled() ? array( 'registration_endpoint' => rest_url( 'wp-mcp/v1/oauth-register' ) ) : array() )
 		);
 	}
 	private static function scopes( $value ) {
@@ -813,7 +897,7 @@ final class WP_MCP_OAuth {
 			if ( ! is_array( $config ) ) {
 				continue;
 			}
-			echo '<p dir="ltr"><strong>' . esc_html( $id ) . '</strong> — ' . esc_html( isset( self::additional_clients()[ $id ] ) ? 'enabled' : 'disabled/invalid' ) . ' — ' . esc_html( is_string( $config['redirect_uri'] ?? null ) ? $config['redirect_uri'] : '' ) . '</p>';
+			echo '<p dir="ltr"><strong>' . esc_html( $id ) . '</strong> — ' . esc_html( isset( self::additional_clients()[ $id ] ) ? 'enabled' : ( ! empty( $config['pending_registration'] ) ? 'pending approval' : 'disabled/invalid' ) ) . ' — ' . esc_html( is_string( $config['redirect_uri'] ?? null ) ? $config['redirect_uri'] : '' ) . '</p>';
 			if ( ! array_key_exists( $id, $manual ) ) {
 				echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="client_id" value="' . esc_attr( $id ) . '"><input type="hidden" name="operation" value="disable">';
 				wp_nonce_field( 'wp_mcp_client_settings' );
@@ -821,6 +905,7 @@ final class WP_MCP_OAuth {
 				echo '<button class="button">غیرفعال‌سازی</button></form>';
 			}
 		}
+		echo '<p>ثبت پویای کلاینت: ' . esc_html( self::registration_enabled() ? 'فعال؛ نیازمند تأیید مدیر' : 'غیرفعال (WP_MCP_OAUTH_DCR)' ) . '</p><p>برای تأیید درخواست در انتظار، شناسه و callback ثبت‌شده را در فرم زیر وارد و مجوزها را انتخاب کنید.</p>';
 		echo '<h3>افزودن یا جایگزینی تنظیمات کلاینت</h3><form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_client_settings"><input type="hidden" name="operation" value="save">';
 		wp_nonce_field( 'wp_mcp_client_settings' );
 		echo '<p><label>شناسه کلاینت <input required name="client_id" maxlength="128" dir="ltr"></label></p><p><label>آدرس بازگشت <input required type="url" name="redirect_uri" maxlength="2048" dir="ltr" class="regular-text"></label></p><p><label>حد درخواست ابزار در دقیقه <input type="number" name="requests_per_minute" min="1" max="180" value="120" required></label></p><p>مجوزها:</p>';
