@@ -21,6 +21,10 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_list_mcp_connections', 'List current active OAuth connection metadata for administrators. Never returns credentials or token hashes; revocation remains in the admin dashboard.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
 			array( 'wp_discover_rest_routes', 'Inventory registered REST route patterns and supported HTTP methods, without invoking handlers. Administrator only; does not grant execution.', self::schema( array(
 				'namespace' => array( 'type' => 'string', 'maxLength' => 100, 'pattern' => '^[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*$' ),
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
@@ -349,6 +353,9 @@ final class WP_MCP_Integrations {
 
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_list_mcp_connections' === $n ) {
+			return WP_MCP_OAuth::connection_inventory( $a['page'] ?? 1, $a['limit'] ?? 20 );
+		}
 		if ( 'wp_discover_rest_routes' === $n ) {
 			return self::discover_rest_routes( $a );
 		}
