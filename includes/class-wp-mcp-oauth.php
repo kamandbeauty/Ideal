@@ -171,8 +171,8 @@ final class WP_MCP_OAuth {
 		$methods = $doc['token_endpoint_auth_methods_supported'] ?? array( $doc['token_endpoint_auth_method'] ?? 'client_secret_basic' );
 		return is_array( $methods ) && in_array( 'none', $methods, true );
 	}
-	private static function client_metadata_ready() {
-		if ( ! self::chatgpt_mode() ) {
+	private static function client_metadata_ready( $client_id = null ) {
+		if ( ! self::chatgpt_mode() || ( null !== $client_id && self::CHATGPT_CLIENT !== $client_id ) ) {
 			return true;
 		}
 		if ( get_transient( 'wp_mcp_chatgpt_metadata_ok' ) === 'yes' ) {
@@ -207,9 +207,9 @@ final class WP_MCP_OAuth {
 	public static function enabled() {
 		$c     = self::cfg();
 		$parts = wp_parse_url( $c['redirect_uri'] );
-		return $c['client_id'] !== '' && strlen( $c['client_id'] ) <= 256
+		return ( ( $c['client_id'] !== '' && strlen( $c['client_id'] ) <= 256
 			&& is_array( $parts ) && isset( $parts['scheme'], $parts['host'] ) && $parts['scheme'] === 'https'
-			&& ! isset( $parts['fragment'] ) && ! isset( $parts['user'] ) && ! isset( $parts['pass'] )
+			&& ! isset( $parts['fragment'] ) && ! isset( $parts['user'] ) && ! isset( $parts['pass'] ) ) || self::additional_clients() )
 			&& wp_parse_url( self::issuer(), PHP_URL_SCHEME ) === 'https'
 			&& in_array( wp_parse_url( self::issuer(), PHP_URL_PATH ), array( null, '', '/' ), true )
 			&& wp_parse_url( self::resource(), PHP_URL_SCHEME ) === 'https'
@@ -341,10 +341,39 @@ final class WP_MCP_OAuth {
 	}
 	private static function random() {
 		return rtrim( strtr( base64_encode( random_bytes( 32 ) ), '+/', '-_' ), '=' ); }
+	/**
+	 * Verify that a stored grant belongs to an enabled client and its current policy.
+	 *
+	 * @param array $data Grant metadata.
+	 * @return bool
+	 */
+	private static function valid_grant_binding( $data ) {
+		if ( ! is_array( $data ) || ! is_string( $data['binding'] ?? null ) ) {
+			return false;
+		}
+		$id = $data['client_id'] ?? self::cfg()['client_id'];
+		$client = self::client_config( $id );
+		if ( null === $client ) {
+			return false;
+		}
+		$binding = self::binding( $id );
+		if ( '' === $binding || ! hash_equals( $binding, $data['binding'] ) ) {
+			return false;
+		}
+		if ( isset( $client['scopes'] ) && ( ! is_array( $data['scopes'] ?? null ) || array_diff( $data['scopes'], $client['scopes'] ) ) ) {
+			return false;
+		}
+		return true;
+	}
+
 	private static function store( $kind, $uid, $payload, $ttl ) {
 		global $wpdb;
 		$value              = self::random();
-		$payload['binding'] = self::binding();
+		$client_id = $payload['client_id'] ?? self::cfg()['client_id'];
+		$payload['binding'] = self::binding( $client_id );
+		if ( '' === $payload['binding'] ) {
+			return false;
+		}
 		$ok                 = $wpdb->insert(
 			self::table(),
 			array(
@@ -368,7 +397,7 @@ final class WP_MCP_OAuth {
 			return false;
 		}
 		$data = json_decode( $row['payload'], true );
-		if ( ! is_array( $data ) || ! isset( $data['binding'] ) || ! hash_equals( self::binding(), $data['binding'] ) ) {
+		if ( ! self::valid_grant_binding( $data ) ) {
 			return false;
 		}
 		$data['uid'] = (int) $row['user_id'];
@@ -386,7 +415,7 @@ final class WP_MCP_OAuth {
 			return false;
 		}
 		$f = self::lookup( 'family', $d['family'] );
-		return $f && $f['uid'] === $d['uid'] && ( $f['family_exp'] ?? 0 ) > time() && ( ! isset( $f['scopes'] ) || ! array_diff( $d['scopes'] ?? array(), $f['scopes'] ) );
+		return $f && $f['uid'] === $d['uid'] && ( $f['client_id'] ?? null ) === ( $d['client_id'] ?? null ) && ( $f['family_exp'] ?? 0 ) > time() && ( ! isset( $f['scopes'] ) || ! array_diff( $d['scopes'] ?? array(), $f['scopes'] ) );
 	}
 	private static function revoke_family( $d ) {
 		if ( ! is_array( $d ) || empty( $d['family'] ) || ! is_string( $d['family'] ) ) {
@@ -421,18 +450,21 @@ final class WP_MCP_OAuth {
 			wp_die( 'Too many requests. Try again later.', '', array( 'response' => 429 ) );
 		}
 		$input = wp_unslash( $post ? $_POST : $_GET );
-		$c     = self::cfg();
 		$p     = array();
 		foreach ( array( 'client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'resource', 'code_challenge', 'code_challenge_method' ) as $key ) {
 			$p[ $key ] = self::str( $input, $key );
 		}
-		if ( ! hash_equals( $c['client_id'], $p['client_id'] ) || ! hash_equals( $c['redirect_uri'], $p['redirect_uri'] ) ) {
+		$c = self::client_config( $p['client_id'] );
+		if ( null === $c || ! hash_equals( $c['redirect_uri'], $p['redirect_uri'] ) ) {
 			wp_die( 'Invalid OAuth client or redirect.', '', array( 'response' => 400 ) );
 		}
-		if ( ! self::client_metadata_ready() ) {
+		if ( ! self::client_metadata_ready( $c['client_id'] ) ) {
 			wp_die( 'Client metadata verification unavailable.', '', array( 'response' => 503 ) );
 		}
 		$scopes = self::scopes( $p['scope'] );
+		if ( $scopes && isset( $c['scopes'] ) && array_diff( $scopes, $c['scopes'] ) ) {
+			$scopes = false;
+		}
 		if ( $p['response_type'] !== 'code' || $p['resource'] !== self::resource() || ! $scopes || $p['code_challenge_method'] !== 'S256' || ! preg_match( '/^[A-Za-z0-9_-]{43}$/D', $p['code_challenge'] ) || $p['state'] === '' || strlen( $p['state'] ) > 1024 ) {
 			wp_die( 'Invalid OAuth authorization request.', '', array( 'response' => 400 ) );
 		}
@@ -516,15 +548,15 @@ final class WP_MCP_OAuth {
 			);
 		}
 		$p     = $r->get_body_params();
-		$c     = self::cfg();
+		$c     = self::client_config( self::str( $p, 'client_id' ) );
 		$grant = self::str( $p, 'grant_type' );
 		if ( ! in_array( $grant, array( 'authorization_code', 'refresh_token' ), true ) ) {
 			return self::response( array( 'error' => 'unsupported_grant_type' ), 400 );
 		}
-		if ( ! hash_equals( $c['client_id'], self::str( $p, 'client_id' ) ) || isset( $p['client_secret'] ) || isset( $p['client_assertion'] ) ) {
+		if ( null === $c || isset( $p['client_secret'] ) || isset( $p['client_assertion'] ) ) {
 			return self::response( array( 'error' => 'invalid_client' ), 401 );
 		}
-		if ( ! self::client_metadata_ready() ) {
+		if ( ! self::client_metadata_ready( $c['client_id'] ) ) {
 			return self::response( array( 'error' => 'temporarily_unavailable' ), 503 );
 		}
 		if ( $grant === 'refresh_token' ) {
@@ -532,7 +564,7 @@ final class WP_MCP_OAuth {
 			$d       = self::lookup( 'refresh', $refresh );
 			if ( ! $d ) {
 				$spent = self::lookup( 'spent', $refresh );
-				if ( $spent ) {
+				if ( $spent && $spent['client_id'] === $c['client_id'] ) {
 					self::revoke_family( $spent );
 				}
 				return self::response( array( 'error' => 'invalid_grant' ), 400 );
@@ -552,7 +584,7 @@ final class WP_MCP_OAuth {
 				}$d['scopes'] = $scopes;}
 			if ( ! self::rotate( $refresh ) ) {
 				$spent = self::lookup( 'spent', $refresh );
-				if ( $spent ) {
+				if ( $spent && $spent['client_id'] === $c['client_id'] ) {
 					self::revoke_family( $spent );
 				}
 				return self::response( array( 'error' => 'invalid_grant' ), 400 );
@@ -661,7 +693,8 @@ final class WP_MCP_OAuth {
 		}
 		return array(
 			'family_hash' => hash( 'sha256', $d['family'] ),
-			'binding'     => self::binding(),
+			'binding'     => self::binding( $d['client_id'] ),
+			'client_id'   => $d['client_id'],
 			'uid'         => (int) $d['uid'],
 			'expires'     => (int) $d['family_exp'],
 			'scope'       => $scope,
@@ -675,7 +708,7 @@ final class WP_MCP_OAuth {
 		if ( self::granular() && ( $a['scope'] ?? null ) !== $scope ) {
 			return false;
 		}
-		if ( WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_array( $a ) || ( $a['uid'] ?? 0 ) !== (int) $uid || ( $a['expires'] ?? 0 ) <= time() || ! is_string( $a['binding'] ?? null ) || ! hash_equals( self::binding(), $a['binding'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $a['family_hash'] ?? '' ) ) {
+		if ( WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_array( $a ) || ( $a['uid'] ?? 0 ) !== (int) $uid || ( $a['expires'] ?? 0 ) <= time() || ! is_string( $a['binding'] ?? null ) || ! hash_equals( self::binding( $a['client_id'] ?? null ), $a['binding'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $a['family_hash'] ?? '' ) ) {
 			return false;
 		}
 		global $wpdb;
@@ -684,7 +717,7 @@ final class WP_MCP_OAuth {
 			return false;
 		}
 		$p = json_decode( $row['payload'], true );
-		return is_array( $p ) && hash_equals( self::binding(), $p['binding'] ?? '' ) && ( $p['family_exp'] ?? 0 ) > time() && isset( $p['scopes'] ) && in_array( $scope, $p['scopes'], true );
+		return self::valid_grant_binding( $p ) && hash_equals( $a['binding'], $p['binding'] ) && ( $p['family_exp'] ?? 0 ) > time() && isset( $p['scopes'] ) && in_array( $scope, $p['scopes'], true );
 	}
 	public static function challenge( $scope, $error = 'invalid_token' ) {
 		return 'Bearer resource_metadata="' . self::metadata_url() . '", scope="' . $scope . '", error="' . $error . '"';
@@ -766,7 +799,7 @@ final class WP_MCP_OAuth {
 		$items = array();
 		foreach ( array_slice( $rows, 0, $limit ) as $row ) {
 			$data = json_decode( $row['payload'], true );
-			if ( ! is_array( $data ) || ! is_string( $data['binding'] ?? null ) || ! hash_equals( self::binding(), $data['binding'] ) || ! get_user_by( 'id', (int) $row['user_id'] ) ) {
+			if ( ! self::valid_grant_binding( $data ) || ! get_user_by( 'id', (int) $row['user_id'] ) ) {
 				continue;
 			}
 			$items[] = array( 'user_id' => (int) $row['user_id'], 'client_id' => is_string( $data['client_id'] ?? null ) ? substr( $data['client_id'], 0, 256 ) : 'legacy', 'scopes' => array_values( array_intersect( self::supported_scopes(), is_array( $data['scopes'] ?? null ) ? $data['scopes'] : array() ) ), 'expires_utc' => gmdate( 'c', (int) $row['expires'] ) );
@@ -783,7 +816,7 @@ final class WP_MCP_OAuth {
 		echo '<div style="background:white;border:1px solid #dcdcde;border-radius:12px;padding:24px;margin-bottom:16px"><h2>اتصال‌های فعال (حداکثر ۱۰۰ مورد)</h2><table class="widefat striped"><thead><tr><th>حساب</th><th>کلاینت</th><th>مجوز</th><th>انقضا</th><th>عملیات</th></tr></thead><tbody>';
 		foreach ( $rows as $row ) {
 			$p = json_decode( $row['payload'], true );
-			if ( ! is_array( $p ) || ! hash_equals( self::binding(), $p['binding'] ?? '' ) ) {
+			if ( ! self::valid_grant_binding( $p ) ) {
 				continue;
 			}
 			$u = get_user_by( 'id', (int) $row['user_id'] );
