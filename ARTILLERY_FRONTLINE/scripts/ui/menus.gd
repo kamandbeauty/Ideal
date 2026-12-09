@@ -41,10 +41,7 @@ var stage: int = 0
 var stage_brief: Label
 var stage_choices: MenuWidgets.Choices
 var map_page: int = 0
-var neighborhood_button: Button
-var hospital_button: Button
-var metro_button: Button
-var region_buttons: Array[Button] = []
+var region_labels: Array[Label] = []
 var region_label: Label
 var tactical_route: MenuWidgets.TacticalRoute
 var tactical_preview: TextureRect
@@ -149,10 +146,7 @@ func _clear() -> void:
 	armed = null
 	stage_brief = null
 	stage_choices = null
-	neighborhood_button = null
-	hospital_button = null
-	metro_button = null
-	region_buttons.clear()
+	region_labels.clear()
 	region_label = null
 	tactical_route = null
 	tactical_preview = null
@@ -480,26 +474,20 @@ func _build_campaign() -> void:
 	for index: int in stage_choices.buttons.size():
 		var button: Button = stage_choices.buttons[index]
 		stage_choices.remove_child(button)
-		button.custom_minimum_size = Vector2.ZERO
+		button.custom_minimum_size = Vector2(84.0, 84.0)
 		button.add_theme_font_size_override("font_size", UITheme.font_size(25))
 		var center: Vector2 = MenuWidgets.TacticalRoute.point(index)
-		_zone(button, Rect2(center - Vector2(0.039, 0.046), Vector2(0.078, 0.092)), "MapStage%d" % (index + 1))
+		_zone(button, Rect2(center - Vector2(0.039, 0.055), Vector2(0.078, 0.110)), "MapStage%d" % (index + 1))
 		button.visible = true
 	stage_choices.visible = false # The actual buttons live directly on the route.
 	var region_keys: Array[String] = _tactical_region_keys()
 	for district: int in region_keys.size():
 		var name: String = Loc.t(region_keys[district]).split("  •")[0]
-		var button: Button = UITheme.button(name, _select_district.bind(district), "plain")
-		button.custom_minimum_size = Vector2.ZERO
-		button.add_theme_font_size_override("font_size", UITheme.font_size(17))
-		button.clip_text = true
+		var label: Label = UITheme.outline(_heading(name, 17, UITheme.MUTED), 3)
 		var center: Vector2 = MenuWidgets.TacticalRoute.point(district * 3 + 1)
 		var node_name: String = ["Neighborhood", "HospitalNeighborhood", "MetroNeighborhood"][district] if district < 3 else "Region%d" % district
-		_zone(button, Rect2(center - Vector2(0.108, 0.093), Vector2(0.216, 0.041)), node_name)
-		region_buttons.append(button)
-	neighborhood_button = region_buttons[0]
-	hospital_button = region_buttons[1]
-	metro_button = region_buttons[2]
+		_zone(label, Rect2(center - Vector2(0.108, 0.093), Vector2(0.216, 0.033)), node_name)
+		region_labels.append(label)
 	var info := _plate()
 	_zone(info, Rect2(0.735, 0.145, 0.25, 0.82), "MissionBrief")
 	var details := _column()
@@ -530,27 +518,13 @@ func _tactical_region_keys() -> Array[String]:
 		"neighborhood_stadium", "neighborhood_refinery", "neighborhood_citadel"]
 
 
-func _select_district(district: int) -> void:
-	if district < 0 or district >= region_buttons.size():
-		return
-	stage_choices._choose(district * 3)
-	_refresh_tactical_map()
-
-
 func _refresh_tactical_map() -> void:
 	var cleared: int = int(Profile.data.stats.stages_cleared)
 	var district: int = Campaign.district(stage)
 	map_page = district / 3 # Retained for old callers; the map itself never pages.
 	tactical_route.set_progress(cleared, stage)
-	for index: int in region_buttons.size():
-		UITheme.paint_button(region_buttons[index], "accent" if index == district else "plain")
-		for style_name: String in ["normal", "hover", "pressed"]:
-			var style: StyleBoxFlat = region_buttons[index].get_theme_stylebox(style_name).duplicate() as StyleBoxFlat
-			style.content_margin_top = 0.0
-			style.content_margin_bottom = 0.0
-			style.content_margin_left = 3.0
-			style.content_margin_right = 3.0
-			region_buttons[index].add_theme_stylebox_override(style_name, style)
+	for index: int in region_labels.size():
+		region_labels[index].add_theme_color_override("font_color", UITheme.AMBER if index == district else UITheme.MUTED)
 	for index: int in stage_choices.buttons.size():
 		var button: Button = stage_choices.buttons[index]
 		var ink: Color = CYAN if index == stage else (UITheme.GREEN if index < cleared else (UITheme.AMBER if index == cleared else UITheme.MUTED))

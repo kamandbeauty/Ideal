@@ -343,7 +343,7 @@ func run(t: TestContext) -> void:
 	root.size = Vector2i(1440, 810)
 	await t.frames(2)
 	for pair: Array in [["main", "MainActions"], ["arsenal", "ArsenalControls"], ["equipment", "EquipmentCards"],
-		["upgrade", "UpgradeDetails"], ["campaign", "Neighborhood"], ["settings", "SettingsPanel"],
+		["upgrade", "UpgradeDetails"], ["campaign", "MapStage1"], ["settings", "SettingsPanel"],
 		["pause", "PausePanel"], ["result", "ResultStats"], ["loading", "LoadingContent"]]:
 		Profile.set_setting("language", "en")
 		menus._show(pair[0], false)
