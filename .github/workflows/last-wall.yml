@@ -100,7 +100,8 @@ jobs:
           test -s "$PROJECT/documentation/qa/35-second-stage-begins.png"
       - name: Publish verified armory artwork
         if: success() && github.ref_name == env.SESSION_BRANCH
-        run: bash "$PROJECT/tools/publish_ci.sh" 'art: render all nine armory items from game models' "$PROJECT/assets/textures/branding/weapons"
+        run: |
+          bash "$PROJECT/tools/publish_ci.sh" 'art: render all nine armory items from game models' "$PROJECT/assets/textures/branding/weapons"
       - name: Preserve validation evidence
         if: always() && github.ref_name == env.SESSION_BRANCH
         run: |
