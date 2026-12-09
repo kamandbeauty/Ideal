@@ -18,6 +18,33 @@ final class WP_MCP_Batch {
     }
     public static function find($n){foreach(self::definitions() as $d)if($d[0]===$n)return $d;return null;}
     public static function boot(){add_action('wp_mcp_batch_tick',array(__CLASS__,'tick'),10,1);add_action('wp_mcp_maintenance',array(__CLASS__,'cleanup'));}
+    const GENERATION='wp_mcp_batch_generation';
+    public static function generation(){
+        $g=WP_MCP_Lock::fresh_option(self::GENERATION,'legacy');
+        if(!is_string($g)||($g!=='legacy'&&!preg_match('/^[a-f0-9]{32}$/D',$g)))throw new Exception('Batch generation unavailable; inspect before retrying.');
+        return $g;
+    }
+    public static function deactivate(){
+        global $wpdb;
+        // A normal deactivation invalidates the execution authority of old
+        // queues without deleting their results or any recovery evidence.
+        // Silent upgrader deactivations may skip this hook.
+        $g=bin2hex(random_bytes(16));
+        $ok=$wpdb->query($wpdb->prepare("INSERT INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no') ON DUPLICATE KEY UPDATE option_value=VALUES(option_value)",self::GENERATION,$g));
+        wp_cache_delete(self::GENERATION,'options');wp_cache_delete('notoptions','options');
+        if($ok===false||self::generation()!==$g)throw new RuntimeException('Cannot safely invalidate old MCP queues; stop and drain workers on host.');
+        $removed=wp_unschedule_hook('wp_mcp_batch_tick',true);
+        if(is_wp_error($removed)||$removed===false)error_log('WordPress MCP: old batch cron cleanup failed; generation invalidated.');
+    }
+    public static function stale_generation($j,$generation){
+        return ($j['generation']??'legacy')!==$generation;
+    }
+    public static function display_state($j,$generation){
+        $state=$j['state']??'unknown';
+        if(in_array($state,array('queued','running'),true)&&self::stale_generation($j,$generation))
+            return isset($j['inflight'])?'needs_review':'security_stopped';
+        return $state;
+    }
     private static function key($id){return 'wp_mcp_job_'.$id;}
     private static function get($id){return WP_MCP_Lock::fresh_option(self::key($id));}
     private static function save($j,&$stored){
@@ -43,7 +70,7 @@ final class WP_MCP_Batch {
         // Non-OAuth credentials cannot be safely revalidated in a cron request.
         // Require an explicit browser approval in a future independent pathway.
         if(!$authority||!WP_MCP_OAuth::job_active($authority,get_current_user_id(),$n))throw new Exception('Queued writes require an active OAuth write grant; use synchronous tools with Application Passwords.');
-        $id=bin2hex(random_bytes(16));$j=array('authority'=>$authority,'id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
+        $id=bin2hex(random_bytes(16));$j=array('authority'=>$authority,'generation'=>self::generation(),'id'=>$id,'uid'=>get_current_user_id(),'kind'=>$n,'state'=>'queued','created'=>time(),'items'=>$a['items'],'next'=>0,'results'=>array());
         if(!add_option(self::key($id),$j,'',false))throw new Exception('Could not persist job.');
         $stored=$j;$ok=self::schedule($id);
         if(is_wp_error($ok)||!$ok){$j['state']='failed';self::save($j,$stored);throw new Exception('Unable to schedule job.');}
@@ -85,7 +112,9 @@ final class WP_MCP_Batch {
         $results=$j['results'];
         foreach($results as &$r)if(is_array($r)&&isset($r['error']))$r['error']=WP_MCP_Public_Error::text($r['error']);
         unset($r);
-        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'uncertain_item'=>isset($j['inflight'])?$j['inflight']:null,'failure_stage'=>$j['failure_stage']??null,'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
+        $state=self::display_state($j,self::generation());
+        $stage=$state==='security_stopped'&&in_array($j['state'],array('queued','running'),true)?'plugin_lifecycle':($j['failure_stage']??null);
+        return array('job_id'=>$j['id'],'state'=>$state,'total'=>count($j['items']),'processed'=>$j['next'],'uncertain_item'=>isset($j['inflight'])?$j['inflight']:null,'failure_stage'=>$stage,'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
     }
     private static function process($kind,$a){
         if($kind==='wp_queue_article_schedule')return WP_MCP_Editorial::dispatch('wp_schedule_post',$a);
@@ -114,12 +143,14 @@ final class WP_MCP_Batch {
             $stored=$j;
             // An uncertain effect takes precedence over expiry, revocation and stop.
             if(isset($j['inflight'])){$j['state']='needs_review';self::save($j,$stored);return;}
+            if(self::stale_generation($j,self::generation())){$j['state']='security_stopped';$j['failure_stage']='plugin_lifecycle';self::save($j,$stored);return;}
             if(!get_user_by('id',$j['uid'])||$j['created']<time()-86400){$j['state']='failed';self::save($j,$stored);return;}
             if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j,$stored);return;}
             if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j,$stored);return;}
             wp_set_current_user($j['uid']);$j['state']='running';self::save($j,$stored);
             $end=min(count($j['items']),$j['next']+3);
             while($j['next']<$end){
+                if(self::stale_generation($j,self::generation())){$j['state']='security_stopped';$j['failure_stage']='plugin_lifecycle';self::save($j,$stored);return;}
                 if(WP_MCP_Security_Policy::stopped()||!WP_MCP_Security_Policy::allows($j['uid'],$j['kind'])){$j['state']='security_stopped';self::save($j,$stored);return;}
                 if(!WP_MCP_OAuth::job_active($j['authority']??null,$j['uid'],$j['kind'])){$j['state']='revoked';self::save($j,$stored);return;}
                 $a=$j['items'][$j['next']];

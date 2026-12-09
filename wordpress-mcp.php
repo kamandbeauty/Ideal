@@ -92,6 +92,7 @@ require_once __DIR__ . '/includes/class-wp-mcp-widget-layout.php';
 require_once __DIR__ . '/includes/class-wp-mcp-php-log-summary.php';
 register_activation_hook(__FILE__,array('WP_MCP_Admin_Tools','activate'));
 register_activation_hook(__FILE__,array('WP_MCP_Audit_Log','install'));
+register_deactivation_hook(__FILE__,array('WP_MCP_Batch','deactivate'));
 register_deactivation_hook(__FILE__,array('WP_MCP_Admin_Tools','deactivate'));
 register_activation_hook(__FILE__, array('WP_MCP_OAuth', 'install'));
 register_deactivation_hook(__FILE__, array('WP_MCP_OAuth', 'deactivate'));

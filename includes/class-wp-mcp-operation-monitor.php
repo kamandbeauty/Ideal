@@ -19,9 +19,9 @@ final class WP_MCP_Operation_Monitor {
     }
     private static function cap(){if(!current_user_can('manage_options'))throw new Exception('Administrator permission required.');}
     private static function id_ok($id,$length){return is_string($id)&&strlen($id)===$length&&preg_match('/^[a-f0-9]+$/D',$id);}
-    private static function row($type,$id,$record){
+    private static function row($type,$id,$record,$generation=null){
         if(!is_array($record)||!is_int($record['uid']??null)||$record['uid']<1||!is_string($record['state']??null))return null;
-        $state=$record['state'];
+        $state=$type==='batch'?WP_MCP_Batch::display_state($record,$generation):$record['state'];
         $kind=$record['kind']??$record['tool']??$record['type']??(self::is_journal($type)?$type:'unknown');
         if(!is_string($kind)||!preg_match('/^[a-zA-Z0-9_]{1,128}$/D',$kind))$kind='unknown';
         if(!preg_match('/^[a-z_]{1,32}$/D',$state))$state='unknown';
@@ -46,6 +46,7 @@ final class WP_MCP_Operation_Monitor {
         if(!is_array($rows)||$wpdb->last_error!=='')throw new Exception('Operation inventory unavailable.');
         $more=count($rows)>100;if($more)array_pop($rows);
         $next=$more?(int)end($rows)['option_id']:0;$out=array();$skipped=0;
+        $generation=$type==='batch'?WP_MCP_Batch::generation():null;
         $eligible=array();
         foreach($rows as $r){
             $id=substr($r['option_name'],strlen($s[0]));
@@ -64,7 +65,7 @@ final class WP_MCP_Operation_Monitor {
                 $raw=$raw_by_name[$name]??null;
                 if(!is_string($raw)){$skipped++;continue;}
                 $record=@unserialize($raw,array('allowed_classes'=>false));
-                $item=self::row($type,$id,$record);unset($record,$raw);
+                $item=self::row($type,$id,$record,$generation);unset($record,$raw);
                 if(!$item){$skipped++;continue;}
                 $attention=in_array($item['state'],array('needs_review','executing','failed','revoked','security_stopped','unknown'),true)||$item['inflight']||(self::is_journal($type)&&in_array($item['state'],array('prepared','running','pending'),true));
                 if($filter==='attention'&&!$attention||$filter==='terminal'&&($attention||in_array($item['state'],array('queued','running','pending'),true)))continue;

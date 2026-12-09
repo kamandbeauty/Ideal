@@ -50,9 +50,24 @@ jobs:
           wp eval-file "$GITHUB_WORKSPACE/tests/internal-linking.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/totp-enrollment.php" --path=/tmp/mcp-wp
           wp eval-file "$GITHUB_WORKSPACE/tests/storage-budget.php" --path=/tmp/mcp-wp
+      - name: Seed durable content, checkpoint and queued operation fixtures
+        run: MCP_LIFECYCLE_MODE=seed wp eval-file "$GITHUB_WORKSPACE/tests/plugin-lifecycle.php" --path=/tmp/mcp-wp
+      - name: Replace package in place and verify retained state
+        run: |
+          wp plugin install /tmp/wordpress-mcp.zip --force --activate --path=/tmp/mcp-wp
+          MCP_LIFECYCLE_MODE=replace wp eval-file "$GITHUB_WORKSPACE/tests/plugin-lifecycle.php" --path=/tmp/mcp-wp
       - name: Deactivate and reactivate plugin in same site
         run: |
           set -euo pipefail
           wp plugin deactivate wordpress-mcp --path=/tmp/mcp-wp
           wp plugin activate wordpress-mcp --path=/tmp/mcp-wp
           wp eval 'if(!class_exists("WordPress_MCP_Bridge")||!class_exists("WP_MCP_Lock"))exit(1); echo "OK: reactivation";' --path=/tmp/mcp-wp
+          MCP_LIFECYCLE_MODE=reactivate wp eval-file "$GITHUB_WORKSPACE/tests/plugin-lifecycle.php" --path=/tmp/mcp-wp
+      - name: Delete inactive plugin files and reinstall preserving site data
+        run: |
+          set -euo pipefail
+          wp plugin deactivate wordpress-mcp --path=/tmp/mcp-wp
+          wp plugin delete wordpress-mcp --path=/tmp/mcp-wp
+          test ! -d /tmp/mcp-wp/wp-content/plugins/wordpress-mcp
+          wp plugin install /tmp/wordpress-mcp.zip --activate --path=/tmp/mcp-wp
+          MCP_LIFECYCLE_MODE=reinstall wp eval-file "$GITHUB_WORKSPACE/tests/plugin-lifecycle.php" --path=/tmp/mcp-wp
