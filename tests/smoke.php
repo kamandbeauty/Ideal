@@ -139,6 +139,72 @@ mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh replay rejecte
 mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$next['access_token']),'refresh replay revokes token family');
 $after_revoke=WP_MCP_Integrations::dispatch('wp_list_mcp_connections',array('page'=>1,'limit'=>50));
 mcp_assert(count($after_revoke['connections'])<count($inventory['connections']),'revoked family disappears from inventory');
+// Independent public clients, restricted scopes, lifetime and exact review.
+$original_clients=get_option('wp_mcp_oauth_clients',null);
+$client_a='mcp-ci-a-'.bin2hex(random_bytes(6));
+$client_b='mcp-ci-b-'.bin2hex(random_bytes(6));
+$callback_a='https://a.example.test/callback';
+$callback_b='https://b.example.test/callback';
+$fixture_clients=array(
+    $client_a=>array('enabled'=>true,'redirect_uri'=>$callback_a,'scopes'=>array('wp:read'),'requests_per_minute'=>1,'access_minutes'=>5,'connection_days'=>1,'revision'=>'ci-a'),
+    $client_b=>array('enabled'=>true,'redirect_uri'=>$callback_b,'scopes'=>array('wp:read','wp:write'),'requests_per_minute'=>5,'access_minutes'=>10,'connection_days'=>2,'revision'=>'ci-b'),
+);
+try {
+    update_option('wp_mcp_oauth_clients',$fixture_clients,false);
+    mcp_assert(WP_MCP_OAuth::client_config($client_a)['scopes']===array('wp:read'),'additional client has independent configured scopes');
+    $make_code=function($client,$callback,$scopes)use($store,$admin,$challenge){
+        return $store->invoke(null,'code',$admin->ID,array('challenge'=>$challenge,'scopes'=>$scopes,'resource'=>WP_MCP_OAuth::resource(),'client_id'=>$client,'redirect_uri'=>$callback),300);
+    };
+    $exchange=function($client,$callback,$code)use($verifier){
+        $r=new WP_REST_Request('POST','/wp-mcp/v1/oauth-token');
+        $r->set_body_params(array('grant_type'=>'authorization_code','client_id'=>$client,'code'=>$code,'code_verifier'=>$verifier,'resource'=>WP_MCP_OAuth::resource(),'redirect_uri'=>$callback));
+        return WP_MCP_OAuth::token($r);
+    };
+    $code_a=$make_code($client_a,$callback_a,array('wp:read'));
+    mcp_assert($exchange($client_b,$callback_b,$code_a)->get_status()===400,'client B cannot redeem client A code');
+    mcp_assert($exchange($client_a,$callback_b,$code_a)->get_status()===400,'wrong callback rejected without consuming code');
+    $response_a=$exchange($client_a,$callback_a,$code_a);
+    $token_a=$response_a->get_data();
+    mcp_assert($response_a->get_status()===200&&$token_a['expires_in']<=300&&$token_a['expires_in']>0,'client A receives configured short token lifetime');
+    $response_b=$exchange($client_b,$callback_b,$make_code($client_b,$callback_b,array('wp:read','wp:write')));
+    $token_b=$response_b->get_data();
+    mcp_assert($response_b->get_status()===200&&$token_b['expires_in']<=600&&$token_b['expires_in']>0,'client B receives its own configured token lifetime');
+    $id_a=WP_MCP_OAuth::identity('Bearer '.$token_a['access_token']);
+    $id_b=WP_MCP_OAuth::identity('Bearer '.$token_b['access_token']);
+    mcp_assert($id_a&&$id_b&&$id_a['client_id']===$client_a&&$id_b['client_id']===$client_b&&$id_a['scopes']===array('wp:read'),'both clients authenticate independently');
+    mcp_assert($id_a['family_exp']<=time()+DAY_IN_SECONDS&&$id_b['family_exp']<=time()+2*DAY_IN_SECONDS,'independent connection lifetime respected');
+    $bad_code=$make_code($client_a,$callback_a,array('wp:write'));
+    mcp_assert($exchange($client_a,$callback_a,$bad_code)->get_status()===400,'stored code cannot exceed configured client scopes');
+    $refresh_req=new WP_REST_Request('POST','/wp-mcp/v1/oauth-token');
+    $refresh_req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>$client_b,'refresh_token'=>$token_a['refresh_token']));
+    mcp_assert(WP_MCP_OAuth::token($refresh_req)->get_status()===400&&WP_MCP_OAuth::identity('Bearer '.$token_a['access_token']),'cross-client refresh denied without revoking legitimate client');
+    $minute=(int)floor(time()/60);
+    mcp_assert(WP_MCP_OAuth::admit_client($id_a),'first client A quota request accepted');
+    $second=WP_MCP_OAuth::admit_client($id_a);
+    if($minute===(int)floor(time()/60))mcp_assert(!$second,'client A quota independently exhausted');
+    mcp_assert(WP_MCP_OAuth::admit_client($id_b),'client B quota unaffected');
+    $all=WP_MCP_OAuth::connection_inventory(1,50);
+    $target=null;
+    foreach($all['connections'] as $entry){if($entry['client_id']===$client_a)$target=array_intersect_key($entry,array_flip(array('connection_ref','user_id','client_id','expires_utc')));}
+    mcp_assert(is_array($target),'client A has a selectable connection');
+    $pending=WP_MCP_Integrations::dispatch('wp_request_mcp_connection_revocation',$target);
+    mcp_assert($pending['state']==='pending'&&WP_MCP_OAuth::identity('Bearer '.$token_a['access_token']),'revocation requires approval');
+    // Simulate the already authenticated browser decision; nonce and TOTP are
+    // tested separately. Never exercise this reflection path in production.
+    $decision=new ReflectionMethod('WP_MCP_Operation_Review','decide');$decision->setAccessible(true);
+    $approved=$decision->invoke(null,$pending['proposal_id'],'approve');
+    mcp_assert($approved['state']==='applied'&&!WP_MCP_OAuth::identity('Bearer '.$token_a['access_token'])&&WP_MCP_OAuth::identity('Bearer '.$token_b['access_token']),'approved exact revocation leaves other client active');
+    $fixture_clients[$client_b]['enabled']=false;
+    $fixture_clients[$client_b]['revision']='ci-b-disabled';
+    update_option('wp_mcp_oauth_clients',$fixture_clients,false);
+    mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$token_b['access_token']),'disabled client loses previously issued authority');
+    $fixture_clients[$client_b]['enabled']=true;
+    $fixture_clients[$client_b]['revision']='ci-b-reenabled';
+    update_option('wp_mcp_oauth_clients',$fixture_clients,false);
+    mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$token_b['access_token']),'re-enabled client cannot resurrect old authority');
+} finally {
+    if(null===$original_clients)delete_option('wp_mcp_oauth_clients');else update_option('wp_mcp_oauth_clients',$original_clients,false);
+}
 // Exercise the real registered REST route, not only direct tool dispatch.
 function mcp_http($payload,$token=null,$headers=array()){
     $r=new WP_REST_Request('POST','/wp-mcp/v1/mcp');
