@@ -21,6 +21,8 @@ final class WP_MCP_Batch {
 		);
 		$out   = array(
 			array( 'wp_get_batch', 'Read status of a batch submitted by this authenticated user.', self::schema( array( 'job_id' => $key ), array( 'job_id' ) ), true ),
+			array( 'wp_pause_batch', 'Pause your batch between items without undoing completed work. Busy workers must finish their current bounded tick first.', self::schema( array( 'job_id' => $key ), array( 'job_id' ) ), false ),
+			array( 'wp_resume_batch', 'Resume a paused or unscheduled batch only under its original still-valid OAuth authority. Never replay an uncertain item.', self::schema( array( 'job_id' => $key ), array( 'job_id' ) ), false ),
 			array( 'wp_cancel_batch', 'Cancel pending items in your batch; completed items are not rolled back.', self::schema( array( 'job_id' => $key ), array( 'job_id' ) ), false ),
 			array(
 				'wp_queue_article_schedule',
@@ -156,7 +158,7 @@ final class WP_MCP_Batch {
 	}
 	public static function display_state( $j, $generation ) {
 		$state = $j['state'] ?? 'unknown';
-		if ( in_array( $state, array( 'queued', 'running' ), true ) && self::stale_generation( $j, $generation ) ) {
+		if ( in_array( $state, array( 'queued', 'running', 'paused' ), true ) && self::stale_generation( $j, $generation ) ) {
 			return isset( $j['inflight'] ) ? 'needs_review' : 'security_stopped';
 		}
 		return $state;
@@ -180,7 +182,7 @@ final class WP_MCP_Batch {
 	private static function schedule( $id ) {
 		return wp_schedule_single_event( time() + 5, 'wp_mcp_batch_tick', array( $id ), true );}
 	public static function dispatch( $n, $a ) {
-		if ( $n === 'wp_get_batch' || $n === 'wp_cancel_batch' ) {
+		if ( in_array( $n, array( 'wp_get_batch', 'wp_cancel_batch', 'wp_pause_batch', 'wp_resume_batch' ), true ) ) {
 			$j = self::get( $a['job_id'] );
 			self::check( $j );
 			if ( $n === 'wp_get_batch' ) {
@@ -192,12 +194,45 @@ final class WP_MCP_Batch {
 			try {
 				$j = self::get( $a['job_id'] );
 				self::check( $j );
-				$stored = $j;if ( in_array( $j['state'], array( 'queued', 'running' ), true ) ) {
-								$j['state'] = isset( $j['inflight'] ) ? 'needs_review' : 'cancelled';
+				$stored = $j;
+				if ( isset( $j['inflight'] ) ) {
+					$j['state'] = 'needs_review';
 					self::save( $j, $stored );
 					wp_clear_scheduled_hook( 'wp_mcp_batch_tick', array( $j['id'] ) );
-				}return self::summary( $j );} finally {
-					self::unlock( $a['job_id'] );}
+					return self::summary( $j );
+				}
+				if ( 'wp_resume_batch' === $n ) {
+					$recoverable = 'failed' === $j['state'] && 'cron_schedule' === ( $j['failure_stage'] ?? null );
+					if ( ! in_array( $j['state'], array( 'paused', 'queued', 'running' ), true ) && ! $recoverable ) {
+						throw new Exception( 'Batch cannot be resumed safely.' );
+					}
+					if ( self::stale_generation( $j, self::generation() ) || $j['created'] < time() - DAY_IN_SECONDS || WP_MCP_Security_Policy::stopped() || ! WP_MCP_Security_Policy::allows( $j['uid'], $j['kind'] ) || ! WP_MCP_OAuth::job_active( $j['authority'] ?? null, $j['uid'], $j['kind'] ) ) {
+						throw new Exception( 'Batch authority expired or revoked.' );
+					}
+					$j['state'] = 'queued';
+					unset( $j['failure_stage'] );
+					self::save( $j, $stored );
+					if ( ! wp_next_scheduled( 'wp_mcp_batch_tick', array( $j['id'] ) ) ) {
+						$ok = self::schedule( $j['id'] );
+						if ( is_wp_error( $ok ) || ! $ok ) {
+							$j['state'] = 'failed';
+							$j['failure_stage'] = 'cron_schedule';
+							self::save( $j, $stored );
+						}
+					}
+				} elseif ( 'wp_pause_batch' === $n && in_array( $j['state'], array( 'queued', 'running' ), true ) ) {
+					$j['state'] = 'paused';
+					self::save( $j, $stored );
+					wp_clear_scheduled_hook( 'wp_mcp_batch_tick', array( $j['id'] ) );
+				} elseif ( 'wp_cancel_batch' === $n && in_array( $j['state'], array( 'queued', 'running', 'paused' ), true ) ) {
+					$j['state'] = 'cancelled';
+					self::save( $j, $stored );
+					wp_clear_scheduled_hook( 'wp_mcp_batch_tick', array( $j['id'] ) );
+				}
+				return self::summary( $j );
+			} finally {
+				self::unlock( $a['job_id'] );
+			}
 		}
 		if ( $n === 'wp_queue_article_schedule' ) {
 			if ( ! current_user_can( 'publish_posts' ) ) {
@@ -245,8 +280,9 @@ final class WP_MCP_Batch {
 		$ok     = self::schedule( $id );
 		if ( is_wp_error( $ok ) || ! $ok ) {
 			$j['state'] = 'failed';
+			$j['failure_stage'] = 'cron_schedule';
 			self::save( $j, $stored );
-			throw new Exception( 'Unable to schedule job.' );}
+			return self::summary( $j );}
 		return self::summary( $j );
 	}
 	public static function cleanup() {
@@ -289,7 +325,7 @@ final class WP_MCP_Batch {
 				}
 				// Preserve unfinished jobs as explicit expired records before
 				// retention can remove them; never discard an uncertain item.
-				if ( in_array( $j['state'], array( 'queued', 'running' ), true ) ) {
+				if ( in_array( $j['state'], array( 'queued', 'running', 'paused' ), true ) ) {
 					$stored                   = $j;
 					$j['state']               = 'failed';
 					$j['retention_marked_at'] = time();
@@ -325,6 +361,8 @@ final class WP_MCP_Batch {
 			'state'            => $state,
 			'total'            => count( $j['items'] ),
 			'processed'        => $j['next'],
+			'progress_percent' => round( 100 * $j['next'] / max( 1, count( $j['items'] ) ), 2 ),
+			'pending_items'    => max( 0, count( $j['items'] ) - $j['next'] ),
 			'uncertain_item'   => isset( $j['inflight'] ) ? $j['inflight'] : null,
 			'failure_stage'    => $stage,
 			'results'          => $results,
@@ -489,6 +527,7 @@ final class WP_MCP_Batch {
 				$ok = self::schedule( $id );
 				if ( is_wp_error( $ok ) || ! $ok ) {
 					$j['state'] = 'failed';
+					$j['failure_stage'] = 'cron_schedule';
 				}
 			}
 			self::save( $j, $stored );
