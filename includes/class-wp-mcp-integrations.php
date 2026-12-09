@@ -29,6 +29,9 @@ final class WP_MCP_Integrations {
 			'maxLength' => 30000,
 		);
 		return array(
+			array( 'wp_get_native_user', 'Read basic single-site user profile, role and state checksum; excludes contact details, credentials and metadata.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_list_native_roles', 'List registered roles and whether each is eligible for restricted MCP assignment. No capability changes.', self::schema( array() ), true ),
+			array( 'wp_request_user_role_change', 'Request browser-reviewed role replacement for an existing non-privileged user. Only explicitly allowed standard low-privilege roles; no self, administrator, custom role or multisite changes.', self::schema( array( 'id' => $tid, 'role' => array( 'type' => 'string', 'enum' => array( 'subscriber', 'contributor', 'author', 'customer' ) ), 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ) ), array( 'id', 'role', 'expected_sha256' ) ), false ),
 			array( 'wp_list_native_comments', 'List comments by approved moderation state, without email, IP address or private metadata. Administrator only.', self::schema( array( 'status' => array( 'type' => 'string', 'enum' => array( 'approve', 'hold', 'spam', 'trash' ) ), 'post_id' => $tid, 'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ), 'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ) ), array( 'status' ) ), true ),
 			array( 'wp_get_native_comment', 'Read an authorized comment and moderation state checksum, excluding contact and network identifiers.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_request_comment_moderation', 'Stage one native comment approval, hold, spam, trash or restore-to-hold operation for browser approval. No permanent deletion.', self::schema( array( 'id' => $tid, 'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ), 'action' => array( 'type' => 'string', 'enum' => array( 'approve', 'hold', 'spam', 'trash', 'restore' ) ) ), array( 'id', 'expected_sha256', 'action' ) ), false ),
@@ -1352,8 +1355,104 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Read a bounded user summary without contact details or credentials. */
+	private static function native_user_record( $id ) {
+		if ( ! is_int( $id ) || $id < 1 || ! current_user_can( 'list_users' ) ) {
+			throw new Exception( 'User unavailable.' );
+		}
+		$user = get_userdata( $id );
+		if ( ! $user instanceof WP_User || ! is_user_member_of_blog( $id ) ) {
+			throw new Exception( 'User unavailable.' );
+		}
+		$roles = array_values( $user->roles );
+		sort( $roles, SORT_STRING );
+		$caps = $user->caps;
+		ksort( $caps, SORT_STRING );
+		$allcaps = $user->allcaps;
+		ksort( $allcaps, SORT_STRING );
+		$record = array( 'id' => $id, 'name' => $user->display_name, 'roles' => $roles, 'registered_utc' => $user->user_registered, 'can_edit' => current_user_can( 'edit_user', $id ) );
+		$record['sha256'] = hash( 'sha256', (string) wp_json_encode( array( $record, $caps, $allcaps ) ) );
+		return $record;
+	}
+
+	/** Roles with only standard bounded capabilities; modified roles fail closed. */
+	private static function safe_native_role( $role ) {
+		if ( ! in_array( $role, array( 'subscriber', 'contributor', 'author', 'customer' ), true ) || ! in_array( $role, self::config( 'WP_MCP_ASSIGNABLE_ROLES', '/^[a-z_]{1,40}$/D' ), true ) ) {
+			return false;
+		}
+		$object = get_role( $role );
+		if ( ! $object ) {
+			return false;
+		}
+		$allowed = array( 'read', 'level_0' );
+		if ( in_array( $role, array( 'contributor', 'author' ), true ) ) {
+			$allowed = array_merge( $allowed, array( 'edit_posts', 'delete_posts', 'level_1' ) );
+		}
+		if ( 'author' === $role ) {
+			$allowed = array_merge( $allowed, array( 'upload_files', 'publish_posts', 'edit_published_posts', 'delete_published_posts', 'level_2' ) );
+		}
+		foreach ( $object->capabilities as $cap => $enabled ) {
+			if ( $enabled && ! in_array( $cap, $allowed, true ) ) {
+				return false;
+			}
+		}
+		return true;
+	}
+
+	/** Reviewed, explicitly allowlisted, non-administrator role changes. */
+	public static function review_native_user_role( $a, $write ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		$role = $a['role'] ?? null;
+		$expected = $a['expected_sha256'] ?? null;
+		if ( is_multisite() || ! is_int( $id ) || $id < 1 || $id === get_current_user_id() || ! is_string( $expected ) || ! preg_match( '/^[a-f0-9]{64}$/D', $expected ) || ! is_string( $role ) || ! self::safe_native_role( $role ) || ! current_user_can( 'promote_users' ) || ! current_user_can( 'promote_user', $id ) || ! current_user_can( 'edit_user', $id ) ) {
+			throw new Exception( 'User role change unavailable.' );
+		}
+		$lock = 'wp_mcp_user_role_' . $id;
+		if ( ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'User role edit busy.' );
+		}
+		try {
+			clean_user_cache( $id );
+			$before = self::native_user_record( $id );
+			$user = get_userdata( $id );
+			if ( ! $user instanceof WP_User || ! hash_equals( $before['sha256'], $expected ) || 1 !== count( $before['roles'] ) || ! self::safe_native_role( $before['roles'][0] ) || array( $before['roles'][0] => true ) !== $user->caps ) {
+				throw new Exception( 'User changed, has custom capabilities or is not eligible.' );
+			}
+			if ( ! $write ) {
+				return null;
+			}
+			$user->set_role( $role );
+			clean_user_cache( $id );
+			$after = self::native_user_record( $id );
+			$updated = get_userdata( $id );
+			if ( ! $updated instanceof WP_User || array( $role ) !== $after['roles'] || array( $role => true ) !== $updated->caps || ! self::safe_native_role( $role ) ) {
+				throw new Exception( 'Role change readback differed; inspect before retrying.' );
+			}
+			return array( 'user' => $after, 'previous_roles' => $before['roles'], 'verified' => true );
+		} finally {
+			WP_MCP_Lock::release( $lock );
+		}
+	}
+
 	public static function dispatch( $n, $a ) {
 		self::cap();
+		if ( 'wp_get_native_user' === $n ) {
+			return self::native_user_record( $a['id'] );
+		}
+		if ( 'wp_list_native_roles' === $n ) {
+			if ( ! current_user_can( 'list_users' ) ) {
+				throw new Exception( 'User inventory unavailable.' );
+			}
+			$items = array();
+			foreach ( array_slice( wp_roles()->get_names(), 0, 100, true ) as $role => $label ) {
+				$items[] = array( 'role' => $role, 'label' => sanitize_text_field( translate_user_role( $label ) ), 'assignable' => ! is_multisite() && self::safe_native_role( $role ) );
+			}
+			return array( 'roles' => $items, 'scope' => 'Single-site role inventory; no privilege escalation.' );
+		}
+		if ( 'wp_request_user_role_change' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'native_user_role', $a );
+		}
 		if ( 'wp_list_native_comments' === $n ) {
 			return self::comment_inventory( $a );
 		}
