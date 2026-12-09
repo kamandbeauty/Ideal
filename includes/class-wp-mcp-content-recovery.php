@@ -211,6 +211,7 @@ final class WP_MCP_Content_Recovery {
         $items=self::group_items($a);
         if(!$write){foreach($items as $item)self::restore_one($item,false);return null;}
         if(!is_string($proposal)||!preg_match('/^[a-f0-9]{32}$/D',$proposal))throw new Exception('Invalid group proposal.');
+        WP_MCP_Storage::check_journal_capacity('group_restore');
         $locks=array();$key='wp_mcp_group_restore_'.$proposal;
         try{
             // Global numeric order and zero-wait acquisition. No effects until

@@ -46,21 +46,31 @@ final class WP_MCP_Operation_Monitor {
         if(!is_array($rows)||$wpdb->last_error!=='')throw new Exception('Operation inventory unavailable.');
         $more=count($rows)>100;if($more)array_pop($rows);
         $next=$more?(int)end($rows)['option_id']:0;$out=array();$skipped=0;
+        $eligible=array();
         foreach($rows as $r){
             $id=substr($r['option_name'],strlen($s[0]));
             if(!self::id_ok($id,$s[1]))continue;
-            // Bound total decoded payload to roughly 6.4 MiB per scanned page.
-            // Oversized records require trusted host inspection.
             if((int)$r['bytes']>65536){$skipped++;continue;}
-            $raw=$wpdb->get_var($wpdb->prepare("SELECT option_value FROM {$wpdb->options} WHERE option_name=%s AND OCTET_LENGTH(option_value)<=65536",$r['option_name']));
-            if($wpdb->last_error!=='')throw new Exception('Operation inventory unavailable.');
-            if(!is_string($raw)){$skipped++;continue;}
-            $record=@unserialize($raw,array('allowed_classes'=>false));
-            $item=self::row($type,$id,$record);unset($record,$raw);
-            if(!$item){$skipped++;continue;}
-            $attention=in_array($item['state'],array('needs_review','executing','failed','revoked','security_stopped','unknown'),true)||$item['inflight']||(self::is_journal($type)&&in_array($item['state'],array('prepared','running','pending'),true));
-            if($filter==='attention'&&!$attention||$filter==='terminal'&&($attention||in_array($item['state'],array('queued','running','pending'),true)))continue;
-            $out[]=$item;
+            $eligible[$r['option_name']]=$id;
+        }
+        // At most ten bounded payload queries; each transfers no more
+        // than 10 * 64 KiB. Recheck size in SQL after the inventory read.
+        foreach(array_chunk($eligible,10,true) as $chunk){
+            $names=array_keys($chunk);$placeholders=implode(',',array_fill(0,count($names),'%s'));
+            $payloads=$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM {$wpdb->options} WHERE option_name IN ($placeholders) AND OCTET_LENGTH(option_value)<=65536",$names),ARRAY_A);
+            if(!is_array($payloads)||$wpdb->last_error!=='')throw new Exception('Operation inventory unavailable.');
+            $raw_by_name=array_column($payloads,'option_value','option_name');unset($payloads);
+            foreach($chunk as $name=>$id){
+                $raw=$raw_by_name[$name]??null;
+                if(!is_string($raw)){$skipped++;continue;}
+                $record=@unserialize($raw,array('allowed_classes'=>false));
+                $item=self::row($type,$id,$record);unset($record,$raw);
+                if(!$item){$skipped++;continue;}
+                $attention=in_array($item['state'],array('needs_review','executing','failed','revoked','security_stopped','unknown'),true)||$item['inflight']||(self::is_journal($type)&&in_array($item['state'],array('prepared','running','pending'),true));
+                if($filter==='attention'&&!$attention||$filter==='terminal'&&($attention||in_array($item['state'],array('queued','running','pending'),true)))continue;
+                $out[]=$item;
+            }
+            unset($raw_by_name);
         }
         return array('rows'=>$out,'next'=>$next,'skipped'=>$skipped,'scanned'=>count($rows));
     }

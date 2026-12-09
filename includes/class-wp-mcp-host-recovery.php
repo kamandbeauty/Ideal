@@ -20,7 +20,7 @@ final class WP_MCP_Host_Recovery {
     public function status($args,$assoc){
         global $wpdb;
         $prefix=$wpdb->esc_like('wp_mcp_').'%';
-        $rows=$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND (option_value LIKE 'mcp-lock:%%' OR option_name LIKE %s OR option_name LIKE %s) ORDER BY option_name LIMIT 2000",$prefix,'%'.$wpdb->esc_like('_lock').'%',$wpdb->esc_like('wp_mcp_refund_order_').'%'),ARRAY_A);
+        $rows=$wpdb->get_results($wpdb->prepare("SELECT option_name,option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND OCTET_LENGTH(option_value)<=128 AND (option_value LIKE 'mcp-lock:%%' OR option_name LIKE %s OR option_name LIKE %s) ORDER BY option_name LIMIT 2000",$prefix,'%'.$wpdb->esc_like('_lock').'%',$wpdb->esc_like('wp_mcp_refund_order_').'%'),ARRAY_A);
         if(!is_array($rows)||$wpdb->last_error!=='')WP_CLI::error('Lock inventory unavailable.');
         $out=array();foreach($rows as $r)if(self::eligible($r['option_name'],$r['option_value']))$out[]=array('key'=>$r['option_name'],'fingerprint'=>hash('sha256',$r['option_value']));
         WP_CLI::line(wp_json_encode(array('locks'=>$out,'scan_limit'=>2000,'restore_journal'=>WP_MCP_Package_Recovery::host_journal()),JSON_PRETTY_PRINT|JSON_UNESCAPED_SLASHES));

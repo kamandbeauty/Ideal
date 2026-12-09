@@ -9,6 +9,7 @@ final class WP_MCP_Public_Error extends Exception {
         // Exact matching also permits these existing fixed messages from legacy code.
         // Never expose arbitrary provider messages, PHP errors, stack traces or paths.
         static $safe=array(
+            'Recovery journal capacity reached; host archive review required.'=>true,
             'Protected checkpoint capacity reached; host review required.'=>true,
             'Checkpoint data missing or invalid; inspect on host.'=>true,
             'Checkpoint index changed; inspect on host.'=>true,

@@ -53,6 +53,7 @@ final class WP_MCP_Stored_Links {
         self::cap();
         if(!$write){self::check($a);return;}
         if(!is_string($proposal)||!preg_match('/^[a-f0-9]{32}$/D',$proposal))throw new Exception('Invalid proposal.');
+        WP_MCP_Storage::check_journal_capacity('stored_links');
         $id=$a['id'];$config_lock='wp_mcp_internal_linking_lock';$post_lock='wp_mcp_builder_lock_'.$id;
         if(!WP_MCP_Lock::acquire($config_lock))throw new Exception('Linking settings busy.');
         try{
