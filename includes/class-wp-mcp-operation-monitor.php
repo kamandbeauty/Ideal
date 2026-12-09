@@ -30,7 +30,7 @@ final class WP_MCP_Operation_Monitor {
         $url=$owner&&$s[2]?add_query_arg(array('page'=>$s[2],$s[3]=>$id),admin_url('options-general.php')):'';
         return array('id'=>$id,'uid'=>$record['uid'],'kind'=>$kind,'state'=>$state,'created'=>$created,'owner'=>$owner,'url'=>$url,
             'reconcile'=>$owner&&$state==='needs_review'&&in_array($type,array('batch','receipt','commerce'),true)&&($type!=='commerce'||current_user_can('manage_woocommerce')),
-            'inflight'=>isset($record['inflight']),'processed'=>$type==='batch'?(int)($record['next']??0):null,'total'=>$type==='batch'&&is_array($record['items']??null)?count($record['items']):null);
+            'inflight'=>isset($record['inflight']),'preflight_failed'=>($record['failure_stage']??null)==='stock_preflight'||(!empty($record['result']['write_not_started'])&&($record['result']['failure_stage']??null)==='preflight'),'processed'=>$type==='batch'?(int)($record['next']??0):null,'total'=>$type==='batch'&&is_array($record['items']??null)?count($record['items']):null);
     }
     private static function scan($type,$before,$filter){
         self::cap();$s=self::source($type);
@@ -102,7 +102,7 @@ final class WP_MCP_Operation_Monitor {
         echo '<p>اسکن محدود این صفحه: '.esc_html($page['scanned']).' رکورد؛ ردشده به دلیل اندازه یا داده نامعتبر: '.esc_html($page['skipped']).'. برای نتایج قدیمی‌تر صفحه بعد را ببینید.</p>';
         echo '<table class="widefat striped"><thead><tr><th>شناسه</th><th>مالک</th><th>عملیات</th><th>وضعیت</th><th>پیشرفت</th><th>بررسی</th></tr></thead><tbody>';
         foreach($page['rows'] as $r){
-            echo '<tr><td dir="ltr" style="overflow-wrap:anywhere;max-width:180px">'.esc_html($r['id']).'</td><td>'.esc_html($r['uid']).'</td><td dir="ltr">'.esc_html($r['kind']).'</td><td>'.esc_html($r['state']).($r['inflight']?' — اثر نامطمئن':'').'</td><td>'.esc_html($r['total']===null?'—':$r['processed'].'/'.$r['total']).'</td><td>';
+            echo '<tr><td dir="ltr" style="overflow-wrap:anywhere;max-width:180px">'.esc_html($r['id']).'</td><td>'.esc_html($r['uid']).'</td><td dir="ltr">'.esc_html($r['kind']).'</td><td>'.esc_html($r['state']).($r['inflight']?' — اثر نامطمئن':($r['preflight_failed']?' — تغییر آغاز نشد':'')).'</td><td>'.esc_html($r['total']===null?'—':$r['processed'].'/'.$r['total']).'</td><td>';
             if($r['url'])echo '<p><a href="'.esc_url($r['url']).'">جزئیات پیشنهاد من</a></p>';
             if($r['reconcile']){
                 echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="wp_mcp_monitor_reconcile"><input type="hidden" name="category" value="'.esc_attr($type).'"><input type="hidden" name="id" value="'.esc_attr($r['id']).'">';

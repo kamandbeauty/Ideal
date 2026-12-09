@@ -85,7 +85,7 @@ final class WP_MCP_Batch {
         $results=$j['results'];
         foreach($results as &$r)if(is_array($r)&&isset($r['error']))$r['error']=WP_MCP_Public_Error::text($r['error']);
         unset($r);
-        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'uncertain_item'=>isset($j['inflight'])?$j['inflight']:null,'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
+        return array('job_id'=>$j['id'],'state'=>$j['state'],'total'=>count($j['items']),'processed'=>$j['next'],'uncertain_item'=>isset($j['inflight'])?$j['inflight']:null,'failure_stage'=>$j['failure_stage']??null,'results'=>$results,'site'=>home_url('/'),'requires_wp_cron'=>true,'scope'=>'single_site');
     }
     private static function process($kind,$a){
         if($kind==='wp_queue_article_schedule')return WP_MCP_Editorial::dispatch('wp_schedule_post',$a);
@@ -131,6 +131,13 @@ final class WP_MCP_Batch {
                         $j['state']='needs_review';self::save($j,$stored);return;
                     }
                     $j['results'][]=array('id'=>$a['id'],'ok'=>true,'result'=>$result);
+                }
+                catch(WP_MCP_Stock_Preflight_Error $e){
+                    if($j['kind']!=='wc_queue_stock_batch')throw $e;
+                    // The stock helper raises this class only before invoking
+                    // the native mutation. No automatic replay or cursor advance.
+                    $j['results'][]=array('id'=>$a['id'],'ok'=>false,'write_not_started'=>true,'error'=>WP_MCP_Public_Error::message($e));
+                    $j['state']='failed';$j['failure_stage']='stock_preflight';unset($j['inflight']);self::save($j,$stored);return;
                 }
                 catch(Throwable $e){
                     // Provider failures can occur after a mutation. Keep the durable

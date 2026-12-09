@@ -499,6 +499,14 @@ final class WP_MCP_Commerce {
             $r=self::load($id);$before=$r;if($r['state']!=='pending'||$r['expires']<time())throw new Exception('Proposal expired or handled.');
             if($decision==='deny'){$r['state']='denied';WP_MCP_Lock::transition(self::key($id),$before,$r);return self::summary($r);}
             if($decision!=='approve')throw new Exception('Invalid decision.');
+            // Revalidate all provider inputs before entering the write phase.
+            // Failure here means no MCP write method was invoked. The write
+            // phase revalidates again; any later exception stays uncertain.
+            try{self::apply($r['kind'],$r['args'],false);}
+            catch(Throwable $e){
+                $r['state']='failed';$r['result']=array('error'=>WP_MCP_Public_Error::message($e),'write_not_started'=>true,'failure_stage'=>'preflight');
+                WP_MCP_Lock::transition(self::key($id),$before,$r);WP_MCP_Admin_Tools::log('review_'.$r['kind'],false);return self::summary($r);
+            }
             // Persist executing before effects. No automatic replay after crash.
             $r['state']='executing';WP_MCP_Lock::transition(self::key($id),$before,$r);$executing=$r;
             try{$r['result']=self::apply($r['kind'],$r['args'],true);$r['state']='applied';}
@@ -512,6 +520,6 @@ final class WP_MCP_Commerce {
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
-        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied','reconciled'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
+        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied','reconciled','failed'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }
 }

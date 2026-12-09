@@ -226,6 +226,21 @@ jobs:
       - name: Test variable products and commerce approvals
         run: wp eval-file "$GITHUB_WORKSPACE/tests/woocommerce-admin.php" --path=/tmp/mcp-wp
 
+      - name: Native WooCommerce order and MCP stock overlap in independent processes
+        run: |
+          set -euo pipefail
+          fixture=$(mktemp -d)
+          trap 'rm -rf "$fixture"' EXIT
+          export MCP_CHECKOUT_FIXTURE_DIR="$fixture"
+          MCP_CHECKOUT_MODE=seed wp eval-file "$GITHUB_WORKSPACE/tests/checkout-overlap.php" --path=/tmp/mcp-wp
+          MCP_CHECKOUT_MODE=adjust wp eval-file "$GITHUB_WORKSPACE/tests/checkout-overlap.php" --path=/tmp/mcp-wp &
+          p1=$!
+          MCP_CHECKOUT_MODE=checkout wp eval-file "$GITHUB_WORKSPACE/tests/checkout-overlap.php" --path=/tmp/mcp-wp &
+          p2=$!
+          wait "$p1"
+          wait "$p2"
+          MCP_CHECKOUT_MODE=verify wp eval-file "$GITHUB_WORKSPACE/tests/checkout-overlap.php" --path=/tmp/mcp-wp
+
       - name: Test real Rank Math native metadata adapter
         run: |
           wp plugin deactivate wordpress-seo --path=/tmp/mcp-wp

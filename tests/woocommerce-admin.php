@@ -218,3 +218,17 @@ try{
     $r=$bridge->invoke(null,'wc_update_product_stock',array('id'=>$stock_id,'expected_quantity'=>14,'quantity'=>16,'mode'=>'relative_increase'));
     wc_mcp_assert($r['stock_quantity']===16&&$r['needs_review']===false,'Relative increase verified without overlap');
 }finally{wp_delete_post($stock_id,true);}
+
+$preflight_product=new WC_Product_Simple();$preflight_product->set_name('MCP stock preflight fixture');$preflight_product->set_manage_stock(true);$preflight_product->set_stock_quantity(10);$preflight_product->set_regular_price('10');$preflight_id=$preflight_product->save();
+try{
+    $caught=false;try{WP_MCP_Stock::adjust(wc_get_product($preflight_id),array('expected_quantity'=>9,'quantity'=>12,'mode'=>'relative_increase'));}
+    catch(WP_MCP_Stock_Preflight_Error $e){$caught=true;}
+    wc_mcp_assert($caught&&(int)wc_get_product($preflight_id)->get_stock_quantity()===10,'Stale quantity classified before native mutation');
+    $fault=function($p)use($preflight_id){if($p->get_id()===$preflight_id)throw new RuntimeException('provider fixture private text');};
+    add_action('woocommerce_product_before_set_stock',$fault,10,1);
+    $uncertain=false;
+    try{WP_MCP_Stock::adjust(wc_get_product($preflight_id),array('expected_quantity'=>10,'quantity'=>12,'mode'=>'relative_increase'));}
+    catch(Exception $e){$uncertain=!($e instanceof WP_MCP_Stock_Preflight_Error)&&$e->getMessage()==='Stock adjustment outcome uncertain; inspect before retrying.';}
+    finally{remove_action('woocommerce_product_before_set_stock',$fault,10);}
+    wc_mcp_assert($uncertain,'Native hook failure is uncertain and provider details redacted');
+}finally{wp_delete_post($preflight_id,true);}
