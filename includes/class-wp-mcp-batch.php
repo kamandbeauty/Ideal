@@ -74,8 +74,8 @@ final class WP_MCP_Batch {
                     $stored=$j;$j['state']='failed';$j['retention_marked_at']=time();self::save($j,$stored);
                     wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));continue;
                 }
-                if(($j['retention_marked_at']??0)>time()-7*DAY_IN_SECONDS)continue;
-                if(!in_array($j['state'],array('completed','cancelled','failed','revoked','security_stopped'),true))continue;
+                if(max((int)($j['retention_marked_at']??0),(int)($j['reconciled_at']??0))>time()-7*DAY_IN_SECONDS)continue;
+                if(!in_array($j['state'],array('completed','cancelled','failed','revoked','security_stopped','reconciled'),true))continue;
                 wp_clear_scheduled_hook('wp_mcp_batch_tick',array($m[1]));delete_option($name);
             }finally{self::unlock($m[1]);}
         }

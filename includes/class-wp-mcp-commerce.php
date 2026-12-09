@@ -512,6 +512,6 @@ final class WP_MCP_Commerce {
     }
     public static function cleanup(){
         global $wpdb;$keys=$wpdb->get_col($wpdb->prepare("SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s LIMIT 500",$wpdb->esc_like('wp_mcp_commerce_').'%'));
-        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&($r['expires']??0)<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
+        foreach($keys as $k){if(!preg_match('/^wp_mcp_commerce_[a-f0-9]{32}$/D',$k)||!WP_MCP_Lock::acquire($k.'_lock'))continue;try{$r=WP_MCP_Lock::fresh_option($k);if(is_array($r)&&max((int)($r['expires']??0),(int)($r['reconciled_at']??0))<time()-30*DAY_IN_SECONDS&&in_array($r['state']??'',array('pending','denied','applied','reconciled'),true))delete_option($k);}finally{WP_MCP_Lock::release($k.'_lock');}}
     }
 }

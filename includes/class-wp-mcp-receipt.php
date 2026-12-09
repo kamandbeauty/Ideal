@@ -17,7 +17,7 @@ final class WP_MCP_Receipt {
     }
     private static function existing($key,$uid,$tool,$digest){
         $r=WP_MCP_Lock::fresh_option($key);
-        if(!is_array($r)||($r['uid']??null)!==$uid||($r['tool']??null)!==$tool||!is_string($r['digest']??null)||!hash_equals($r['digest'],$digest)||!in_array($r['state']??'',array('executing','returned','needs_review'),true))throw new Exception('Idempotency key conflicts with an existing request.');
+        if(!is_array($r)||($r['uid']??null)!==$uid||($r['tool']??null)!==$tool||!is_string($r['digest']??null)||!hash_equals($r['digest'],$digest)||!in_array($r['state']??'',array('executing','returned','needs_review','reconciled'),true))throw new Exception('Idempotency key conflicts with an existing request.');
         return array('key'=>$key,'record'=>$r,'new'=>false);
     }
     public static function begin($tool,$args,$key){
@@ -70,7 +70,7 @@ final class WP_MCP_Receipt {
                 if(!preg_match('/^wp_mcp_receipt_[a-f0-9]{64}$/D',$key))continue;
                 $r=maybe_unserialize($row['option_value']);
                 // Only returned records with expired keys are safe to remove.
-                if(!is_array($r)||($r['state']??'')!=='returned'||($r['created']??PHP_INT_MAX)>time()-7*DAY_IN_SECONDS)continue;
+                if(!is_array($r)||!in_array($r['state']??'',array('returned','reconciled'),true)||max((int)($r['created']??PHP_INT_MAX),(int)($r['reconciled_at']??0))>time()-7*DAY_IN_SECONDS)continue;
                 $wpdb->query($wpdb->prepare("DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s",$key,$row['option_value']));
                 wp_cache_delete($key,'options');wp_cache_delete('notoptions','options');
             }

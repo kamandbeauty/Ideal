@@ -144,3 +144,6 @@ Host-allowlisted self-enrollment requires HTTPS, password, nonce, authenticated 
 
 ## Browser security dashboard
 Administrator-only, read-only bounded audit browsing with per-page statistics and separate integrity failures, filters and cursor pagination, plus local configuration checks. Test covers changed signed record, success filtering, cursor and subscriber denial. No global totals or evidence-completeness claims, no raw payload or secret exposure.
+
+## Operational monitor and guarded acknowledgement
+Manager-only metadata inventory, bounded scans, owner-only detail links, explicit acknowledgement of needs_review batch, receipt and commerce records. No executing-state recovery, automatic replay or refund-guard release. Batch cron ignores terminal reconciled state; receipts retain duplicate blocking until dated keys expire. Existing host recovery remains required for abandoned locks and actual effect verification. Regression exercises lock, permission, executing-state denial, payload redaction and replay prevention.

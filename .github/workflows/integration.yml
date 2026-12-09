@@ -106,6 +106,9 @@ jobs:
       - name: Test audit dashboard filters, cursor and integrity display
         run: wp eval-file "$GITHUB_WORKSPACE/tests/security-dashboard.php" --path=/tmp/mcp-wp
 
+      - name: Test operation monitor guarded reconciliation and replay blocking
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/operation-monitor.php" --path=/tmp/mcp-wp
+
       - name: Test exact per-tool OAuth scopes and queue authority
         run: wp eval-file "$GITHUB_WORKSPACE/tests/granular-oauth.php" --path=/tmp/mcp-wp
 

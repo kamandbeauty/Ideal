@@ -27,6 +27,8 @@ require_once __DIR__ . '/includes/class-wp-mcp-audit-log.php';
 WP_MCP_Audit_Log::boot();
 require_once __DIR__ . '/includes/class-wp-mcp-security-dashboard.php';
 WP_MCP_Security_Dashboard::boot();
+require_once __DIR__ . '/includes/class-wp-mcp-operation-monitor.php';
+WP_MCP_Operation_Monitor::boot();
 WP_MCP_Security_Policy::boot();
 WP_MCP_Tool_Policy::boot();
 
