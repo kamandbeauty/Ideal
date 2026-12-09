@@ -333,7 +333,19 @@ final class WP_MCP_Elementor_Editor {
 			'type'    => 'string',
 			'pattern' => '^[a-f0-9]{32}$',
 		);
+		$container_patch = array();
+		foreach ( array( '', '_tablet', '_mobile' ) as $suffix ) {
+			$container_patch['direction' . $suffix] = array( 'type' => 'string', 'enum' => array( 'row', 'column', 'row-reverse', 'column-reverse' ) );
+			$container_patch['justify' . $suffix] = array( 'type' => 'string', 'enum' => array( 'flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly' ) );
+			$container_patch['align' . $suffix] = array( 'type' => 'string', 'enum' => array( 'flex-start', 'center', 'flex-end', 'stretch' ) );
+			$container_patch['gap' . $suffix] = $size;
+			$container_patch['padding' . $suffix] = $size;
+			$container_patch['margin' . $suffix] = $size;
+			$container_patch['width' . $suffix] = array( 'type' => 'integer', 'minimum' => 10, 'maximum' => 100 );
+		}
 		return array(
+			array( 'wp_elementor_get_container', 'Inspect one native flex container, its supported layout controls and exact document checksum.', self::schema( array( 'id' => $id, 'container_id' => $eid ), array( 'id', 'container_id' ) ), true ),
+			array( 'wp_elementor_edit_container', 'Patch responsive flex layout controls of one existing native Elementor container. Preserve child elements and unrelated settings. Published pages require native preview and browser approval.', self::schema( array( 'id' => $id, 'container_id' => $eid, 'expected_sha256' => $hash, 'patch' => self::schema( $container_patch ) ), array( 'id', 'container_id', 'expected_sha256', 'patch' ) ), false ),
 			array(
 				'wp_elementor_save_section_template',
 				'Save an eligible root section/container of an editable page into the private same-site reusable section library. No page changes.',
@@ -1030,6 +1042,103 @@ final class WP_MCP_Elementor_Editor {
 			'widget_ids' => array_column( $widgets, 'id' ),
 		);
 	}
+	/** Resolve only the installed native container element, not arbitrary widgets. */
+	private static function container_context( $tree, $id ) {
+		$node = self::find_node( $tree, $id );
+		$element = \Elementor\Plugin::$instance->elements_manager->get_element_types( 'container' );
+		if ( ! is_array( $node ) || 'container' !== ( $node['elType'] ?? null ) || ! $element || ! is_callable( array( $element, 'get_controls' ) ) ) {
+			throw new Exception( 'Native flex container unavailable.' );
+		}
+		return array( $node, $element );
+	}
+
+	private static function container_control( $element, $key ) {
+		$control = $element->get_controls( $key );
+		if ( is_array( $control ) && $control ) {
+			return $control;
+		}
+		if ( preg_match( '/_(mobile|tablet)$/D', $key, $device ) ) {
+			$base = substr( $key, 0, -strlen( $device[0] ) );
+			$control = $element->get_controls( $base );
+			$devices = \Elementor\Plugin::$instance->breakpoints->get_active_devices_list();
+			if ( is_array( $control ) && isset( $control['responsive'] ) && in_array( $device[1], $devices, true ) ) {
+				$allowed = $control['responsive']['devices'] ?? null;
+				if ( ! $allowed || in_array( $device[1], $allowed, true ) ) {
+					return $control;
+				}
+			}
+		}
+		return null;
+	}
+
+	private static function container_keys() {
+		return array( 'direction' => 'flex_direction', 'justify' => 'flex_justify_content', 'align' => 'flex_align_items', 'gap' => 'flex_gap', 'padding' => 'padding', 'margin' => 'margin', 'width' => 'width' );
+	}
+
+	private static function container_info( $tree, $id ) {
+		list( $node, $element ) = self::container_context( $tree, $id );
+		$fields = array();
+		foreach ( self::container_keys() as $public => $native ) {
+			foreach ( array( '', '_tablet', '_mobile' ) as $suffix ) {
+				$key = $native . $suffix;
+				if ( self::container_control( $element, $key ) ) {
+					$fields[ $public . $suffix ] = array( 'native_control' => $key, 'value' => $node['settings'][ $key ] ?? null );
+				}
+			}
+		}
+		return array( 'container_id' => $id, 'controls' => $fields, 'children' => count( $node['elements'] ?? array() ) );
+	}
+
+	private static function container_plan( $tree, $a ) {
+		list( $node, $element ) = self::container_context( $tree, $a['container_id'] );
+		$patch = $a['patch'] ?? null;
+		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 21 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
+			throw new Exception( 'Container settings unavailable or use dynamic/global bindings.' );
+		}
+		$mapping = self::container_keys();
+		foreach ( $patch as $field => $value ) {
+			if ( ! preg_match( '/^(direction|justify|align|gap|padding|margin|width)(_tablet|_mobile)?$/D', $field, $match ) ) {
+				throw new Exception( 'Unsupported container setting.' );
+			}
+			$base = $match[1];
+			$key = $mapping[ $base ] . ( $match[2] ?? '' );
+			$control = self::container_control( $element, $key );
+			if ( ! $control ) {
+				throw new Exception( 'Native container control unavailable.' );
+			}
+			if ( in_array( $base, array( 'direction', 'justify', 'align' ), true ) ) {
+				$allowed = array( 'direction' => array( 'row', 'column', 'row-reverse', 'column-reverse' ), 'justify' => array( 'flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly' ), 'align' => array( 'flex-start', 'center', 'flex-end', 'stretch' ) );
+				if ( ! in_array( $value, $allowed[ $base ], true ) || ( ! empty( $control['options'] ) && ! array_key_exists( $value, $control['options'] ) ) ) {
+					throw new Exception( 'Native layout option unavailable.' );
+				}
+				$stored = $value;
+			} else {
+				if ( ! is_int( $value ) || $value < ( 'width' === $base ? 10 : 0 ) || $value > ( 'width' === $base ? 100 : 120 ) ) {
+					throw new Exception( 'Container dimension outside supported range.' );
+				}
+				if ( 'width' === $base ) {
+					if ( ! empty( $control['size_units'] ) && ! in_array( '%', $control['size_units'], true ) ) {
+						throw new Exception( 'Percentage width unavailable.' );
+					}
+					$stored = array( 'unit' => '%', 'size' => $value, 'sizes' => array() );
+				} elseif ( 'gap' === $base ) {
+					$stored = array( 'unit' => 'px', 'size' => $value, 'column' => (string) $value, 'row' => (string) $value, 'isLinked' => true );
+				} else {
+					$stored = self::dimensions( $value );
+				}
+			}
+			$node['settings'][ $key ] = $stored;
+		}
+		if ( ! self::replace_node( $tree, $a['container_id'], $node ) ) {
+			throw new Exception( 'Container no longer available.' );
+		}
+		$encoded = wp_json_encode( $tree );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > self::MAX_BYTES ) {
+			throw new Exception( 'Container layout exceeds supported size.' );
+		}
+		return array( 'tree' => $tree, 'new_ids' => array(), 'widget_ids' => array(), 'operation' => 'update_container' );
+	}
+
 	private static function columns_plan( $tree, $a ) {
 		$manager   = \Elementor\Plugin::$instance->elements_manager;
 		$container = $manager->get_element_types( 'container' );
@@ -1803,6 +1912,9 @@ final class WP_MCP_Elementor_Editor {
 				'elementor_version' => ELEMENTOR_VERSION,
 			);
 		}
+		if ( 'wp_elementor_get_container' === $n ) {
+			return array( 'id' => $id, 'layout_sha256' => hash( 'sha256', $raw ) ) + self::container_info( $tree, $a['container_id'] );
+		}
 		if ( $n === 'wp_elementor_get_widget' ) {
 			$node = self::editable_widget( $tree, $a['widget_id'] );
 			if ( strlen( wp_json_encode( $node ) ) > 100000 ) {
@@ -1814,7 +1926,7 @@ final class WP_MCP_Elementor_Editor {
 				'widget'        => $node,
 			);
 		}
-		if ( ! in_array( $n, array( 'wp_elementor_insert_widgets', 'wp_elementor_edit_widget', 'wp_elementor_insert_columns', 'wp_elementor_copy_section', 'wp_elementor_insert_section_template' ), true ) ) {
+		if ( ! in_array( $n, array( 'wp_elementor_insert_widgets', 'wp_elementor_edit_widget', 'wp_elementor_insert_columns', 'wp_elementor_copy_section', 'wp_elementor_insert_section_template', 'wp_elementor_edit_container' ), true ) ) {
 			throw new Exception( 'Unknown Elementor tool.' );
 		}
 		return self::locked(
@@ -1825,7 +1937,7 @@ final class WP_MCP_Elementor_Editor {
 				if ( ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) ) {
 					throw new Exception( 'Page layout changed. Read the outline again.' );
 				}
-				$plan = $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ) ) ) );
+				$plan = $n === 'wp_elementor_edit_container' ? self::container_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ) ) ) ) );
 				if ( $p->post_status === 'publish' ) {
 					return self::make_preview( $p, $plan, $raw );
 				}
