@@ -134,6 +134,7 @@ func run(t: TestContext) -> void:
 
 	# Exercise the real endless-mode entry point before the campaign.
 	Profile.reset()
+	Profile.set_setting("language", "en")
 	menus.show_main()
 	var survival_button: Button = _button(menus, Loc.t("survival"))
 	t.check(survival_button != null, "survival has a real menu action")
@@ -154,6 +155,7 @@ func run(t: TestContext) -> void:
 		await t.frames(5)
 		t.check(not game.survival and menus.screen == "main", "return to campaign menu clears survival mode")
 	Profile.reset()
+	Profile.set_setting("language", "en")
 	game.select_stage(0)
 	menus.show_arsenal()
 

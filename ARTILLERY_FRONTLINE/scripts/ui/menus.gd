@@ -56,6 +56,9 @@ var arsenal_backdrop: TextureRect
 var weapon_spotlight: TextureRect
 var gun_preview_name: Label
 var gun_stats: Label
+var weapon_readout: MenuWidgets.WeaponReadout
+var upgrade_meter: ProgressBar
+var upgrade_damage: Label
 var equipment_choices: MenuWidgets.Choices
 var equipment_id: String = "twin_hmg"
 var equipment_group: String = "guns"
@@ -159,6 +162,9 @@ func _clear() -> void:
 	weapon_photo = null
 	gun_preview_name = null
 	gun_stats = null
+	weapon_readout = null
+	upgrade_meter = null
+	upgrade_damage = null
 	equipment_choices = null
 	equipment_summary = null
 	wallet_label = null
@@ -596,6 +602,9 @@ void fragment() {
 	gallery.add_child(gun_preview_name)
 	gun_stats = UITheme.outline(_text(gun_stats_for(String(Profile.setting("gun"))), 20, UITheme.TEXT), 3)
 	gallery.add_child(gun_stats)
+	weapon_readout = MenuWidgets.WeaponReadout.new()
+	weapon_readout.name = "WeaponReadout"
+	gallery.add_child(weapon_readout)
 	_show_weapon_photo(String(Profile.setting("gun")))
 	var card := _plate()
 	_zone(card, Rect2(0.60, 0.13, 0.38, 0.84), "ArsenalControls")
@@ -682,6 +691,8 @@ func _weapon_accent(id: String) -> Color:
 
 
 func _show_weapon_photo(id: String) -> void:
+	if weapon_readout != null:
+		weapon_readout.set_weapon(gun_data(id), Profile.upgrade_level(id))
 	if weapon_photo != null:
 		var cutout: String = "res://assets/textures/branding/weapons/stand_%s_cutout.png" % id
 		var fallback: String = "res://assets/textures/branding/weapons/stand_%s.jpg" % id
@@ -810,6 +821,19 @@ func _build_upgrade() -> void:
 	equipment_summary.clip_text = true
 	equipment_summary.custom_minimum_size.y = 60.0
 	plan.add_child(equipment_summary)
+	upgrade_meter = ProgressBar.new()
+	upgrade_meter.name = "UpgradeLevelMeter"
+	upgrade_meter.custom_minimum_size = Vector2(0, 15)
+	upgrade_meter.max_value = Profile.MAX_UPGRADE
+	upgrade_meter.show_percentage = false
+	upgrade_meter.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	upgrade_meter.add_theme_stylebox_override("background", UITheme.box(UITheme.INK, UITheme.LINE, 3, 1, 0))
+	upgrade_meter.add_theme_stylebox_override("fill", UITheme.box(UITheme.AMBER, UITheme.AMBER, 3, 0, 0))
+	plan.add_child(upgrade_meter)
+	upgrade_damage = _text("", 19, CYAN)
+	upgrade_damage.clip_text = true
+	upgrade_damage.custom_minimum_size.y = 35.0
+	plan.add_child(upgrade_damage)
 	equip_button = UITheme.button(Loc.t("equip"), func() -> void:
 		if Profile.GUNS.has(equipment_id):
 			gun_chosen.emit(equipment_id)
@@ -842,6 +866,18 @@ func _refresh_equipment(rebuild_preview: bool) -> void:
 	equip_button.text = Loc.t("equipped") if equipped else Loc.t("equip")
 	equip_button.disabled = equipped
 	equipment_summary.text = Loc.t("upgrade_details", [Loc.number(level), Loc.number(Profile.MAX_UPGRADE), Loc.number(level * 12)])
+	upgrade_meter.value = level
+	var damage: float = 0.0
+	if Profile.GRENADES.has(equipment_id):
+		var base: GrenadeData = load("res://resources/weapons/frag_grenade.tres")
+		var grenade: GrenadeData = Profile.grenade_variant(equipment_id, base)
+		damage = grenade.explosion.damage if grenade.explosion else 0.0
+	else:
+		var item: WeaponData = Profile.launcher_data(equipment_id) if Profile.LAUNCHERS.has(equipment_id) else gun_data(equipment_id)
+		damage = item.damage
+	var current: int = roundi(damage * (1.0 + 0.12 * level))
+	var next: int = roundi(damage * (1.0 + 0.12 * mini(level + 1, Profile.MAX_UPGRADE)))
+	upgrade_damage.text = Loc.t("spec_damage") + ": " + Loc.number(current) + ("  →  " + Loc.number(next) if level < Profile.MAX_UPGRADE else "")
 	upgrade_button.text = Loc.t("upgrade_max") if cost == 0 else Loc.t("upgrade_cost", [Loc.number(cost)])
 	upgrade_button.disabled = cost == 0 or int(Profile.data.economy.coins) < cost
 	if rebuild_preview:
@@ -896,7 +932,7 @@ static func gun_data(id: String) -> WeaponData:
 ## Readouts are taken from the selected gun's real combat data.
 static func gun_stats_for(id: String) -> String:
 	var data: WeaponData = gun_data(id)
-	return Loc.t("weapon_specs", [Loc.number(int(data.damage)), Loc.number(int(round(1.0 / data.fire_interval))), Loc.number(data.magazine_size)])
+	return Loc.t("weapon_specs", [Loc.number(roundi(data.damage * (1.0 + 0.12 * Profile.upgrade_level(id)))), Loc.number(int(round(1.0 / data.fire_interval))), Loc.number(data.magazine_size)])
 
 
 ## One line on what a gun is good for, with its rate of fire and the length of its belt taken from its numbers.

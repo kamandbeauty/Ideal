@@ -404,3 +404,54 @@ class TacticalRoute:
 			draw_line(start, finish, color, 3.0, true)
 		var objective: Vector2 = point(mini(cleared, Campaign.count() - 1)) * size
 		draw_arc(objective, 47.0, 0.0, TAU, 48, UITheme.AMBER, 2.0, true)
+
+
+class WeaponReadout:
+	extends HBoxContainer
+	## A compact live comparison strip below the weapon photograph.
+	var values: Array[Label] = []
+	var bars: Array[ProgressBar] = []
+
+	func _init() -> void:
+		add_theme_constant_override("separation", 9)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+		for key: String in ["spec_damage", "spec_rate", "spec_capacity", "spec_reload"]:
+			var card := PanelContainer.new()
+			card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+			card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			card.add_theme_stylebox_override("panel", UITheme.box(UITheme.PANEL, UITheme.LINE, 4, 1, 8))
+			add_child(card)
+			var column := VBoxContainer.new()
+			column.add_theme_constant_override("separation", 2)
+			card.add_child(column)
+			var caption: Label = UITheme.label(Loc.t(key), 15, UITheme.MUTED, true)
+			caption.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			caption.clip_text = true
+			column.add_child(caption)
+			var value: Label = UITheme.label("—", 23, UITheme.CYAN, true)
+			value.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			column.add_child(value)
+			values.append(value)
+			var bar := ProgressBar.new()
+			bar.custom_minimum_size = Vector2(0, 6)
+			bar.max_value = 1.0
+			bar.show_percentage = false
+			bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+			bar.add_theme_stylebox_override("background", UITheme.box(UITheme.INK, UITheme.LINE, 2, 0, 0))
+			bar.add_theme_stylebox_override("fill", UITheme.box(UITheme.CYAN, UITheme.CYAN, 2, 0, 0))
+			column.add_child(bar)
+			bars.append(bar)
+
+	func set_weapon(data: WeaponData, level: int) -> void:
+		var damage: float = data.damage * (1.0 + 0.12 * level)
+		var rate: float = 1.0 / maxf(data.fire_interval, 0.001)
+		var capacity: float = float(data.magazine_size)
+		var reload: float = data.reload_time
+		values[0].text = Loc.number(roundi(damage))
+		values[1].text = Loc.number("%.1f" % rate) + "/s"
+		values[2].text = Loc.number(data.magazine_size)
+		values[3].text = Loc.number("%.1f" % reload) + "s"
+		bars[0].value = clampf(damage / 120.0, 0.0, 1.0)
+		bars[1].value = clampf(rate / 35.0, 0.0, 1.0)
+		bars[2].value = clampf(capacity / 600.0, 0.0, 1.0)
+		bars[3].value = clampf(1.0 - reload / 8.0, 0.0, 1.0)

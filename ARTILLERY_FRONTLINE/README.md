@@ -5,38 +5,32 @@ offline. Persian and English.
 
 ## The game
 
-You man a machine gun on a bastion of the city wall (the twin heavy gun or
-the six-barrel gun: you choose on the title screen), with an RPG launcher and
-a belt of hand grenades beside you. In front of you is the gate court: the
-city gate in the right wall arm, a patched breach in the left one, and beyond
-the court the ruined avenue the horde comes down.
+Defend the last wall in a first-person, landscape siege shooter. Five
+mounted guns, two RPG variants and two grenade variants can be equipped and
+upgraded offline. The gate and wall have separate health pools. Zombies
+attack the defenses, then breach the city when the gate falls.
 
-- Zombies walk the streets, cross the court and take a place at the gate or
-  at the wall. There they swing, and every blow costs gate or wall health.
-- When the gate falls, they stop attacking it and run through. Each one
-  that gets inside tears a chunk out of the wall's health.
-- When the wall's health reaches zero the wall is breached and the stage
-  is lost. Hold every wave of all three stages and the wall holds.
+### Campaign and survival
 
-### Stages
+- 30 missions, ten dedicated districts, three waves per mission.
+- One tactical map shows all 30 checkpoints, cleared missions and the next objective.
+- Every mission is selectable. Each victory is saved independently; the next
+  campaign objective is the first uncleared mission.
+- After victory, the next-mission button returns to the tactical map before
+  deployment; a replay starts the same mission.
+- Metro (district three) and subsequent campaign districts feature two
+  automatic AI support turrets, one on each side of the main mount.
+- Stadium, refinery and citadel finales include boss encounters.
+- Endless survival runs on the city map with the selected equipment, two
+  support turrets, increasing pressure, bounded concurrent enemies and a boss
+  every fifth wave. Cleared-wave, kills and survival-time records are separate.
+- Persian/English tactical interface with cyan steel panels, amber actions,
+  red danger states and real equipment statistics.
 
-The siege is eight waves, fought in three stages. A stage is one sitting of
-two or three minutes.
-
-| Stage | Waves | Zombies | What it brings |
-| --- | --- | --- | --- |
-| 1 | 3 | 74 | walkers, then the first runners: the opener |
-| 2 | 3 | 136 | the brutes, then a swarm |
-| 3 | 2 | 115 | the heavy wave, then the Behemoth |
-
-Winning a stage opens the next. The title screen shows all three: the open
-ones can be picked and played again, the rest wait under a padlock. The
-result screen of a stage that was won offers NEXT STAGE. Every stage begins
-on a whole wall and gate, with the rockets and grenades of a new match;
-zombies keep the hardening of the waves that came before, so the first wave
-of stage 2 is as tough as the fourth wave of the siege. The best run is kept
-as a stage and a wave. A save from before there were stages keeps its
-progress: every stage that lay wholly behind its best wave is open.
+The latest source version is 0.7.0. CI validates the source and produces Android
+packages only after its tests and rendered play-through pass. Development-key
+APKs cannot be upgraded in place across different ephemeral keys; a stable
+release signing key must be configured privately before store distribution.
 
 ### The horde
 
