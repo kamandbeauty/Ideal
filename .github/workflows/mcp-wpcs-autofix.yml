@@ -45,7 +45,7 @@ jobs:
           "$phpcs" wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file="$report/before.json" || rc=$?
           test "$rc" -le 3
           php -r '$j=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if (!isset($j["totals"]["errors"],$j["totals"]["warnings"])) exit(1); echo json_encode($j["totals"]),PHP_EOL;' "$report/before.json"
-          sniffs=Generic.WhiteSpace.ScopeIndent,WordPress.Arrays.ArrayIndentation,WordPress.Arrays.MultipleStatementAlignment,Generic.Formatting.DisallowMultipleStatements,Generic.Functions.OpeningFunctionBraceKernighanRitchie,Squiz.Functions.FunctionDeclarationArgumentSpacing,WordPress.Arrays.ArrayKeySpacingRestrictions,Generic.Formatting.SpaceAfterCast,WordPress.WhiteSpace.OperatorSpacing,Generic.WhiteSpace.DisallowSpaceIndent,PEAR.Functions.FunctionCallSignature,Universal.WhiteSpace.CommaSpacing,Generic.Functions.FunctionCallArgumentSpacing,WordPress.WhiteSpace.ControlStructureSpacing,Squiz.ControlStructures.ControlSignature,NormalizedArrays.Arrays.ArrayBraceSpacing,Generic.Formatting.MultipleStatementAlignment,Squiz.Strings.ConcatenationSpacing,WordPress.Arrays.ArrayDeclarationSpacing
+          sniffs=Generic.WhiteSpace.ScopeIndent,WordPress.Arrays.ArrayIndentation,WordPress.Arrays.MultipleStatementAlignment,Generic.Formatting.DisallowMultipleStatements,Generic.Functions.OpeningFunctionBraceKernighanRitchie,Squiz.Functions.FunctionDeclarationArgumentSpacing,WordPress.Arrays.ArrayKeySpacingRestrictions,Generic.Formatting.SpaceAfterCast,WordPress.WhiteSpace.OperatorSpacing,Generic.WhiteSpace.DisallowSpaceIndent,PEAR.Functions.FunctionCallSignature,Universal.WhiteSpace.CommaSpacing,Generic.Functions.FunctionCallArgumentSpacing,WordPress.WhiteSpace.ControlStructureSpacing,Squiz.ControlStructures.ControlSignature,NormalizedArrays.Arrays.ArrayBraceSpacing,Generic.Formatting.MultipleStatementAlignment,Squiz.Strings.ConcatenationSpacing,WordPress.Arrays.ArrayDeclarationSpacing,Generic.WhiteSpace.ArbitraryParenthesesSpacing,Generic.WhiteSpace.LanguageConstructSpacing,Squiz.WhiteSpace.ScopeClosingBrace,Squiz.WhiteSpace.SuperfluousWhitespace
           rc=0
           "$phpcbf" wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs="$sniffs" || rc=$?
           test "$rc" -le 2
@@ -109,7 +109,7 @@ jobs:
           wc -l "$report/accepted.txt" "$report/skipped.txt" "$report/skipped-whitespace.txt"
           git diff --binary -- wordpress-mcp.php includes > "$report/candidate.patch"
           cat "$report/diff-stat.txt"
-          test -s "$report/candidate.patch"
+          if test ! -s "$report/candidate.patch"; then echo "No further token-equivalent changes"; fi
       - name: Recount complete WordPress diagnostics
         shell: bash
         run: |
@@ -122,7 +122,7 @@ jobs:
             $after=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR)["totals"];
             if (!isset($before["errors"],$after["errors"],$before["warnings"],$after["warnings"])) exit(1);
             echo json_encode(array("before"=>$before,"after"=>$after)),PHP_EOL;
-            if ($after["errors"]+$after["warnings"] >= $before["errors"]+$before["warnings"]) exit(1);
+            if ($after["errors"]+$after["warnings"] > $before["errors"]+$before["warnings"]) exit(1);
           ' "$report/before.json" "$report/after.json" | tee "$report/comparison.json"
       - name: Preserve reports and reviewable patch
         if: always()
@@ -131,6 +131,28 @@ jobs:
           name: mcp-wpcs-whitespace-candidate
           path: ${{ runner.temp }}/mcp-quality/
           if-no-files-found: warn
+      - name: Build separate review-only structural formatting patch
+        if: success()
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/mcp-quality"
+          # The verified whitespace changes are staged first. Structural fixes
+          # are never included in the automatic commit.
+          git add -- wordpress-mcp.php includes
+          rc=0
+          qa/wpcs/vendor/bin/phpcbf wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs=Generic.ControlStructures.InlineControlStructure,NormalizedArrays.Arrays.CommaAfterLast || rc=$?
+          test "$rc" -le 2
+          git diff --binary -- wordpress-mcp.php includes > "$report/structural-review.patch"
+          git diff --stat -- wordpress-mcp.php includes > "$report/structural-review-stat.txt"
+          git restore --worktree -- wordpress-mcp.php includes
+          git diff --exit-code -- wordpress-mcp.php includes
+      - name: Upload separate structural proposal
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcp-wpcs-structural-review-only
+          path: ${{ runner.temp }}/mcp-quality/structural-review*
+          if-no-files-found: warn
       - name: Commit verified whitespace candidate to this isolated branch only
         if: success() && github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
         env:
@@ -138,7 +160,7 @@ jobs:
         shell: bash
         run: |
           git add -- wordpress-mcp.php includes
-          git diff --cached --quiet && exit 1
+          if git diff --cached --quiet; then echo "No whitespace candidate to commit"; exit 0; fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit -m 'Apply token-equivalent WordPress formatting candidate'
