@@ -122,7 +122,7 @@ final class WP_MCP_Temp {
 			return false;
 		}
 		$names = array_values( array_diff( scandir( $dir ) ?: array(), array( '.', '..' ) ) );
-		if ( array_diff( $names, array( '.lease', 'payload.tmp', 'payload.tmp.webp' ) ) ) {
+		if ( array_diff( $names, array( '.lease', 'payload.tmp', 'payload.tmp.webp', 'state.json', 'state.new' ) ) ) {
 			return false;
 		}
 		foreach ( $names as $n ) {
@@ -139,7 +139,7 @@ final class WP_MCP_Temp {
 		if ( ! WP_MCP_Stable_File::regular( $a ) || ! WP_MCP_Stable_File::regular( $b ) || $a['dev'] !== $b['dev'] || $a['ino'] !== $b['ino'] ) {
 			return false;
 		}
-		foreach ( array( 'payload.tmp', 'payload.tmp.webp' ) as $n ) {
+		foreach ( array( 'payload.tmp', 'payload.tmp.webp', 'state.json', 'state.new' ) as $n ) {
 			if ( is_file( $dir . '/' . $n ) && ! @unlink( $dir . '/' . $n ) ) {
 				return false;
 			}
@@ -209,6 +209,89 @@ final class WP_MCP_Temp {
 			fclose( $allocation );
 		}
 	}
+	/**
+	 * Persist bounded metadata in a private, currently locked lease.
+	 * Atomic rename prevents readers from observing a partial state record.
+	 */
+	public static function save_state( $file, $state ) {
+		if ( ! isset( self::$leases[ $file ] ) || ! is_array( $state ) ) {
+			throw new Exception( 'Upload lease unavailable.' );
+		}
+		$json = wp_json_encode( $state );
+		$dir = dirname( $file );
+		$tmp = $dir . '/state.new';
+		if ( ! is_string( $json ) || strlen( $json ) > 16384 || is_link( $tmp ) || is_link( $dir . '/state.json' ) ) {
+			throw new Exception( 'Invalid upload state.' );
+		}
+		$fh = @fopen( $tmp, 'wb' );
+		if ( ! $fh ) {
+			throw new Exception( 'Upload state unavailable.' );
+		}
+		try {
+			if ( ! chmod( $tmp, 0600 ) || fwrite( $fh, $json ) !== strlen( $json ) || ! fflush( $fh ) || ( function_exists( 'fsync' ) && ! fsync( $fh ) ) ) {
+				throw new Exception( 'Upload state unavailable.' );
+			}
+		} finally {
+			fclose( $fh );
+		}
+		if ( ! rename( $tmp, $dir . '/state.json' ) ) {
+			throw new Exception( 'Upload state unavailable.' );
+		}
+	}
+
+	/** Read metadata only while the caller owns the kernel lease. */
+	public static function load_state( $file ) {
+		$p = dirname( $file ) . '/state.json';
+		if ( ! isset( self::$leases[ $file ] ) || is_link( $p ) || ! is_file( $p ) ) {
+			throw new Exception( 'Upload lease unavailable.' );
+		}
+		$raw = file_get_contents( $p, false, null, 0, 16385 );
+		$state = is_string( $raw ) && strlen( $raw ) <= 16384 ? json_decode( $raw, true, 12 ) : null;
+		if ( ! is_array( $state ) ) {
+			throw new Exception( 'Invalid upload state.' );
+		}
+		return $state;
+	}
+
+	/** Return a non-path identifier for a currently locked lease. */
+	public static function lease_id( $file ) {
+		if ( ! isset( self::$leases[ $file ] ) || ! preg_match( '/^job-([a-f0-9]{32})$/D', basename( dirname( $file ) ), $m ) ) {
+			throw new Exception( 'Upload lease unavailable.' );
+		}
+		return $m[1];
+	}
+
+	/** Reopen a persisted lease without creating anything from caller input. */
+	public static function resume( $id ) {
+		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
+			throw new Exception( 'Invalid upload identifier.' );
+		}
+		$root = self::root( false );
+		$dir = $root ? $root . '/job-' . $id : '';
+		if ( ! $dir || ! self::private_dir( $dir ) || is_link( $dir . '/state.json' ) || ! is_file( $dir . '/state.json' ) ) {
+			throw new Exception( 'Upload lease unavailable.' );
+		}
+		$lease = self::handle( $dir . '/.lease', 'r+b' );
+		if ( ! $lease ) {
+			throw new Exception( 'Upload lease busy or unavailable.' );
+		}
+		$file = $dir . '/payload.tmp';
+		if ( ! self::private_dir( $dir ) || is_link( $file ) || ( file_exists( $file ) && ! is_file( $file ) ) || isset( self::$leases[ $file ] ) ) {
+			fclose( $lease );
+			throw new Exception( 'Upload lease unavailable.' );
+		}
+		self::$leases[ $file ] = $lease;
+		return $file;
+	}
+
+	/** Close the lock without deleting persisted bytes. */
+	public static function pause( $file ) {
+		if ( isset( self::$leases[ $file ] ) ) {
+			fclose( self::$leases[ $file ] );
+			unset( self::$leases[ $file ] );
+		}
+	}
+
 	/**
 	 * Release a request-owned lease and attempt bounded cleanup.
 	 *
