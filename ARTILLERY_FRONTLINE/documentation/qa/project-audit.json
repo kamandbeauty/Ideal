@@ -2,14 +2,14 @@
   "passed": true,
   "problems": [],
   "counted": {
-    "paths_checked": 458,
-    "scripts": 64,
-    "scenes": 26,
+    "paths_checked": 481,
+    "scripts": 66,
+    "scenes": 28,
     "resources": 59,
     "assets": 149,
     "asset_megabytes": 64.5,
     "sounds": 49,
-    "text_keys": 179
+    "text_keys": 181
   },
   "scope": "static reading of the project tree; nothing is loaded or run"
 }
