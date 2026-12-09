@@ -20,7 +20,9 @@ final class WP_MCP_Elementor_Kit {
     private static function groups(){return array('system_colors','custom_colors','system_typography','custom_typography');}
     private static function kit(){
         self::cap();$m=\Elementor\Plugin::$instance->kits_manager;
-        $id=(int)$m->get_active_id();$p=get_post($id);
+        $id=(int)$m->get_active_id();
+        if($id>0)clean_post_cache($id);
+        $p=get_post($id);
         $doc=$id?$m->get_active_kit():null;
         if(!$p||$p->post_type!=='elementor_library'||!$doc||$doc->get_main_id()!==$id||!current_user_can('edit_post',$id)||!$doc->is_editable_by_current_user())throw new Exception('Active editable Elementor kit required.');
         return array($id,$p,$doc);
