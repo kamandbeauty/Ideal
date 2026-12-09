@@ -1,0 +1,122 @@
+name: MCP whitespace-only standards candidate
+on:
+  push:
+    branches:
+      - quality/mcp-wpcs-autofix-20261209
+    paths:
+      - .github/workflows/mcp-wpcs-autofix.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mcp-wpcs-autofix-candidate
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    if: github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Install existing QA dependencies without scripts or plugins
+        run: |
+          composer --working-dir=qa/wpcs install --no-interaction --prefer-dist --no-plugins --no-scripts
+          composer --working-dir=qa/wpcs audit --no-interaction --format=json
+          qa/wpcs/vendor/bin/phpcs --config-set installed_paths "$GITHUB_WORKSPACE/qa/wpcs/vendor/wp-coding-standards/wpcs,$GITHUB_WORKSPACE/qa/wpcs/vendor/phpcsstandards/phpcsutils,$GITHUB_WORKSPACE/qa/wpcs/vendor/phpcsstandards/phpcsextra"
+      - name: Collect full baseline and apply only selected formatting sniffs
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/mcp-quality"
+          report="$RUNNER_TEMP/mcp-quality"
+          phpcs=qa/wpcs/vendor/bin/phpcs
+          phpcbf=qa/wpcs/vendor/bin/phpcbf
+          rc=0
+          "$phpcs" wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file="$report/before.json" || rc=$?
+          test "$rc" -le 3
+          php -r '$j=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR); if (!isset($j["totals"]["errors"],$j["totals"]["warnings"])) exit(1); echo json_encode($j["totals"]),PHP_EOL;' "$report/before.json"
+          sniffs=WordPress.WhiteSpace.OperatorSpacing,Generic.WhiteSpace.DisallowSpaceIndent,PEAR.Functions.FunctionCallSignature,Universal.WhiteSpace.CommaSpacing,Generic.Functions.FunctionCallArgumentSpacing,WordPress.WhiteSpace.ControlStructureSpacing,Squiz.ControlStructures.ControlSignature,NormalizedArrays.Arrays.ArrayBraceSpacing,Generic.Formatting.MultipleStatementAlignment,Squiz.Strings.ConcatenationSpacing,WordPress.Arrays.ArrayDeclarationSpacing
+          rc=0
+          "$phpcbf" wordpress-mcp.php includes --standard=WordPress --extensions=php --sniffs="$sniffs" || rc=$?
+          test "$rc" -le 2
+      - name: Reject any non-whitespace token change and lint all edited PHP files
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/mcp-quality"
+          before="$(mktemp)"
+          trap 'rm -f "$before"' EXIT
+          : > "$report/skipped.txt"
+          git diff --name-only -z > "$report/changed.z"
+          while IFS= read -r -d '' file; do
+            case "$file" in wordpress-mcp.php|includes/*.php) ;; *) echo "Unexpected edited path: $file"; exit 1 ;; esac
+            git show "HEAD:$file" > "$before"
+            if ! php -r '
+              function significant_tokens($path) {
+                $out = array();
+                foreach (token_get_all(file_get_contents($path)) as $token) {
+                  if (is_array($token)) {
+                    if ($token[0] !== T_WHITESPACE) $out[] = array($token[0], $token[1]);
+                  } else {
+                    $out[] = $token;
+                  }
+                }
+                return $out;
+              }
+              exit(significant_tokens($argv[1]) === significant_tokens($argv[2]) ? 0 : 1);
+            ' "$before" "$file"; then
+              printf '%s\n' "$file" >> "$report/skipped.txt"
+              git restore --source=HEAD -- "$file"
+              continue
+            fi
+            php -l "$file"
+          done < "$report/changed.z"
+          git diff --check
+          git diff --stat > "$report/diff-stat.txt"
+          git diff --binary -- wordpress-mcp.php includes > "$report/candidate.patch"
+          cat "$report/diff-stat.txt"
+          test -s "$report/candidate.patch"
+      - name: Recount complete WordPress diagnostics
+        shell: bash
+        run: |
+          report="$RUNNER_TEMP/mcp-quality"
+          rc=0
+          qa/wpcs/vendor/bin/phpcs wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file="$report/after.json" || rc=$?
+          test "$rc" -le 3
+          php -r '
+            $before=json_decode(file_get_contents($argv[1]),true,512,JSON_THROW_ON_ERROR)["totals"];
+            $after=json_decode(file_get_contents($argv[2]),true,512,JSON_THROW_ON_ERROR)["totals"];
+            if (!isset($before["errors"],$after["errors"],$before["warnings"],$after["warnings"])) exit(1);
+            echo json_encode(array("before"=>$before,"after"=>$after)),PHP_EOL;
+            if ($after["errors"]+$after["warnings"] >= $before["errors"]+$before["warnings"]) exit(1);
+          ' "$report/before.json" "$report/after.json" | tee "$report/comparison.json"
+      - name: Preserve reports and reviewable patch
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: mcp-wpcs-whitespace-candidate
+          path: ${{ runner.temp }}/mcp-quality/
+          if-no-files-found: warn
+      - name: Commit verified whitespace candidate to this isolated branch only
+        if: success() && github.ref == 'refs/heads/quality/mcp-wpcs-autofix-20261209'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git add -- wordpress-mcp.php includes
+          git diff --cached --quiet && exit 1
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Apply token-equivalent WordPress formatting candidate'
+          gh auth setup-git
+          git push origin HEAD:refs/heads/quality/mcp-wpcs-autofix-20261209
+          git rev-parse HEAD
