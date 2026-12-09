@@ -6,6 +6,7 @@ extends CanvasLayer
 ## Deployment goes through the campaign map, then the weapon selection.
 
 signal play_requested
+signal survival_requested
 signal resume_requested
 signal restart_requested
 signal menu_requested
@@ -425,6 +426,7 @@ func _build_main() -> void:
 	play_button = UITheme.button(Loc.t("play"), show_campaign, "accent", "ui_start")
 	play_button.name = "MainPlay"
 	buttons.add_child(play_button)
+	buttons.add_child(UITheme.button(Loc.t("survival"), func() -> void: survival_requested.emit()))
 	buttons.add_child(UITheme.button(Loc.t("armory"), show_equipment))
 	buttons.add_child(UITheme.button(Loc.t("settings"), func() -> void: show_settings("main")))
 	for button: Button in buttons.get_children():
@@ -436,6 +438,8 @@ func _build_main() -> void:
 	tagline.add_child(UITheme.outline(_text(Loc.t("subtitle"), 19, UITheme.AMBER, false), 3))
 	tagline.add_child(UITheme.outline(_text(Loc.t("tagline"), 19, UITheme.TEXT, false), 3))
 	var totals: Dictionary = Profile.data.stats
+	if int(totals.survival_matches) > 0:
+		_zone(UITheme.outline(_text(Loc.t("survival_record", [int(totals.survival_best_wave), int(totals.survival_best_kills)]), 18, CYAN, false), 3), Rect2(0.01, 0.63, 0.48, 0.06), "SurvivalRecord")
 	if int(totals.matches) > 0:
 		var career := _column()
 		_zone(career, Rect2(0.01, 0.83, 0.48, 0.14), "MainCareer")
@@ -913,7 +917,7 @@ func _build_pause() -> void:
 		if int(pause_status.get("stage", 0)) > 0:
 			parts.append(Loc.t("stage_n", [int(pause_status.stage)]))
 		if int(pause_status.get("wave", 0)) > 0:
-			parts.append(Loc.t("wave", [int(pause_status.wave), int(pause_status.get("waves", 0))]))
+			parts.append(Loc.t("survival_wave", [int(pause_status.wave)]) if pause_status.get("survival", false) else Loc.t("wave", [int(pause_status.wave), int(pause_status.get("waves", 0))]))
 		parts.append("%s  %s" % [Loc.t("gate"), Loc.percent(float(pause_status.get("gate", 1.0)))])
 		parts.append("%s  %s" % [Loc.t("wall"), Loc.percent(float(pause_status.get("wall", 1.0)))])
 		column.add_child(_text("   ·   ".join(parts), 19, UITheme.TEXT))
@@ -932,14 +936,17 @@ func _build_result() -> void:
 	if result_onward:
 		title = Loc.t("stage_won_title", [int(result_stats.get("stage", 0)) + 1])
 		story = Loc.t("stage_won_text")
-	if not result_victory and int(result_stats.get("wave", 0)) > 0:
+	if result_stats.get("survival", false):
+		title = Loc.t("survival")
+		story = Loc.t("survival_record", [int(result_stats.get("waves_cleared", 0)), int(result_stats.get("kills", 0))])
+	elif not result_victory and int(result_stats.get("wave", 0)) > 0:
 		story += "  " + Loc.t("fell_in_wave", [int(result_stats.get("stage", 0)) + 1, int(result_stats.wave)])
 	_zone(UITheme.outline(_heading(title, 52, color), 5), Rect2(0.25, 0.02, 0.50, 0.10), "ResultTitle")
 	_zone(UITheme.outline(_text(story, 20, UITheme.TEXT), 3), Rect2(0.16, 0.14, 0.68, 0.09), "ResultStory")
 	var first: Array = [
 		["kills", Loc.number(int(result_stats.get("kills", 0)))],
 		["accuracy", Loc.percent(float(result_stats.get("accuracy", 0.0)))],
-		["waves_held", "%s / %s" % [Loc.number(int(result_stats.get("waves_cleared", 0))), Loc.number(int(result_stats.get("waves_total", 0)))]],
+		["waves_held", Loc.number(int(result_stats.get("waves_cleared", 0))) if result_stats.get("survival", false) else "%s / %s" % [Loc.number(int(result_stats.get("waves_cleared", 0))), Loc.number(int(result_stats.get("waves_total", 0)))]],
 		["time", Loc.clock(float(result_stats.get("time", 0.0)))],
 		["wall_left", Loc.percent(float(result_stats.get("wall_left", 0.0)))],
 		["gate_left", Loc.percent(float(result_stats.get("gate_left", 0.0)))],

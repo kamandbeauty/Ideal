@@ -15,6 +15,7 @@ var stage: int = 0
 var won_onward: bool = false
 ## Prevent duplicate deploys or menu returns from racing during a transition.
 var transitioning: bool = false
+var survival: bool = false
 
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func _ready() -> void:
 	add_child(menus)
 	hud.pause_pressed.connect(pause)
 	menus.play_requested.connect(start_match)
+	menus.survival_requested.connect(start_survival)
 	menus.resume_requested.connect(resume)
 	menus.restart_requested.connect(start_match)
 	menus.menu_requested.connect(to_menu)
@@ -68,7 +70,7 @@ func _prepare_level() -> bool:
 	# Two frames ensure the loading screen is rendered before setup can block.
 	await get_tree().process_frame
 	await get_tree().process_frame
-	var path: String = Campaign.scene(stage)
+	var path: String = Campaign.scene(0 if survival else stage)
 	var packed: PackedScene = null
 	if DisplayServer.get_name() == "headless":
 		packed = load(path) as PackedScene
@@ -124,12 +126,13 @@ func _load_level(packed: PackedScene = null) -> void:
 	# Whatever happened to the profile meanwhile, a stage that is not open is never laid.
 	stage = clampi(stage, 0, Campaign.open_stages(int(Profile.data.stats.stages_cleared)) - 1)
 	menus.stage = stage
-	var scene_path: String = Campaign.scene(stage)
+	var scene_path: String = Campaign.scene(0 if survival else stage)
 	if packed == null:
 		packed = load(scene_path) as PackedScene
 	level = packed.instantiate()
-	level.stage = stage
-	level.wave_set = Campaign.waves(stage)
+	level.stage = 0 if survival else stage
+	level.survival = survival
+	level.wave_set = Campaign.waves(level.stage)
 	level.process_mode = Node.PROCESS_MODE_PAUSABLE
 	add_child(level)
 	move_child(level, 0)
@@ -178,6 +181,13 @@ func _stop_menu_music() -> void:
 	Sound.stop_loop("music_theme")
 
 
+func start_survival() -> void:
+	if transitioning or mode != Mode.MENU:
+		return
+	survival = true
+	start_match()
+
+
 func start_match() -> void:
 	if transitioning:
 		return
@@ -193,6 +203,7 @@ func start_match() -> void:
 	var ok: bool = await _prepare_level()
 	transitioning = false
 	if not ok:
+		survival = false
 		mode = Mode.MENU
 		_start_menu_music()
 		menus.show_main()
@@ -219,7 +230,7 @@ func match_status() -> Dictionary:
 	if level == null or not is_instance_valid(level):
 		return {}
 	return {"wave": level.stats.wave, "waves": level.stats.waves_total, "wall": level.defense.wall_fraction(),
-		"gate": level.defense.gate_fraction(), "stage": stage + 1}
+		"gate": level.defense.gate_fraction(), "stage": 0 if survival else stage + 1, "survival": survival}
 
 
 func resume() -> void:
@@ -235,6 +246,7 @@ func resume() -> void:
 func to_menu(show_route: bool = false) -> void:
 	if transitioning:
 		return
+	survival = false
 	if won_onward:
 		select_stage(stage + 1)
 	transitioning = true
@@ -277,8 +289,10 @@ func _on_match_finished(victory: bool, stats: Dictionary) -> void:
 	hud.set_active(false)
 	# A first match always beats "nothing"; only a later one can be called a record.
 	var record: bool = int(Profile.data.stats.matches) > 0 and int(stats.get("wave_overall", 0)) > int(Profile.data.stats.best_wave)
+	if survival:
+		record = int(Profile.data.stats.survival_matches) > 0 and (int(stats.get("waves_cleared", 0)) > int(Profile.data.stats.survival_best_wave) or int(stats.get("kills", 0)) > int(Profile.data.stats.survival_best_kills))
 	Profile.record_match(stats)
-	won_onward = victory and stage + 1 < Campaign.count()
+	won_onward = not survival and victory and stage + 1 < Campaign.count()
 	Sound.silence_combat()
 	_set_menu_world_idle()
 	menus.show_result(victory, stats, record, won_onward)

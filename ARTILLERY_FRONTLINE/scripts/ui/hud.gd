@@ -572,7 +572,7 @@ func _refresh_values() -> void:
 	grenade_badge.set_tint(UITheme.RED if grenade_total <= 0 else UITheme.AMBER)
 	kills_label.text = Loc.number(kills)
 	if wave_index >= 0:
-		wave_label.text = Loc.t("wave", [wave_index + 1, wave_total])
+		wave_label.text = Loc.t("survival_wave", [wave_index + 1]) if level != null and level.survival else Loc.t("wave", [wave_index + 1, wave_total])
 	else:
 		wave_label.text = Loc.t("get_ready")
 	wave_pips.set_state(wave_total, wave_index if intermission_left < 0.0 else -1, waves_cleared, false)
@@ -847,13 +847,13 @@ func _on_wave_started(index: int, total: int) -> void:
 	hostiles_shown = -1
 	# What is new or dangerous in this wave is written under its number.
 	var hint: String = ""
-	if level != null and is_instance_valid(level) and level.wave_set != null and index < level.wave_set.waves.size():
-		var key: String = level.wave_set.waves[index].hint_key
+	if level != null and is_instance_valid(level) and level.director.current_wave != null:
+		var key: String = level.director.current_wave.hint_key
 		if key != "":
 			hint = Loc.t(key)
 	# The first wave of a match also says which stage of the siege this is.
 	var title: String = Loc.t("wave_incoming", [index + 1])
-	if index == 0 and level != null and is_instance_valid(level):
+	if index == 0 and level != null and is_instance_valid(level) and not level.survival:
 		title = Loc.t("stage_wave", [level.stage + 1, index + 1])
 	show_banner(title, UITheme.TEXT, hint)
 	_refresh_values()

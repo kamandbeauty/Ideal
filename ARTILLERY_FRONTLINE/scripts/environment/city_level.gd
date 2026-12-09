@@ -9,6 +9,7 @@ extends Node3D
 @export var wave_set: WaveSet
 ## Which stage of the siege that is, counted from 0.
 var stage: int = 0
+var survival: bool = false
 @export var defense_data: DefenseData
 ## Every zombie type the waves may ask for. Each brings its own pool size.
 @export var zombie_types: Array[ZombieData] = []
@@ -107,6 +108,7 @@ func _ready() -> void:
 	director = WaveDirector.new()
 	director.name = "WaveDirector"
 	director.wave_set = wave_set
+	director.survival = survival
 	director.campaign_stage = stage
 	director.horde = horde
 	add_child(director)
@@ -119,6 +121,7 @@ func _ready() -> void:
 	_build_ash()
 	defense.struck.connect(_on_struck)
 	director.finished.connect(_on_waves_finished)
+	director.spawn_failed.connect(_on_waves_failed)
 	Events.gate_destroyed.connect(_on_gate_destroyed)
 	Events.wall_breached.connect(_on_wall_breached)
 	Events.weapon_fired.connect(_on_weapon_fired)
@@ -405,6 +408,7 @@ func begin_match() -> void:
 	stats = MatchStats.new()
 	stats.waves_total = director.wave_count()
 	stats.stage = stage
+	stats.survival = survival
 	stats.waves_before = wave_set.waves_before if wave_set else 0
 	if geometry.has_method("start_station_events"):
 		geometry.call("start_station_events")
@@ -448,9 +452,11 @@ func _on_wave_started(index: int, _total: int) -> void:
 func _on_wave_cleared(index: int, total: int) -> void:
 	stats.waves_cleared = index + 1
 	# Nothing is handed out after the last wave: there is nobody left to use it on.
-	if index + 1 >= total or over or wave_set == null or index >= wave_set.waves.size():
+	if (not survival and index + 1 >= total) or over or wave_set == null:
 		return
-	var wave: WaveData = wave_set.waves[index]
+	var wave: WaveData = director.current_wave
+	if wave == null:
+		return
 	var taken: Dictionary = defender.resupply(wave.resupply_rockets, wave.resupply_grenades)
 	if taken.rockets > 0 or taken.grenades > 0:
 		Sound.play("resupply", -5.0)
@@ -591,6 +597,15 @@ func _on_wall_breached() -> void:
 	Engine.time_scale = 0.8
 	end_victory = false
 	end_left = DEFEAT_DELAY
+
+
+func _on_waves_failed() -> void:
+	if over:
+		return
+	over = true
+	defender.set_input_enabled(false)
+	end_victory = false
+	end_left = 1.0
 
 
 func _on_waves_finished() -> void:

@@ -5,6 +5,11 @@ extends RefCounted
 
 func run(t: TestContext) -> void:
 	_stages(t)
+	for index: int in [0, 4, 9, 49, 999]:
+		var endless: WaveData = WaveDirector.survival_wave(index)
+		t.check(endless.total() > 0 and endless.max_alive <= 50, "survival wave has bounded crowd size")
+		t.equal(endless.schedule().size(), endless.total(), "survival schedules all zombies")
+		t.check(endless.count_of(&"boss") > 0 if (index + 1) % 5 == 0 else endless.count_of(&"boss") == 0, "survival boss every fifth wave")
 	var siege: WaveSet = Campaign.whole().duplicate()
 	siege.waves = siege.waves.slice(0, 9)
 	t.check(siege != null and not siege.waves.is_empty(), "the stages add up to one siege")

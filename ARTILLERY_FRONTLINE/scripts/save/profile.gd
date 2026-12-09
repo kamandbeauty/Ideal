@@ -31,6 +31,10 @@ const DEFAULTS: Dictionary = {
 		"kills": 0,
 		"headshots": 0,
 		"stages_cleared": 0,
+		"survival_matches": 0,
+		"survival_best_wave": 0,
+		"survival_best_kills": 0,
+		"survival_best_time": 0.0,
 	},
 }
 const QUALITY_CHOICES: Array[String] = ["auto", "low", "medium", "high"]
@@ -229,6 +233,17 @@ func record_match(stats: Dictionary) -> void:
 	var totals: Dictionary = data.stats
 	data.economy.coins = mini(100000000, int(data.economy.coins) + reward_for(stats))
 	totals.matches += 1
+	if stats.get("survival", false):
+		totals.survival_matches += 1
+		totals.survival_best_wave = maxi(int(totals.survival_best_wave), int(stats.get("waves_cleared", 0)))
+		totals.survival_best_kills = maxi(int(totals.survival_best_kills), int(stats.get("kills", 0)))
+		totals.survival_best_time = maxf(float(totals.survival_best_time), float(stats.get("time", 0.0)))
+		totals.kills += maxi(0, int(stats.get("kills", 0)))
+		totals.headshots += maxi(0, int(stats.get("headshots", 0)))
+		if not save():
+			push_warning("Could not save survival record")
+		changed.emit()
+		return
 	if stats.get("victory", false):
 		totals.victories += 1
 	# The record is kept in waves of the whole siege, so that the second wave of stage 2 beats the third of stage 1.
@@ -238,7 +253,8 @@ func record_match(stats: Dictionary) -> void:
 		totals.stages_cleared = mini(int(totals.stages_cleared) + 1, Campaign.count())
 	totals.kills += int(stats.get("kills", 0))
 	totals.headshots += int(stats.get("headshots", 0))
-	save()
+	if not save():
+		push_warning("Could not save campaign record")
 	changed.emit()
 
 

@@ -63,6 +63,11 @@ func run(t: TestContext) -> void:
 	t.equal(Profile.data.stats.victories, 1, "victories are counted")
 	t.equal(Profile.data.stats.best_wave, 4, "the best wave is kept")
 	t.equal(Profile.data.stats.kills, 35, "kills accumulate")
+	Profile.record_match({"survival": true, "victory": false, "waves_cleared": 12, "wave": 13, "kills": 200, "time": 300.0})
+	t.equal(int(Profile.data.stats.survival_best_wave), 12, "survival stores cleared waves")
+	t.equal(int(Profile.data.stats.survival_best_kills), 200, "survival stores kills independently")
+	t.equal(int(Profile.data.stats.best_wave), 4, "survival cannot overwrite campaign record")
+	t.equal(int(Profile.data.stats.stages_cleared), 0, "survival cannot complete campaign stages")
 	Profile.changed.disconnect(on_changed)
 
 	# Stages: winning the newest open one opens the next, and nothing else does.
