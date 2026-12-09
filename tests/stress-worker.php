@@ -39,4 +39,4 @@ if(!is_array($fresh)||$fresh['state']!=='executing'||!is_int($fresh['winner']))t
 wp_cache_set($key.'_state',maybe_serialize($base),'options');
 if(WP_MCP_Lock::fresh_option($key.'_state')!==$fresh)throw new RuntimeException('Stale cache reached state reader.');
 wp_cache_delete($key.'_state','options');
-echo json_encode(array('worker'=>(int)$index,'lock_won'=>$won,'cas_won'=>$cas,'winner'=>$fresh['winner'],'lock_ms'=>round($lock_ms,3),'peak_bytes'=>memory_get_peak_usage(true),'external_cache'=>wp_using_ext_object_cache()))."\n";
+echo json_encode(array('worker'=>(int)$index,'lock_won'=>$won,'cas_won'=>$cas,'winner'=>$fresh['winner'],'lock_ms'=>round($lock_ms,3),'peak_bytes'=>memory_get_peak_usage(true),'external_cache'=>(bool)wp_using_ext_object_cache()))."\n";

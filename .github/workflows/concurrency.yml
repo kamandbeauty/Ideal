@@ -44,6 +44,8 @@ jobs:
           wp plugin activate wordpress-mcp --path=/tmp/mcp-stress-wp
       - name: Test real database rejection and InnoDB lock contention
         run: wp eval-file "$GITHUB_WORKSPACE/tests/database-faults.php" --path=/tmp/mcp-stress-wp
+      - name: Test real database disconnection and deadlock victim behavior
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/database-disconnect.php" --path=/tmp/mcp-stress-wp
       - name: 10, 50 and 100 independent workers without persistent cache
         run: |
           set -euo pipefail

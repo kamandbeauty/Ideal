@@ -51,7 +51,7 @@ def run(root, count, redis):
                 if p.returncode:
                     raise RuntimeError(err[:1500])
                 rows.append(json.loads(out.strip().splitlines()[-1]))
-            assert all(x["external_cache"] == redis for x in rows), "unexpected cache mode"
+            assert all(x["external_cache"] is redis for x in rows), "unexpected cache mode: "+repr({x["external_cache"] for x in rows})
             assert len({x["winner"] for x in rows}) == 1, "inconsistent authoritative state"
             assert sum(x["lock_won"] for x in rows) == 1
             assert sum(x["cas_won"] for x in rows) == 1
