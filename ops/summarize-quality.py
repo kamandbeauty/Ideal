@@ -33,10 +33,24 @@ def summarize(root,tool):
                       phpstan_top_identifiers=counts.most_common(20),first_findings=findings)
         clean=clean and totals["file_errors"]==0 and totals["errors"]==0
     else:
-        for data in report["files"].values():
+        security_findings=[]
+        database_findings=[]
+        for file,data in sorted(report["files"].items()):
+            # Report only repository-relative production paths, never runner paths.
+            parts=Path(file).parts
+            relative="/".join(parts[parts.index("includes"):]) if "includes" in parts else Path(file).name
             for item in data["messages"]:
-                counts[item.get("source") or "unclassified"]+=1
-        result.update(phpcs_totals=report["totals"],phpcs_top_sources=counts.most_common(20))
+                source=item.get("source") or "unclassified"
+                counts[source]+=1
+                finding={"file":relative,"line":item.get("line"),"column":item.get("column"),
+                         "source":source,"type":item.get("type"),"fixable":item.get("fixable")}
+                if source.startswith("WordPress.Security."):
+                    security_findings.append(finding)
+                elif source.startswith("WordPress.DB."):
+                    database_findings.append(finding)
+        result.update(phpcs_totals=report["totals"],phpcs_top_sources=counts.most_common(20),
+                      phpcs_security_count=len(security_findings),phpcs_database_count=len(database_findings),
+                      phpcs_security_findings=security_findings,phpcs_database_findings=database_findings)
         clean=clean and report["totals"]["errors"]==0 and report["totals"]["warnings"]==0
     result["clean"]=clean
     return result
