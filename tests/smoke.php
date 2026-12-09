@@ -91,6 +91,20 @@ $params['code_verifier']=$verifier;$req->set_body_params($params);
 $res=WP_MCP_OAuth::token($req);$tokens=$res->get_data();mcp_assert($res->get_status()===200&&!empty($tokens['refresh_token']),'PKCE exchange issues access and refresh');
 mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'authorization code replay rejected');
 $identity=WP_MCP_OAuth::identity('Bearer '.$tokens['access_token']);mcp_assert($identity&&$identity['scopes']===array('wp:read'),'access token scope preserved');
+// Inventory is available only to administrators and never returns credential material.
+mcp_assert(in_array('wp_list_mcp_connections',$names,true),'OAuth connection inventory tool registered');
+$inventory=WP_MCP_Integrations::dispatch('wp_list_mcp_connections',array('page'=>1,'limit'=>50));
+mcp_assert($inventory['available']&&count($inventory['connections'])>0&&count($inventory['connections'])<=50,'active connection appears in bounded inventory');
+$encoded=wp_json_encode($inventory);
+mcp_assert(strpos($encoded,$tokens['access_token'])===false&&strpos($encoded,$tokens['refresh_token'])===false&&strpos($encoded,hash('sha256',$identity['family']))===false&&strpos($encoded,$identity['family'])===false,'connection inventory excludes access refresh and family credentials');
+foreach($inventory['connections'] as $connection){
+    mcp_assert(array_keys($connection)===array('user_id','client_id','scopes','expires_utc'),'inventory exposes only reviewed metadata');
+}
+wp_set_current_user($sub);
+$denied=false;
+try{WP_MCP_Integrations::dispatch('wp_list_mcp_connections',array());}catch(Exception $e){$denied=true;}
+finally{wp_set_current_user($admin->ID);}
+mcp_assert($denied,'subscriber cannot read OAuth inventory');
 $upload_req=new WP_REST_Request('POST','/wp-mcp/v1/images');$upload_req->set_header('Authorization','Bearer '.$tokens['access_token']);
 mcp_assert(is_wp_error(WP_MCP_Image_Receiver::authorize($upload_req)),'read token cannot upload image');
 // Exercise the shared authorization gate for every declared write tool with
@@ -114,6 +128,8 @@ $req->set_body_params(array('grant_type'=>'refresh_token','client_id'=>'mcp-test
 $res=WP_MCP_OAuth::token($req);$next=$res->get_data();mcp_assert($res->get_status()===200&&$next['refresh_token']!==$tokens['refresh_token'],'refresh token rotates');
 mcp_assert(WP_MCP_OAuth::token($req)->get_status()===400,'refresh replay rejected');
 mcp_assert(!WP_MCP_OAuth::identity('Bearer '.$next['access_token']),'refresh replay revokes token family');
+$after_revoke=WP_MCP_Integrations::dispatch('wp_list_mcp_connections',array('page'=>1,'limit'=>50));
+mcp_assert(count($after_revoke['connections'])<count($inventory['connections']),'revoked family disappears from inventory');
 // Exercise the real registered REST route, not only direct tool dispatch.
 function mcp_http($payload,$token=null,$headers=array()){
     $r=new WP_REST_Request('POST','/wp-mcp/v1/mcp');
