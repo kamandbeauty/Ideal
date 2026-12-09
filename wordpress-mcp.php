@@ -459,6 +459,30 @@ final class WordPress_MCP_Bridge {
 			case 'resources/list':
 			case 'resources/templates/list':
 			case 'resources/read':
+				if ( 'resources/read' === $decoded->method ) {
+					$uri = $params['uri'] ?? null;
+					$call = WP_MCP_Guidance::resource_tool( $uri );
+					if ( null !== $call ) {
+						$response = self::authorize_tool( $request, $id, $call );
+						if ( is_wp_error( $response ) || ! $response instanceof WP_REST_Response || 200 !== $response->get_status() ) {
+							return $response;
+						}
+						$body = $response->get_data();
+						if ( ! isset( $body['result']['structuredContent']['result'] ) || ! empty( $body['result']['isError'] ) ) {
+							if ( $response->get_headers()['WWW-Authenticate'] ?? false ) {
+								return $response;
+							}
+							return self::rpc_error( $id, -32002, 'Resource not found or access denied.' );
+						}
+						$json = wp_json_encode( $body['result']['structuredContent']['result'], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+						if ( ! is_string( $json ) || strlen( $json ) > 1048576 ) {
+							return self::rpc_error( $id, -32602, 'Resource exceeds the read limit; use the corresponding tool.' );
+						}
+						$result = self::rpc_result( $id, array( 'contents' => array( array( 'uri' => $uri, 'mimeType' => 'application/json', 'text' => $json ) ) ) );
+						$result->header( 'Cache-Control', 'no-store' );
+						return $result;
+					}
+				}
 				$answer = WP_MCP_Guidance::dispatch( $decoded->method, $decoded->params ?? null );
 				if ( isset( $answer['result'] ) ) {
 					return self::rpc_result( $id, $answer['result'] );
