@@ -28,6 +28,8 @@ final class WP_MCP_Operation_Review {
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
 		switch ( $kind ) {
+			case 'native_term_structure':
+				return WP_MCP_Integrations::review_native_term_structure( $args, $write );
 			case 'custom_content_status':
 				return WP_MCP_Integrations::review_custom_status( $args, $write );
 			case 'oauth_connection_revoke':
