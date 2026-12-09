@@ -2,28 +2,28 @@
 if ( ! defined( 'ABSPATH' )) exit;
 /** Receive actual file bytes from a client using HTTPS multipart/form-data. */
 final class WP_MCP_Image_Receiver {
-	public static function boot(){add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );}
-	public static function routes(){
+	public static function boot() {add_action( 'rest_api_init', array( __CLASS__, 'routes' ) );}
+	public static function routes() {
 		register_rest_route(
 			'wp-mcp/v1',
 			'/images',
 			array(
-			'methods' => 'POST',
-			'permission_callback' => array( __CLASS__, 'authorize' ),
-			'callback' => array( __CLASS__, 'receive' )
+				'methods'             => 'POST',
+				'permission_callback' => array( __CLASS__, 'authorize' ),
+				'callback'            => array( __CLASS__, 'receive' )
 			)
 		);
 	}
-	private static function principal(WP_REST_Request $r){
+	private static function principal( WP_REST_Request $r ) {
 		if (WP_MCP_Security_Policy::stopped())return WP_MCP_Security_Policy::stop_error();
 		if ( ! is_ssl())return new WP_Error( 'mcp_https_required', 'HTTPS required.', array( 'status' => 403 ) );
-		$origin = (string)$r->get_header( 'origin' );
+		$origin = (string) $r->get_header( 'origin' );
 		if ($origin !== '' && $origin !== WP_MCP_OAuth::issuer())return new WP_Error( 'mcp_origin', 'Origin denied.', array( 'status' => 403 ) );
-		$h = (string)$r->get_header( 'authorization' );
+		$h = (string) $r->get_header( 'authorization' );
 		if ( stripos( $h, 'Bearer' ) === 0 ) {
 			$identity = WP_MCP_OAuth::identity( $h );
 			if ( ! $identity || ! in_array( WP_MCP_OAuth::tool_scope( 'wp_upload_image', false ), $identity['scopes'], true ))return new WP_Error( 'mcp_auth', 'Valid write token required.', array( 'status' => 401 ) );
-			$uid = (int)$identity['uid'];
+			$uid = (int) $identity['uid'];
 		} elseif ( ! WP_MCP_OAuth::granular() && stripos( $h, 'Basic ' ) === 0 && is_user_logged_in() ) {
 			$uid = get_current_user_id();
 		} else {
@@ -33,12 +33,12 @@ final class WP_MCP_Image_Receiver {
 		if ( ! WP_MCP_Security_Policy::allows( $uid, 'wp_upload_image' ))return new WP_Error( 'mcp_policy', 'Tool denied by owner policy.', array( 'status' => 403 ) );
 		return $uid;
 	}
-	public static function authorize(WP_REST_Request $r){
+	public static function authorize( WP_REST_Request $r ) {
 		// Permission checks must never mutate the global WordPress identity.
 		$uid = self::principal( $r );
 		return is_wp_error( $uid ) ? $uid : true;
 	}
-	public static function receive(WP_REST_Request $r){
+	public static function receive( WP_REST_Request $r ) {
 		// Recheck authority before effects, including direct internal invocation.
 		$uid = self::principal( $r );
 		if (is_wp_error( $uid ))return $uid;
@@ -46,8 +46,8 @@ final class WP_MCP_Image_Receiver {
 			array( 'error' => 'rate_limit' ),
 			429,
 			array(
-			'Retry-After' => '60',
-			'Cache-Control' => 'no-store'
+				'Retry-After'   => '60',
+				'Cache-Control' => 'no-store'
 			)
 		);
 		$prior = get_current_user_id();
@@ -55,25 +55,26 @@ final class WP_MCP_Image_Receiver {
 			wp_set_current_user( $uid );
 			return self::receive_image( $r );
 		} finally {
-wp_set_current_user( $prior );}
+			wp_set_current_user( $prior );}
 	}
-	private static function receive_image(WP_REST_Request $r){
-		$files = $r->get_file_params();$f = $files['image'] ?? null;
+	private static function receive_image( WP_REST_Request $r ) {
+		$files = $r->get_file_params();
+		$f     = $files['image'] ?? null;
 		if ( ! is_array( $f ) || ($f['error'] ?? 1) !== UPLOAD_ERR_OK || ! is_string( $f['tmp_name'] ?? null ) || ! is_string( $f['name'] ?? null ) || ! is_uploaded_file( $f['tmp_name'] ))return new WP_Error( 'mcp_image', 'Send a multipart image file.', array( 'status' => 400 ) );
 		$size = filesize( $f['tmp_name'] );
 		if ( ! $size || $size > 5 * 1024 * 1024)return new WP_Error( 'mcp_size', 'Maximum 5 MiB.', array( 'status' => 413 ) );
 		$bytes = file_get_contents( $f['tmp_name'], false, null, 0, 5 * 1024 * 1024 + 1 );
 		if ( ! is_string( $bytes ) || strlen( $bytes ) !== $size)return new WP_Error( 'mcp_image', 'Image could not be read.', array( 'status' => 400 ) );
 		$data = array(
-'filename' => sanitize_file_name( $f['name'] ),
-'base64' => base64_encode( $bytes )
-);
+			'filename' => sanitize_file_name( $f['name'] ),
+			'base64'   => base64_encode( $bytes )
+		);
 		unset( $bytes );
 		$p = $r->get_body_params();
 		foreach ( array( 'alt', 'title', 'caption', 'description' ) as $k ) {
-			if ( isset( $p[$k] ) ) {
-				if ( ! is_string( $p[$k] ) || strlen( $p[$k] ) > 20000)return new WP_Error( 'mcp_metadata', 'Invalid image metadata.', array( 'status' => 400 ) );
-				$data[$k] = sanitize_textarea_field( $p[$k] );
+			if ( isset( $p[ $k ] ) ) {
+				if ( ! is_string( $p[ $k ] ) || strlen( $p[ $k ] ) > 20000)return new WP_Error( 'mcp_metadata', 'Invalid image metadata.', array( 'status' => 400 ) );
+				$data[ $k ] = sanitize_textarea_field( $p[ $k ] );
 			}
 		}
 		if (trim( $data['alt'] ?? '' ) === '')return new WP_Error( 'mcp_alt', 'Provide meaningful image ALT text.', array( 'status' => 400 ) );
@@ -85,6 +86,7 @@ wp_set_current_user( $prior );}
 			WP_MCP_Receipt::finish( $ticket, $result );
 			return new WP_REST_Response( $result, 201, array( 'Cache-Control' => 'no-store' ) );
 		} catch ( Throwable $e ) {
-WP_MCP_Receipt::uncertain( $ticket );return new WP_Error( 'mcp_upload_failed', 'Native image import or request receipt failed; inspect before retrying.', array( 'status' => 400 ) );}
+			WP_MCP_Receipt::uncertain( $ticket );
+			return new WP_Error( 'mcp_upload_failed', 'Native image import or request receipt failed; inspect before retrying.', array( 'status' => 400 ) );}
 	}
 }

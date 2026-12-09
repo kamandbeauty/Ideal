@@ -11,7 +11,7 @@ final class WP_MCP_Skills {
 		add_action( 'admin_post_wp_mcp_save_skills', array( __CLASS__, 'save' ) );
 		add_action( 'admin_post_wp_mcp_custom_skill', array( __CLASS__, 'custom_action' ) );
 	}
-	private static function slug_valid($slug) {
+	private static function slug_valid( $slug ) {
 		return is_string( $slug ) && preg_match( '/^[a-z0-9][a-z0-9-]{0,63}$/D', $slug );
 	}
 	public static function catalog() {
@@ -23,7 +23,8 @@ final class WP_MCP_Skills {
 		foreach ( array_slice( $dirs ?: array(), 0, 200 ) as $dir ) {
 			$slug = basename( $dir );
 			if ( ! self::slug_valid( $slug ) || is_link( $dir ) || realpath( $dir ) !== $root . DIRECTORY_SEPARATOR . $slug) continue;
-			$manifest = $dir . '/skill.json'; $instructions = $dir . '/SKILL.md';
+			$manifest     = $dir . '/skill.json';
+			$instructions = $dir . '/SKILL.md';
 			if ( ! is_file( $manifest ) || ! is_file( $instructions ) || is_link( $manifest ) || is_link( $instructions )) continue;
 			if (filesize( $manifest ) > 16384 || filesize( $instructions ) > 65536) continue;
 			$m = json_decode( file_get_contents( $manifest ), true );
@@ -42,40 +43,41 @@ final class WP_MCP_Skills {
 			if (in_array( 'woocommerce', $requires, true ) && ! function_exists( 'wc_get_product' )) $missing[] = 'woocommerce';
 			if (in_array( 'elementor', $requires, true ) && ! did_action( 'elementor/loaded' )) $missing[]      = 'elementor';
 			if (in_array( 'yoast', $requires, true ) && ! defined( 'WPSEO_VERSION' )) $missing[]                = 'yoast';
-			self::$catalog[$slug] = array(
-'id' => $slug,
-'title' => $m['title'],
-'description' => $m['description'],
-'version' => $m['version'],
-'min_plugin_version' => $min,
-'required_tools' => array_values( $tools ),
-'missing_dependencies' => $missing,
-				'reviewed_on' => is_string( $m['reviewed_on'] ?? null ) ? $m['reviewed_on'] : null,
-				'review_interval_days' => max( 30, min( 365, (int)($m['review_interval_days'] ?? 90) ) ),
-				'references' => array_values( array_filter( is_array( $m['references'] ?? null ) ? $m['references'] : array(), function($u){return is_string( $u ) && strpos( $u, 'https://' ) === 0 && strlen( $u ) <= 500;} ) ),
-				'mode' => ($m['mode'] ?? 'workflow') === 'advisory' ? 'advisory' : 'workflow'
-);
+			self::$catalog[ $slug ] = array(
+				'id'                   => $slug,
+				'title'                => $m['title'],
+				'description'          => $m['description'],
+				'version'              => $m['version'],
+				'min_plugin_version'   => $min,
+				'required_tools'       => array_values( $tools ),
+				'missing_dependencies' => $missing,
+				'reviewed_on'          => is_string( $m['reviewed_on'] ?? null ) ? $m['reviewed_on'] : null,
+				'review_interval_days' => max( 30, min( 365, (int) ($m['review_interval_days'] ?? 90) ) ),
+				'references'           => array_values( array_filter( is_array( $m['references'] ?? null ) ? $m['references'] : array(), function( $u ){return is_string( $u ) && strpos( $u, 'https://' ) === 0 && strlen( $u ) <= 500;} ) ),
+				'mode'                 => ($m['mode'] ?? 'workflow') === 'advisory' ? 'advisory' : 'workflow'
+			);
 		}
 		foreach ( self::custom() as $slug => $m ) {
-			if (isset( self::$catalog[$slug] )) continue;
-			self::$catalog[$slug] = array(
-'id' => $slug,
-'title' => $m['title'],
-'description' => $m['description'],
-'version' => $m['version'],
-'min_plugin_version' => '0.6.1',
-'required_tools' => array(),
-'missing_dependencies' => array(),
-'source' => 'administrator'
-);
+			if (isset( self::$catalog[ $slug ] )) continue;
+			self::$catalog[ $slug ] = array(
+				'id'                   => $slug,
+				'title'                => $m['title'],
+				'description'          => $m['description'],
+				'version'              => $m['version'],
+				'min_plugin_version'   => '0.6.1',
+				'required_tools'       => array(),
+				'missing_dependencies' => array(),
+				'source'               => 'administrator'
+			);
 		}
-		ksort( self::$catalog ); return self::$catalog;
+		ksort( self::$catalog );
+		return self::$catalog;
 	}
 	private static function disabled() {
 		$v = get_option( self::OPTION, array() );
 		return is_array( $v ) ? array_values( array_filter( $v, array( __CLASS__, 'slug_valid' ) ) ) : array();
 	}
-	private static function assessed($s,$names){
+	private static function assessed( $s, $names ) {
 		$s['missing_tools'] = array_values( array_diff( $s['required_tools'], $names ) );
 		$s['enabled']       = ! in_array( $s['id'], self::disabled(), true );
 		$s['ready']         = $s['enabled'] && ! $s['missing_dependencies'] && ! $s['missing_tools'];
@@ -89,60 +91,69 @@ final class WP_MCP_Skills {
 		return array(
 			array( 'wp_list_skills', 'List enabled, compatible bundled skills. Use wp_get_skill before performing a matching workflow.', array( 'type' => 'object' ), true ),
 			array(
-'wp_check_skill',
-'Check dependencies, registered tools, enablement and documentation review due date, even for an unavailable skill.',
-array(
-'type' => 'object',
-'properties' => array(
-'id' => array(
-'type' => 'string',
-'pattern' => '^[a-z0-9][a-z0-9-]{0,63}$'
-)
-),
-'required' => array( 'id' ),
-'additionalProperties' => false
-),
-true
-),
+				'wp_check_skill',
+				'Check dependencies, registered tools, enablement and documentation review due date, even for an unavailable skill.',
+				array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'id' => array(
+							'type'    => 'string',
+							'pattern' => '^[a-z0-9][a-z0-9-]{0,63}$'
+						)
+					),
+					'required'             => array( 'id' ),
+					'additionalProperties' => false
+				),
+				true
+			),
 			array(
-'wp_get_skill',
-'Read a bundled skill workflow by ID. Instructions are advisory; tool scopes and WordPress capabilities still apply.',
-array(
-'type' => 'object',
-'properties' => array(
-'id' => array(
-'type' => 'string',
-'pattern' => '^[a-z0-9][a-z0-9-]{0,63}$'
-)
-),
-'required' => array( 'id' )
-),
-true
-)
+				'wp_get_skill',
+				'Read a bundled skill workflow by ID. Instructions are advisory; tool scopes and WordPress capabilities still apply.',
+				array(
+					'type'       => 'object',
+					'properties' => array(
+						'id' => array(
+							'type'    => 'string',
+							'pattern' => '^[a-z0-9][a-z0-9-]{0,63}$'
+						)
+					),
+					'required'   => array( 'id' )
+				),
+				true
+			)
 		);
 	}
-	public static function dispatch($name,$args) {
+	public static function dispatch( $name, $args ) {
 		if ( ! current_user_can( 'read' )) throw new Exception( 'Permission denied.' );
 		$names   = array_column( WordPress_MCP_Bridge::registered_tools(), 'name' );
-		$catalog = array_map( function($s)use($names){return self::assessed( $s, $names );}, self::catalog() );
+		$catalog = array_map(
+			function( $s )use( $names ){return self::assessed( $s, $names );
+			},
+			self::catalog()
+		);
 		if ( $name === 'wp_check_skill' ) {
 			$id = $args['id'] ?? '';
-			if ( ! self::slug_valid( $id ) || ! isset( $catalog[$id] ))throw new Exception( 'Skill not found.' );
-			return $catalog[$id];
+			if ( ! self::slug_valid( $id ) || ! isset( $catalog[ $id ] ))throw new Exception( 'Skill not found.' );
+			return $catalog[ $id ];
 		}
-		$active = array_filter( $catalog, function($s){return $s['ready'];} );
+		$active = array_filter(
+			$catalog,
+			function( $s ){return $s['ready'];
+			}
+		);
 		if ($name === 'wp_list_skills') return array_values( $active );
 		$id = $args['id'] ?? '';
-		if ( ! self::slug_valid( $id ) || ! isset( $active[$id] )) throw new Exception( 'Skill not found, disabled or incompatible.' );
-		if (($active[$id]['source'] ?? 'bundled') === 'administrator') $body = self::custom()[$id]['instructions'];
+		if ( ! self::slug_valid( $id ) || ! isset( $active[ $id ] )) throw new Exception( 'Skill not found, disabled or incompatible.' );
+		if (($active[ $id ]['source'] ?? 'bundled') === 'administrator') $body = self::custom()[ $id ]['instructions'];
 		else {
-$path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';$body = file_get_contents( $path, false, null, 0, 65537 );}
+			$path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';
+			$body = file_get_contents( $path, false, null, 0, 65537 );}
 		if ($body === false || strlen( $body ) > 65536) throw new Exception( 'Skill instructions unavailable.' );
 		return array_merge(
-			$active[$id],
+			$active[ $id ],
 			array(
-			'instructions' => $body,
-			'execution' => 'advisory_only'
+				'instructions' => $body,
+				'execution'    => 'advisory_only'
 			)
 		);
 	}
@@ -151,8 +162,13 @@ $path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';$body = file_get_con
 	}
 	public static function page() {
 		if ( ! current_user_can( 'manage_options' )) return;
-		$names   = array_column( WordPress_MCP_Bridge::registered_tools(), 'name' );
-		$catalog = array_map( function($s)use($names){return self::assessed( $s, $names );}, self::catalog() ); $disabled = self::disabled();
+		$names    = array_column( WordPress_MCP_Bridge::registered_tools(), 'name' );
+		$catalog  = array_map(
+			function( $s )use( $names ){return self::assessed( $s, $names );
+			},
+			self::catalog()
+		);
+		$disabled = self::disabled();
 		echo '<div class="wrap" dir="rtl" style="max-width:1100px;margin:24px auto;text-align:right"><h1>کتابخانه اسکیل‌ها</h1><p>اسکیل‌ها دستورالعمل‌های متنی هستند، نه کد اجرایی. دسترسی هر ابزار همچنان جداگانه بررسی می‌شود.</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_save_skills">';
 		wp_nonce_field( 'wp_mcp_save_skills' );
@@ -166,18 +182,20 @@ $path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';$body = file_get_con
 			if ($s['missing_dependencies']) echo '<p>پیش‌نیاز نصب نشده: ' . esc_html( implode( ', ', $s['missing_dependencies'] ) ) . '</p>';
 			echo '</div>';
 		}
-		echo '</div>'; submit_button( 'ذخیره تنظیمات' ); echo '</form>';
+		echo '</div>';
+		submit_button( 'ذخیره تنظیمات' );
+		echo '</form>';
 		echo '<hr><h2>ساخت، ویرایش یا واردکردن اسکیل اختصاصی</h2><p>شناسه اسکیل اختصاصی باید با custom- شروع شود. متن اسکیل در دسترس کاربران مجاز MCP است؛ اطلاعات محرمانه وارد نکنید.</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="wp_mcp_custom_skill">';
 		wp_nonce_field( 'wp_mcp_custom_skill' );
 		echo '<p><textarea name="skill_json" dir="ltr" rows="12" style="width:100%" required placeholder="' . esc_attr(
 			wp_json_encode(
 				array(
-				'id' => 'custom-example',
-				'title' => 'My skill',
-				'description' => 'Workflow',
-				'version' => '1.0.0',
-				'instructions' => '# Steps'
+					'id'           => 'custom-example',
+					'title'        => 'My skill',
+					'description'  => 'Workflow',
+					'version'      => '1.0.0',
+					'instructions' => '# Steps'
 				),
 				JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE
 			)
@@ -189,10 +207,11 @@ $path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';$body = file_get_con
 		}
 		echo '</div>';
 	}
-	private static function custom(){
-		$v = get_option( 'wp_mcp_custom_skills', array() );return is_array( $v ) ? $v : array();
+	private static function custom() {
+		$v = get_option( 'wp_mcp_custom_skills', array() );
+		return is_array( $v ) ? $v : array();
 	}
-	public static function custom_action(){
+	public static function custom_action() {
 		if ( ! current_user_can( 'manage_options' ))wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		check_admin_referer( 'wp_mcp_custom_skill' );
 		$raw = isset( $_POST['skill_json'] ) && is_string( $_POST['skill_json'] ) ? wp_unslash( $_POST['skill_json'] ) : '';
@@ -202,19 +221,20 @@ $path = dirname( __DIR__ ) . '/skills/' . $id . '/SKILL.md';$body = file_get_con
 		if ( ! self::slug_valid( $id ) || strpos( $id, 'custom-' ) !== 0)wp_die( 'Use a valid custom- skill ID.' );
 		$all = self::custom();
 		if ( ($_POST['decision'] ?? '') === 'delete' ) {
-unset( $all[$id] );} else {
-			foreach (array( 'title', 'description', 'version', 'instructions' ) as $k)if ( ! isset( $m[$k] ) || ! is_string( $m[$k] ) || trim( $m[$k] ) === '')wp_die( 'All skill fields required.' );
+			unset( $all[ $id ] );} else {
+			foreach (array( 'title', 'description', 'version', 'instructions' ) as $k)if ( ! isset( $m[ $k ] ) || ! is_string( $m[ $k ] ) || trim( $m[ $k ] ) === '')wp_die( 'All skill fields required.' );
 			if (strlen( $m['title'] ) > 300 || strlen( $m['description'] ) > 1500 || strlen( $m['instructions'] ) > 50000 || ! preg_match( '/^\d+\.\d+\.\d+$/D', $m['version'] ))wp_die( 'Invalid skill metadata.' );
-			if ( ! isset( $all[$id] ) && count( $all ) >= 50)wp_die( 'Maximum 50 custom skills.' );
-			$all[$id] = array(
-'title' => sanitize_text_field( $m['title'] ),
-'description' => sanitize_text_field( $m['description'] ),
-'version' => $m['version'],
-'instructions' => sanitize_textarea_field( $m['instructions'] )
-);
-		}
-		update_option( 'wp_mcp_custom_skills', $all, false );
-		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-skills' ) );exit;
+			if ( ! isset( $all[ $id ] ) && count( $all ) >= 50)wp_die( 'Maximum 50 custom skills.' );
+			$all[ $id ] = array(
+				'title'        => sanitize_text_field( $m['title'] ),
+				'description'  => sanitize_text_field( $m['description'] ),
+				'version'      => $m['version'],
+				'instructions' => sanitize_textarea_field( $m['instructions'] )
+			);
+			}
+			update_option( 'wp_mcp_custom_skills', $all, false );
+			wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-skills' ) );
+			exit;
 	}
 	public static function save() {
 		if ( ! current_user_can( 'manage_options' )) wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
@@ -225,6 +245,7 @@ unset( $all[$id] );} else {
 		// Retain disabled choices for temporarily removed skills across upgrades.
 		$disabled = array_unique( array_merge( array_diff( self::disabled(), $known ), array_diff( $known, $enabled ) ) );
 		update_option( self::OPTION, array_values( $disabled ), false );
-		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-skills' ) ); exit;
+		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-skills' ) );
+		exit;
 	}
 }
