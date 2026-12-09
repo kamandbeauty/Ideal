@@ -153,7 +153,9 @@ jobs:
           mkdir -m 700 /tmp/mcp-test-backups /tmp/mcp-test-verify
           age-keygen -o /tmp/mcp-test-identity
           recipient=$(age-keygen -y /tmp/mcp-test-identity)
-          bash ops/backup.sh /tmp/mcp-wp /tmp/mcp-test-backups "$recipient"
+          python3 ops/scheduled-backup.py --root /tmp/mcp-wp --output-dir /tmp/mcp-test-backups --recipient "$recipient" --interval-hours 24
+          python3 ops/scheduled-backup.py --root /tmp/mcp-wp --output-dir /tmp/mcp-test-backups --recipient "$recipient" --interval-hours 24 | grep -Fx 'Backup not due'
+          MCP_BACKUP_TEST_DIR=/tmp/mcp-test-backups wp eval-file "$GITHUB_WORKSPACE/tests/backup-dashboard.php" --path=/tmp/mcp-wp
           archive=$(find /tmp/mcp-test-backups -maxdepth 1 -name '*.tar.age' -print -quit)
           test -n "$archive"
           bash ops/verify-backup.sh "$archive" /tmp/mcp-test-identity /tmp/mcp-test-verify

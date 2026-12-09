@@ -4,7 +4,7 @@
 set -euo pipefail
 umask 077
 if [[ $# != 3 ]]; then echo "Usage: backup.sh WP_ROOT PRIVATE_BACKUP_DIR AGE_PUBLIC_RECIPIENT" >&2; exit 64; fi
-for bin in wp age tar realpath mktemp sha256sum stat; do command -v "$bin" >/dev/null || { echo "Missing dependency: $bin" >&2; exit 69; }; done
+for bin in wp age tar realpath mktemp sha256sum stat flock; do command -v "$bin" >/dev/null || { echo "Missing dependency: $bin" >&2; exit 69; }; done
 root=$(realpath -e -- "$1")
 out=$(realpath -e -- "$2")
 recipient="$3"
@@ -13,6 +13,11 @@ recipient="$3"
 [[ "$out/" != "$root/"* && "$root/" != "$out/"* ]] || { echo "Backup directory must be separate from WordPress root." >&2; exit 64; }
 [[ "$recipient" =~ ^age1[0-9a-z]+$ ]] || { echo "Provide an age public recipient, not a private key." >&2; exit 64; }
 [[ -f "$root/wp-load.php" ]] || { echo "WordPress root invalid." >&2; exit 64; }
+# The permanent lock path is not a marker of ownership; the kernel releases
+# flock after all owning descriptors close, including after process death.
+[[ ! -L "$out/.mcp-backup.lock" ]] || exit 64
+exec 9>"$out/.mcp-backup.lock"
+flock -n 9 || { echo "Another backup is running." >&2; exit 75; }
 # wp-config.php can be one directory above root; capture it separately.
 config=$(wp --path="$root" --skip-plugins --skip-themes config path)
 config=$(realpath -e -- "$config")

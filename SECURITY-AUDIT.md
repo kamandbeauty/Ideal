@@ -147,3 +147,6 @@ Administrator-only, read-only bounded audit browsing with per-page statistics an
 
 ## Operational monitor and guarded acknowledgement
 Manager-only metadata inventory, bounded scans, owner-only detail links, explicit acknowledgement of needs_review batch, receipt and commerce records. No executing-state recovery, automatic replay or refund-guard release. Batch cron ignores terminal reconciled state; receipts retain duplicate blocking until dated keys expire. Existing host recovery remains required for abandoned locks and actual effect verification. Regression exercises lock, permission, executing-state denial, payload redaction and replay prevention.
+
+## Scheduled encrypted backup metadata
+Added a local host scheduler with nonblocking flock, due-time checks, atomic status, encrypted archive hash and last-success preservation; direct backup script also takes a kernel lock. Browser-only manager inventory is bounded and does not decrypt or hash archives, exposes no absolute paths or credentials, and clearly distinguishes reported creation from recovery verification. CI exercises real encrypted creation, due skip, manager inventory and subscriber denial. Host cron, separate-account permissions, offsite copies, disk quotas, abnormal plaintext staging and shared storage remain operational responsibilities.
