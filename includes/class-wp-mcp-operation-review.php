@@ -28,6 +28,8 @@ final class WP_MCP_Operation_Review {
 	}
 	private static function execute( $kind, $args, $write, $proposal = null ) {
 		switch ( $kind ) {
+			case 'comment_moderation':
+				return WP_MCP_Integrations::review_comment_moderation( $args, $write );
 			case 'native_term_merge':
 			case 'native_term_batch':
 				return WP_MCP_Integrations::review_native_term_batch( $kind, $args, $write );
