@@ -15,6 +15,16 @@ report_assert(isset($slow[$products[1]])&&$slow[$products[1]]['units']===0,'Unso
 $r=WP_MCP_Store_Reports::dispatch('wc_low_stock_report',array('page'=>1,'limit'=>100));
 $by=array_column($r['low_stock'],null,'id');
 report_assert(isset($by[$products[1]])&&(int)$by[$products[1]]['quantity']===1&&(int)$by[$products[1]]['threshold']===2,'Native product low-stock threshold respected');
+$unexpected=function($items,$order,$types)use($o){
+    if($order->get_id()===$o->get_id()&&in_array('line_item',(array)$types,true))$items[]=new WC_Order_Item_Fee();
+    return $items;
+};
+add_filter('woocommerce_order_get_items',$unexpected,10,3);
+$blocked=false;
+try{WP_MCP_Store_Reports::dispatch('wc_product_sales_ranking',array('from'=>$day,'to'=>$day));}
+catch(WP_MCP_Public_Error $e){$blocked=$e->getMessage()==='Unexpected order line type; complete sales ranking unavailable.';}
+finally{remove_filter('woocommerce_order_get_items',$unexpected,10);}
+report_assert($blocked,'Unexpected provider order item refused rather than silently miscounted');
 $o->delete(true);foreach($products as $id)wp_delete_post($id,true);
 $sub=get_user_by('login','mcp-test-subscriber');wp_set_current_user($sub->ID);$blocked=false;
 try{WP_MCP_Store_Reports::dispatch('wc_low_stock_report',array());}catch(Exception $e){$blocked=true;}

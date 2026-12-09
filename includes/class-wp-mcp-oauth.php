@@ -141,12 +141,12 @@ final class WP_MCP_OAuth {
         $protected_paths = array('/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource'.$resource_path);
         if (in_array($path,$protected_paths,true)) {
             if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
-            if ($_SERVER['REQUEST_METHOD'] !== 'GET') { status_header(405); exit; }
+            if (($_SERVER['REQUEST_METHOD']??'') !== 'GET') { status_header(405); exit; }
             wp_send_json(array('resource'=>self::resource(),'authorization_servers'=>array(self::issuer()),'scopes_supported'=>self::supported_scopes(),'bearer_methods_supported'=>array('header')));
         }
         if ($path !== '/.well-known/oauth-authorization-server') return;
         if (!self::enabled() || !is_ssl()) { status_header(404); exit; }
-        if ($_SERVER['REQUEST_METHOD'] !== 'GET') { status_header(405); exit; }
+        if (($_SERVER['REQUEST_METHOD']??'') !== 'GET') { status_header(405); exit; }
         wp_send_json(array(
             'issuer'=>self::issuer(),
             'authorization_endpoint'=>admin_url('admin-post.php?action=wp_mcp_authorize','https'),
@@ -211,8 +211,9 @@ final class WP_MCP_OAuth {
         header('Referrer-Policy: no-referrer');
         header('X-Frame-Options: DENY');
         if (!self::enabled() || !is_ssl()) wp_die('OAuth unavailable.', '', array('response'=>503));
-        $post = $_SERVER['REQUEST_METHOD'] === 'POST';
-        if (!$post && $_SERVER['REQUEST_METHOD'] !== 'GET') wp_die('Method not allowed.', '', array('response'=>405));
+        $method=$_SERVER['REQUEST_METHOD']??'';
+        $post = $method === 'POST';
+        if (!$post && $method !== 'GET') wp_die('Method not allowed.', '', array('response'=>405));
         if(!self::throttle('consent',self::remote_address(),60))wp_die('Too many requests. Try again later.', '', array('response'=>429));
         $input = wp_unslash($post ? $_POST : $_GET); $c = self::cfg();
         $p = array();

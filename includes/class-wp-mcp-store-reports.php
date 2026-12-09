@@ -37,6 +37,9 @@ final class WP_MCP_Store_Reports {
             $order_count++;if($o->get_total_refunded()>0)$refunds++;
             foreach($o->get_items('line_item') as $item){
                 if(++$line_count>15000)throw new Exception('Order line limit exceeded; shorten date window.');
+                // A provider can filter order items. Refuse an inconsistent
+                // report instead of silently omitting unexpected line types.
+                if(!($item instanceof WC_Order_Item_Product))throw new WP_MCP_Public_Error('Unexpected order line type; complete sales ranking unavailable.');
                 $pid=$item->get_product_id();$qty=(float)$item->get_quantity();
                 if(!isset($rows[$pid])){$unmapped+=$qty;continue;}
                 $rows[$pid]['units']+=$qty;
