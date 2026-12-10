@@ -258,7 +258,15 @@ final class WP_MCP_Package_Recovery {
 	}
 	private static function index() {
 		$r = WP_MCP_Lock::fresh_option( 'wp_mcp_package_checkpoints', array() );
-		return is_array( $r ) ? $r : array();
+		if ( ! is_array( $r ) || count( $r ) > 20 ) {
+			throw new Exception( 'Invalid checkpoint index; inspect on host.' );
+		}
+		foreach ( $r as $id => $row ) {
+			if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) || ! is_array( $row ) || $id !== ( $row['checkpoint_id'] ?? null ) || ! in_array( $row['kind'] ?? null, array( 'plugin', 'theme' ), true ) || ! is_string( $row['slug'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/D', $row['slug'] ) || ! is_string( $row['sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $row['sha256'] ) || ! is_string( $row['archive_sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $row['archive_sha256'] ) ) {
+				throw new Exception( 'Invalid checkpoint record; inspect on host.' );
+			}
+		}
+		return $r;
 	}
 	private static function record( $id ) {
 		if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
@@ -514,7 +522,7 @@ final class WP_MCP_Package_Recovery {
 		return $r;
 	}
 	public static function host_restore_original( $id ) {
-		if ( ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'WP_MCP_EMERGENCY_STOP' ) || WP_MCP_EMERGENCY_STOP !== true ) {
+		if ( is_multisite() || ! defined( 'WP_CLI' ) || ! WP_CLI || ! defined( 'WP_MCP_EMERGENCY_STOP' ) || WP_MCP_EMERGENCY_STOP !== true ) {
 			throw new Exception( 'Host recovery requires hard emergency stop.' );
 		}
 		$r = self::host_journal();
@@ -598,13 +606,21 @@ final class WP_MCP_Package_Recovery {
 				if ( ! $write ) {
 					return;
 				}
-				$index = self::index();
+				$before = self::index();
+				$index = $before;
 				unset( $index[ $r['checkpoint_id'] ] );
-				if ( ! unlink( $zip ) ) {
-					throw new Exception( 'Cannot remove private archive.' );
+				// Unpublish the index entry before destroying the archive. On an
+				// uncertain database write, preserve the bytes for host recovery.
+				WP_MCP_Lock::transition( 'wp_mcp_package_checkpoints', $before, $index );
+				$manifest_key = 'wp_mcp_package_manifest_' . $r['checkpoint_id'];
+				delete_option( $manifest_key );
+				if ( null !== WP_MCP_Lock::fresh_option( $manifest_key, null ) ) {
+					throw new Exception( 'Checkpoint deletion incomplete; private archive retained for host inspection.' );
 				}
-				delete_option( 'wp_mcp_package_manifest_' . $r['checkpoint_id'] );
-				update_option( 'wp_mcp_package_checkpoints', $index, false );
+				clearstatcache( true, $zip );
+				if ( ! is_file( $zip ) || is_link( $zip ) || hash_file( 'sha256', $zip ) !== $r['archive_sha256'] || ! unlink( $zip ) ) {
+					throw new Exception( 'Checkpoint unindexed; private archive cleanup requires host inspection.' );
+				}
 				return array(
 					'deleted'                 => true,
 					'installed_files_changed' => false,
@@ -698,11 +714,9 @@ final class WP_MCP_Package_Recovery {
 				$swapped = true;
 				clearstatcache( true );
 				if ( self::scan( $p['path'] )['sha256'] !== $r['sha256'] ) {
-					if ( ! rename( $p['path'], $stage ) || ! rename( $old, $p['path'] ) ) {
-						throw new Exception( 'Verification and recovery failed; inspect private recovery storage.' );
-					}
-					$swapped = false;
-					throw new Exception( 'Restored files failed verification; original put back.' );
+					// A mismatched live tree may belong to a concurrent native
+					// updater. Never move or overwrite it on uncertain readback.
+					throw new Exception( 'Restored files differ from checkpoint; preserve live tree, original and journal for host inspection.' );
 				}
 				if ( $r['kind'] === 'plugin' ) {
 					wp_clean_plugins_cache( true );
@@ -715,7 +729,10 @@ final class WP_MCP_Package_Recovery {
 					throw new Exception( 'Cannot finalize restore journal.' );
 				}
 				$journaled = false;
-				self::remove_tree( $old );
+				clearstatcache( true );
+				if ( is_dir( $old ) && ! is_link( $old ) && self::scan( $old )['sha256'] === $current['sha256'] ) {
+					self::remove_tree( $old );
+				}
 				return array(
 					'restored_checkpoint'   => $r['checkpoint_id'],
 					'undo_checkpoint'       => $undo['checkpoint_id'],
