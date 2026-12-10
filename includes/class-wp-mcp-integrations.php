@@ -196,7 +196,7 @@ final class WP_MCP_Integrations {
 				'kind' => array( 'type' => 'string', 'enum' => array( 'types', 'layouts' ) ),
 				'input_json' => $json,
 			), array( 'kind' ) ), true ),
-			array( 'wp_woodmart_header_logo_info', 'Inspect the registered native replace-header-logo ability and its schema. This vendor operation affects all saved headers, not only the active one. No mutation.', self::schema( array() ), true ),
+			array( 'wp_woodmart_header_logo_info', 'Inspect the native global header logo ability and optionally preflight an existing raster image attachment. No mutation or header readback. The vendor operation affects all saved headers.', self::schema( array( 'media_id' => $tid ) ), true ),
 			array( 'wp_woodmart_theme_setting_state', 'Read a single explicitly owner-approved WoodMart theme setting using the registered native get-theme-setting ability. Supports scalar values only; returns a checksum.', self::schema( array(
 				'key' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
 			), array( 'key' ) ), true ),
@@ -375,9 +375,18 @@ final class WP_MCP_Integrations {
 			}
 		}
 	}
+	/** Prevent the generic write bridge from bypassing the header-specific safety gate. */
+	private static function woodmart_global_header_write( $name ) {
+		return self::woodmart_name( $name ) && 'replace-header-logo' === substr( $name, strpos( $name, '/' ) + 1 );
+	}
+
 	public static function review_operation( $kind, $a, $write ) {
 		self::cap();
 		if ( $kind === 'rest_write' ) {
+			// The core Abilities REST runner must not bypass a dedicated safety gate.
+			if ( preg_match( '~(?:^|/)((?:woodmart(?:-[a-z0-9-]+)?|xtemos(?:-[a-z0-9-]+)?|wd-mcp)/replace-header-logo)(?:/|$)~iD', $a['route'] ) ) {
+				throw new Exception( 'Global WoodMart header logo changes require native header backups and verified readback; use the manual Header Builder.' );
+			}
 			if ( ! in_array( $a['method'] . ' ' . $a['route'], self::write_routes(), true ) ) {
 				throw new Exception( 'Exact REST method and route not allowlisted.' );
 			}
@@ -415,6 +424,9 @@ final class WP_MCP_Integrations {
 			);
 		}
 		if ( $kind === 'ability_write' ) {
+			if ( self::woodmart_global_header_write( $a['name'] ) ) {
+				throw new Exception( 'Global WoodMart header logo changes require native header backups and verified readback; use the manual Header Builder.' );
+			}
 			if ( ! in_array( $a['name'], self::write_abilities(), true ) || ! function_exists( 'wp_get_ability' ) || ! ( $ab = wp_get_ability( $a['name'] ) ) ) {
 				throw new Exception( 'Write ability not installed or allowlisted.' );
 			}
@@ -1294,6 +1306,7 @@ final class WP_MCP_Integrations {
 			'read_only' => is_bool( $readonly ) ? $readonly : null,
 			'owner_allowlisted_read' => true === $readonly && in_array( $name, self::abilities(), true ),
 			'owner_allowlisted_write' => false === $readonly && in_array( $name, self::write_abilities(), true ),
+			'generic_write_blocked' => self::woodmart_global_header_write( $name ),
 			'provider_identity' => 'namespace_candidate',
 		);
 	}
@@ -1709,7 +1722,7 @@ final class WP_MCP_Integrations {
 		}
 	}
 
-	private static function woodmart_header_logo_info() {
+	private static function woodmart_header_logo_info( $a = array() ) {
 		self::cap();
 		if ( ! function_exists( 'wp_get_ability' ) ) {
 			throw new Exception( 'Native abilities unavailable.' );
@@ -1720,7 +1733,33 @@ final class WP_MCP_Integrations {
 		if ( null === $row ) {
 			throw new Exception( 'Native WoodMart header logo ability unavailable.' );
 		}
-		return self::bounded( $row + array( 'input_schema' => $ability->get_input_schema(), 'output_schema' => $ability->get_output_schema(), 'scope' => 'all_saved_headers', 'single_header_supported' => false, 'native_readback_available' => false, 'direct_write_supported' => false, 'note' => 'Use official Header Builder to inspect and back up each header before any global replacement.' ) );
+		$report = $row + array( 'input_schema' => $ability->get_input_schema(), 'output_schema' => $ability->get_output_schema(), 'scope' => 'all_saved_headers', 'single_header_supported' => false, 'native_readback_available' => false, 'direct_write_supported' => false, 'automatic_restore_supported' => false, 'manual_admin_path' => 'WoodMart > Header builder', 'manual_export_required' => true, 'note' => 'Export every saved header as JSON before any global replacement. Inspect desktop, mobile and sticky logo variants separately.' );
+		if ( array_key_exists( 'media_id', $a ) ) {
+			$id = $a['media_id'];
+			if ( ! is_int( $id ) || $id < 1 ) {
+				throw new Exception( 'Existing positive image attachment ID required.' );
+			}
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || 'attachment' !== $p->post_type || 'inherit' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) ) {
+				throw new Exception( 'Accessible existing media attachment required.' );
+			}
+			$mime = get_post_mime_type( $id );
+			if ( ! in_array( $mime, array( 'image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif' ), true ) || ! wp_attachment_is_image( $id ) ) {
+				throw new Exception( 'Supported raster image attachment required.' );
+			}
+			$meta = wp_get_attachment_metadata( $id );
+			$width = is_array( $meta ) ? ( $meta['width'] ?? 0 ) : 0;
+			$height = is_array( $meta ) ? ( $meta['height'] ?? 0 ) : 0;
+			if ( ! is_int( $width ) || ! is_int( $height ) || $width < 1 || $height < 1 ) {
+				throw new Exception( 'Valid stored image dimensions required.' );
+			}
+			$asset = array( 'media_id' => $id, 'mime' => $mime, 'width' => $width, 'height' => $height, 'modified_gmt' => $p->post_modified_gmt );
+			$asset['metadata_sha256'] = hash( 'sha256', wp_json_encode( $asset ) );
+			$report['asset_preflight'] = $asset + array( 'attachment_metadata_verified' => true, 'image_bytes_verified' => false, 'frontend_verified' => false, 'header_write_authorized' => false );
+		}
+		return self::bounded( $report );
 	}
 
 	private static function woodmart_setting_keys() {
@@ -3210,7 +3249,7 @@ final class WP_MCP_Integrations {
 			return self::woodmart_layout_inventory( $a );
 		}
 		if ( 'wp_woodmart_header_logo_info' === $n ) {
-			return self::woodmart_header_logo_info();
+			return self::woodmart_header_logo_info( $a );
 		}
 		if ( 'wp_woodmart_theme_setting_state' === $n ) {
 			return self::woodmart_setting_state( $a['key'] );
