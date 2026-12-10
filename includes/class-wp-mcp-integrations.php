@@ -157,6 +157,15 @@ final class WP_MCP_Integrations {
 				'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish', 'all' ) ),
 			) ), true ),
 			array( 'wp_elementor_pro_display_rules', 'Inspect stored Pro template draft condition paths and safe popup trigger/rule metadata. No changes or frontend evaluation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_elementor_pro_native_capabilities', 'Discover registered public Elementor abilities relevant to templates, display conditions and popups. Returns exact names and schema fingerprints, not execution or automatic authorization.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_elementor_pro_preview_popup_rules', 'Preview changes to already stored safe scalar popup trigger or timing fields. Preserves unknown fields; no native save, activation or runtime evaluation.', self::schema( array(
+				'id' => $tid,
+				'expected_template_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'changes_json' => $json,
+			), array( 'id', 'expected_template_sha256', 'changes_json' ) ), true ),
 			array( 'wp_elementor_pro_preview_display_rules', 'Preview replacing a draft template condition list, validate a limited set of condition paths and report potential conflicts with published templates. Does not save, approve or activate.', self::schema( array(
 				'id' => $tid,
 				'expected_template_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
@@ -678,6 +687,8 @@ final class WP_MCP_Integrations {
 			'dynamic_binding_preview_tool' => 'wp_elementor_preview_dynamic_binding',
 			'pro_display_rules_tool' => 'wp_elementor_pro_display_rules',
 			'pro_display_rules_preview_tool' => 'wp_elementor_pro_preview_display_rules',
+			'pro_native_capabilities_tool' => 'wp_elementor_pro_native_capabilities',
+			'pro_popup_rules_preview_tool' => 'wp_elementor_pro_preview_popup_rules',
 			'registered_widget_inventory_tool' => 'wp_elementor_registered_widgets',
 			'registered_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
 			'resource_uri_allowlist' => self::elementor_resource_uris(),
@@ -836,6 +847,84 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Template changed during display rule inspection.' );
 		}
 		return self::bounded( array( 'id' => $id, 'type' => $state['type'], 'template_sha256' => $state['template_sha256'], 'conditions' => $paths, 'popup_rules' => $popup, 'assignment_write_supported' => false, 'frontend_verified' => false ) );
+	}
+
+	/** Inspect installed public ability metadata without executing any ability. */
+	private static function elementor_pro_native_capabilities( $a ) {
+		self::elementor_pro_manager();
+		if ( ! function_exists( 'wp_get_abilities' ) ) {
+			throw new Exception( 'Native WordPress ability registry unavailable.' );
+		}
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		$abilities = wp_get_abilities();
+		if ( ! is_array( $abilities ) || count( $abilities ) > 5000 ) {
+			throw new Exception( 'Unsupported or oversized ability registry.' );
+		}
+		$rows = array();
+		foreach ( $abilities as $name => $ability ) {
+			if ( ! is_string( $name ) || ! preg_match( '~^elementor/[a-z0-9-]+$~D', $name ) || ! preg_match( '/(?:^|[-\/])(?:popup|popups|template|templates|condition|conditions|trigger|triggers|theme-builder|display-rules|advanced-rules)(?:-|$)/', $name ) ) {
+				continue;
+			}
+			$row = self::elementor_mcp_record( $name, $ability );
+			if ( null === $row || ! $row['public_rest'] ) {
+				continue;
+			}
+			$schema = $ability->get_input_schema();
+			$output = $ability->get_output_schema();
+			$encoded = wp_json_encode( array( $schema, $output ) );
+			if ( ! is_string( $encoded ) || strlen( $encoded ) > 100000 ) {
+				throw new Exception( 'Native ability schema exceeds inspection limit.' );
+			}
+			$rows[ $name ] = array(
+				'name' => $name,
+				'read_only' => $row['read_only'],
+				'owner_allowlisted_read' => $row['owner_allowlisted_read'],
+				'owner_allowlisted_write' => $row['owner_allowlisted_write'],
+				'schema_sha256' => hash( 'sha256', $encoded ),
+				'input_fields' => is_array( $schema['properties'] ?? null ) ? array_slice( array_keys( $schema['properties'] ), 0, 50 ) : array(),
+				'provider_identity' => 'namespace_candidate',
+				'dedicated_safe_write_adapter_verified' => false,
+			);
+		}
+		ksort( $rows, SORT_STRING );
+		return self::bounded( array( 'items' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'registry_sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'exact_schema_tool' => 'wp_elementor_mcp_ability_info', 'name_filter_is_heuristic' => true, 'executed' => false ) );
+	}
+
+	/** Preview only existing safe scalar fields, without inventing vendor keys. */
+	private static function elementor_pro_preview_popup_rules( $a ) {
+		$id = $a['id'] ?? null;
+		$before = self::elementor_pro_display_rules( $id );
+		if ( 'popup' !== $before['type'] || ! is_string( $a['expected_template_sha256'] ?? null ) || ! hash_equals( $before['template_sha256'], $a['expected_template_sha256'] ) ) {
+			throw new Exception( 'Exact editable popup draft and template checksum required.' );
+		}
+		$changes = self::decode( $a['changes_json'], true );
+		if ( ! $changes || array_diff( array_keys( $changes ), array( 'triggers', 'timing' ) ) ) {
+			throw new Exception( 'Only existing trigger and timing groups may be previewed.' );
+		}
+		$plan = array();
+		foreach ( $changes as $group => $fields ) {
+			if ( ! is_array( $fields ) || ! $fields || count( $fields ) > 10 ) {
+				throw new Exception( 'Provide a bounded group of existing fields.' );
+			}
+			$known = array_column( $before['popup_rules']['groups'][ $group ], null, 'key' );
+			foreach ( $fields as $key => $value ) {
+				$record = is_string( $key ) ? ( $known[ $key ] ?? null ) : null;
+				if ( ! is_array( $record ) || ! array_key_exists( 'stored_value', $record ) || gettype( $value ) !== gettype( $record['stored_value'] ) ) {
+					throw new Exception( 'Unknown, redacted or mismatched popup field type.' );
+				}
+				if ( is_string( $value ) && ! in_array( $value, array( '', 'yes', 'no', 'on', 'off' ), true ) ) {
+					throw new Exception( 'Unsupported popup flag.' );
+				}
+				if ( is_int( $value ) && ( $value < 0 || $value > 1000000 ) ) {
+					throw new Exception( 'Popup integer outside preview limit.' );
+				}
+				$plan[] = array( 'group' => $group, 'field' => $key, 'before' => $record['stored_value'], 'proposed' => $value, 'changed' => $value !== $record['stored_value'] );
+			}
+		}
+		if ( self::elementor_pro_display_rules( $id ) !== $before ) {
+			throw new Exception( 'Popup changed during rule preview.' );
+		}
+		return self::bounded( array( 'id' => $id, 'template_sha256' => $before['template_sha256'], 'popup_rules_sha256' => $before['popup_rules']['stored_sha256'], 'changes' => $plan, 'unknown_fields_preserved_in_plan' => true, 'native_range_and_dependencies_verified' => false, 'saved' => false, 'activation_supported' => false ) );
 	}
 
 	/** Conservative preview of common condition paths; no vendor cache writes. */
@@ -4769,6 +4858,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_pro_display_rules' === $n ) {
 			return self::elementor_pro_display_rules( $a['id'] );
+		}
+		if ( 'wp_elementor_pro_native_capabilities' === $n ) {
+			return self::elementor_pro_native_capabilities( $a );
+		}
+		if ( 'wp_elementor_pro_preview_popup_rules' === $n ) {
+			return self::elementor_pro_preview_popup_rules( $a );
 		}
 		if ( 'wp_elementor_pro_preview_display_rules' === $n ) {
 			return self::elementor_pro_preview_display_rules( $a );
