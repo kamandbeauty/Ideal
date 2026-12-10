@@ -2362,7 +2362,16 @@ final class WP_MCP_Integrations {
 		}
 		$allowed = self::config( 'WP_MCP_ALLOWED_ELEMENTOR_DYNAMIC_TAGS', '~^[a-zA-Z0-9_-]{1,120}$~D' );
 		$rows = array();
-		foreach ( $tags as $name => $tag ) {
+		foreach ( $tags as $name => $entry ) {
+			// Elementor's native Manager::register() stores class and instance
+			// together. Never instantiate a class supplied in registry metadata.
+			$tag = is_array( $entry ) ? ( $entry['instance'] ?? null ) : $entry;
+			if ( is_array( $entry ) && ( ! is_object( $tag ) || ! is_string( $entry['class'] ?? null ) || get_class( $tag ) !== $entry['class'] ) ) {
+				continue;
+			}
+			if ( ! $tag instanceof \Elementor\Core\DynamicTags\Base_Tag ) {
+				continue;
+			}
 			if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $name ) || ! is_object( $tag ) || ! is_callable( array( $tag, 'get_name' ) ) || ! is_callable( array( $tag, 'get_categories' ) ) || ! is_callable( array( $tag, 'get_title' ) ) || $tag->get_name() !== $name ) {
 				continue;
 			}
@@ -2376,7 +2385,7 @@ final class WP_MCP_Integrations {
 	private static function elementor_dynamic_tag_inventory( $a ) {
 		list( $page, $limit ) = self::registered_widget_page( $a );
 		$rows = self::elementor_registered_dynamic_tags();
-		return self::bounded( array( 'items' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'tag_values_resolved' => false, 'binding_write_supported' => false ) );
+		return self::bounded( array( 'items' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'registry_sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'tag_values_resolved' => false, 'binding_write_supported' => false ) );
 	}
 
 	private static function elementor_preview_dynamic_binding( $a ) {
@@ -2395,7 +2404,10 @@ final class WP_MCP_Integrations {
 		if ( ! self::elementor_native_edit_draft_allowed( $p ) || ! is_string( $raw ) || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) ) {
 			throw new Exception( 'Editable draft with exact persisted layout required.' );
 		}
+		$template = 'elementor_library' === $p->post_type ? self::elementor_pro_template_state( $id ) : null;
 		$tree = json_decode( $raw, true, 96 );
+		$tree_ids = array();
+		self::elementor_tree_ids( $tree, $tree_ids );
 		$matches = array();
 		$visited = 0;
 		self::elementor_target_path( $tree, $element_id, $matches, $visited );
@@ -2430,7 +2442,13 @@ final class WP_MCP_Integrations {
 		if ( ! self::elementor_native_edit_draft_allowed( get_post( $id ) ) || $raw !== get_post_meta( $id, '_elementor_data', true ) ) {
 			throw new Exception( 'Draft changed during binding preview.' );
 		}
-		return self::bounded( array( 'id' => $id, 'element_id' => $element_id, 'widget' => $name, 'control' => $key, 'tag' => $rows[ $tag ], 'control_categories' => $categories, 'matching_categories' => $common, 'dynamic_active' => $active, 'category_match' => $active && (bool) $common, 'existing_dynamic_binding' => ! empty( $node['settings']['__dynamic__'][ $key ] ), 'existing_global_binding' => ! empty( $node['settings']['__globals__'][ $key ] ), 'document_context_verified' => false, 'tag_settings_validated' => false, 'value_resolved' => false, 'saved' => false, 'binding_write_supported' => false ) );
+		if ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) {
+			throw new Exception( 'Pro template context changed during binding preview.' );
+		}
+		if ( self::elementor_registered_dynamic_tags() !== $rows ) {
+			throw new Exception( 'Dynamic tag registry changed during preview.' );
+		}
+		return self::bounded( array( 'id' => $id, 'element_id' => $element_id, 'widget' => $name, 'control' => $key, 'registry_sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'template_sha256' => $template['template_sha256'] ?? null, 'tag' => $rows[ $tag ], 'control_categories' => $categories, 'matching_categories' => $common, 'dynamic_active' => $active, 'category_match' => $active && (bool) $common, 'existing_dynamic_binding' => ! empty( $node['settings']['__dynamic__'][ $key ] ), 'existing_global_binding' => ! empty( $node['settings']['__globals__'][ $key ] ), 'document_context_verified' => false, 'tag_settings_validated' => false, 'value_resolved' => false, 'saved' => false, 'binding_write_supported' => false ) );
 	}
 
 	private static function registered_elementor_widgets() {
