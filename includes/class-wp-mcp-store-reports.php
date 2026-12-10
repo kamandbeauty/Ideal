@@ -103,6 +103,9 @@ final class WP_MCP_Store_Reports {
 				'return'       => 'ids',
 			)
 		);
+		if ( ! is_array( $orders ) ) {
+			throw new WP_MCP_Public_Error( 'Order query did not return a bounded ID list.' );
+		}
 		if ( count( $orders ) > 1000 ) {
 			throw new Exception( 'More than 1000 paid orders; use a shorter window.' );
 		}
@@ -113,23 +116,52 @@ final class WP_MCP_Store_Reports {
 				'limit'   => 1001,
 				'orderby' => 'ID',
 				'order'   => 'ASC',
+				'return'  => 'ids',
 			)
 		);
+		if ( ! is_array( $catalog ) ) {
+			throw new WP_MCP_Public_Error( 'Catalog query did not return a bounded ID list.' );
+		}
 		if ( count( $catalog ) > 1000 ) {
 			throw new Exception( 'More than 1000 published products; complete zero-sales ranking is unavailable.' );
 		}
 		$rows = array();
-		foreach ( $catalog as $p ) {
-			if ( current_user_can( 'edit_post', $p->get_id() ) ) {
-				$rows[ $p->get_id() ] = self::row( $p );
+		// Reject oversized catalogs before constructing any WC_Product objects.
+		// Load only the authorized IDs in the bounded result.
+		$seen_products = array();
+		foreach ( $catalog as $product_id ) {
+			if ( ! is_int( $product_id ) && ( ! is_string( $product_id ) || ! preg_match( '/^[1-9][0-9]{0,18}$/D', $product_id ) || (string) (int) $product_id !== $product_id ) ) {
+				throw new WP_MCP_Public_Error( 'Unexpected catalog identifier.' );
 			}
+			$product_id = (int) $product_id;
+			if ( $product_id < 1 || isset( $seen_products[ $product_id ] ) ) {
+				throw new WP_MCP_Public_Error( 'Duplicate or invalid catalog identifier.' );
+			}
+			$seen_products[ $product_id ] = true;
+			if ( ! current_user_can( 'edit_post', $product_id ) ) {
+				continue;
+			}
+			$p = wc_get_product( $product_id );
+			if ( ! $p instanceof WC_Product || $p->get_id() !== $product_id || 'publish' !== $p->get_status() || ! in_array( $p->get_type(), array( 'simple', 'variable', 'external', 'grouped' ), true ) ) {
+				throw new WP_MCP_Public_Error( 'Catalog changed during report; retry with a fresh query.' );
+			}
+			$rows[ $product_id ] = self::row( $p );
 		}
 		$refunds     = 0;
 		$unmapped    = 0;
 		$order_count = 0;
 		$line_count  = 0;
 		$variants    = array();
+		$seen_orders = array();
 		foreach ( $orders as $id ) {
+			if ( ! is_int( $id ) && ( ! is_string( $id ) || ! preg_match( '/^[1-9][0-9]{0,18}$/D', $id ) || (string) (int) $id !== $id ) ) {
+				throw new WP_MCP_Public_Error( 'Unexpected order identifier.' );
+			}
+			$id = (int) $id;
+			if ( $id < 1 || isset( $seen_orders[ $id ] ) ) {
+				throw new WP_MCP_Public_Error( 'Duplicate or invalid order identifier.' );
+			}
+			$seen_orders[ $id ] = true;
 			$o = wc_get_order( $id );
 			if ( ! $o || ! $o->is_paid() || ! current_user_can( 'edit_shop_order', $id ) ) {
 				continue;
