@@ -127,6 +127,18 @@ final class WP_MCP_Integrations {
 				'input_json' => $json,
 				'acknowledge_sitewide_effect' => array( 'type' => 'boolean' ),
 			), array( 'kind', 'expected_sha256', 'input_json', 'acknowledge_sitewide_effect' ) ), false ),
+			array( 'wp_elementor_mcp_document_state', 'Inspect an editable Elementor draft page, full recovery-state checksum and recent native MCP undo points. No public preview token or mutation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_request_elementor_native_publish', 'Request publication of one persisted Elementor draft page with exact recovery-state checksum and separate administrator approval. No autosave promotion or theme template activation.', self::schema( array(
+				'id' => $tid,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'acknowledge_publication' => array( 'type' => 'boolean' ),
+			), array( 'id', 'expected_sha256', 'acknowledge_publication' ) ), false ),
+			array( 'wp_request_elementor_native_undo', 'Request restoration of an existing native Elementor MCP undo point on a persisted draft page. Requires both document and revision checksums and separate browser approval.', self::schema( array(
+				'id' => $tid,
+				'revision_id' => $tid,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'expected_revision_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id', 'revision_id', 'expected_sha256', 'expected_revision_sha256' ) ), false ),
 			array( 'wp_request_elementor_native_edit', 'Stage a single native Elementor manage-elements operation or append-only Atomic composition on an existing draft. Exact layout checksum, owner allowlist, native validation, recovery and browser approval required.', self::schema( array(
 				'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
@@ -552,6 +564,128 @@ final class WP_MCP_Integrations {
 
 	/** Use the public WordPress ability wrapper, never call a private vendor registry directly. */
 	/** Use exact, bounded native edits of a persisted draft; never publish or replace a whole page. */
+	private static function elementor_revision_state( $id, $revision_id ) {
+		if ( ! is_int( $revision_id ) || $revision_id < 1 || (int) wp_is_post_revision( $revision_id ) !== $id || wp_is_post_autosave( $revision_id ) || ! metadata_exists( 'post', $revision_id, '_mcp_undo_point' ) ) {
+			throw new Exception( 'Native MCP undo revision unavailable.' );
+		}
+		$meta = array();
+		foreach ( array( '_elementor_data', '_elementor_page_settings', '_wp_page_template', '_mcp_undo_point' ) as $key ) {
+			$meta[ $key ] = get_post_meta( $revision_id, $key, false );
+		}
+		$json = wp_json_encode( $meta );
+		if ( ! is_string( $json ) || strlen( $json ) > 2000000 ) {
+			throw new Exception( 'Native revision exceeds inspection limit.' );
+		}
+		return array( 'id' => $revision_id, 'sha256' => hash( 'sha256', $json ), 'meta' => $meta );
+	}
+
+	private static function elementor_document_state( $id ) {
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || 'page' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Editable Elementor draft page required.' );
+		}
+		$doc = \Elementor\Plugin::$instance->documents->get( $id );
+		if ( ! $doc || ! is_callable( array( $doc, 'is_built_with_elementor' ) ) || ! $doc->is_built_with_elementor() ) {
+			throw new Exception( 'Native Elementor document required.' );
+		}
+		$state = WP_MCP_Content_Recovery::dispatch( 'wp_get_content_checkpoint_state', array( 'id' => $id ) );
+		if ( 'elementor' !== ( $state['builder'] ?? null ) ) {
+			throw new Exception( 'Supported recovery state required.' );
+		}
+		// Native publication promotes the current user's autosave. Reject ALL
+		// autosaves to avoid silently publishing or overwriting another edit.
+		$autosave = (bool) wp_get_post_autosave( $id );
+		$revisions = array();
+		foreach ( wp_get_post_revisions( $id, array( 'posts_per_page' => 10, 'orderby' => 'ID', 'order' => 'DESC' ) ) as $revision ) {
+			if ( wp_is_post_autosave( $revision->ID ) || ! metadata_exists( 'post', $revision->ID, '_mcp_undo_point' ) ) {
+				continue;
+			}
+			$row = self::elementor_revision_state( $id, (int) $revision->ID );
+			$revisions[] = array( 'id' => $row['id'], 'sha256' => $row['sha256'], 'date_gmt' => $revision->post_modified_gmt );
+		}
+		return array( 'id' => $id, 'status' => 'draft', 'sha256' => $state['sha256'], 'autosave_present' => $autosave, 'undo_points' => $revisions, 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=elementor' ), 'anonymous_preview_created' => false );
+	}
+
+	public static function review_elementor_document_operation( $kind, $a, $write ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		$publish = 'elementor_native_publish' === $kind;
+		if ( ! is_int( $id ) || $id < 1 || ! is_string( $a['expected_sha256'] ?? null ) || ( $publish && ( true !== ( $a['acknowledge_publication'] ?? null ) || ! current_user_can( 'publish_pages' ) ) ) ) {
+			throw new Exception( 'Explicit publication acknowledgement, permissions and checksum required.' );
+		}
+		$name = $publish ? 'elementor/publish-document' : 'elementor/manage-revisions';
+		if ( ! function_exists( 'wp_get_ability' ) || ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
+			throw new Exception( 'Native document ability not registered or owner-allowlisted.' );
+		}
+		$meta = $ability->get_meta();
+		if ( true !== ( $meta['show_in_rest'] ?? false ) || false !== ( $meta['annotations']['readonly'] ?? null ) ) {
+			throw new Exception( 'Public native write annotation required.' );
+		}
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Document busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$before = self::elementor_document_state( $id );
+			if ( $before['autosave_present'] || ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Draft changed or has pending autosave.' );
+			}
+			$input = array( 'post_id' => $id );
+			$revision = null;
+			if ( ! $publish ) {
+				$rid = $a['revision_id'] ?? null;
+				$revision = self::elementor_revision_state( $id, $rid );
+				if ( ! is_string( $a['expected_revision_sha256'] ?? null ) || ! hash_equals( $revision['sha256'], $a['expected_revision_sha256'] ) ) {
+					throw new Exception( 'Native undo revision changed.' );
+				}
+				$input += array( 'action' => 'restore', 'revision_id' => $rid );
+			}
+			$schema = $ability->get_input_schema();
+			if ( ! is_array( $schema ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+				throw new Exception( 'Native document schema rejected input.' );
+			}
+			if ( ! $write ) {
+				return;
+			}
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+			if ( wp_check_post_lock( $id ) ) {
+				throw new Exception( 'Document is open in another editor.' );
+			}
+			$checkpoint = WP_MCP_Content_Recovery::capture( $id, 'before_' . $kind );
+			if ( ! hash_equals( $checkpoint['sha256'], $before['sha256'] ) || wp_get_post_autosave( $id ) ) {
+				throw new Exception( 'Draft changed before execution.' );
+			}
+			$raw = get_post_meta( $id, '_elementor_data', true );
+			$result = $ability->execute( $input );
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			if ( ! is_array( $result ) || (int) ( $result['post_id'] ?? 0 ) !== $id ) {
+				throw new Exception( 'Native document operation uncertain; inspect checkpoint.' );
+			}
+			if ( $publish ) {
+				if ( 'publish' !== get_post_status( $id ) || 'publish' !== ( $result['status'] ?? null ) || 'draft' !== ( $result['previous_status'] ?? null ) || $raw !== get_post_meta( $id, '_elementor_data', true ) ) {
+					throw new Exception( 'Publication readback differs; inspect before retrying.' );
+				}
+			} else {
+				if ( 'draft' !== get_post_status( $id ) || false !== ( $result['staged'] ?? null ) || (int) ( $result['restored_revision_id'] ?? 0 ) !== $revision['id'] ) {
+					throw new Exception( 'Native restore readback differs.' );
+				}
+				foreach ( array( '_elementor_data', '_elementor_page_settings', '_wp_page_template' ) as $key ) {
+					if ( get_post_meta( $id, $key, false ) !== $revision['meta'][ $key ] ) {
+						throw new Exception( 'Native revision contents differ; inspect checkpoint before retrying.' );
+					}
+				}
+			}
+			return array( 'id' => $id, 'status' => get_post_status( $id ), 'checkpoint_id' => $checkpoint['checkpoint_id'], 'native_readback_verified' => true, 'visual_verified' => false, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
 	public static function review_elementor_native_edit( $a, $write ) {
 		self::cap();
 		$id = $a['id'] ?? null;
@@ -649,7 +783,7 @@ final class WP_MCP_Integrations {
 			if ( ! $ok || 'draft' !== get_post_status( $id ) || ! is_string( $after ) || strlen( $after ) > 1000000 || ! is_array( json_decode( $after, true ) ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) || ! empty( $result['results'][0]['warnings'] ) ) {
 				throw new Exception( 'Native edit uncertain or partially applied; inspect recovery checkpoint and current layout before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_success' => true, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
@@ -2338,6 +2472,15 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_request_elementor_design_token' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_design_token', $a );
+		}
+		if ( 'wp_elementor_mcp_document_state' === $n ) {
+			return self::elementor_document_state( $a['id'] );
+		}
+		if ( 'wp_request_elementor_native_publish' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_native_publish', $a );
+		}
+		if ( 'wp_request_elementor_native_undo' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_native_undo', $a );
 		}
 		if ( 'wp_request_elementor_native_edit' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_native_edit', $a );
