@@ -58,7 +58,15 @@ final class WP_MCP_OAuth {
 	}
 	public static function cleanup() {
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires <= %d', self::table(), time() ) );
+		// Expired grants are already rejected by lookup. Bound maintenance
+		// work so a backlog cannot produce one unbounded DELETE transaction.
+		$cutoff = time();
+		for ( $batch = 0; $batch < 5; $batch++ ) {
+			$deleted = $wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE expires <= %d ORDER BY expires ASC LIMIT 1000', self::table(), $cutoff ) );
+			if ( false === $deleted || '' !== $wpdb->last_error || $deleted < 1000 ) {
+				break;
+			}
+		}
 		// Only remove expired client counters, using the same fixed minute window.
 		$prefix = $wpdb->esc_like( 'wp_mcp_rate_mcp_client_' ) . '%';
 		$wpdb->query( $wpdb->prepare( "DELETE FROM %i WHERE option_name LIKE %s AND CAST(SUBSTRING_INDEX(option_value,':',1) AS UNSIGNED) < %d LIMIT 500", $wpdb->options, $prefix, (int) floor( time() / 60 ) - 1440 ) );
