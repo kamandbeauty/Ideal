@@ -38,6 +38,20 @@ final class WP_MCP_Store_Reports {
 				true,
 			),
 			array(
+				'wc_sales_quantity_page',
+				'Aggregate gross ordered units by product and variation for one bounded page of currently paid orders. Supports large stores; pages are not a transactional snapshot or a complete ranking. Refunds not subtracted. No customer data returned.',
+				self::schema(
+					array(
+						'from' => $date,
+						'to' => $date,
+						'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+						'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+					),
+					array( 'from', 'to' )
+				),
+				true,
+			),
+			array(
 				'wc_low_stock_report',
 				'Inspect a page of published simple/variable/variation stock records, using native stock ownership and low-stock threshold. Does not double-count shared parent stock.',
 				self::schema(
@@ -234,6 +248,103 @@ final class WP_MCP_Store_Reports {
 			'scope'                                     => 'Gross quantity on currently paid orders created in the window, not net sales or all historical paid orders. Fully refunded or cancelled orders excluded; partial refunds not subtracted. Zero units are not proof a product was available throughout the period.',
 		);
 	}
+	/**
+	 * Bounded, read-only quantities for one page. No full-catalog hydration.
+	 * A changing order set can move records between offset-based pages.
+	 */
+	private static function sales_quantity_page( $a ) {
+		$from = self::date( $a['from'] );
+		$to = self::date( $a['to'] );
+		$page = $a['page'] ?? 1;
+		$limit = $a['limit'] ?? 25;
+		if ( $to < $from || $from->diff( $to )->days > 30 || ! is_int( $page ) || $page < 1 || $page > 1000 || ! is_int( $limit ) || $limit < 1 || $limit > 50 ) {
+			throw new WP_MCP_Public_Error( 'Invalid date window or page.' );
+		}
+		$result = wc_get_orders(
+			array(
+				'status' => wc_get_is_paid_statuses(),
+				'type' => 'shop_order',
+				'date_created' => $from->getTimestamp() . '...' . ( $to->modify( '+1 day' )->getTimestamp() - 1 ),
+				'limit' => $limit,
+				'paged' => $page,
+				'paginate' => true,
+				'orderby' => 'ID',
+				'order' => 'ASC',
+				'return' => 'ids',
+			)
+		);
+		if ( ! is_object( $result ) || ! is_array( $result->orders ?? null ) || count( $result->orders ) > $limit || ! is_numeric( $result->total ?? null ) || ! is_numeric( $result->max_num_pages ?? null ) ) {
+			throw new WP_MCP_Public_Error( 'Order page unavailable.' );
+		}
+		$seen = array();
+		$rows = array();
+		$lines = 0;
+		$counted = 0;
+		$refunds = 0;
+		$unmapped = 0.0;
+		foreach ( $result->orders as $id ) {
+			if ( ! is_int( $id ) && ( ! is_string( $id ) || ! preg_match( '/^[1-9][0-9]{0,18}$/D', $id ) || (string) (int) $id !== $id ) ) {
+				throw new WP_MCP_Public_Error( 'Unexpected order identifier.' );
+			}
+			$id = (int) $id;
+			if ( $id < 1 || isset( $seen[ $id ] ) ) {
+				throw new WP_MCP_Public_Error( 'Invalid or duplicate order identifier.' );
+			}
+			$seen[ $id ] = true;
+			if ( ! current_user_can( 'edit_shop_order', $id ) ) {
+				continue;
+			}
+			$order = wc_get_order( $id );
+			if ( ! $order instanceof WC_Order || ! $order->is_paid() || ! $order->get_date_created() || $order->get_date_created()->getTimestamp() < $from->getTimestamp() || $order->get_date_created()->getTimestamp() >= $to->modify( '+1 day' )->getTimestamp() ) {
+				throw new WP_MCP_Public_Error( 'Order set changed during page read; retry.' );
+			}
+			++$counted;
+			if ( $order->get_total_refunded() > 0 ) {
+				++$refunds;
+			}
+			foreach ( $order->get_items( 'line_item' ) as $item ) {
+				if ( ++$lines > 3000 || ! $item instanceof WC_Order_Item_Product ) {
+					throw new WP_MCP_Public_Error( 'Order line limit or type exceeded; use a smaller page.' );
+				}
+				$pid = (int) $item->get_product_id();
+				$vid = (int) $item->get_variation_id();
+				$qty = (float) $item->get_quantity();
+				if ( ! is_finite( $qty ) ) {
+					throw new WP_MCP_Public_Error( 'Invalid order line quantity.' );
+				}
+				if ( $pid < 1 || ! current_user_can( 'edit_post', $pid ) || ( $vid > 0 && ! current_user_can( 'edit_post', $vid ) ) ) {
+					$unmapped += $qty;
+					continue;
+				}
+				$key = $pid . ':' . $vid;
+				if ( ! isset( $rows[ $key ] ) ) {
+					if ( count( $rows ) >= 500 ) {
+						throw new WP_MCP_Public_Error( 'Distinct merchandise limit exceeded; use a smaller page.' );
+					}
+					$rows[ $key ] = array( 'product_id' => $pid, 'variation_id' => $vid, 'gross_units' => 0.0 );
+				}
+				$rows[ $key ]['gross_units'] += $qty;
+			}
+		}
+		return array(
+			'from' => $a['from'],
+			'to' => $a['to'],
+			'timezone' => wp_timezone_string(),
+			'page' => $page,
+			'limit' => $limit,
+			'total_matching_orders' => (int) $result->total,
+			'total_pages' => (int) $result->max_num_pages,
+			'has_more' => $page < (int) $result->max_num_pages,
+			'orders_counted' => $counted,
+			'orders_with_refunds' => $refunds,
+			'line_items_examined' => $lines,
+			'unmapped_gross_units' => $unmapped,
+			'rows' => array_values( $rows ),
+			'consistent_snapshot' => false,
+			'complete_store_ranking' => false,
+			'scope' => 'Page totals only. Aggregate by product_id and variation_id across a stable order set; changing orders can shift pages. No zero-sales rows; partial refunds are not subtracted.',
+		);
+	}
 	private static function low_stock( $a ) {
 		$page      = $a['page'] ?? 1;
 		$limit     = $a['limit'] ?? 50;
@@ -292,6 +403,9 @@ final class WP_MCP_Store_Reports {
 		self::cap();
 		if ( $n === 'wc_product_sales_ranking' ) {
 			return self::ranking( $a );
+		}
+		if ( $n === 'wc_sales_quantity_page' ) {
+			return self::sales_quantity_page( $a );
 		}
 		if ( $n === 'wc_low_stock_report' ) {
 			return self::low_stock( $a );
