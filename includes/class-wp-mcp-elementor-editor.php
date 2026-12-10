@@ -333,7 +333,12 @@ final class WP_MCP_Elementor_Editor {
 			'type'    => 'string',
 			'pattern' => '^[a-f0-9]{32}$',
 		);
-		$container_patch = array();
+		$container_patch = array(
+			'background' => $color,
+			'border_color' => $color,
+			'border_width' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 20 ),
+			'border_radius' => $size,
+		);
 		foreach ( array( '', '_tablet', '_mobile' ) as $suffix ) {
 			$container_patch['direction' . $suffix] = array( 'type' => 'string', 'enum' => array( 'row', 'column', 'row-reverse', 'column-reverse' ) );
 			$container_patch['justify' . $suffix] = array( 'type' => 'string', 'enum' => array( 'flex-start', 'center', 'flex-end', 'space-between', 'space-around', 'space-evenly' ) );
@@ -341,6 +346,7 @@ final class WP_MCP_Elementor_Editor {
 			$container_patch['gap' . $suffix] = $size;
 			$container_patch['padding' . $suffix] = $size;
 			$container_patch['margin' . $suffix] = $size;
+			$container_patch['min_height' . $suffix] = array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 1600 );
 			$container_patch['width' . $suffix] = array( 'type' => 'integer', 'minimum' => 10, 'maximum' => 100 );
 		}
 		return array(
@@ -1072,7 +1078,7 @@ final class WP_MCP_Elementor_Editor {
 	}
 
 	private static function container_keys() {
-		return array( 'direction' => 'flex_direction', 'justify' => 'flex_justify_content', 'align' => 'flex_align_items', 'gap' => 'flex_gap', 'padding' => 'padding', 'margin' => 'margin', 'width' => 'width' );
+		return array( 'direction' => 'flex_direction', 'justify' => 'flex_justify_content', 'align' => 'flex_align_items', 'gap' => 'flex_gap', 'padding' => 'padding', 'margin' => 'margin', 'width' => 'width', 'min_height' => 'min_height' );
 	}
 
 	private static function container_info( $tree, $id ) {
@@ -1086,18 +1092,55 @@ final class WP_MCP_Elementor_Editor {
 				}
 			}
 		}
+		foreach ( array( 'background' => 'background_color', 'border_color' => 'border_color', 'border_width' => 'border_width', 'border_radius' => 'border_radius' ) as $public => $native ) {
+			if ( self::container_control( $element, $native ) ) {
+				$fields[ $public ] = array( 'native_control' => $native, 'value' => $node['settings'][ $native ] ?? null );
+			}
+		}
 		return array( 'container_id' => $id, 'controls' => $fields, 'children' => count( $node['elements'] ?? array() ) );
 	}
 
 	private static function container_plan( $tree, $a ) {
 		list( $node, $element ) = self::container_context( $tree, $a['container_id'] );
 		$patch = $a['patch'] ?? null;
-		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 21 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
+		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 28 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
 			throw new Exception( 'Container settings unavailable or use dynamic/global bindings.' );
 		}
 		$mapping = self::container_keys();
 		foreach ( $patch as $field => $value ) {
-			if ( ! preg_match( '/^(direction|justify|align|gap|padding|margin|width)(_tablet|_mobile)?$/D', $field, $match ) ) {
+			if ( in_array( $field, array( 'background', 'border_color', 'border_width', 'border_radius' ), true ) ) {
+				$key = 'background' === $field ? 'background_color' : $field;
+				if ( ! self::container_control( $element, $key ) ) {
+					throw new Exception( 'Native visual control unavailable.' );
+				}
+				if ( in_array( $field, array( 'background', 'border_color' ), true ) ) {
+					if ( ! is_string( $value ) || ! preg_match( '/^#[a-fA-F0-9]{6}$/D', $value ) ) {
+						throw new Exception( 'Invalid color.' );
+					}
+					if ( 'background' === $field ) {
+						$mode = $node['settings']['background_background'] ?? '';
+						if ( ! in_array( $mode, array( '', 'classic' ), true ) || ! empty( $node['settings']['background_image'] ) || ! self::container_control( $element, 'background_background' ) ) {
+							throw new Exception( 'Existing complex background requires native editor.' );
+						}
+						$node['settings']['background_background'] = 'classic';
+					}
+					$node['settings'][ $key ] = $value;
+				} else {
+					if ( ! is_int( $value ) || $value < 0 || $value > ( 'border_width' === $field ? 20 : 120 ) ) {
+						throw new Exception( 'Invalid border dimension.' );
+					}
+					if ( 'border_width' === $field && $value > 0 ) {
+						$mode = $node['settings']['border_border'] ?? '';
+						if ( ! in_array( $mode, array( '', 'none', 'solid' ), true ) || ! self::container_control( $element, 'border_border' ) ) {
+							throw new Exception( 'Existing border style requires native editor.' );
+						}
+						$node['settings']['border_border'] = 'solid';
+					}
+					$node['settings'][ $key ] = self::dimensions( $value );
+				}
+				continue;
+			}
+			if ( ! preg_match( '/^(direction|justify|align|gap|padding|margin|width|min_height)(_tablet|_mobile)?$/D', $field, $match ) ) {
 				throw new Exception( 'Unsupported container setting.' );
 			}
 			$base = $match[1];
@@ -1113,7 +1156,7 @@ final class WP_MCP_Elementor_Editor {
 				}
 				$stored = $value;
 			} else {
-				if ( ! is_int( $value ) || $value < ( 'width' === $base ? 10 : 0 ) || $value > ( 'width' === $base ? 100 : 120 ) ) {
+				if ( ! is_int( $value ) || $value < ( 'width' === $base ? 10 : 0 ) || $value > ( 'width' === $base ? 100 : ( 'min_height' === $base ? 1600 : 120 ) ) ) {
 					throw new Exception( 'Container dimension outside supported range.' );
 				}
 				if ( 'width' === $base ) {
@@ -1121,6 +1164,11 @@ final class WP_MCP_Elementor_Editor {
 						throw new Exception( 'Percentage width unavailable.' );
 					}
 					$stored = array( 'unit' => '%', 'size' => $value, 'sizes' => array() );
+				} elseif ( 'min_height' === $base ) {
+					if ( ! empty( $control['size_units'] ) && ! in_array( 'px', $control['size_units'], true ) ) {
+						throw new Exception( 'Pixel height unavailable.' );
+					}
+					$stored = self::slider( $value );
 				} elseif ( 'gap' === $base ) {
 					$stored = array( 'unit' => 'px', 'size' => $value, 'column' => (string) $value, 'row' => (string) $value, 'isLinked' => true );
 				} else {
