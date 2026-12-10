@@ -15,18 +15,25 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param bool   $condition Assertion.
  * @param string $message Error description.
  * @return void
+ * @throws RuntimeException When an assertion fails.
  */
 function serial_lite_integration_assert( bool $condition, string $message ): void {
 	if ( ! $condition ) {
-		throw new RuntimeException( $message );
+		throw new RuntimeException( esc_html( $message ) );
 	}
 }
 
-$admin = get_user_by( 'login', 'ci_admin' );
-if ( ! $admin instanceof WP_User ) {
-	throw new RuntimeException( 'CI administrator missing.' );
+$fixture_admin_id = wp_insert_user(
+	array(
+		'user_login' => 'sl_analytics_admin',
+		'user_pass'  => wp_generate_password(),
+		'role'       => 'administrator',
+	)
+);
+if ( is_wp_error( $fixture_admin_id ) || ! $fixture_admin_id ) {
+	throw new RuntimeException( 'Cannot create analytics test administrator.' );
 }
-wp_set_current_user( $admin->ID );
+wp_set_current_user( $fixture_admin_id );
 serial_lite_integration_assert( current_user_can( 'manage_options' ), 'CI administrator lacks permissions.' );
 Serial_Lite_Stats::install();
 serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Daily archive schema was not installed.' );
@@ -68,6 +75,7 @@ $today = gmdate( 'Y-m-d' );
 $old   = gmdate( 'Y-m-d', time() - 100 * DAY_IN_SECONDS );
 $table = Serial_Lite_Stats::table();
 foreach ( array( $old, $old, $today ) as $day ) {
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture reads and writes must use the live database.
 	$result = $wpdb->insert(
 		$table,
 		array(
@@ -87,14 +95,16 @@ foreach ( array( $old, $old, $today ) as $day ) {
 }
 Serial_Lite_Stats::cleanup();
 Serial_Lite_Stats::cleanup();
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture reads and writes must use the live database.
 $raw_count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE app_id=%d', $table, $app ) );
 serial_lite_integration_assert( is_numeric( $raw_count ) && 1 === (int) $raw_count, 'Expired sessions were not transferred exactly once.' );
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture reads and writes must use the live database.
 $archive_count = $wpdb->get_var( $wpdb->prepare( 'SELECT SUM(attempts) FROM %i WHERE app_id=%d', $wpdb->prefix . 'sl_play_daily', $app ) );
 serial_lite_integration_assert( is_numeric( $archive_count ) && 2 === (int) $archive_count, 'Daily archive lost or duplicated sessions.' );
 $method = new ReflectionMethod( Serial_Lite_Stats::class, 'report' );
 $method->setAccessible( true );
-$year = $method->invoke( null, gmdate( 'Y-m-d', time() - 364 * DAY_IN_SECONDS ), $today, $app, 2, $ep, 365 );
-serial_lite_integration_assert( is_array( $year ) && isset( $year['summary'] ) && is_array( $year['summary'] ) && 3 === ( $year['summary']['attempts'] ?? null ) && 180000 === ( $year['summary']['watch_ms'] ?? null ), 'Annual report did not combine live and archived totals.' );
+$annual_report = $method->invoke( null, gmdate( 'Y-m-d', time() - 364 * DAY_IN_SECONDS ), $today, $app, 2, $ep, 365 );
+serial_lite_integration_assert( is_array( $annual_report ) && isset( $annual_report['summary'] ) && is_array( $annual_report['summary'] ) && 3 === ( $annual_report['summary']['attempts'] ?? null ) && 180000 === ( $annual_report['summary']['watch_ms'] ?? null ), 'Annual report did not combine live and archived totals.' );
 $week = $method->invoke( null, gmdate( 'Y-m-d', time() - 6 * DAY_IN_SECONDS ), $today, $app, 2, $ep, 7 );
 serial_lite_integration_assert( is_array( $week ) && isset( $week['summary'] ) && is_array( $week['summary'] ) && 1 === ( $week['summary']['attempts'] ?? null ), 'Weekly report included expired dates.' );
 $other = $method->invoke( null, gmdate( 'Y-m-d', time() - 364 * DAY_IN_SECONDS ), $today, $app, 3, $ep, 365 );

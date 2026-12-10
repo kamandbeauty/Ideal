@@ -226,6 +226,7 @@ final class Serial_Lite_Admin_Tools {
 						'post_status' => array( 'publish', 'draft', 'future', 'pending', 'private' ),
 						'numberposts' => 1,
 						'fields'      => 'ids',
+						// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 						'meta_query'  => array(
 							array(
 								'key'   => '_sl_app',
@@ -388,6 +389,7 @@ final class Serial_Lite_Admin_Tools {
 			'order'       => 'ASC',
 		);
 		if ( $app ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 			$args['meta_query'] = array(
 				array(
 					'key'   => '_sl_app',
@@ -470,7 +472,9 @@ final class Serial_Lite_Admin_Tools {
 				'post_status' => 'publish',
 				'numberposts' => -1,
 				'fields'      => 'ids',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Existing post metadata stores the application and season relationships.
 				'meta_key'    => '_sl_any_status',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Existing post metadata stores the application and season relationships.
 				'meta_value'  => 'bad',
 				'orderby'     => 'ID',
 				'order'       => 'ASC',

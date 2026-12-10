@@ -14,6 +14,7 @@ define( 'ABSPATH', __DIR__ );
  * @return array<string, int|string>|string|int|false|null
  */
 function wp_parse_url( string $u, int $component = -1 ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Standalone test stub for wp_parse_url().
 	return parse_url( $u, $component );
 }
 require __DIR__ . '/../wordpress/serial-lite/includes/class-serial-lite-admin-tools.php';

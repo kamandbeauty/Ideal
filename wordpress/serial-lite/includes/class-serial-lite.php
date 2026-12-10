@@ -473,6 +473,7 @@ final class Serial_Lite {
 				'post_status'    => 'publish',
 				'posts_per_page' => 1,
 				'fields'         => 'ids',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 				'meta_query'     => array(
 					'unchecked' === $status ? array(
 						'key'     => '_sl_any_status',
@@ -517,6 +518,7 @@ final class Serial_Lite {
 				'post_type'      => self::EP,
 				'post_status'    => 'publish',
 				'posts_per_page' => $limit,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 				'meta_query'     => array(
 					array(
 						'key'   => '_sl_any_status',
@@ -723,6 +725,7 @@ final class Serial_Lite {
 					'fields'      => 'ids',
 					'orderby'     => 'ID',
 					'order'       => 'ASC',
+					// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 					'meta_query'  => array(
 						'relation' => 'OR',
 						array(
@@ -792,6 +795,7 @@ final class Serial_Lite {
 			'fields'      => 'ids',
 		);
 		if ( $app ) {
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 			$args['meta_query'] = array(
 				array(
 					'key'   => '_sl_app',
@@ -830,6 +834,7 @@ final class Serial_Lite {
 			'post_status'    => 'publish',
 			'posts_per_page' => 25,
 			'paged'          => $page,
+			// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Existing post metadata stores the application and season relationships.
 			'meta_query'     => array(),
 		);
 		if ( $app ) {
@@ -965,7 +970,9 @@ final class Serial_Lite {
 				'post_type'   => self::EP,
 				'post_status' => 'publish',
 				'numberposts' => -1,
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Existing post metadata stores the application and season relationships.
 				'meta_key'    => '_sl_app',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- Existing post metadata stores the application and season relationships.
 				'meta_value'  => (string) $id,
 			)
 		);

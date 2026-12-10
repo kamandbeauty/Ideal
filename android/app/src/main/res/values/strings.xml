@@ -1,0 +1,4 @@
+<resources>
+    <string name="playback_clock">%1$s / %2$s</string>
+    <string name="playback_title">فصل %1$d • %2$s</string>
+</resources>

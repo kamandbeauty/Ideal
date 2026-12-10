@@ -134,11 +134,13 @@ final class Serial_Lite_Stats {
 		$cutoff = gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS );
 		// Transfer at most seven expired days per run. Rows are immutable after eight hours.
 		for ( $i = 0; $i < 7; ++$i ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 			if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
 				return;
 			}
 			$committed = false;
 			try {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 				$day = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(day) FROM %i WHERE day < %s', $t, $cutoff ) );
 				if ( '' !== $wpdb->last_error ) {
 					return;
@@ -147,22 +149,27 @@ final class Serial_Lite_Stats {
 					break;
 				}
 				// Exact replacement is retry-safe; the archive and deletion commit together.
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 				$written = $wpdb->query( (string) $wpdb->prepare( 'INSERT INTO %i (day,app_id,episode_id,attempts,completed,watch_ms,errors,fallbacks) SELECT day,app_id,episode_id,COUNT(*),SUM(completed),SUM(watch_ms),SUM(errors),SUM(fallbacks) FROM %i WHERE day = %s GROUP BY day,app_id,episode_id ON DUPLICATE KEY UPDATE attempts=VALUES(attempts),completed=VALUES(completed),watch_ms=VALUES(watch_ms),errors=VALUES(errors),fallbacks=VALUES(fallbacks)', $a, $t, $day ) );
 				if ( false === $written ) {
 					return;
 				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 				$deleted = $wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day = %s', $t, $day ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 				if ( false === $deleted || false === $wpdb->query( 'COMMIT' ) ) {
 					return;
 				}
 				$committed = true;
 			} finally {
 				if ( ! $committed ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 					$wpdb->query( 'ROLLBACK' );
 				}
 			}
 		}
 		// Keep two years of anonymous aggregates; never remove unarchived sessions here.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Archive operations require direct, uncached access within the transaction.
 		$wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $a, gmdate( 'Y-m-d', time() - 730 * DAY_IN_SECONDS ) ) );
 	}
 
@@ -179,6 +186,7 @@ final class Serial_Lite_Stats {
 		 * @var wpdb $wpdb
 		 */
 		global $wpdb;
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Check the live storage engine before starting an archive transaction.
 		$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ) );
 		return is_string( $engine ) && 'innodb' === strtolower( $engine );
 	}
@@ -273,9 +281,11 @@ final class Serial_Lite_Stats {
 			if ( 0 !== $j['watch_ms'] || 0 !== $j['errors'] || 0 !== $j['fallbacks'] || $j['completed'] ) {
 				return self::error( 'invalid_start', 400 );
 			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Statistics ingestion requires an atomic write to the dedicated table.
 			$ok = $wpdb->query( (string) $wpdb->prepare( 'INSERT IGNORE INTO %i (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)', $t, $session, $app->ID, $ep->ID, gmdate( 'Y-m-d', $now ), $now ) );
 		} else {
 			// Atomic deduplication and monotonic sequence. Lost reports are intentionally not replayed.
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Statistics ingestion requires an atomic write to the dedicated table.
 			$ok = $wpdb->query( (string) $wpdb->prepare( 'UPDATE %i SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000', $t, $j['seq'], $j['watch_ms'], $j['errors'], $j['fallbacks'], $j['completed'] ? 1 : 0, $session, $app->ID, $ep->ID, $j['seq'], $now - 8 * HOUR_IN_SECONDS, $j['watch_ms'], $now ) );
 		}
 		if ( false === $ok ) {
@@ -461,6 +471,7 @@ final class Serial_Lite_Stats {
 		if ( is_array( $cached ) ) {
 			$data = $cached;
 		} else {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared -- The query is prepared above and report data is cached for modest result sets.
 			$data = $wpdb->get_results( $sql, ARRAY_A );
 			if ( '' !== $wpdb->last_error || ! is_array( $data ) || count( $data ) > 20000 ) {
 				return null;

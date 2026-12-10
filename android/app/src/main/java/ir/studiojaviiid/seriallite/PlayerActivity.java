@@ -15,7 +15,7 @@ import androidx.media3.ui.CaptionStyleCompat;
 import org.json.*;
 import java.util.*;
 
-@androidx.media3.common.util.UnstableApi
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlayerActivity extends Activity {
  private ExoPlayer player;
  private PlayerView video;
@@ -43,7 +43,7 @@ public final class PlayerActivity extends Activity {
    if(player.isPlaying()&&!adPause&&!midDone&&!adFree&&ads!=null&&dur>=600000&&playedForAds>=120000&&pos>=dur*ads.midpoint()/100&&pos<dur*9/10)midroll();
    lastTick=now;lastPosition=pos;
    if(!dragging){seek.setProgress(dur>0?(int)Math.min(1000,pos*1000/dur):0);seek.setSecondaryProgress(dur>0?(int)Math.min(1000,player.getBufferedPosition()*1000/dur):0);}
-   clock.setText(format(pos)+" / "+format(dur));
+   clock.setText(getString(R.string.playback_clock, format(pos), format(dur)));
    play.setText(player.isPlaying()?"Ⅱ":"▶");
    JSONObject e=episodes.get(index);long start=e.optLong("intro_start")*1000,end=e.optLong("intro_end")*1000;
    intro.setVisibility(!locked&&visible&&end>start&&pos>=start&&pos<end?View.VISIBLE:View.GONE);
@@ -73,33 +73,35 @@ public final class PlayerActivity extends Activity {
  TextView text(String s,int size){TextView v=new TextView(this);v.setTextColor(0xffffffff);v.setTextSize(size);v.setText(s);v.setGravity(Gravity.CENTER);return v;}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setTextColor(0xffffffff);b.setAllCaps(false);b.setTextSize(13);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(6),0,dp(6),0);b.setBackgroundColor(0x00000000);b.setOnClickListener(v->{r.run();scheduleHide();});return b;}
  LinearLayout line(){LinearLayout l=new LinearLayout(this);l.setGravity(Gravity.CENTER_VERTICAL);return l;}
+ @android.annotation.SuppressLint("ClickableViewAccessibility")
  void build(){
   root=new FrameLayout(this);root.setBackgroundColor(0xff000000);setContentView(root);
   video=new PlayerView(this);video.setUseController(false);video.setResizeMode(AspectRatioFrameLayout.RESIZE_MODE_FIT);root.addView(video,new FrameLayout.LayoutParams(-1,-1));
   if(video.getSubtitleView()!=null){video.getSubtitleView().setApplyEmbeddedStyles(false);video.getSubtitleView().setStyle(CaptionStyleCompat.DEFAULT);}
+  video.setOnClickListener(v -> show(!visible));
   GestureDetector gestures=new GestureDetector(this,new GestureDetector.SimpleOnGestureListener(){
    @Override public boolean onDown(android.view.MotionEvent e){return true;}
-   @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){show(!visible);return true;}
+   @Override public boolean onSingleTapConfirmed(android.view.MotionEvent e){return video.performClick();}
    @Override public boolean onDoubleTap(android.view.MotionEvent e){if(!locked&&player!=null){jump(e.getX()<root.getWidth()/2f?-10000:10000);}return true;}
   });
   video.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=e.getX();downY=e.getY();startVolume=audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);startBrightness=getWindow().getAttributes().screenBrightness;if(startBrightness<0)startBrightness=.5f;}
    if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&!locked&&Math.abs(e.getY()-downY)>dp(25)&&Math.abs(e.getY()-downY)>Math.abs(e.getX()-downX)*1.5f){float delta=(downY-e.getY())/Math.max(1,root.getHeight());if(downX<root.getWidth()/2f){float brightness=Math.max(.02f,Math.min(1,startBrightness+delta));WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=brightness;getWindow().setAttributes(p);}else if(audio!=null){int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.max(0,Math.min(max,startVolume+Math.round(delta*max))),0);}return true;}
    return gestures.onTouchEvent(e);});
-  controls=new LinearLayout(this);controls.setOrientation(1);controls.setPadding(dp(16),dp(10),dp(16),dp(10));root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
+  controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);controls.setPadding(dp(16),dp(10),dp(16),dp(10));root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
   LinearLayout top=line();top.setBackgroundColor(0x66000000);top.addView(button("‹",this::finish));title=text("",17);top.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));top.addView(button("تنظیمات",this::settings));controls.addView(top);
   Space gap=new Space(this);controls.addView(gap,new LinearLayout.LayoutParams(1,0,1));
   LinearLayout middle=line();middle.setGravity(Gravity.CENTER);middle.addView(button("قبلی",()->{if(index>0)open(index-1);}));middle.addView(button("۱۰−",()->jump(-10000)));play=button("▶",()->{if(player!=null&&!adPause){if(player.isPlaying())player.pause();else player.play();}});play.setTextSize(32);middle.addView(play,new LinearLayout.LayoutParams(dp(76),dp(56)));middle.addView(button("۱۰+",()->jump(10000)));middle.addView(button("بعدی",()->{if(index+1<episodes.size())open(index+1);}));controls.addView(middle);
   controls.addView(new Space(this),new LinearLayout.LayoutParams(1,0,1));
   intro=button("رد کردن تیتراژ",()->{if(player!=null)player.seekTo(episodes.get(index).optLong("intro_end")*1000);});intro.setVisibility(View.GONE);controls.addView(intro);
   bar=line();bar.setBackgroundColor(0x99000000);clock=text("00:00",12);bar.addView(clock);seek=new SeekBar(this);seek.setMax(1000);bar.addView(seek,new LinearLayout.LayoutParams(0,dp(36),1));controls.addView(bar);
-  seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){dragging=true;handler.removeCallbacks(hide);}public void onProgressChanged(SeekBar s,int p,boolean from){if(from&&player!=null&&player.getDuration()>0)clock.setText(format(player.getDuration()*p/1000)+" / "+format(player.getDuration()));}public void onStopTrackingTouch(SeekBar s){if(player!=null&&player.getDuration()>0)player.seekTo(player.getDuration()*s.getProgress()/1000);dragging=false;scheduleHide();}});
+  seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){dragging=true;handler.removeCallbacks(hide);}public void onProgressChanged(SeekBar s,int p,boolean from){if(from&&player!=null&&player.getDuration()>0)clock.setText(getString(R.string.playback_clock, format(player.getDuration()*p/1000), format(player.getDuration())));}public void onStopTrackingTouch(SeekBar s){if(player!=null&&player.getDuration()>0)player.seekTo(player.getDuration()*s.getProgress()/1000);dragging=false;scheduleHide();}});
   HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);LinearLayout tools=line();tools.setBackgroundColor(0x99000000);tools.addView(button("قسمت‌ها",this::chooseEpisode));tools.addView(button("کیفیت",this::quality));tools.addView(button("زیرنویس",()->tracks(C.TRACK_TYPE_TEXT,"زیرنویس")));tools.addView(button("صدا",()->tracks(C.TRACK_TYPE_AUDIO,"زبان صدا")));tools.addView(button("سرعت",this::speed));tools.addView(button("اندازه تصویر",this::resize));scroll.addView(tools);controls.addView(scroll);
   lock=button("قفل",()->{locked=!locked;lock.setText(locked?"باز کردن قفل":"قفل");show(true);});FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(90),dp(44),Gravity.CENTER_VERTICAL|Gravity.END);root.addView(lock,lp);
   message=text("",14);message.setBackgroundColor(0xaa000000);message.setVisibility(View.GONE);FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);mp.topMargin=dp(55);root.addView(message,mp);message.setOnClickListener(v->{if(player!=null){sourceIndex=0;prepare(resumeMs);}});
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
- void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&ads.ready(true);if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText("فصل "+e.optInt("season",1)+" • "+Catalog.label(e));selectedQuality="auto";sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
+ void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&ads.ready(true);if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));selectedQuality="auto";sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
  void sources(){JSONObject e=episodes.get(index);urls.clear();JSONObject q=e.optJSONObject("qualities");String u=q!=null&&!selectedQuality.equals("auto")?q.optString(selectedQuality):e.optString("url");add(u);add(e.optString("url"));add(e.optString("backup"));sourceIndex=0;}
  void add(String s){if(Catalog.https(s)&&!urls.contains(s))urls.add(s);}
  void prepare(long pos){if(player==null||urls.isEmpty())return;String url=urls.get(sourceIndex);MediaItem.Builder item=new MediaItem.Builder().setUri(url);if(Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().endsWith(".m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);

@@ -40,7 +40,7 @@ jobs:
           cp -R wordpress/serial-lite /tmp/serial-wp/wp-content/plugins/
           wp plugin activate serial-lite --path=/tmp/serial-wp
       - name: Verify annual totals, migration and filters
-        run: wp eval-file "$GITHUB_WORKSPACE/tests/integration-analytics.php" --path=/tmp/serial-wp --user=ci_admin
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/integration-analytics.php" --path=/tmp/serial-wp
       - name: Schema diagnostics on test failure
         if: failure()
         run: |
