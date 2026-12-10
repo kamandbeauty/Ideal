@@ -159,6 +159,16 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_elementor_registered_widgets', 'Discover actually registered Elementor widgets, optionally filtered to WoodMart candidates. Read-only metadata; registration does not establish document compatibility.', self::schema( array(
+				'provider' => array( 'type' => 'string', 'enum' => array( 'all', 'woodmart' ) ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_elementor_registered_widget_controls', 'Inspect safe control metadata of one exact registered Elementor widget, including WoodMart candidates. No settings values, rendering, mutation or document compatibility claim.', self::schema( array(
+				'widget' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,120}$' ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			), array( 'widget' ) ), true ),
 			array( 'wp_woodmart_library_read', 'Inspect official WoodMart Gutenberg template search, template details, block inventory or block schemas. Exact installed schema and owner read allowlist required.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'templates', 'template', 'blocks', 'block_schema', 'attribute_groups' ) ),
 				'input_json' => $json,
@@ -625,6 +635,8 @@ final class WP_MCP_Integrations {
 			'legacy_editor_preserved' => true,
 			'native_resource_tools' => array( 'wp_elementor_mcp_list_resources', 'wp_elementor_mcp_read_resource' ),
 			'native_structure_tool' => 'wp_elementor_mcp_get_structure',
+			'registered_widget_inventory_tool' => 'wp_elementor_registered_widgets',
+			'registered_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
 			'resource_uri_allowlist' => self::elementor_resource_uris(),
 			'automatic_allowlisting' => false,
 			'remote_mcp_connection' => false,
@@ -1287,6 +1299,99 @@ final class WP_MCP_Integrations {
 		) );
 	}
 
+	/** Read installed Elementor widget metadata without rendering or writing documents. */
+	private static function registered_elementor_widgets() {
+		self::cap();
+		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Elementor unavailable.' );
+		}
+		$manager = \Elementor\Plugin::$instance->widgets_manager ?? null;
+		if ( ! is_object( $manager ) || ! is_callable( array( $manager, 'get_widget_types' ) ) ) {
+			throw new Exception( 'Native widget registry unavailable.' );
+		}
+		$widgets = $manager->get_widget_types();
+		if ( ! is_array( $widgets ) || count( $widgets ) > 5000 ) {
+			throw new Exception( 'Unsupported or oversized widget registry.' );
+		}
+		ksort( $widgets, SORT_STRING );
+		return $widgets;
+	}
+
+	private static function registered_widget_record( $name, $widget ) {
+		if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $name ) || ! $widget instanceof \Elementor\Widget_Base || $widget->get_name() !== $name ) {
+			return null;
+		}
+		$categories = array();
+		foreach ( array_slice( (array) $widget->get_categories(), 0, 30 ) as $category ) {
+			if ( is_string( $category ) && preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $category ) ) {
+				$categories[] = $category;
+			}
+		}
+		$candidate = (bool) preg_match( '/(?:^|[^a-z0-9])(?:woodmart|xtemos|wd)(?:[^a-z0-9]|$)/i', $name . ' ' . get_class( $widget ) . ' ' . implode( ' ', $categories ) );
+		return array( 'widget' => $name, 'title' => sanitize_text_field( (string) $widget->get_title() ), 'categories' => array_values( array_unique( $categories ) ), 'woodmart_candidate' => $candidate, 'provider_provenance_verified' => false, 'document_compatibility_verified' => false );
+	}
+
+	private static function registered_widget_page( $a ) {
+		$page = $a['page'] ?? 1;
+		$limit = $a['limit'] ?? 20;
+		if ( ! is_int( $page ) || $page < 1 || $page > 1000 || ! is_int( $limit ) || $limit < 1 || $limit > 50 ) {
+			throw new Exception( 'Invalid widget inventory pagination.' );
+		}
+		return array( $page, $limit );
+	}
+
+	private static function registered_widgets_inventory( $a ) {
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		$provider = $a['provider'] ?? 'all';
+		if ( ! in_array( $provider, array( 'all', 'woodmart' ), true ) ) {
+			throw new Exception( 'Unknown widget provider filter.' );
+		}
+		$rows = array();
+		foreach ( self::registered_elementor_widgets() as $name => $widget ) {
+			$row = self::registered_widget_record( $name, $widget );
+			if ( null !== $row && ( 'all' === $provider || $row['woodmart_candidate'] ) ) {
+				$rows[] = $row;
+			}
+		}
+		return self::bounded( array( 'items' => array_slice( $rows, ( $page - 1 ) * $limit, $limit ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'provider' => $provider, 'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null, 'elementor_pro_version' => defined( 'ELEMENTOR_PRO_VERSION' ) ? ELEMENTOR_PRO_VERSION : null, 'registry_only' => true, 'render_verified' => false, 'document_compatibility_verified' => false ) );
+	}
+
+	private static function registered_widget_controls( $a ) {
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		$name = $a['widget'] ?? null;
+		if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $name ) ) {
+			throw new Exception( 'Exact registered widget name required.' );
+		}
+		$widgets = self::registered_elementor_widgets();
+		$widget = $widgets[ $name ] ?? null;
+		$row = self::registered_widget_record( $name, $widget );
+		if ( null === $row || ! is_callable( array( $widget, 'get_controls' ) ) ) {
+			throw new Exception( 'Registered widget controls unavailable.' );
+		}
+		$controls = $widget->get_controls();
+		if ( ! is_array( $controls ) || count( $controls ) > 5000 ) {
+			throw new Exception( 'Unsupported or oversized widget controls.' );
+		}
+		$items = array();
+		foreach ( $controls as $key => $control ) {
+			if ( ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,150}$/D', $key ) || ! is_array( $control ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential/i', $key ) ) {
+				continue;
+			}
+			$type = $control['type'] ?? null;
+			if ( ! is_string( $type ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $type ) ) {
+				continue;
+			}
+			// Do not expose defaults, values, callbacks, selectors, option data or conditions.
+			$dynamic = $control['dynamic'] ?? null;
+			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ) );
+		}
+		$encoded = wp_json_encode( $items );
+		if ( ! is_string( $encoded ) ) {
+			throw new Exception( 'Widget control metadata could not be encoded.' );
+		}
+		return self::bounded( $row + array( 'items' => array_slice( $items, ( $page - 1 ) * $limit, $limit ), 'total' => count( $items ), 'page' => $page, 'limit' => $limit, 'metadata_sha256' => hash( 'sha256', $encoded ), 'values_included' => false, 'write_authorized' => false, 'render_verified' => false ) );
+	}
+
 	private static function woodmart_name( $name ) {
 		return is_string( $name ) && (bool) preg_match( '~^(?:woodmart(?:-[a-z0-9-]+)?|xtemos(?:-[a-z0-9-]+)?|wd-mcp)/[a-z0-9-]+$~D', $name );
 	}
@@ -1945,6 +2050,9 @@ final class WP_MCP_Integrations {
 			'theme_setting_write_tool' => 'wp_request_woodmart_theme_setting',
 			'layout_inventory_tool' => 'wp_woodmart_layout_inventory',
 			'header_logo_info_tool' => 'wp_woodmart_header_logo_info',
+			'elementor_widget_inventory_tool' => 'wp_elementor_registered_widgets',
+			'elementor_widget_inventory_provider' => 'woodmart',
+			'elementor_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
 			'activation_review_status_tool' => 'wp_get_approval_status',
 			'vendor_setup_path' => 'WoodMart > Tools > MCP',
 			'vendor_install_path' => 'WoodMart > Plugins',
@@ -3175,6 +3283,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_request_elementor_mcp_activation' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_mcp_activation', $a );
+		}
+		if ( 'wp_elementor_registered_widgets' === $n ) {
+			return self::registered_widgets_inventory( $a );
+		}
+		if ( 'wp_elementor_registered_widget_controls' === $n ) {
+			return self::registered_widget_controls( $a );
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
