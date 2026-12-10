@@ -118,6 +118,10 @@ final class WP_MCP_Integrations {
 			), array( 'input_json', 'expected_sha256' ) ), false ),
 			array( 'wp_elementor_mcp_interactions_schema', 'Read official Elementor V4 interaction schema from the owner-allowlisted resource. Code effects are not supported by the guarded native edit adapter.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_dynamic_tags', 'Read native Elementor dynamic tag schema through the exact owner-allowlisted resource URI. Does not resolve tag values or read private data.', self::schema( array() ), true ),
+			array( 'wp_elementor_mcp_default_styles', 'Read native Atomic default styles for a single supported HTML tag on the active kit, with exact CSS checksum. Owner-allowlisted native ability required.', self::schema( array(
+				'tag' => array( 'type' => 'string', 'enum' => array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'button', 'div', 'section' ) ),
+			), array( 'tag' ) ), true ),
+			array( 'wp_elementor_mcp_breakpoints', 'Inspect active native Elementor responsive breakpoint names and sizes; never changes the active kit.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_design_tokens', 'Read native Elementor global variables or class inventory from the active kit with an exact checksum. Requires owner-allowlisted resource URI and native read ability.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
 			), array( 'kind' ) ), true ),
@@ -525,6 +529,8 @@ final class WP_MCP_Integrations {
 			'edit_elements' => 'elementor/manage-elements',
 			'global_classes' => 'elementor/manage-classes',
 			'global_variables' => 'elementor/manage-global-variable',
+			'default_styles_read' => 'elementor/get-default-styles',
+			'default_styles_write' => 'elementor/manage-default-styles',
 			'components_inventory' => 'elementor/list-components',
 			'components_management' => 'elementor/manage-component',
 			'widget_schemas' => 'elementor/list-widget-schemas',
@@ -882,6 +888,55 @@ final class WP_MCP_Integrations {
 				WP_MCP_Lock::release( $key );
 			}
 		}
+	}
+
+	private static function elementor_default_styles( $a ) {
+		$tag = $a['tag'] ?? '';
+		if ( ! in_array( $tag, array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'button', 'div', 'section' ), true ) || ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Supported Elementor wrapper tag required.' );
+		}
+		$kit = \Elementor\Plugin::$instance->kits_manager->get_active_kit();
+		if ( ! is_object( $kit ) || ! is_callable( array( $kit, 'get_main_id' ) ) || ! current_user_can( 'edit_post', $kit->get_main_id() ) ) {
+			throw new Exception( 'Active kit edit permission required.' );
+		}
+		$id = (int) $kit->get_main_id();
+		$result = self::elementor_native_read( 'elementor/get-default-styles', array( 'tag' => $tag ) );
+		if ( ! is_array( $result ) || ( $result['tag'] ?? null ) !== $tag || ! is_string( $result['default_styles'] ?? null ) || strlen( $result['default_styles'] ) > 60000 ) {
+			throw new Exception( 'Unexpected native default style response.' );
+		}
+		return array( 'kit_id' => $id, 'tag' => $tag, 'default_styles' => $result['default_styles'], 'sha256' => hash( 'sha256', $id . ':' . $tag . ':' . $result['default_styles'] ), 'scope' => 'Atomic active kit defaults, not widget-specific or computed frontend styles.' );
+	}
+
+	private static function elementor_breakpoints() {
+		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Elementor unavailable.' );
+		}
+		$plugin = \Elementor\Plugin::$instance;
+		$kit = $plugin->kits_manager->get_active_kit();
+		if ( ! is_object( $kit ) || ! is_callable( array( $kit, 'get_main_id' ) ) || ! current_user_can( 'edit_post', $kit->get_main_id() ) ) {
+			throw new Exception( 'Active kit edit permission required.' );
+		}
+		$manager = $plugin->breakpoints ?? null;
+		if ( ! is_object( $manager ) || ! is_callable( array( $manager, 'get_active_breakpoints' ) ) ) {
+			throw new Exception( 'Native breakpoint discovery unavailable.' );
+		}
+		$active = $manager->get_active_breakpoints();
+		if ( ! is_array( $active ) || count( $active ) > 20 ) {
+			throw new Exception( 'Unsupported breakpoint inventory.' );
+		}
+		$rows = array();
+		foreach ( $active as $name => $point ) {
+			if ( ! is_string( $name ) || ! preg_match( '/^[a-z0-9_]{1,40}$/D', $name ) || ! is_object( $point ) || ! is_callable( array( $point, 'get_value' ) ) || ! is_callable( array( $point, 'get_direction' ) ) ) {
+				throw new Exception( 'Unknown native breakpoint format.' );
+			}
+			$value = $point->get_value();
+			$direction = $point->get_direction();
+			if ( ! is_numeric( $value ) || ! in_array( $direction, array( 'min', 'max' ), true ) || (float) $value < 1 || (float) $value > 10000 ) {
+				throw new Exception( 'Unsupported breakpoint range.' );
+			}
+			$rows[] = array( 'name' => $name, 'width_px' => (float) $value, 'direction' => $direction );
+		}
+		return array( 'kit_id' => (int) $kit->get_main_id(), 'breakpoints' => $rows, 'sha256' => hash( 'sha256', wp_json_encode( array( (int) $kit->get_main_id(), $rows ) ) ), 'write_supported' => false );
 	}
 
 	private static function elementor_token_state( $kind ) {
@@ -2466,6 +2521,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_dynamic_tags' === $n ) {
 			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://dynamic-tags' ) );
+		}
+		if ( 'wp_elementor_mcp_default_styles' === $n ) {
+			return self::elementor_default_styles( $a );
+		}
+		if ( 'wp_elementor_mcp_breakpoints' === $n ) {
+			return self::elementor_breakpoints();
 		}
 		if ( 'wp_elementor_mcp_design_tokens' === $n ) {
 			return self::elementor_token_state( $a['kind'] );
