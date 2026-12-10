@@ -70,6 +70,7 @@ final class WP_MCP_PHP_Log_Summary {
 			$size    = (int) $st['size'];
 			$start   = max( 0, $size - 262144 );
 			$partial = false;
+			$previous = null;
 			if ( $start > 0 ) {
 				if ( fseek( $fh, $start - 1, SEEK_SET ) !== 0 ) {
 					throw new Exception( 'Cannot read log tail.' );
@@ -89,6 +90,11 @@ final class WP_MCP_PHP_Log_Summary {
 			}
 			// Read the same bounded range again. Appends are allowed, but
 			// rotation, copytruncate or changed bytes invalidate the sample.
+			if ( $start > 0 ) {
+				if ( fseek( $fh, $start - 1, SEEK_SET ) !== 0 || fread( $fh, 1 ) !== $previous ) {
+					throw new Exception( 'Private log record boundary changed; retry.' );
+				}
+			}
 			if ( fseek( $fh, $start, SEEK_SET ) !== 0 ) {
 				throw new Exception( 'Private log changed; retry.' );
 			}
@@ -100,7 +106,9 @@ final class WP_MCP_PHP_Log_Summary {
 				throw new Exception( 'Private log changed; retry.' );
 			}
 			// Ignore a writer's unfinished trailing record.
+			$trailing_partial = false;
 			if ( $data !== '' && substr( $data, -1 ) !== "\n" && substr( $data, -1 ) !== "\r" ) {
+				$trailing_partial = true;
 				$last = max( strrpos( $data, "\n" ) === false ? -1 : strrpos( $data, "\n" ), strrpos( $data, "\r" ) === false ? -1 : strrpos( $data, "\r" ) );
 				$data = $last < 0 ? '' : substr( $data, 0, $last + 1 );
 			}
@@ -142,6 +150,10 @@ final class WP_MCP_PHP_Log_Summary {
 			'available'              => true,
 			'bytes_examined'         => strlen( $data ),
 			'tail_only'              => $start > 0,
+			'leading_partial_record_skipped' => $partial,
+			'trailing_partial_record_skipped' => $trailing_partial,
+			'rotated_history_included' => false,
+			'bounded_range_read_twice' => true,
 			'nonempty_lines'         => $lines,
 			'recognized_php_entries' => $matched,
 			'severity_counts'        => $counts,
