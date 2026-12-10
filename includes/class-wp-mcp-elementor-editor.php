@@ -334,6 +334,9 @@ final class WP_MCP_Elementor_Editor {
 			'pattern' => '^[a-f0-9]{32}$',
 		);
 		$container_patch = array(
+			'animation' => array( 'type' => 'string', 'enum' => array( 'none', 'fadeIn', 'fadeInUp', 'fadeInDown', 'fadeInLeft', 'fadeInRight', 'zoomIn' ) ),
+			'animation_delay' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 2000 ),
+			'animation_duration' => array( 'type' => 'string', 'enum' => array( 'slow', 'normal', 'fast' ) ),
 			'gradient' => self::schema( array(
 				'start' => $color, 'end' => $color,
 				'angle' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 360 ),
@@ -1117,7 +1120,7 @@ final class WP_MCP_Elementor_Editor {
 				$fields[ $public ] = array( 'native_control' => $native, 'value' => $node['settings'][ $native ] ?? null );
 			}
 		}
-		foreach ( array( 'background_background', 'background_image', 'background_position', 'background_size', 'background_color_b', 'background_gradient_angle', 'hide_desktop', 'hide_tablet', 'hide_mobile' ) as $native ) {
+		foreach ( array( 'background_background', 'background_image', 'background_position', 'background_size', 'background_color_b', 'background_gradient_angle', 'hide_desktop', 'hide_tablet', 'hide_mobile', '_animation', '_animation_delay', '_animation_duration' ) as $native ) {
 			if ( self::container_control( $element, $native ) ) {
 				$fields[ $native ] = array( 'native_control' => $native, 'value' => $node['settings'][ $native ] ?? null );
 			}
@@ -1261,7 +1264,7 @@ final class WP_MCP_Elementor_Editor {
 	private static function container_plan( $tree, $a ) {
 		list( $node, $element ) = self::container_context( $tree, $a['container_id'] );
 		$patch = $a['patch'] ?? null;
-		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 33 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
+		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 36 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
 			throw new Exception( 'Container settings unavailable or use dynamic/global bindings.' );
 		}
 		if ( count( array_intersect( array_keys( $patch ), array( 'background', 'gradient', 'background_image' ) ) ) > 1 ) {
@@ -1269,6 +1272,36 @@ final class WP_MCP_Elementor_Editor {
 		}
 		$mapping = self::container_keys();
 		foreach ( $patch as $field => $value ) {
+			if ( in_array( $field, array( 'animation', 'animation_delay', 'animation_duration' ), true ) ) {
+				$key = '_' . $field;
+				$control = self::container_control( $element, $key );
+				if ( ! $control ) {
+					throw new Exception( 'Native entrance animation control unavailable.' );
+				}
+				if ( 'animation_delay' === $field ) {
+					if ( ! is_int( $value ) || $value < 0 || $value > 2000 ) {
+						throw new Exception( 'Invalid animation delay.' );
+					}
+				} else {
+					$allowed = 'animation' === $field ? array( 'none', 'fadeIn', 'fadeInUp', 'fadeInDown', 'fadeInLeft', 'fadeInRight', 'zoomIn' ) : array( 'slow', 'normal', 'fast' );
+					if ( ! in_array( $value, $allowed, true ) ) {
+						throw new Exception( 'Unsupported animation setting.' );
+					}
+					if ( ! empty( $control['options'] ) && is_array( $control['options'] ) ) {
+						$known = array_key_exists( $value, $control['options'] );
+						foreach ( $control['options'] as $group ) {
+							if ( is_array( $group ) && ( array_key_exists( $value, $group ) || ( isset( $group['options'] ) && is_array( $group['options'] ) && array_key_exists( $value, $group['options'] ) ) ) ) {
+								$known = true;
+							}
+						}
+						if ( ! $known ) {
+							throw new Exception( 'Animation option unavailable in installed version.' );
+						}
+					}
+				}
+				$node['settings'][ $key ] = $value;
+				continue;
+			}
 			if ( in_array( $field, array( 'gradient', 'background_image' ), true ) ) {
 				$node = self::container_background_patch( $node, $element, $field, $value );
 				continue;
