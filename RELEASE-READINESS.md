@@ -49,3 +49,19 @@ individual review. Do not treat PHPCS counts as a vulnerability count.
   `wp eval-file tests/smoke.php` and `wp eval-file tests/transport-wire.php` in
   separate WP-CLI invocations. The latter must verify an empty body, not the
   JSON literal `null`.
+
+## Sessionless deployment preflight
+
+On an authorized disposable HTTPS staging site, run:
+
+```sh
+python3 ops/check-mcp.py https://staging.example/wp-json/wp-mcp/v1/mcp --modern --bearer
+```
+
+The optional modern probe checks the candidate's 2026-07-28 routing metadata,
+server discovery, tool/prompt/resource listings, ping, exact RPC IDs, server
+identity, rejection of mismatched method headers, and the scoped read-only
+site-information call. It does not perform writes or browser OAuth consent.
+Without a token, the authenticated check is explicitly skipped. Legacy
+preflight remains enabled. Unit fixtures are not external interoperability
+evidence; record the actual HTTPS test before closing the release gate.
