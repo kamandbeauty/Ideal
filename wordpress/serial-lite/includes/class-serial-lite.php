@@ -71,18 +71,24 @@ final class Serial_Lite {
 	 * @return void
 	 */
 	public static function types(): void {
-		foreach ( array(
-			self::APP => array( 'اپلیکیشن‌ها', 'اپلیکیشن' ),
-			self::EP  => array( 'قسمت‌ها', 'قسمت' ),
-		) as $type => $names ) {
-			register_post_type(
-				$type,
-				array(
+		register_post_type( 'sl_app', self::post_type_args( 'اپلیکیشن‌ها', 'اپلیکیشن' ) );
+		register_post_type( 'sl_episode', self::post_type_args( 'قسمت‌ها', 'قسمت' ) );
+	}
+
+	/**
+	 * Build private administrator-only post type settings.
+	 *
+	 * @param string $plural Plural display label.
+	 * @param string $singular Singular display label.
+	 * @return array<string, mixed>
+	 */
+	private static function post_type_args( string $plural, string $singular ): array {
+		return array(
 					'labels'          => array(
-						'name'          => $names[0],
-						'singular_name' => $names[1],
-						'add_new_item'  => 'افزودن ' . $names[1],
-						'edit_item'     => 'ویرایش ' . $names[1],
+						'name'          => $plural,
+						'singular_name' => $singular,
+						'add_new_item'  => 'افزودن ' . $singular,
+						'edit_item'     => 'ویرایش ' . $singular,
 					),
 					'public'          => false,
 					'show_ui'         => true,
@@ -91,10 +97,9 @@ final class Serial_Lite {
 					'capability_type' => 'post',
 					'map_meta_cap'    => true,
 					'capabilities'    => array_fill_keys( array( 'edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_private_posts', 'delete_published_posts', 'delete_others_posts', 'edit_private_posts', 'edit_published_posts', 'create_posts' ), 'manage_options' ),
-				)
-			);
-		}
+				);
 	}
+
 	/**
 	 * Register management pages.
 	 *
@@ -231,7 +236,8 @@ final class Serial_Lite {
 	 */
 	public static function quality( string $raw ): array {
 		$out = array();
-		foreach ( preg_split( '/\R/', $raw ) ?: array() as $line ) {
+		$lines = preg_split( '/\R/', $raw );
+		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
 			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160)$/D', trim( $p[0] ) ) ) {
 				$u = self::url( $p[1] );
@@ -255,7 +261,9 @@ final class Serial_Lite {
 		foreach ( self::fields( $post->post_type ) as $k => $label ) {
 			if ( ! isset( $_POST[ 'sl_' . $k ] ) || ! is_string( $_POST[ 'sl_' . $k ] ) ) {
 				continue;
-			}$v = wp_unslash( $_POST[ 'sl_' . $k ] );
+			}
+			// Validate by field type below before persistence; preserving encoded media URLs is essential.
+			$v = wp_unslash( $_POST[ 'sl_' . $k ] );
 			if ( in_array( $k, array( 'poster', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
 				$v = self::url( $v );
 			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_reward_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
@@ -263,7 +271,8 @@ final class Serial_Lite {
 			} elseif ( in_array( $k, array( 'adivery_app_id', 'adivery_reward_id', 'adivery_mid_id' ), true ) ) {
 				$v = self::adivery_id( $v );
 			} elseif ( 'accent' === $k ) {
-				$v = sanitize_hex_color( $v ) ?: '#7957E8';
+				$color = sanitize_hex_color( $v );
+				$v = $color ? $color : '#7957E8';
 			} elseif ( 'qualities' === $k ) {
 				$q = self::quality( $v );
 				$v = implode(
@@ -293,7 +302,7 @@ final class Serial_Lite {
 								add_action( 'save_post', array( self::class, 'save' ), 10, 2 );
 								set_transient( 'sl_invalid_' . get_current_user_id(), 1, 60 );
 				}
-			}if ( $old !== array( self::meta( $id, 'url' ), self::meta( $id, 'backup' ), self::meta( $id, 'qualities' ) ) ) {
+			}if ( array( self::meta( $id, 'url' ), self::meta( $id, 'backup' ), self::meta( $id, 'qualities' ) ) !== $old ) {
 				foreach ( array( 'status', 'backup_status', 'checked', 'quality_status', 'health', 'any_status' ) as $k ) {
 						delete_post_meta( $id, '_sl_' . $k );
 				}
@@ -337,7 +346,7 @@ final class Serial_Lite {
 		}if ( 'sl_url' === $c ) {
 			echo '<code style="overflow-wrap:anywhere">' . esc_html( self::meta( $id, 'url' ) ) . '</code>';
 		}if ( 'sl_status' === $c ) {
-			echo esc_html( self::meta( $id, 'status', 'unchecked' ) ) . ' | ' . esc_html( self::meta( $id, 'backup_status', '—' ) ) . '<br>' . esc_html( self::meta( $id, 'checked' ) ? ( wp_date( 'Y-m-d H:i', self::meta( $id, 'checked', 0 ) ) ?: '—' ) : '—' );
+			echo esc_html( self::meta( $id, 'status', 'unchecked' ) ) . ' | ' . esc_html( self::meta( $id, 'backup_status', '—' ) ) . '<br>' . esc_html( self::meta( $id, 'checked' ) ? self::format_checked_date( self::meta( $id, 'checked', 0 ) ) : '—' );
 			echo '<br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a>';}}
 	/**
 	 * Render the read-only status filter.
@@ -487,7 +496,7 @@ final class Serial_Lite {
 				$id = $ep->ID;
 				foreach ( self::broken_rows( $id ) as $row ) {
 					$h    = $row['health'];
-					$when = wp_date( 'Y-m-d H:i', $h['at'] ) ?: '—';
+					$when = self::format_checked_date( $h['at'] );
 					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( $h['code'] ? $h['code'] : '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
 			}
 			echo '</tbody></table></div>';}
@@ -637,7 +646,7 @@ final class Serial_Lite {
 		foreach ( $sources as $key => $url ) {
 			$health[ $key ] = self::probe( $url );
 		}
-		if ( $sources !== self::sources( $id ) ) {
+		if ( self::sources( $id ) !== $sources ) {
 			return;
 		}
 		$statuses = array_column( $health, 'status' );
@@ -718,7 +727,7 @@ final class Serial_Lite {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'Forbidden', '', array( 'response' => 403 ) );
 		}check_admin_referer( 'sl_queue' );
-		$raw = isset( $_POST['app'] ) && is_string( $_POST['app'] ) ? wp_unslash( $_POST['app'] ) : '';
+		$raw = isset( $_POST['app'] ) && is_string( $_POST['app'] ) ? sanitize_text_field( wp_unslash( $_POST['app'] ) ) : '';
 		if ( ! preg_match( '/^(0|[1-9][0-9]*)$/D', $raw ) ) {
 			wp_die( 'Invalid app', '', array( 'response' => 400 ) );
 		}$app = absint( $raw );
@@ -831,7 +840,7 @@ final class Serial_Lite {
 					'ok'        => '#008a20',
 					'unchecked' => '#646970',
 				)[ $st ] ?? '#646970';
-				echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td>' . esc_html( self::label( $key ) ) . '<br><code dir="ltr" style="overflow-wrap:anywhere">' . esc_html( $url ) . '</code></td><td style="color:' . esc_attr( $color ) . '"><strong>' . esc_html( self::status_label( $st ) ) . '</strong></td><td>' . esc_html( ( $h['code'] ?? 0 ) ?: '—' ) . '<br>' . esc_html( $h['detail'] ?? '—' ) . '</td><td>' . esc_html( isset( $h['at'] ) ? ( wp_date( 'Y-m-d H:i', $h['at'] ) ?: '—' ) : '—' ) . '</td><td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a> | <a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a></td></tr>';}
+				echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td>' . esc_html( self::label( $key ) ) . '<br><code dir="ltr" style="overflow-wrap:anywhere">' . esc_html( $url ) . '</code></td><td style="color:' . esc_attr( $color ) . '"><strong>' . esc_html( self::status_label( $st ) ) . '</strong></td><td>' . esc_html( ! empty( $h['code'] ) ? $h['code'] : '—' ) . '<br>' . esc_html( $h['detail'] ?? '—' ) . '</td><td>' . esc_html( isset( $h['at'] ) ? ( self::format_checked_date( $h['at'] ) ) : '—' ) . '</td><td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a> | <a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a></td></tr>';}
 		}
 		if ( ! $q->posts ) {
 			echo '<tr><td colspan="6">موردی پیدا نشد.</td></tr>';
@@ -962,7 +971,8 @@ final class Serial_Lite {
 	 */
 	public static function quality_no_dns( string $raw ): array {
 		$out = array();
-		foreach ( preg_split( '/\R/', $raw ) ?: array() as $line ) {
+		$lines = preg_split( '/\R/', $raw );
+		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
 			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160)$/D', $p[0] ) && 'https' === wp_parse_url( $p[1], PHP_URL_SCHEME ) && filter_var( $p[1], FILTER_VALIDATE_URL ) ) {
 				$out[ (int) $p[0] ] = $p[1];
@@ -977,5 +987,15 @@ final class Serial_Lite {
 	public static function option_int( string $key ): int {
 		$value = get_option( $key, 0 );
 		return is_numeric( $value ) ? (int) $value : 0;
+	}
+	/**
+	 * Format a recorded check timestamp with a safe fallback.
+	 *
+	 * @param int $timestamp Recorded Unix timestamp.
+	 * @return string
+	 */
+	private static function format_checked_date( int $timestamp ): string {
+		$date = wp_date( 'Y-m-d H:i', $timestamp );
+		return false === $date || '' === $date ? '—' : $date;
 	}
 }

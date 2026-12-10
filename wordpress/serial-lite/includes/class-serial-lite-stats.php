@@ -94,10 +94,7 @@ final class Serial_Lite_Stats {
 		global $wpdb;
 		$t = self::table();
 		if ( self::VERSION === get_option( 'sl_stats_schema' ) ) {
-			$query = $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $t, gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS ) );
-			if ( is_string( $query ) ) {
-				$wpdb->query( $query );
-			}
+			$wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $t, gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS ) ) );
 		}}
 	/**
 	 * Register the opt-in anonymous reporting route.
@@ -189,12 +186,10 @@ final class Serial_Lite_Stats {
 			if ( 0 !== $j['watch_ms'] || 0 !== $j['errors'] || 0 !== $j['fallbacks'] || $j['completed'] ) {
 				return self::error( 'invalid_start', 400 );
 			}
-			$query = $wpdb->prepare( 'INSERT IGNORE INTO %i (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)', $t, $session, $app->ID, $ep->ID, gmdate( 'Y-m-d', $now ), $now );
-			$ok    = is_string( $query ) ? $wpdb->query( $query ) : false;
+			$ok = $wpdb->query( (string) $wpdb->prepare( 'INSERT IGNORE INTO %i (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)', $t, $session, $app->ID, $ep->ID, gmdate( 'Y-m-d', $now ), $now ) );
 		} else {
 			// Atomic deduplication and monotonic sequence. Lost reports are intentionally not replayed.
-			$query = $wpdb->prepare( 'UPDATE %i SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000', $t, $j['seq'], $j['watch_ms'], $j['errors'], $j['fallbacks'], $j['completed'] ? 1 : 0, $session, $app->ID, $ep->ID, $j['seq'], $now - 8 * HOUR_IN_SECONDS, $j['watch_ms'], $now );
-			$ok    = is_string( $query ) ? $wpdb->query( $query ) : false;
+			$ok = $wpdb->query( (string) $wpdb->prepare( 'UPDATE %i SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000', $t, $j['seq'], $j['watch_ms'], $j['errors'], $j['fallbacks'], $j['completed'] ? 1 : 0, $session, $app->ID, $ep->ID, $j['seq'], $now - 8 * HOUR_IN_SECONDS, $j['watch_ms'], $now ) );
 		}
 		if ( false === $ok ) {
 			return self::error( 'database_error', 503 );

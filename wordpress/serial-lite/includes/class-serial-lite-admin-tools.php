@@ -53,11 +53,21 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Read a scalar submitted value after the action guard.
 	 *
-	 * @param string $key key.
+	 * @param string $key Form field name.
+	 * @param string $action Expected action nonce.
 	 * @return string
 	 */
-	public static function posted( string $key ): string {
-		return isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';}
+	private static function posted( string $key, string $action ): string {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Forbidden', '', array( 'response' => 403 ) );
+		}
+		check_admin_referer( $action );
+		if ( ! isset( $_POST[ $key ] ) || ! is_string( $_POST[ $key ] ) ) {
+			return '';
+		}
+		// CSV is validated field by field by import(); do not alter its quoting or signed URLs.
+		return wp_unslash( $_POST[ $key ] );
+	}
 	/**
 	 * Render an application selector.
 	 *
@@ -171,9 +181,10 @@ final class Serial_Lite_Admin_Tools {
 	 */
 	public static function import(): void {
 		self::guard( 'sl_import' );
-		$app     = absint( self::posted( 'app' ) );
-		$csv     = self::posted( 'csv' );
-		$publish = isset( $_POST['publish'] );
+		check_admin_referer( 'sl_import' );
+		$app     = absint( self::posted( 'app', 'sl_import' ) );
+		$csv     = self::posted( 'csv', 'sl_import' );
+		$publish = '' !== self::posted( 'publish', 'sl_import' );
 		if ( ! self::app( $app ) || '' === $csv || strlen( $csv ) > 262144 ) {
 			self::done( array( 'ورودی یا سریال نامعتبر است.' ) );
 		}
@@ -334,9 +345,9 @@ final class Serial_Lite_Admin_Tools {
 	public static function replace(): void {
 		self::guard( 'sl_replace_host' );
 		$key = 'sl_bulk_preview_' . get_current_user_id();
-		if ( '' !== self::posted( 'confirm' ) ) {
+		if ( '' !== self::posted( 'confirm', 'sl_replace_host' ) ) {
 			$preview = self::preview( $key );
-			if ( null === $preview || ! hash_equals( $preview['token'], self::posted( 'confirm' ) ) ) {
+			if ( null === $preview || ! hash_equals( $preview['token'], self::posted( 'confirm', 'sl_replace_host' ) ) ) {
 				self::done( array( 'پیش‌نمایش منقضی یا نامعتبر است.' ) );
 			}
 			if ( ! self::lock() ) {
@@ -388,10 +399,10 @@ final class Serial_Lite_Admin_Tools {
 			self::done( array( 'قسمت‌های اصلاح‌شده: ' . $changed, 'موارد ردشده یا نیازمند بازبینی (از جمله تغییر همزمان): ' . $skipped ) );
 		}
 		delete_transient( $key );
-		$raw = self::posted( 'app' );
+		$raw = self::posted( 'app', 'sl_replace_host' );
 		$app = absint( $raw );
-		$old = strtolower( trim( self::posted( 'old' ) ) );
-		$new = strtolower( trim( self::posted( 'new' ) ) );
+		$old = strtolower( trim( self::posted( 'old', 'sl_replace_host' ) ) );
+		$new = strtolower( trim( self::posted( 'new', 'sl_replace_host' ) ) );
 		if ( ! preg_match( '/^(0|[1-9][0-9]*)$/D', $raw ) || ( $app && ! self::app( $app ) ) || ! self::valid_host( $old ) || ! self::valid_host( $new ) || $old === $new ) {
 			self::done( array( 'دامنه یا سریال نامعتبر است.' ) );
 		}
@@ -459,7 +470,8 @@ final class Serial_Lite_Admin_Tools {
 	 */
 	public static function settings(): void {
 		self::guard( 'sl_digest_settings' );
-		update_option( 'sl_digest_enabled', isset( $_POST['enabled'] ) ? 1 : 0, false );
+		check_admin_referer( 'sl_digest_settings' );
+		update_option( 'sl_digest_enabled', '' !== self::posted( 'enabled', 'sl_digest_settings' ) ? 1 : 0, false );
 		self::done( array( 'تنظیم اعلان ذخیره شد.' ) );}
 	/**
 	 * Schedule the daily digest.
@@ -502,7 +514,7 @@ final class Serial_Lite_Admin_Tools {
 			}
 		}
 		$hash = hash( 'sha256', implode( "\n", $fingerprints ) );
-		if ( $hash === get_option( 'sl_digest_last', '' ) ) {
+		if ( get_option( 'sl_digest_last', '' ) === $hash ) {
 			return;
 		}
 		if ( ! $fingerprints ) {

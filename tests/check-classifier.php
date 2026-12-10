@@ -62,7 +62,7 @@ foreach ( $cases as $c ) {
 	$expected = array_pop( $c );
 	$actual   = Serial_Lite::classify( ...$c );
 	if ( $expected !== $actual ) {
-		echo "Expected $expected, got $actual\n";
+		echo "Link classification assertion failed.\n";
 		exit( 1 );
 	}
 }echo count( $cases ) . " classification tests passed\n";
