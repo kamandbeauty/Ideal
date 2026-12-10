@@ -22,6 +22,12 @@ public class Subtitle implements Parcelable {
     @Expose
     private String language;
 
+    @SerializedName("download_allowed")
+    @Expose
+    private boolean downloadAllowed;
+
+    public boolean isDownloadAllowed() { return downloadAllowed; }
+
     private Boolean selected = false;
 
 
@@ -46,6 +52,7 @@ public class Subtitle implements Parcelable {
         language = in.readString();
         byte tmpSelected = in.readByte();
         selected = tmpSelected == 0 ? null : tmpSelected == 1;
+        downloadAllowed = in.readByte() != 0;
     }
 
     @Override
@@ -60,6 +67,7 @@ public class Subtitle implements Parcelable {
         dest.writeString(url);
         dest.writeString(language);
         dest.writeByte((byte) (selected == null ? 0 : selected ? 1 : 2));
+        dest.writeByte((byte) (downloadAllowed ? 1 : 0));
     }
 
     public static final Creator<Subtitle> CREATOR = new Creator<Subtitle>() {
