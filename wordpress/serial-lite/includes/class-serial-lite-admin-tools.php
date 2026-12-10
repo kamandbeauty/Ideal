@@ -49,7 +49,7 @@ final class Serial_Lite_Admin_Tools {
 	 */
 	public static function app( int $id ): bool {
 		$p = get_post( $id );
-		return $p && $p->post_type === Serial_Lite::APP && in_array( $p->post_status, array( 'publish', 'draft' ), true );}
+		return $p && Serial_Lite::APP === $p->post_type && in_array( $p->post_status, array( 'publish', 'draft' ), true );}
 	/**
 	 * Read a scalar submitted value after the action guard.
 	 *
@@ -86,7 +86,8 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Persist an operation result and redirect.
 	 *
-	 * @param list<string> $messages Operation messages.
+	 * @param array $messages Operation messages.
+	 * @phpstan-param list<string> $messages
 	 * @return never
 	 */
 	public static function done( array $messages ): void {
@@ -173,12 +174,12 @@ final class Serial_Lite_Admin_Tools {
 		$app     = absint( self::posted( 'app' ) );
 		$csv     = self::posted( 'csv' );
 		$publish = isset( $_POST['publish'] );
-		if ( ! self::app( $app ) || $csv === '' || strlen( $csv ) > 262144 ) {
+		if ( ! self::app( $app ) || '' === $csv || strlen( $csv ) > 262144 ) {
 			self::done( array( 'ورودی یا سریال نامعتبر است.' ) );
 		}
 		$csv = preg_replace( '/^\xEF\xBB\xBF/', '', $csv ) ?? $csv;
 		$fp  = fopen( 'php://temp', 'w+' );
-		if ( $fp === false ) {
+		if ( false === $fp ) {
 			self::done( array( 'امکان آماده‌سازی CSV وجود ندارد.' ) );
 		}if ( fwrite( $fp, $csv ) !== strlen( $csv ) || ! rewind( $fp ) ) {
 			fclose( $fp );
@@ -189,14 +190,14 @@ final class Serial_Lite_Admin_Tools {
 			if ( false === $row || null === $row ) {
 				break;
 			}
-			if ( $row === array( null ) || ! array_filter(
+			if ( array( null ) === $row || ! array_filter(
 				$row,
 				function ( ?string $v ): bool {
-					return trim( (string) $v ) !== '';
+					return '' !== trim( (string) $v );
 				}
 			) ) {
 				continue;
-			}if ( ! $rows && strtolower( trim( (string) $row[0] ) ) === 'season' ) {
+			}if ( ! $rows && 'season' === strtolower( trim( (string) $row[0] ) ) ) {
 				continue;
 			}$rows[] = $row;
 			if ( count( $rows ) > self::MAX_ROWS ) {
@@ -224,15 +225,15 @@ final class Serial_Lite_Admin_Tools {
 						''
 					);
 				$n       = $i + 1;
-				if ( count( $row ) !== 6 || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[0] ) ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[1] ) ) ) {
+				if ( 6 !== count( $row ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[0] ) ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[1] ) ) ) {
 					$messages[] = "ردیف $n: شماره فصل یا قسمت نامعتبر.";
 					continue;}
 					$season = (int) $row[0];
 				$number     = (int) $row[1];
 				$url        = Serial_Lite::url( $row[2] );
-				$image      = trim( $row[4] ) === '' ? '' : Serial_Lite::url( $row[4] );
-				$backup     = trim( $row[5] ) === '' ? '' : Serial_Lite::url( $row[5] );
-				if ( ! $url || ( trim( $row[4] ) !== '' && ! $image ) || ( trim( $row[5] ) !== '' && ! $backup ) ) {
+				$image      = '' === trim( $row[4] ) ? '' : Serial_Lite::url( $row[4] );
+				$backup     = '' === trim( $row[5] ) ? '' : Serial_Lite::url( $row[5] );
+				if ( ! $url || ( '' !== trim( $row[4] ) && ! $image ) || ( '' !== trim( $row[5] ) && ! $backup ) ) {
 					$messages[] = "ردیف $n: لینک نامعتبر.";
 					continue;}
 				$found = get_posts(
@@ -261,7 +262,7 @@ final class Serial_Lite_Admin_Tools {
 					$messages[] = "ردیف $n: قسمت تکراری؛ رد شد.";
 					continue;}
 					$title = sanitize_text_field( $row[3] );
-				if ( $title === '' ) {
+				if ( '' === $title ) {
 					$title = 'قسمت ' . $number;
 				}
 				$id = wp_insert_post(
@@ -320,7 +321,7 @@ final class Serial_Lite_Admin_Tools {
 	 */
 	public static function host_replace( string $url, string $old, string $replacement ): string {
 		$p = wp_parse_url( $url );
-		if ( ! is_array( $p ) || strtolower( $p['scheme'] ?? '' ) !== 'https' || strtolower( $p['host'] ?? '' ) !== $old || isset( $p['user'] ) || isset( $p['pass'] ) ) {
+		if ( ! is_array( $p ) || 'https' !== strtolower( $p['scheme'] ?? '' ) || strtolower( $p['host'] ?? '' ) !== $old || isset( $p['user'] ) || isset( $p['pass'] ) ) {
 			return $url;
 		}
 		return preg_replace( '~^https://' . preg_quote( $old, '~' ) . '(?=[:/?#]|$)~i', 'https://' . $replacement, $url, 1 ) ?? $url;
@@ -333,7 +334,7 @@ final class Serial_Lite_Admin_Tools {
 	public static function replace(): void {
 		self::guard( 'sl_replace_host' );
 		$key = 'sl_bulk_preview_' . get_current_user_id();
-		if ( self::posted( 'confirm' ) !== '' ) {
+		if ( '' !== self::posted( 'confirm' ) ) {
 			$preview = self::preview( $key );
 			if ( null === $preview || ! hash_equals( $preview['token'], self::posted( 'confirm' ) ) ) {
 				self::done( array( 'پیش‌نمایش منقضی یا نامعتبر است.' ) );
@@ -347,7 +348,7 @@ final class Serial_Lite_Admin_Tools {
 			try {
 				foreach ( $preview['rows'] as $row ) {
 							$id = (int) $row['id'];
-					if ( get_post_type( $id ) !== Serial_Lite::EP ) {
+					if ( Serial_Lite::EP !== get_post_type( $id ) ) {
 						++$skipped;
 						continue;
 					}$valid = true;
@@ -355,7 +356,7 @@ final class Serial_Lite_Admin_Tools {
 						if ( ! in_array( $k, array( 'url', 'backup', 'qualities' ), true ) || Serial_Lite::meta( $id, $k ) !== $pair[0] ) {
 								$valid = false;
 								break;
-						}if ( $k === 'qualities' ) {
+						}if ( 'qualities' === $k ) {
 							foreach ( Serial_Lite::quality_no_dns( $pair[1] ) as $u ) {
 								if ( ! Serial_Lite::url( $u ) ) {
 									$valid = false;
@@ -416,12 +417,12 @@ final class Serial_Lite_Admin_Tools {
 			foreach ( array( 'url', 'backup', 'qualities' ) as $k ) {
 				$before    = (string) Serial_Lite::meta( $id, $k );
 					$after = $before;
-				if ( $k === 'qualities' ) {
+				if ( 'qualities' === $k ) {
 					$lines = array();
 					foreach ( Serial_Lite::quality_no_dns( $before ) as $q => $u ) {
 						$lines[] = $q . '|' . self::host_replace( $u, $old, $new );
 					}$candidate = implode( "\n", $lines );
-					if ( stripos( $before, 'https://' . $old ) !== false ) {
+					if ( false !== stripos( $before, 'https://' . $old ) ) {
 						$after = $candidate;
 					}
 				} else {

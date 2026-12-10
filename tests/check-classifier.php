@@ -62,7 +62,7 @@ foreach ( $cases as $c ) {
 	$expected = array_pop( $c );
 	$actual   = Serial_Lite::classify( ...$c );
 	if ( $expected !== $actual ) {
-		fwrite( STDERR, "Expected $expected, got $actual\n" );
+		echo "Expected $expected, got $actual\n";
 		exit( 1 );
 	}
 }echo count( $cases ) . " classification tests passed\n";

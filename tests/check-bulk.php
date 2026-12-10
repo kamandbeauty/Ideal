@@ -16,7 +16,7 @@ define( 'ABSPATH', __DIR__ );
 function wp_parse_url( string $u, int $component = -1 ) {
 	return parse_url( $u, $component );
 }
-require __DIR__ . '/../wordpress/serial-lite/includes/admin-tools.php';
+require __DIR__ . '/../wordpress/serial-lite/includes/class-serial-lite-admin-tools.php';
 $cases = array(
 	array( 'https://old.example.com/a.mp4?token=abc#t', 'https://new.example.com/a.mp4?token=abc#t' ),
 	array( 'https://OLD.EXAMPLE.COM:443/a.m3u8', 'https://new.example.com:443/a.m3u8' ),
@@ -27,7 +27,7 @@ $cases = array(
 );
 foreach ( $cases as [$url, $expected] ) {
 	if ( Serial_Lite_Admin_Tools::host_replace( $url, 'old.example.com', 'new.example.com' ) !== $expected ) {
-		fwrite( STDERR, "Host replacement assertion failed\n" );
+		echo "Host replacement assertion failed\n";
 		exit( 1 );}
 }
 foreach ( array( 'old.example.com', 'sub.new-example.com' ) as $host ) {

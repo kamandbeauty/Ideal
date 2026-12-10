@@ -17,7 +17,11 @@ final class Serial_Lite_Stats {
 	 * @return string
 	 */
 	public static function table(): string {
-		/** @var wpdb $wpdb WordPress database connection. */
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		return $wpdb->prefix . 'sl_play_sessions';}
 	/**
@@ -41,8 +45,12 @@ final class Serial_Lite_Stats {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		if ( get_option( 'sl_stats_schema' ) !== self::VERSION ) {
-			/** @var wpdb $wpdb WordPress database connection. */
+		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
+			/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 			global $wpdb;
 			$t       = self::table();
 			$charset = $wpdb->get_charset_collate();
@@ -78,10 +86,14 @@ final class Serial_Lite_Stats {
 	 * @return void
 	 */
 	public static function cleanup(): void {
-		/** @var wpdb $wpdb WordPress database connection. */
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		$t = self::table();
-		if ( get_option( 'sl_stats_schema' ) === self::VERSION ) {
+		if ( self::VERSION === get_option( 'sl_stats_schema' ) ) {
 			$query = $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $t, gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS ) );
 			if ( is_string( $query ) ) {
 				$wpdb->query( $query );
@@ -118,7 +130,7 @@ final class Serial_Lite_Stats {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function receive( WP_REST_Request $r ) {
-		if ( ! get_option( 'sl_stats_enabled', false ) || get_option( 'sl_stats_schema' ) !== self::VERSION ) {
+		if ( ! get_option( 'sl_stats_enabled', false ) || self::VERSION !== get_option( 'sl_stats_schema' ) ) {
 			return self::error( 'stats_disabled', 404 );
 		}
 		if ( strlen( $r->get_body() ?? '' ) > 2048 ) {
@@ -162,15 +174,19 @@ final class Serial_Lite_Stats {
 		}
 		$app = get_page_by_path( sanitize_title( $slug ), OBJECT, Serial_Lite::APP );
 		$ep  = get_post( $j['episode'] );
-		if ( ! $app || $app->post_status !== 'publish' || ! $ep || $ep->post_type !== Serial_Lite::EP || $ep->post_status !== 'publish' || (int) Serial_Lite::meta( $ep->ID, 'app' ) !== (int) $app->ID ) {
+		if ( ! $app || 'publish' !== $app->post_status || ! $ep || Serial_Lite::EP !== $ep->post_type || 'publish' !== $ep->post_status || (int) Serial_Lite::meta( $ep->ID, 'app' ) !== (int) $app->ID ) {
 			return self::error( 'episode_not_found', 404 );
 		}
-		/** @var wpdb $wpdb WordPress database connection. */
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		$t   = self::table();
 		$now = time();
-		if ( $j['seq'] === 0 ) {
-			if ( $j['watch_ms'] !== 0 || $j['errors'] !== 0 || $j['fallbacks'] !== 0 || $j['completed'] ) {
+		if ( 0 === $j['seq'] ) {
+			if ( 0 !== $j['watch_ms'] || 0 !== $j['errors'] || 0 !== $j['fallbacks'] || $j['completed'] ) {
 				return self::error( 'invalid_start', 400 );
 			}
 			$query = $wpdb->prepare( 'INSERT IGNORE INTO %i (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)', $t, $session, $app->ID, $ep->ID, gmdate( 'Y-m-d', $now ), $now );
@@ -180,7 +196,7 @@ final class Serial_Lite_Stats {
 			$query = $wpdb->prepare( 'UPDATE %i SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000', $t, $j['seq'], $j['watch_ms'], $j['errors'], $j['fallbacks'], $j['completed'] ? 1 : 0, $session, $app->ID, $ep->ID, $j['seq'], $now - 8 * HOUR_IN_SECONDS, $j['watch_ms'], $now );
 			$ok    = is_string( $query ) ? $wpdb->query( $query ) : false;
 		}
-		if ( $ok === false ) {
+		if ( false === $ok ) {
 			return self::error( 'database_error', 503 );
 		}
 		$response = new WP_REST_Response( null, 204 );
@@ -215,7 +231,11 @@ final class Serial_Lite_Stats {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		/** @var wpdb $wpdb WordPress database connection. */
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		$t    = self::table();
 		$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
@@ -228,7 +248,7 @@ final class Serial_Lite_Stats {
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="sl_stats_settings">';
 		wp_nonce_field( 'sl_stats_settings' );
 		echo '<label><input type="checkbox" name="enabled" ' . checked( get_option( 'sl_stats_enabled', false ), true, false ) . '> فعال کردن ارسال آمار ناشناس</label> <button class="button">ذخیره</button></form>';
-		if ( get_option( 'sl_stats_schema' ) !== self::VERSION ) {
+		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
 			echo '<p>جدول آمار آماده نیست.</p></div>';
 			return;}
 		echo '<form method="get" style="margin:15px 0"><input type="hidden" name="page" value="sl-stats"><select name="app"><option value="0">همه سریال‌ها</option>';
