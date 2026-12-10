@@ -344,13 +344,21 @@ final class WP_MCP_Catalog {
 			throw new Exception( 'Parent exceeds 1000 variation safety limit.' );
 		}
 		$combinations = array();
+		$seen = array();
 		foreach ( $children as $id ) {
-			$v = wc_get_product( $id );if ( $v ) {
-				$a = $v->get_attributes();
-				ksort( $a );$combinations[] = array(
-					'id'         => $id,
-					'attributes' => $a,
-				);}
+			$id = (int) $id;
+			if ( $id < 1 || isset( $seen[ $id ] ) ) {
+				throw new WP_MCP_Public_Error( 'Invalid or duplicate variation identity.' );
+			}
+			$seen[ $id ] = true;
+			self::cap( 'edit_post', $id );
+			$v = wc_get_product( $id );
+			if ( ! $v instanceof WC_Product_Variation || $v->get_parent_id() !== $p->get_id() ) {
+				throw new WP_MCP_Public_Error( 'Variation set changed; read again.' );
+			}
+			$a = $v->get_attributes();
+			ksort( $a );
+			$combinations[] = array( 'id' => $id, 'attributes' => $a );
 		}
 		$r           = array(
 			'id'              => $p->get_id(),
@@ -445,7 +453,7 @@ final class WP_MCP_Catalog {
 	private static function locked( $id, $callback ) {
 		return WP_MCP_Lock::product( $id, $callback );
 	}
-	private static function variations( $p, $rows ) {
+	private static function variations( $p, $rows, $old ) {
 		$active = array();foreach ( $p->get_attributes() as $a ) {
 			if ( $a->get_variation() ) {
 				$key = $a->is_taxonomy() ? 'global:' . $a->get_id() : 'local:' . sanitize_title( $a->get_name() );
@@ -457,7 +465,11 @@ final class WP_MCP_Catalog {
 		if ( ! $active ) {
 			throw new Exception( 'No variation attributes.' );
 		}
-		$old   = self::options( $p );
+		// The caller already obtained the complete fingerprint under the
+		// product-family lock. Avoid hydrating every child a second time.
+		if ( $old['variation_count'] + count( $rows ) > 1000 ) {
+			throw new WP_MCP_Public_Error( 'Resulting parent would exceed the 1000 variation safety limit.' );
+		}
 		$plans = array();
 		$keys  = array();
 		$skus  = array();
@@ -486,7 +498,11 @@ final class WP_MCP_Catalog {
 					throw new Exception( 'Duplicate variation dimension.' );
 				}
 				$seen[ $key ]                            = true;
-				$map[ sanitize_title( $a->get_name() ) ] = $value;
+				$dimension = sanitize_title( $a->get_name() );
+				if ( array_key_exists( $dimension, $map ) ) {
+					throw new WP_MCP_Public_Error( 'Variation dimension key collision.' );
+				}
+				$map[ $dimension ] = $value;
 			}
 			if ( count( $map ) !== count( $active ) ) {
 				throw new Exception( 'Specify every variation attribute.' );
@@ -757,7 +773,11 @@ final class WP_MCP_Catalog {
 		return self::locked(
 			$p->get_id(),
 			function () use ( $n, $a ) {
-				$p   = self::parent( $a['id'] );
+				$p = self::parent( $a['id'] );
+				self::cap( 'assign_product_terms' );
+				if ( 'publish' === $p->get_status() ) {
+					self::cap( 'publish_products' );
+				}
 				$old = self::options( $p );
 				if ( ! hash_equals( $old['sha256'], $a['expected_sha256'] ) ) {
 					throw new Exception( 'Parent options changed; read again.' );
@@ -782,7 +802,7 @@ final class WP_MCP_Catalog {
 					return self::options( self::parent( $p->get_id() ) );
 				}
 				if ( $n === 'wc_create_variations' ) {
-					return self::variations( $p, $a['variations'] );
+					return self::variations( $p, $a['variations'], $old );
 				}
 				throw new Exception( 'Unknown catalog operation.' );
 			}
