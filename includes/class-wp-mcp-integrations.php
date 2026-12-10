@@ -819,6 +819,71 @@ final class WP_MCP_Integrations {
 		return is_array( $range ) ? $range : array();
 	}
 
+	/** Site owners must explicitly map a vendor control to its actual stored ID format.
+	 * Never infer a product query from a label or execute arbitrary query arguments.
+	 */
+	private static function elementor_woo_reference_map( $widget ) {
+		$map = defined( 'WP_MCP_WOO_WIDGET_REFERENCES' ) ? WP_MCP_WOO_WIDGET_REFERENCES : array();
+		if ( ! is_array( $map ) || count( $map ) > 100 ) {
+			throw new Exception( 'Invalid WooCommerce widget reference allowlist.' );
+		}
+		$out = array();
+		foreach ( $map as $key => $rule ) {
+			if ( ! is_string( $key ) || ! preg_match( '~^[a-zA-Z0-9_-]{1,120}/[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$~D', $key ) || ! is_array( $rule ) || array_diff( array_keys( $rule ), array( 'kind', 'format', 'multiple', 'control_type' ) ) || ! in_array( $rule['kind'] ?? null, array( 'product', 'product_cat', 'product_tag' ), true ) || ! in_array( $rule['format'] ?? null, array( 'integer', 'string' ), true ) || ! is_bool( $rule['multiple'] ?? null ) || ! is_string( $rule['control_type'] ?? null ) || ! in_array( $rule['control_type'], array( 'select', 'select2', 'autocomplete', 'query', 'wd_autocomplete' ), true ) ) {
+				throw new Exception( 'Invalid exact WooCommerce widget reference rule.' );
+			}
+			list( $name, $control ) = explode( '/', $key, 2 );
+			if ( $widget === $name ) {
+				$out[ $control ] = $rule;
+			}
+		}
+		return $out;
+	}
+
+	private static function elementor_validate_woo_reference( $value, $control, $rule ) {
+		if ( ! function_exists( 'wc_get_product' ) || ! post_type_exists( 'product' ) || ( $control['type'] ?? null ) !== $rule['control_type'] || ( ! empty( $control['multiple'] ) ) !== $rule['multiple'] ) {
+			throw new Exception( 'WooCommerce reference control type or multiplicity differs from owner rule.' );
+		}
+		$values = $rule['multiple'] ? $value : array( $value );
+		if ( ! is_array( $values ) || array_values( $values ) !== $values || count( $values ) > 30 ) {
+			throw new Exception( 'Only a bounded list of WooCommerce IDs is supported.' );
+		}
+		$seen = array();
+		foreach ( $values as $entry ) {
+			if ( 'integer' === $rule['format'] ) {
+				if ( ! is_int( $entry ) || $entry < 1 ) {
+					throw new Exception( 'Positive integer WooCommerce ID required.' );
+				}
+			} elseif ( ! is_string( $entry ) || ! preg_match( '/^[1-9][0-9]{0,17}$/D', $entry ) || (string) (int) $entry !== $entry ) {
+				throw new Exception( 'Canonical positive decimal WooCommerce ID required.' );
+			}
+			$id = (int) $entry;
+			if ( isset( $seen[ $id ] ) ) {
+				throw new Exception( 'Duplicate WooCommerce reference.' );
+			}
+			$seen[ $id ] = true;
+			if ( 'product' === $rule['kind'] ) {
+				clean_post_cache( $id );
+				wp_cache_delete( $id, 'post_meta' );
+				$post = get_post( $id );
+				$product = wc_get_product( $id );
+				if ( ! $post instanceof WP_Post || 'product' !== $post->post_type || 'publish' !== $post->post_status || '' !== $post->post_password || ! current_user_can( 'edit_post', $id ) || ! $product instanceof WC_Product || 'hidden' === $product->get_catalog_visibility() || 'search' === $product->get_catalog_visibility() ) {
+					throw new Exception( 'Only accessible, published catalog-visible products may be referenced.' );
+				}
+			} else {
+				$taxonomy = get_taxonomy( $rule['kind'] );
+				if ( ! $taxonomy || ! in_array( 'product', $taxonomy->object_type, true ) || ! current_user_can( $taxonomy->cap->assign_terms ) ) {
+					throw new Exception( 'Product taxonomy assignment permission required.' );
+				}
+				clean_term_cache( $id, $rule['kind'] );
+				$term = get_term( $id, $rule['kind'] );
+				if ( ! $term instanceof WP_Term || $term->taxonomy !== $rule['kind'] ) {
+					throw new Exception( 'Exact existing WooCommerce term required.' );
+				}
+			}
+		}
+	}
+
 	/** For settings-only V3 widget updates, verify registry controls and the complete expected tree. */
 	private static function elementor_widget_expected_tree( $raw, $op ) {
 		$tree = json_decode( $raw, true, 96 );
@@ -849,13 +914,16 @@ final class WP_MCP_Integrations {
 		if ( ! is_array( $controls ) || count( $controls ) > 5000 ) {
 			throw new Exception( 'Widget control registry unavailable.' );
 		}
+		$woo_rules = self::elementor_woo_reference_map( $name );
 		foreach ( $op['settings'] as $key => $value ) {
 			$control = is_string( $key ) ? ( $controls[ $key ] ?? null ) : null;
 			if ( ! is_array( $control ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential|(?:^|_)(?:html|css|script|shortcode|query|callback|url)(?:_|$)/i', $key ) ) {
 				throw new Exception( 'Unknown or unsupported registered widget control.' );
 			}
 			$type = $control['type'] ?? null;
-			if ( 'text' === $type || 'textarea' === $type ) {
+			if ( isset( $woo_rules[ $key ] ) ) {
+				self::elementor_validate_woo_reference( $value, $control, $woo_rules[ $key ] );
+			} elseif ( 'text' === $type || 'textarea' === $type ) {
 				if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
 					throw new Exception( 'Only bounded plain text widget controls are supported.' );
 				}
@@ -1674,6 +1742,7 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Unsupported or oversized widget controls.' );
 		}
 		$items = array();
+		$woo_rules = self::elementor_woo_reference_map( $name );
 		foreach ( $controls as $key => $control ) {
 			if ( ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,150}$/D', $key ) || ! is_array( $control ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential/i', $key ) ) {
 				continue;
@@ -1684,7 +1753,7 @@ final class WP_MCP_Integrations {
 			}
 			// Do not expose defaults, values, callbacks, selectors, option data or conditions.
 			$dynamic = $control['dynamic'] ?? null;
-			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ) );
+			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
 		}
 		$encoded = wp_json_encode( $items );
 		if ( ! is_string( $encoded ) ) {
@@ -2354,6 +2423,8 @@ final class WP_MCP_Integrations {
 			'elementor_widget_inventory_tool' => 'wp_elementor_registered_widgets',
 			'elementor_widget_inventory_provider' => 'woodmart',
 			'elementor_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
+			'woo_widget_reference_config' => 'WP_MCP_WOO_WIDGET_REFERENCES',
+			'woo_widget_reference_auto_mapping' => false,
 			'activation_review_status_tool' => 'wp_get_approval_status',
 			'vendor_setup_path' => 'WoodMart > Tools > MCP',
 			'vendor_install_path' => 'WoodMart > Plugins',
