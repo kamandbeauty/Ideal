@@ -1,0 +1,51 @@
+name: PHP full quality audit
+on:
+  push:
+    branches: [feat/serial-lite]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Install audit dependencies
+        run: composer install --no-interaction --prefer-dist
+      - name: Record exact initial counts
+        id: baseline
+        shell: bash
+        run: |
+          mkdir -p audit-results
+          git rev-parse HEAD | tee audit-results/commit.txt
+          composer show --format=json > audit-results/dependencies.json
+          vendor/bin/phpcs --version
+          vendor/bin/phpcs -i
+          vendor/bin/phpstan --version
+          set +e
+          vendor/bin/phpcs --standard=phpcs.xml.dist --report=json > audit-results/baseline-phpcs.json 2>audit-results/baseline-phpcs.stderr
+          cs=$?
+          vendor/bin/phpstan analyse --configuration=phpstan.neon.dist --no-progress --error-format=json > audit-results/baseline-phpstan.json 2>audit-results/baseline-phpstan.stderr
+          stan=$?
+          set -e
+          python3 scripts/audit-counts.py baseline "$cs" "$stan" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Existing regression checks
+        if: always()
+        run: |
+          find wordpress tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/check-classifier.php
+          php tests/check-bulk.php
+      - name: Upload raw evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: php-audit-evidence
+          path: audit-results/
+      - name: Enforce zero findings
+        if: always()
+        run: python3 scripts/audit-counts.py baseline --gate

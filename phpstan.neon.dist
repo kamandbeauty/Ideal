@@ -1,0 +1,9 @@
+includes:
+    - vendor/szepeviktor/phpstan-wordpress/extension.neon
+parameters:
+    level: max
+    paths:
+        - wordpress
+        - tests
+    phpVersion: 70400
+    tmpDir: .phpstan-cache
