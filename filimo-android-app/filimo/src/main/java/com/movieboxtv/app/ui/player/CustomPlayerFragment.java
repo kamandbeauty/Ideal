@@ -128,8 +128,7 @@ public class CustomPlayerFragment extends Fragment {
                     SubtitleExport.write(context, temporary, target);
                     success = true;
                 } catch (Exception ignored) {
-                    // Remove only the newly selected output when supported.
-                    try { android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), target); } catch (Exception ignoredDelete) {}
+                    // Never delete a user-selected document on a provider/write error.
                 } finally { if (temporary != null) temporary.delete(); }
                 final boolean saved = success;
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
