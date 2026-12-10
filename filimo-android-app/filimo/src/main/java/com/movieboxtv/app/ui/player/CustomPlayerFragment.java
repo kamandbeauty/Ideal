@@ -74,6 +74,59 @@ import static com.facebook.FacebookSdk.getApplicationContext;
 
 public class CustomPlayerFragment extends Fragment {
 
+    private static final int PICK_SUBTITLE = 4086;
+    private LocalSubtitleFile localSubtitle;
+    private boolean localSubtitleSelected;
+    private int localSubtitleGeneration;
+    private final java.util.ArrayList<LocalSubtitleFile> importedSubtitles = new java.util.ArrayList<>();
+
+    private void pickLocalSubtitle() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("*/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { startActivityForResult(intent, PICK_SUBTITLE); }
+        catch (android.content.ActivityNotFoundException e) {
+            android.widget.Toast.makeText(requireContext(), "انتخاب فایل در این دستگاه در دسترس نیست", android.widget.Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    @Override
+    public void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != PICK_SUBTITLE || resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null || !isAdded()) return;
+        final Uri uri = data.getData();
+        final Context context = requireContext().getApplicationContext();
+        final int generation = ++localSubtitleGeneration;
+        new Thread(() -> {
+            LocalSubtitleFile loaded = null;
+            try { loaded = LocalSubtitleFile.read(context, uri); } catch (Exception ignored) {}
+            final LocalSubtitleFile result = loaded;
+            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                if (generation != localSubtitleGeneration || !isAdded() || getView() == null) {
+                    if (result != null) result.delete();
+                    return;
+                }
+                if (result == null) {
+                    android.widget.Toast.makeText(requireContext(), "فایل نامعتبر است. زیرنویس SRT، VTT، ASS یا SSA تا ۵ مگابایت انتخاب کنید.", android.widget.Toast.LENGTH_LONG).show();
+                    return;
+                }
+                importedSubtitles.add(result);
+                localSubtitle = result;
+                localSubtitleSelected = true;
+                switch_button_dialog_subtitle.setChecked(true);
+                pref.setString("subtitle_enabled", "TRUE");
+                mCustomPlayerViewModel.selectExternalSubtitle(result.subtitle);
+                TextView name = view.findViewById(R.id.subtitle_local_name);
+                name.setText("زیرنویس گوشی: " + result.name);
+                name.setVisibility(View.VISIBLE);
+                for (Subtitle item : subtitles) if (item != null) item.setSelected(false);
+                subtitleAdapter.notifyDataSetChanged();
+                setSubtitleView();
+            });
+        }, "filmaro-subtitle-import").start();
+    }
+
     private String videoKind;
     private CustomPlayerViewModel mCustomPlayerViewModel;
     private SimpleExoPlayerView mSimpleExoPlayerView;
@@ -775,6 +828,7 @@ public class CustomPlayerFragment extends Fragment {
         });
         view.findViewById(R.id.subtitle_stream_tracks).setOnClickListener(v -> {
             mCustomPlayerViewModel.showTextTracks(() -> {
+                localSubtitleSelected = false;
                 pref.setString("subtitle_enabled", "TRUE");
                 // Do not trigger the switch listener, which would clear the chosen track override.
                 switch_button_dialog_subtitle.setOnCheckedChangeListener(null);
@@ -798,6 +852,14 @@ public class CustomPlayerFragment extends Fragment {
                 new String[]{"پیش‌فرض دستگاه", "یکان", "سنس", "ضخیم"}, 0));
         view.findViewById(R.id.subtitle_style).setOnClickListener(v -> setSubtitleAppearanceChoice("style", "سبک زیرنویس",
                 new String[]{"ساده", "دورخط", "سایه", "برجسته"}, 1));
+        view.findViewById(R.id.subtitle_local).setOnClickListener(v -> pickLocalSubtitle());
+        view.findViewById(R.id.subtitle_local_name).setOnClickListener(v -> {
+            if (localSubtitle == null) return;
+            localSubtitleSelected = true;
+            switch_button_dialog_subtitle.setChecked(true);
+            mCustomPlayerViewModel.selectExternalSubtitle(localSubtitle.subtitle);
+            setSubtitleView();
+        });
         view.findViewById(R.id.subtitle_sync).setOnClickListener(v -> showSubtitleSync());
         view.findViewById(R.id.subtitle_reset).setOnClickListener(v -> {
             subtitleAppearance().edit().clear().apply(); setSubtitleView();
@@ -827,7 +889,7 @@ public class CustomPlayerFragment extends Fragment {
     }
 
     private void SelectCurrentSubtitle() {
-        if ("TRUE".equals(pref.getString("subtitle_enabled"))) getCurrentSubtitle();
+        if (!localSubtitleSelected && "TRUE".equals(pref.getString("subtitle_enabled"))) getCurrentSubtitle();
     }
 
     @Override
@@ -901,6 +963,11 @@ public class CustomPlayerFragment extends Fragment {
     public void onDestroyView() {
         cancelNextEpisodeCountdown();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.release();
+        localSubtitleGeneration++;
+        for (LocalSubtitleFile file : importedSubtitles) file.delete();
+        importedSubtitles.clear();
+        localSubtitle = null;
+        localSubtitleSelected = false;
         done = false;
         super.onDestroyView();
     }
@@ -1041,6 +1108,7 @@ public class CustomPlayerFragment extends Fragment {
                 }
                 switch_button_dialog_subtitle.setChecked(true);
                 pref.setString("subtitle_enabled", "TRUE");
+                localSubtitleSelected = false;
                 mCustomPlayerViewModel.selectExternalSubtitle(subtitles.get(position));
                 setSubtitleView();
                 subtitles.get(position).setSelected(true);
