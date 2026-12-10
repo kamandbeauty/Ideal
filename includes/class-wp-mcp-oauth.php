@@ -87,7 +87,7 @@ final class WP_MCP_OAuth {
 			return false;
 		}
 		$value = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", $key ) );
-		return is_string( $value ) && strpos( $value, $prefix ) === 0 && (int) substr( $value, strlen( $prefix ) ) <= $limit;
+		return '' === $wpdb->last_error && is_string( $value ) && 0 === strpos( $value, $prefix ) && preg_match( '/^[1-9][0-9]{0,5}$/D', substr( $value, strlen( $prefix ) ) ) && (int) substr( $value, strlen( $prefix ) ) <= $limit;
 	}
 	/**
 	 * Apply a separate minute quota to an authenticated OAuth client.
@@ -106,7 +106,9 @@ final class WP_MCP_OAuth {
 	}
 
 	public static function remote_address() {
-		return isset( $_SERVER['REMOTE_ADDR'] ) && filter_var( $_SERVER['REMOTE_ADDR'], FILTER_VALIDATE_IP ) ? $_SERVER['REMOTE_ADDR'] : 'unknown';}
+		$address = $_SERVER['REMOTE_ADDR'] ?? null;
+		return is_string( $address ) && strlen( $address ) <= 45 && false !== filter_var( $address, FILTER_VALIDATE_IP ) ? $address : 'unknown';
+	}
 	private static function chatgpt_mode() {
 		return ! defined( 'WP_MCP_OAUTH_CLIENT_ID' ) && ! defined( 'WP_MCP_OAUTH_REDIRECT_URI' ) && get_option( 'wp_mcp_chatgpt_cimd', 'no' ) === 'yes';
 	}
@@ -416,7 +418,11 @@ final class WP_MCP_OAuth {
 		);
 	}
 	public static function discovery() {
-		$path            = wp_parse_url( isset( $_SERVER['REQUEST_URI'] ) ? $_SERVER['REQUEST_URI'] : '', PHP_URL_PATH );
+		$uri = $_SERVER['REQUEST_URI'] ?? '';
+		if ( ! is_string( $uri ) || strlen( $uri ) > 16384 || preg_match( '/[\x00-\x20\x7f]/', $uri ) ) {
+			return;
+		}
+		$path            = wp_parse_url( $uri, PHP_URL_PATH );
 		$resource_path   = wp_parse_url( self::resource(), PHP_URL_PATH );
 		$protected_paths = array( '/.well-known/oauth-protected-resource', '/.well-known/oauth-protected-resource' . $resource_path );
 		if ( in_array( $path, $protected_paths, true ) ) {
@@ -572,7 +578,7 @@ final class WP_MCP_OAuth {
 		nocache_headers();
 		header( 'Referrer-Policy: no-referrer' );
 		header( 'X-Frame-Options: DENY' );
-		if ( ! self::enabled() || ! is_ssl() ) {
+		if ( WP_MCP_Security_Policy::stopped() || ! self::enabled() || ! is_ssl() ) {
 			wp_die( 'OAuth unavailable.', '', array( 'response' => 503 ) );
 		}
 		$method = $_SERVER['REQUEST_METHOD'] ?? '';
@@ -583,7 +589,16 @@ final class WP_MCP_OAuth {
 		if ( ! self::throttle( 'consent', self::remote_address(), 60 ) ) {
 			wp_die( 'Too many requests. Try again later.', '', array( 'response' => 429 ) );
 		}
-		$input = wp_unslash( $post ? $_POST : $_GET );
+		$source = $post ? $_POST : $_GET;
+		$input = array();
+		foreach ( array( 'client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'resource', 'code_challenge', 'code_challenge_method', 'decision', '_wpnonce' ) as $key ) {
+			if ( isset( $source[ $key ] ) ) {
+				if ( ! is_string( $source[ $key ] ) || strlen( $source[ $key ] ) > 8192 ) {
+					wp_die( 'Invalid OAuth parameter.', '', array( 'response' => 400 ) );
+				}
+				$input[ $key ] = wp_unslash( $source[ $key ] );
+			}
+		}
 		$p     = array();
 		foreach ( array( 'client_id', 'redirect_uri', 'response_type', 'state', 'scope', 'resource', 'code_challenge', 'code_challenge_method' ) as $key ) {
 			$p[ $key ] = self::str( $input, $key );
@@ -969,7 +984,8 @@ final class WP_MCP_OAuth {
 			wp_die( 'Client registry busy.', '', array( 'response' => 409 ) );
 		}
 		try {
-			$saved = WP_MCP_Lock::fresh_option( 'wp_mcp_oauth_clients', array() );
+			$stored = WP_MCP_Lock::fresh_option( 'wp_mcp_oauth_clients', null );
+			$saved = null === $stored ? array() : $stored;
 			if ( ! is_array( $saved ) ) {
 				throw new Exception( 'Invalid client registry.' );
 			}
@@ -1002,8 +1018,15 @@ final class WP_MCP_OAuth {
 				}
 				$saved[ $id ] = array( 'redirect_uri' => $url, 'scopes' => array_values( array_unique( $scopes ) ), 'enabled' => true, 'revision' => bin2hex( random_bytes( 16 ) ), 'requests_per_minute' => (int) $quota, 'access_minutes' => (int) $access_minutes, 'connection_days' => (int) $connection_days );
 			}
-			if ( count( $manual + $saved ) > 30 || ! update_option( 'wp_mcp_oauth_clients', $saved, false ) ) {
-				throw new Exception( 'Unable to save client registry.' );
+			if ( count( $manual + $saved ) > 30 ) {
+				throw new Exception( 'Client registry capacity reached.' );
+			}
+			if ( null === $stored ) {
+				if ( ! add_option( 'wp_mcp_oauth_clients', $saved, '', false ) || WP_MCP_Lock::fresh_option( 'wp_mcp_oauth_clients', null ) !== $saved ) {
+					throw new Exception( 'Unable to verify new client registry.' );
+				}
+			} else {
+				WP_MCP_Lock::transition( 'wp_mcp_oauth_clients', $stored, $saved );
 			}
 			WP_MCP_Admin_Tools::log( 'oauth_client_settings', true );
 		} catch ( Throwable $e ) {
@@ -1150,7 +1173,7 @@ final class WP_MCP_OAuth {
 		echo '</tbody></table></div>';
 	}
 	public static function revoke_one() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			wp_die( 'Access denied.', '', array( 'response' => 403 ) );
 		}
 		$hash = isset( $_POST['family_hash'] ) && is_string( $_POST['family_hash'] ) ? wp_unslash( $_POST['family_hash'] ) : '';
@@ -1159,23 +1182,36 @@ final class WP_MCP_OAuth {
 		}
 		check_admin_referer( 'wp_mcp_revoke_family_' . $hash );
 		global $wpdb;
-		$wpdb->delete(
+		$deleted = $wpdb->delete(
 			self::table(),
 			array(
 				'token_hash' => $hash,
 				'kind'       => 'family',
 )
 		);
+		if ( false === $deleted || '' !== $wpdb->last_error ) {
+			wp_die( 'Connection revocation could not be verified.', '', array( 'response' => 503 ) );
+		}
+		$remaining = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE token_hash=%s AND kind=%s', self::table(), $hash, 'family' ) );
+		if ( null === $remaining || '' !== $wpdb->last_error || 0 !== (int) $remaining ) {
+			wp_die( 'Connection revocation could not be verified.', '', array( 'response' => 503 ) );
+		}
 		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
 		exit;
 	}
 	public static function revoke() {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! current_user_can( 'manage_options' ) || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
 			wp_die( 'Access denied.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'wp_mcp_revoke' );
 		global $wpdb;
-		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i', self::table() ) );
+		if ( false === $wpdb->query( $wpdb->prepare( 'DELETE FROM %i', self::table() ) ) || '' !== $wpdb->last_error ) {
+			wp_die( 'Bulk revocation could not be verified.', '', array( 'response' => 503 ) );
+		}
+		$remaining = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', self::table() ) );
+		if ( null === $remaining || '' !== $wpdb->last_error || 0 !== (int) $remaining ) {
+			wp_die( 'Bulk revocation incomplete; inspect concurrent connections.', '', array( 'response' => 409 ) );
+		}
 		wp_safe_redirect( admin_url( 'options-general.php?page=wp-mcp-oauth' ) );
 		exit;
 	}
