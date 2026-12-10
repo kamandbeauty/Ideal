@@ -159,6 +159,24 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_request_woodmart_layout_draft', 'Create one native WoodMart layout as a draft, empty or from a predefined native template. Requires exact type inventory checksum and administrator approval.', self::schema( array(
+				'layout_type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_]{1,60}$' ),
+				'title' => array( 'type' => 'string', 'maxLength' => 180 ),
+				'predefined_name' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'layout_type', 'title', 'expected_sha256' ) ), false ),
+			array( 'wp_woodmart_layout_state', 'Inspect one editable native WoodMart draft layout and its stored assignment conditions using an explicit inventory page.', self::schema( array(
+				'id' => $tid,
+				'layout_type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_]{1,60}$' ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+			), array( 'id', 'layout_type' ) ), true ),
+			array( 'wp_request_woodmart_layout_conditions', 'Stage replacement of the full condition set of one WoodMart draft layout. Existing live assignments are not modified.', self::schema( array(
+				'id' => $tid,
+				'layout_type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_]{1,60}$' ),
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'conditions_json' => $json,
+			), array( 'id', 'layout_type', 'expected_sha256', 'conditions_json' ) ), false ),
 			array( 'wp_woodmart_layout_inventory', 'Read official WoodMart layout types or saved layout inventory through the exact owner-allowlisted native ability and installed input schema. No layout assignment changes.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'types', 'layouts' ) ),
 				'input_json' => $json,
@@ -1346,6 +1364,157 @@ final class WP_MCP_Integrations {
 		}
 		$encoded = wp_json_encode( $result );
 		return self::bounded( array( 'ability' => $name, 'kind' => $kind, 'inventory_sha256' => hash( 'sha256', $encoded ), 'native_inventory' => $result, 'assignment_verified' => false, 'note' => 'Use stored conditions, not context-dependent is_assigned, to assess layout assignments.' ) );
+	}
+
+	private static function woodmart_layout_writer( $name, $input ) {
+		if ( ! function_exists( 'wp_get_ability' ) || ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
+			throw new Exception( 'Exact native layout write ability unavailable or not owner-allowlisted.' );
+		}
+		$row = self::woodmart_ability_record( $name, $ability );
+		$schema = $ability->get_input_schema();
+		if ( ! $row || true !== $row['owner_allowlisted_write'] || ! is_array( $schema ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native layout write schema or annotation rejected input.' );
+		}
+		return $ability;
+	}
+
+	private static function woodmart_layout_requirements() {
+		self::cap();
+		$theme = wp_get_theme( get_template() );
+		$pt = get_post_type_object( 'woodmart_layout' );
+		if ( ! preg_match( '/woodmart/i', get_template() . ' ' . $theme->get( 'Name' ) ) || ! $pt || ! current_user_can( $pt->cap->edit_posts ) ) {
+			throw new Exception( 'Active WoodMart layout builder and native permissions required.' );
+		}
+		return $pt;
+	}
+
+	private static function woodmart_layout_state( $a ) {
+		self::woodmart_layout_requirements();
+		$id = $a['id'] ?? null;
+		$type = $a['layout_type'] ?? '';
+		$page = $a['page'] ?? 1;
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || 'woodmart_layout' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! is_string( $type ) || ! preg_match( '/^[a-z0-9_]{1,60}$/D', $type ) || ! is_int( $page ) || $page < 1 || $page > 1000 ) {
+			throw new Exception( 'Editable native draft layout required.' );
+		}
+		$result = self::woodmart_layout_inventory( array( 'kind' => 'layouts', 'input_json' => wp_json_encode( array( 'type' => $type, 'page' => $page, 'per_page' => 20 ) ) ) );
+		$native = $result['native_inventory'];
+		$rows = $native['layouts'] ?? $native;
+		if ( ! is_array( $rows ) || count( $rows ) > 100 ) {
+			throw new Exception( 'Unsupported native layout inventory format.' );
+		}
+		$matches = array();
+		foreach ( $rows as $row ) {
+			if ( is_array( $row ) && ( $row['id'] ?? null ) === $id ) {
+				$matches[] = $row;
+			}
+		}
+		if ( count( $matches ) !== 1 || ( $matches[0]['type'] ?? null ) !== $type || ( $matches[0]['status'] ?? null ) !== 'draft' || ! is_array( $matches[0]['conditions'] ?? null ) ) {
+			throw new Exception( 'Exact native draft layout not found on inventory page.' );
+		}
+		$state = array( 'id' => $id, 'layout_type' => $type, 'title' => $p->post_title, 'status' => $p->post_status, 'conditions' => $matches[0]['conditions'], 'content_sha256' => hash( 'sha256', $p->post_content ), 'theme' => get_template(), 'theme_version' => wp_get_theme( get_template() )->get( 'Version' ) );
+		$state['sha256'] = hash( 'sha256', wp_json_encode( $state ) );
+		return self::bounded( $state + array( 'page' => $page, 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=edit' ), 'frontend_assignment_verified' => false ) );
+	}
+
+	public static function review_woodmart_layout( $kind, $a, $write ) {
+		$pt = self::woodmart_layout_requirements();
+		$type = $a['layout_type'] ?? '';
+		if ( ! is_string( $type ) || ! preg_match( '/^[a-z0-9_]{1,60}$/D', $type ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Native layout type and exact checksum required.' );
+		}
+		$create = 'woodmart_layout_draft' === $kind;
+		$lock = 'wp_mcp_woodmart_layouts';
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'WoodMart layout operation busy.' );
+		}
+		try {
+			if ( $create ) {
+				$title = $a['title'] ?? null;
+				if ( ! current_user_can( $pt->cap->create_posts ) || ! is_string( $title ) || '' === trim( $title ) || trim( $title ) !== $title || strlen( $title ) > 180 || sanitize_text_field( $title ) !== $title ) {
+					throw new Exception( 'Native layout creation permission and plain title required.' );
+				}
+				$inventory = self::woodmart_layout_inventory( array( 'kind' => 'types' ) );
+				if ( ! hash_equals( $inventory['inventory_sha256'], $a['expected_sha256'] ) ) {
+					throw new Exception( 'Native layout type inventory changed.' );
+				}
+				$input = array( 'type' => $type, 'title' => $title, 'status' => 'draft', 'conditions' => array() );
+				if ( isset( $a['predefined_name'] ) ) {
+					if ( ! is_string( $a['predefined_name'] ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $a['predefined_name'] ) ) {
+						throw new Exception( 'Native predefined template name required.' );
+					}
+					$input['predefined_name'] = $a['predefined_name'];
+				}
+				$existing = new WP_Query( array( 'post_type' => 'woodmart_layout', 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future', 'trash' ), 'title' => $title, 'posts_per_page' => 1, 'fields' => 'ids', 'no_found_rows' => true ) );
+				if ( $existing->posts ) {
+					throw new Exception( 'Layout title already exists.' );
+				}
+				$ability = self::woodmart_layout_writer( 'woodmart/create-layout', $input );
+				if ( ! $write ) {
+					return;
+				}
+				$result = $ability->execute( $input );
+				$id = is_array( $result ) ? ( $result['id'] ?? $result['layout_id'] ?? $result['target_id'] ?? null ) : null;
+				if ( ! is_int( $id ) || $id < 1 || ! is_array( $result ) || false === ( $result['success'] ?? null ) || ! empty( $result['warnings'] ) ) {
+					throw new Exception( 'Native layout creation uncertain; inspect library before retrying.' );
+				}
+				foreach ( array( 'id', 'layout_id', 'target_id' ) as $key ) {
+					if ( isset( $result[ $key ] ) && $result[ $key ] !== $id ) {
+						throw new Exception( 'Native layout identifiers disagree.' );
+					}
+				}
+				clean_post_cache( $id );
+				$p = get_post( $id );
+				if ( ! $p instanceof WP_Post || 'woodmart_layout' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || ! current_user_can( 'edit_post', $id ) ) {
+					throw new Exception( 'Created layout draft readback differs; inspect library.' );
+				}
+				return array( 'id' => $id, 'status' => 'draft', 'draft_verified' => true, 'assignment_verified' => false, 'layout_type_verified' => false, 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=edit' ), 'visual_verified' => false );
+			}
+			$id = $a['id'] ?? null;
+			if ( ! is_int( $id ) || $id < 1 || ! is_string( $a['conditions_json'] ?? null ) || strlen( $a['conditions_json'] ) > 10000 ) {
+				throw new Exception( 'Native draft layout ID and bounded condition set required.' );
+			}
+			$conditions = json_decode( $a['conditions_json'], true, 8 );
+			if ( JSON_ERROR_NONE !== json_last_error() || ! is_array( $conditions ) || array_values( $conditions ) !== $conditions || count( $conditions ) > 20 ) {
+				throw new Exception( 'Conditions must be a list of at most twenty entries.' );
+			}
+			foreach ( $conditions as $condition ) {
+				if ( ! is_array( $condition ) || array_diff( array_keys( $condition ), array( 'condition_comparison', 'condition_type', 'condition_query' ) ) || ! in_array( $condition['condition_comparison'] ?? null, array( 'include', 'exclude' ), true ) || ! is_string( $condition['condition_type'] ?? null ) || ! preg_match( '/^[a-z0-9_]{1,60}$/D', $condition['condition_type'] ) ) {
+					throw new Exception( 'Unsupported native layout condition.' );
+				}
+				if ( array_key_exists( 'condition_query', $condition ) && ! ( is_int( $condition['condition_query'] ) && $condition['condition_query'] > 0 ) && ! ( is_string( $condition['condition_query'] ) && preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $condition['condition_query'] ) ) ) {
+					throw new Exception( 'Only scalar native condition targets supported.' );
+				}
+			}
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$before = self::woodmart_layout_state( $a );
+			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Layout changed; read again.' );
+			}
+			$input = array( 'layout_id' => $id, 'conditions' => $conditions );
+			$ability = self::woodmart_layout_writer( 'woodmart/set-layout-conditions', $input );
+			if ( ! $write ) {
+				return;
+			}
+			$snapshot = 'wp_mcp_woodmart_layout_conditions_' . $id;
+			update_option( $snapshot, $before, false );
+			if ( WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
+				throw new Exception( 'Condition snapshot could not be verified.' );
+			}
+			$result = $ability->execute( $input );
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$after = self::woodmart_layout_state( $a );
+			if ( is_wp_error( $result ) || ( is_array( $result ) && false === ( $result['success'] ?? null ) ) || $after['conditions'] !== $conditions || $after['content_sha256'] !== $before['content_sha256'] || $after['theme'] !== $before['theme'] || $after['title'] !== $before['title'] ) {
+				throw new Exception( 'Condition readback differs; inspect snapshot and layout before retrying.' );
+			}
+			return array( 'id' => $id, 'status' => 'draft', 'conditions_verified' => true, 'sha256' => $after['sha256'], 'snapshot_option' => $snapshot, 'frontend_assignment_verified' => false );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
 	}
 
 	private static function woodmart_header_logo_info() {
@@ -2809,6 +2978,15 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
+		}
+		if ( 'wp_request_woodmart_layout_draft' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'woodmart_layout_draft', $a );
+		}
+		if ( 'wp_woodmart_layout_state' === $n ) {
+			return self::woodmart_layout_state( $a );
+		}
+		if ( 'wp_request_woodmart_layout_conditions' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'woodmart_layout_conditions', $a );
 		}
 		if ( 'wp_woodmart_layout_inventory' === $n ) {
 			return self::woodmart_layout_inventory( $a );
