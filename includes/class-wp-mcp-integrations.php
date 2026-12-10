@@ -109,6 +109,15 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_elementor_mcp_get_structure', 'Read native Elementor V3/V4 page structure using the registered Elementor get-page-structure ability. Requires explicit owner read allowlist and native edit permission. Returns a persisted layout checksum separately from staged data.', self::schema( array(
+				'id' => $tid,
+				'element_id' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,64}$' ),
+				'include_content' => array( 'type' => 'boolean' ),
+			), array( 'id' ) ), true ),
+			array( 'wp_elementor_mcp_list_resources', 'Read the native Elementor MCP resource catalog through its owner-allowlisted public ability. Does not execute individual resources.', self::schema( array() ), true ),
+			array( 'wp_elementor_mcp_read_resource', 'Read an exact owner-allowlisted elementor:// resource through the native public Elementor read-resource ability and native permission checks.', self::schema( array(
+				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
+			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
 			array( 'wp_woodmart_mcp_status', 'Discover local WoodMart theme, companion MCP plugins, native block types and registered public WoodMart-named abilities. No remote connection or activation.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
@@ -505,10 +514,89 @@ final class WP_MCP_Integrations {
 			'read_tool' => 'wp_integration_run_read_ability',
 			'write_review_tool' => 'wp_request_ability_write',
 			'legacy_editor_preserved' => true,
+			'native_resource_tools' => array( 'wp_elementor_mcp_list_resources', 'wp_elementor_mcp_read_resource' ),
+			'native_structure_tool' => 'wp_elementor_mcp_get_structure',
+			'resource_uri_allowlist' => self::elementor_resource_uris(),
 			'automatic_allowlisting' => false,
 			'remote_mcp_connection' => false,
 			'scope' => 'Registration metadata only. Non-public resources and unknown annotations cannot execute through this bridge. Native MCP activation and frontend behavior are not verified.',
 		);
+	}
+
+	/** Use the public WordPress ability wrapper, never call a private vendor registry directly. */
+	private static function elementor_native_read( $name, $input ) {
+		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Elementor unavailable.' );
+		}
+		$ability = self::ability( $name );
+		$schema = $ability->get_input_schema();
+		if ( $schema && is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native Elementor input schema rejected the request.' );
+		}
+		return self::bounded( $ability->execute( $input ) );
+	}
+
+	private static function elementor_resource_uris() {
+		return self::config( 'WP_MCP_ALLOWED_ELEMENTOR_RESOURCES', '~^elementor://[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$~D' );
+	}
+
+	private static function elementor_resource_dispatch( $n, $a ) {
+		if ( 'wp_elementor_mcp_read_resource' === $n ) {
+			$uri = $a['uri'] ?? '';
+			if ( ! is_string( $uri ) || strlen( $uri ) > 250 || ! in_array( $uri, self::elementor_resource_uris(), true ) ) {
+				throw new Exception( 'Exact Elementor resource URI not owner-allowlisted.' );
+			}
+			$result = self::elementor_native_read( 'elementor/read-resource', array( 'uri' => $uri ) );
+			if ( ! is_array( $result ) || ( $result['uri'] ?? null ) !== $uri || ! is_string( $result['content'] ?? null ) ) {
+				throw new Exception( 'Unexpected native resource response.' );
+			}
+			return $result;
+		}
+		$result = self::elementor_native_read( 'elementor/list-resources', array() );
+		if ( ! is_array( $result ) || ! is_array( $result['resources'] ?? null ) ) {
+			throw new Exception( 'Unexpected native resource catalog.' );
+		}
+		$allowed = self::elementor_resource_uris();
+		$rows = array();
+		foreach ( array_slice( $result['resources'], 0, 150 ) as $resource ) {
+			$uri = is_array( $resource ) ? ( $resource['uri'] ?? null ) : null;
+			if ( ! is_string( $uri ) || strlen( $uri ) > 250 || ! preg_match( '~^elementor://[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+)*$~D', $uri ) ) {
+				continue;
+			}
+			$rows[] = array( 'uri' => $uri, 'name' => sanitize_text_field( is_string( $resource['name'] ?? null ) ? $resource['name'] : '' ), 'owner_allowlisted' => in_array( $uri, $allowed, true ) );
+		}
+		return array( 'resources' => $rows, 'native_count' => count( $result['resources'] ), 'reader_ability_allowlisted' => in_array( 'elementor/read-resource', self::abilities(), true ), 'auto_allowlist' => false );
+	}
+
+	private static function elementor_native_structure( $a ) {
+		$id = $a['id'] ?? null;
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || ! in_array( $p->post_type, array( 'post', 'page' ), true ) || ! in_array( $p->post_status, array( 'draft', 'publish' ), true ) || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) ) {
+			throw new Exception( 'Authorized Elementor post or page required.' );
+		}
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		if ( ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 ) {
+			throw new Exception( 'Persisted Elementor layout unavailable or exceeds limit.' );
+		}
+		$input = array( 'post_id' => $id );
+		if ( isset( $a['element_id'] ) ) {
+			if ( ! is_string( $a['element_id'] ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $a['element_id'] ) ) {
+				throw new Exception( 'Invalid element ID.' );
+			}
+			$input['element_id'] = $a['element_id'];
+		}
+		if ( ! empty( $a['include_content'] ) && ! isset( $input['element_id'] ) ) {
+			throw new Exception( 'Content inspection requires a selected subtree.' );
+		}
+		if ( isset( $a['include_content'] ) ) {
+			$input['include_content'] = (bool) $a['include_content'];
+		}
+		$result = self::elementor_native_read( 'elementor/get-page-structure', $input );
+		wp_cache_delete( $id, 'post_meta' );
+		if ( ! is_array( $result ) || ! is_array( $result['elements'] ?? null ) || $raw !== get_post_meta( $id, '_elementor_data', true ) ) {
+			throw new Exception( 'Native structure response unavailable or persisted layout changed; read again.' );
+		}
+		return self::bounded( array( 'id' => $id, 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'native_structure' => $result, 'checksum_covers_staged_data' => false ) );
 	}
 
 	private static function elementor_mcp_ability_info( $args ) {
@@ -1815,6 +1903,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
+		}
+		if ( 'wp_elementor_mcp_get_structure' === $n ) {
+			return self::elementor_native_structure( $a );
+		}
+		if ( in_array( $n, array( 'wp_elementor_mcp_list_resources', 'wp_elementor_mcp_read_resource' ), true ) ) {
+			return self::elementor_resource_dispatch( $n, $a );
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
