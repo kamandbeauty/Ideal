@@ -242,6 +242,9 @@ final class Serial_Lite_Stats {
 		if ( ! in_array( $days, array( 1, 7, 30, 90 ), true ) ) {
 			$days = 7;
 		}
+		if ( $app > 0 && Serial_Lite::APP !== get_post_type( $app ) ) {
+			$app = 0;
+		}
 		$from = gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS );
 		echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نگهداری ۹۰ روزه.</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="sl_stats_settings">';
@@ -265,15 +268,42 @@ final class Serial_Lite_Stats {
 		foreach ( array( 1, 7, 30, 90 ) as $n ) {
 			echo '<option value="' . esc_attr( $n ) . '" ' . selected( $days, $n, false ) . '>' . esc_html( $n ) . ' روز</option>';
 		}echo '</select> <button class="button">نمایش</button></form>';
-		$summary = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*) attempts, COALESCE(SUM(completed),0) completed, COALESCE(SUM(watch_ms),0) watch_ms, COALESCE(SUM(errors),0) errors, COALESCE(SUM(fallbacks),0) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d)', $t, $from, $app, $app ), ARRAY_A );
+		$summary_key = 'sl_stats_summary_' . md5( $from . '|' . $app );
+		$summary     = wp_using_ext_object_cache() ? wp_cache_get( $summary_key, 'serial_lite_stats' ) : get_transient( $summary_key );
+		if ( ! is_array( $summary ) ) {
+			$summary = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*) attempts, COALESCE(SUM(completed),0) completed, COALESCE(SUM(watch_ms),0) watch_ms, COALESCE(SUM(errors),0) errors, COALESCE(SUM(fallbacks),0) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d)', $t, $from, $app, $app ), ARRAY_A );
+			if ( is_array( $summary ) && '' === $wpdb->last_error ) {
+				$summary = self::numeric_row( $summary );
+				if ( wp_using_ext_object_cache() ) {
+					wp_cache_set( $summary_key, $summary, 'serial_lite_stats', 30 );
+				} else {
+					set_transient( $summary_key, $summary, 30 );
+				}
+			}
+		}
 		if ( ! is_array( $summary ) ) {
 			echo '<p>خطا در خواندن آمار.</p></div>';
 			return;}
 		$summary = self::numeric_row( $summary );
 		echo '<p><strong>' . esc_html( 'دفعات شروع: ' . $summary['attempts'] . ' | پایان: ' . $summary['completed'] . ' | مجموع دقیقه: ' . round( $summary['watch_ms'] / 60000, 1 ) . ' | خطا: ' . $summary['errors'] . ' | لینک جایگزین: ' . $summary['fallbacks'] ) . '</strong></p>';
-		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT app_id, episode_id, COUNT(*) attempts, SUM(completed) completed, SUM(watch_ms) watch_ms, SUM(errors) errors, SUM(fallbacks) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d) GROUP BY app_id, episode_id ORDER BY attempts DESC, episode_id ASC LIMIT 200', $t, $from, $app, $app ), ARRAY_A );
+		$rows_key = 'sl_stats_rows_' . md5( $from . '|' . $app );
+		$rows     = wp_using_ext_object_cache() ? wp_cache_get( $rows_key, 'serial_lite_stats' ) : get_transient( $rows_key );
+		if ( ! is_array( $rows ) ) {
+			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT app_id, episode_id, COUNT(*) attempts, SUM(completed) completed, SUM(watch_ms) watch_ms, SUM(errors) errors, SUM(fallbacks) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d) GROUP BY app_id, episode_id ORDER BY attempts DESC, episode_id ASC LIMIT 200', $t, $from, $app, $app ), ARRAY_A );
+			if ( is_array( $rows ) && '' === $wpdb->last_error ) {
+				if ( wp_using_ext_object_cache() ) {
+					wp_cache_set( $rows_key, $rows, 'serial_lite_stats', 30 );
+				} else {
+					set_transient( $rows_key, $rows, 30 );
+				}
+			}
+		}
+		$rows = is_array( $rows ) ? $rows : array();
 		echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
-		foreach ( $rows ?? array() as $r ) {
+		foreach ( $rows as $r ) {
+			if ( ! is_array( $r ) ) {
+				continue;
+			}
 			$r  = self::numeric_row( $r );
 			$id = $r['episode_id'];
 			echo '<tr><td>' . esc_html( get_the_title( (int) $r['app_id'] ) . ' / ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / ' . Serial_Lite::meta( $id, 'number', 1 ) ) . '</td>';

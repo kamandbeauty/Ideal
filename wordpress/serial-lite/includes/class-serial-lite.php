@@ -16,6 +16,7 @@ final class Serial_Lite {
 	const APP  = 'sl_app';
 	const EP   = 'sl_episode';
 	const CRON = 'sl_check_links';
+	const CONTINUE_CRON = 'sl_check_links_continue';
 	/**
 	 * Register WordPress hooks.
 	 *
@@ -33,12 +34,14 @@ final class Serial_Lite {
 		add_action( 'pre_get_posts', array( self::class, 'filter_query' ) );
 		add_action( 'rest_api_init', array( self::class, 'routes' ) );
 		add_action( self::CRON, array( self::class, 'batch' ) );
+		add_action( self::CONTINUE_CRON, array( self::class, 'batch' ) );
+		add_action( 'init', array( self::class, 'ensure_schedule' ) );
 		add_filter(
 			'cron_schedules',
 			function ( array $s ): array {
-				$s['sl_minute'] = array(
-					'interval' => 60,
-					'display'  => 'Serial Lite minute',
+				$s['sl_quarter_hour'] = array(
+					'interval' => 15 * MINUTE_IN_SECONDS,
+					'display'  => 'Serial Lite quarter hour',
 				);
 				return $s;
 			}
@@ -53,9 +56,36 @@ final class Serial_Lite {
 	 * @return void
 	 */
 	public static function activate(): void {
-		if ( ! wp_next_scheduled( self::CRON ) ) {
-			wp_schedule_event( time() + 60, 'sl_minute', self::CRON );
-		}}
+		self::ensure_schedule();
+	}
+
+	/**
+	 * Migrate the former one-minute recurring event to a discovery schedule.
+	 *
+	 * @return void
+	 */
+	public static function ensure_schedule(): void {
+		if ( 'sl_quarter_hour' === wp_get_schedule( self::CRON ) ) {
+			return;
+		}
+		if ( wp_next_scheduled( self::CRON ) ) {
+			wp_clear_scheduled_hook( self::CRON );
+		}
+		$start = time();
+		$start = $start - $start % MINUTE_IN_SECONDS + MINUTE_IN_SECONDS;
+		wp_schedule_event( $start, 'sl_quarter_hour', self::CRON );
+	}
+
+	/**
+	 * Continue checking only while pending work exists.
+	 *
+	 * @return void
+	 */
+	private static function schedule_more(): void {
+		if ( ! wp_next_scheduled( self::CONTINUE_CRON ) ) {
+			wp_schedule_single_event( time() + MINUTE_IN_SECONDS, self::CONTINUE_CRON );
+		}
+	}
 	/**
 	 * Remove scheduled events.
 	 *
@@ -63,6 +93,7 @@ final class Serial_Lite {
 	 */
 	public static function deactivate(): void {
 		wp_clear_scheduled_hook( self::CRON );
+		wp_clear_scheduled_hook( self::CONTINUE_CRON );
 		wp_clear_scheduled_hook( 'sl_stats_cleanup' );
 		wp_clear_scheduled_hook( 'sl_broken_digest' );}
 	/**
@@ -535,7 +566,7 @@ final class Serial_Lite {
 			'unchecked' => 'بررسی نشده',
 		) as $v => $label ) {
 			echo '<p><a href="' . esc_url( self::health_url( '&status=' . $v ) ) . '">' . esc_html( $label ) . ' : ' . esc_html( self::health_count( $v ) ) . '</a></p>';
-		}echo '<p>API: <code>' . esc_html( rest_url( 'serial-lite/v1/apps/' ) ) . '{slug}</code></p><p>بررسی خودکار: هر دقیقه حداکثر یک قسمت عقب‌افتاده، فاصله بررسی هر قسمت ۶ ساعت.</p></div>';}
+		}echo '<p>API: <code>' . esc_html( rest_url( 'serial-lite/v1/apps/' ) ) . '{slug}</code></p><p>بررسی خودکار: کشف کارهای عقب‌افتاده هر ۱۵ دقیقه؛ ادامه صف در صورت وجود کار، یک قسمت در هر نوبت؛ فاصله هدف بررسی هر قسمت ۶ ساعت.</p></div>';}
 	/**
 	 * Classify a bounded HTTP response.
 	 *
@@ -679,13 +710,16 @@ final class Serial_Lite {
 		if ( ! add_option( 'sl_check_lock', time(), '', false ) ) {
 			if ( time() - self::option_int( 'sl_check_lock' ) > 600 ) {
 				delete_option( 'sl_check_lock' );
-			}return;
-		}try {
+			}
+			self::schedule_more();
+			return;
+		}
+		try {
 			$ids = get_posts(
 				array(
 					'post_type'   => self::EP,
 					'post_status' => 'publish',
-					'numberposts' => 1,
+					'numberposts' => 2,
 					'fields'      => 'ids',
 					'orderby'     => 'ID',
 					'order'       => 'ASC',
@@ -706,6 +740,10 @@ final class Serial_Lite {
 			);
 			foreach ( $ids as $id ) {
 				self::check( $id );
+				break;
+			}
+			if ( count( $ids ) > 1 ) {
+				self::schedule_more();
 			}
 		} finally {
 			delete_option( 'sl_check_lock' );}}
@@ -723,6 +761,7 @@ final class Serial_Lite {
 			wp_die( 'Invalid episode' );
 		}if ( ! add_option( 'sl_check_lock', time(), '', false ) ) {
 			delete_post_meta( $id, '_sl_checked' );
+			self::schedule_more();
 		} else {
 			try {
 				self::check( $id );
@@ -763,7 +802,9 @@ final class Serial_Lite {
 			if ( $id > 0 ) {
 				delete_post_meta( $id, '_sl_checked' );
 			}
-		}wp_safe_redirect( self::health_url( '&queued=1' . ( $app ? '&app=' . $app : '' ) ) );
+		}
+		self::schedule_more();
+		wp_safe_redirect( self::health_url( '&queued=1' . ( $app ? '&app=' . $app : '' ) ) );
 		exit;}
 	/**
 	 * Render the link health management screen.
