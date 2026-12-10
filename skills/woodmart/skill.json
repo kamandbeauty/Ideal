@@ -10,7 +10,9 @@
     "wp_woodmart_mcp_ability_info",
     "wp_integration_run_read_ability",
     "wp_request_ability_write",
-    "wp_get_operation_review"
+    "wp_get_operation_review",
+    "wp_request_woodmart_mcp_activation",
+    "wp_get_approval_status"
   ],
   "reviewed_on": "2026-12-10",
   "review_interval_days": 90,
