@@ -50,6 +50,7 @@
             <TextView android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content" android:text="رنگ و شفافیت پس‌زمینه" android:textColor="#FFFFFF" android:textSize="15sp"/>
             <RelativeLayout android:id="@+id/relative_layout_dialog_source_background_color_picker" android:layout_width="48dp" android:layout_height="40dp" android:contentDescription="انتخاب پس‌زمینه" android:clickable="true" android:focusable="true"/>
         </LinearLayout>
+        <Button android:id="@+id/subtitle_drag" android:layout_width="match_parent" android:layout_height="48dp" android:text="جابه‌جایی زیرنویس با انگشت" android:textAllCaps="false"/>
         <Button android:id="@+id/subtitle_local" android:layout_width="match_parent" android:layout_height="48dp" android:text="انتخاب زیرنویس از گوشی" android:textAllCaps="false"/>
         <TextView android:id="@+id/subtitle_local_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:padding="8dp" android:maxLines="2" android:ellipsize="end" android:textColor="#B59AFF" android:textSize="13sp"/>
         <Button android:id="@+id/subtitle_sync" android:layout_width="match_parent" android:layout_height="48dp" android:text="همگام‌سازی زمانی زیرنویس" android:textAllCaps="false"/>
