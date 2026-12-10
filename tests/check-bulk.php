@@ -1,6 +1,18 @@
 <?php
+/**
+ * Standalone hostname replacement regression tests.
+ *
+ * @package SerialLite
+ */
+
 define( 'ABSPATH', __DIR__ );
-function wp_parse_url( $u ) {
+/**
+ * Mimic WordPress URL parsing for standalone tests.
+ *
+ * @param string $u URL.
+ * @return array<string, int|string>|false
+ */
+function wp_parse_url( string $u ) {
 	return parse_url( $u );}
 require __DIR__ . '/../wordpress/serial-lite/includes/admin-tools.php';
 $cases = array(

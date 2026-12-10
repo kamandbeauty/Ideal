@@ -1,11 +1,22 @@
 <?php
+/**
+ * Administrative bulk content editing and link digest.
+ *
+ * @package SerialLite
+ */
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 /** Bounded, administrator-only bulk editing and broken-link notifications. */
 final class Serial_Lite_Admin_Tools {
 	const MAX_ROWS = 100;
-	static function boot() {
+	/**
+	 * Register bulk management hooks.
+	 *
+	 * @return void
+	 */
+	public static function boot(): void {
 		add_action( 'admin_menu', array( self::class, 'menu' ), 30 );
 		add_action( 'admin_post_sl_import', array( self::class, 'import' ) );
 		add_action( 'admin_post_sl_replace_host', array( self::class, 'replace' ) );
@@ -13,18 +24,43 @@ final class Serial_Lite_Admin_Tools {
 		add_action( 'admin_init', array( self::class, 'schedule' ) );
 		add_action( 'sl_broken_digest', array( self::class, 'digest' ) );
 	}
-	static function menu() {
+	/**
+	 * Register the bulk editing screen.
+	 *
+	 * @return void
+	 */
+	public static function menu(): void {
 		add_submenu_page( 'sl-dashboard', 'ورود و اصلاح گروهی', 'ورود و اصلاح گروهی', 'manage_options', 'sl-bulk', array( self::class, 'page' ) );}
-	static function guard( $action ) {
+	/**
+	 * Verify administrator capability and action nonce.
+	 *
+	 * @return void
+	 */
+	public static function guard( string $action ): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			wp_die( 'Forbidden', '', array( 'response' => 403 ) );
 		}check_admin_referer( $action );}
-	static function app( $id ) {
+	/**
+	 * Check that the application exists and can be edited.
+	 *
+	 * @return bool
+	 */
+	public static function app( int $id ): bool {
 		$p = get_post( $id );
 		return $p && $p->post_type === Serial_Lite::APP && in_array( $p->post_status, array( 'publish', 'draft' ), true );}
-	static function posted( $key ) {
+	/**
+	 * Read a scalar submitted value after the action guard.
+	 *
+	 * @return string
+	 */
+	public static function posted( string $key ): string {
 		return isset( $_POST[ $key ] ) && is_string( $_POST[ $key ] ) ? wp_unslash( $_POST[ $key ] ) : '';}
-	static function apps( $name, $all = false ) {
+	/**
+	 * Render an application selector.
+	 *
+	 * @return void
+	 */
+	public static function apps( string $name, bool $all = false ): void {
 		echo '<select name="' . esc_attr( $name ) . '" required><option value="">انتخاب سریال</option>';
 		if ( $all ) {
 			echo '<option value="0">همه سریال‌ها</option>';
@@ -42,11 +78,22 @@ final class Serial_Lite_Admin_Tools {
 		}
 		echo '</select>';
 	}
-	static function done( $messages ) {
+	/**
+	 * Persist an operation result and redirect.
+	 *
+	 * @param list<string> $messages Operation messages.
+	 * @return never
+	 */
+	public static function done( array $messages ): void {
 		set_transient( 'sl_bulk_result_' . get_current_user_id(), $messages, 120 );
 		wp_safe_redirect( admin_url( 'admin.php?page=sl-bulk' ) );
 		exit;}
-	static function page() {
+	/**
+	 * Render the administrative bulk editing screen.
+	 *
+	 * @return void
+	 */
+	public static function page(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
@@ -56,7 +103,9 @@ final class Serial_Lite_Admin_Tools {
 			delete_transient( 'sl_bulk_result_' . get_current_user_id() );
 			echo '<div class="notice notice-info"><ul>';
 			foreach ( $messages as $m ) {
-				echo '<li>' . esc_html( $m ) . '</li>';
+				if ( is_string( $m ) ) {
+					echo '<li>' . esc_html( $m ) . '</li>';
+				}
 			}echo '</ul></div>';}
 		echo '<h2>افزودن قسمت‌ها با CSV</h2><p>حداکثر ۱۰۰ ردیف در هر عملیات؛ پیش‌فرض پیش‌نویس. تصویر، عنوان و لینک جایگزین اختیاری هستند. قسمت تکراری بر اساس فصل و شماره رد می‌شود.</p><pre dir="ltr">season,number,url,title,image,backup
 1,1,https://example.com/episode1.mp4,,, 
@@ -84,17 +133,32 @@ final class Serial_Lite_Admin_Tools {
 		wp_nonce_field( 'sl_digest_settings' );
 		echo '<label><input type="checkbox" name="enabled" ' . checked( get_option( 'sl_digest_enabled', false ), true, false ) . '> فعال کردن اعلان ایمیلی</label> <button class="button">ذخیره</button></form></div>';
 	}
-	static function invalidate( $id ) {
+	/**
+	 * Clear obsolete link health metadata.
+	 *
+	 * @return void
+	 */
+	public static function invalidate( int $id ): void {
 		foreach ( array( 'status', 'backup_status', 'checked', 'quality_status', 'health', 'any_status' ) as $k ) {
 			delete_post_meta( $id, '_sl_' . $k );
 		}}
-	static function lock() {
+	/**
+	 * Acquire the bulk processing lock.
+	 *
+	 * @return bool
+	 */
+	public static function lock(): bool {
 		if ( add_option( 'sl_bulk_lock', time(), '', false ) ) {
 			return true;
 		}if ( time() - (int) get_option( 'sl_bulk_lock' ) > 900 ) {
 			delete_option( 'sl_bulk_lock' );
 		}return false;}
-	static function import() {
+	/**
+	 * Import a bounded CSV batch.
+	 *
+	 * @return void
+	 */
+	public static function import(): void {
 		self::guard( 'sl_import' );
 		$app     = absint( self::posted( 'app' ) );
 		$csv     = self::posted( 'csv' );
@@ -110,10 +174,14 @@ final class Serial_Lite_Admin_Tools {
 			fclose( $fp );
 			self::done( array( 'خواندن CSV ناموفق بود.' ) );
 		}$rows = array();
-		while ( ( $row = fgetcsv( $fp, 0, ',', '"', '' ) ) !== false ) {
+		while ( true ) {
+			$row = fgetcsv( $fp, 0, ',', '"', '' );
+			if ( false === $row || null === $row ) {
+				break;
+			}
 			if ( $row === array( null ) || ! array_filter(
 				$row,
-				function ( $v ) {
+				function ( ?string $v ): bool {
 					return trim( (string) $v ) !== '';
 				}
 			) ) {
@@ -137,7 +205,7 @@ final class Serial_Lite_Admin_Tools {
 			foreach ( $rows as $i => $row ) {
 					$row = array_pad(
 						array_map(
-							static function ( $value ): string {
+							static function ( ?string $value ): string {
 								return (string) $value;
 							},
 							$row
@@ -224,16 +292,31 @@ final class Serial_Lite_Admin_Tools {
 		array_unshift( $messages, 'تعداد قسمت‌های ثبت‌شده: ' . $created );
 		self::done( $messages );
 	}
-	static function valid_host( $s ) {
+	/**
+	 * Validate a domain name.
+	 *
+	 * @return bool
+	 */
+	public static function valid_host( string $s ): bool {
 		return strlen( $s ) <= 253 && preg_match( '/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/Di', $s );}
-	static function host_replace( $url, $old, $new ) {
+	/**
+	 * Replace only an exact URL hostname.
+	 *
+	 * @return string
+	 */
+	public static function host_replace( string $url, string $old, string $new ): string {
 		$p = wp_parse_url( $url );
 		if ( ! is_array( $p ) || strtolower( $p['scheme'] ?? '' ) !== 'https' || strtolower( $p['host'] ?? '' ) !== $old || isset( $p['user'] ) || isset( $p['pass'] ) ) {
 			return $url;
 		}
-		return preg_replace( '~^https://' . preg_quote( $old, '~' ) . '(?=[:/?#]|$)~i', 'https://' . $new, $url, 1 );
+		return preg_replace( '~^https://' . preg_quote( $old, '~' ) . '(?=[:/?#]|$)~i', 'https://' . $new, $url, 1 ) ?? $url;
 	}
-	static function replace() {
+	/**
+	 * Preview or apply an authorized hostname replacement.
+	 *
+	 * @return void
+	 */
+	public static function replace(): void {
 		self::guard( 'sl_replace_host' );
 		$key = 'sl_bulk_preview_' . get_current_user_id();
 		if ( self::posted( 'confirm' ) !== '' ) {
@@ -354,15 +437,30 @@ final class Serial_Lite_Admin_Tools {
 		);
 		self::done( array( 'پیش‌نمایش آماده است؛ حداکثر ۱۰۰ قسمت در هر مرحله. پس از تأیید برای موارد باقی‌مانده تکرار کنید.' ) );
 	}
-	static function settings() {
+	/**
+	 * Save notification preferences.
+	 *
+	 * @return void
+	 */
+	public static function settings(): void {
 		self::guard( 'sl_digest_settings' );
 		update_option( 'sl_digest_enabled', isset( $_POST['enabled'] ) ? 1 : 0, false );
 		self::done( array( 'تنظیم اعلان ذخیره شد.' ) );}
-	static function schedule() {
+	/**
+	 * Schedule the daily digest.
+	 *
+	 * @return void
+	 */
+	public static function schedule(): void {
 		if ( current_user_can( 'manage_options' ) && ! wp_next_scheduled( 'sl_broken_digest' ) ) {
 			wp_schedule_event( time() + 300, 'daily', 'sl_broken_digest' );
 		}}
-	static function digest() {
+	/**
+	 * Send a digest when the broken-link set changes.
+	 *
+	 * @return void
+	 */
+	public static function digest(): void {
 		if ( ! get_option( 'sl_digest_enabled', false ) ) {
 			return;
 		}
