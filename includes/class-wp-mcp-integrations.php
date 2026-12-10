@@ -109,6 +109,12 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_request_elementor_native_edit', 'Stage a single native Elementor manage-elements operation or append-only Atomic composition on an existing draft. Exact layout checksum, owner allowlist, native validation, recovery and browser approval required.', self::schema( array(
+				'id' => $tid,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'edit_element' ) ),
+				'input_json' => $json,
+			), array( 'id', 'expected_sha256', 'operation', 'input_json' ) ), false ),
 			array( 'wp_elementor_mcp_get_structure', 'Read native Elementor V3/V4 page structure using the registered Elementor get-page-structure ability. Requires explicit owner read allowlist and native edit permission. Returns a persisted layout checksum separately from staged data.', self::schema( array(
 				'id' => $tid,
 				'element_id' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,64}$' ),
@@ -524,6 +530,95 @@ final class WP_MCP_Integrations {
 	}
 
 	/** Use the public WordPress ability wrapper, never call a private vendor registry directly. */
+	/** Use exact, bounded native edits of a persisted draft; never publish or replace a whole page. */
+	public static function review_elementor_native_edit( $a, $write ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || ! did_action( 'elementor/loaded' ) || ! function_exists( 'wp_get_ability' ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Native Elementor edit prerequisites missing.' );
+		}
+		$name = 'append_composition' === ( $a['operation'] ?? null ) ? 'elementor/build-composition' : ( 'edit_element' === ( $a['operation'] ?? null ) ? 'elementor/manage-elements' : '' );
+		if ( ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
+			throw new Exception( 'Exact native write ability not owner-allowlisted or registered.' );
+		}
+		$meta = $ability->get_meta();
+		if ( true !== ( $meta['show_in_rest'] ?? false ) || false !== ( $meta['annotations']['readonly'] ?? null ) ) {
+			throw new Exception( 'Native write annotation required.' );
+		}
+		$input = self::decode( $a['input_json'], true );
+		self::safe_payload( $input );
+		if ( 'elementor/build-composition' === $name ) {
+			$keys = array( 'xml_structure', 'element_config', 'style', 'classes', 'parent_id' );
+			$xml = $input['xml_structure'] ?? null;
+			if ( ! is_string( $xml ) || '' === trim( $xml ) || strlen( $xml ) > 20000 || preg_match( '/<!|<\?/i', $xml ) ) {
+				throw new Exception( 'Bounded native XML without declarations or entities required.' );
+			}
+			if ( array_diff( array_keys( $input ), $keys ) ) {
+				throw new Exception( 'Only append composition inputs are supported.' );
+			}
+			$input['mode'] = 'append';
+		} else {
+			if ( array_diff( array_keys( $input ), array( 'operations' ) ) || ! is_array( $input['operations'] ?? null ) || count( $input['operations'] ) !== 1 || ! is_array( $input['operations'][0] ?? null ) ) {
+				throw new Exception( 'Exactly one native element operation is required.' );
+			}
+			$op = $input['operations'][0];
+			if ( ! in_array( $op['action'] ?? null, array( 'update', 'move', 'duplicate', 'delete' ), true ) || ! is_string( $op['element_id'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $op['element_id'] ) ) {
+				throw new Exception( 'Invalid native element operation.' );
+			}
+			if ( array_diff( array_keys( $op ), array( 'action', 'element_id', 'settings', 'editor_settings', 'style', 'style_apply_mode', 'classes', 'new_parent_id', 'index' ) ) ) {
+				throw new Exception( 'Unsupported native operation field.' );
+			}
+		}
+		$input['post_id'] = $id;
+		$schema = $ability->get_input_schema();
+		if ( ! is_array( $schema ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native Elementor input schema rejected the request.' );
+		}
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Elementor layout busy.' );
+		}
+		try {
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$p = get_post( $id );
+			$raw = get_post_meta( $id, '_elementor_data', true );
+			if ( ! $p instanceof WP_Post || 'page' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id, get_current_user_id() ) ) {
+				throw new Exception( 'Editable persisted draft without autosave and exact checksum required.' );
+			}
+			if ( ! $write ) {
+				return;
+			}
+			require_once ABSPATH . 'wp-admin/includes/post.php';
+			if ( wp_check_post_lock( $id ) ) {
+				throw new Exception( 'Page is open in another editor.' );
+			}
+			$checkpoint = WP_MCP_Content_Recovery::capture( $id, 'before_elementor_native_mcp' );
+			wp_cache_delete( $id, 'post_meta' );
+			if ( $raw !== get_post_meta( $id, '_elementor_data', true ) || 'draft' !== get_post_status( $id ) ) {
+				throw new Exception( 'Draft changed during checkpoint creation.' );
+			}
+			$result = $ability->execute( $input );
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$after = get_post_meta( $id, '_elementor_data', true );
+			$ok = is_array( $result ) && (int) ( $result['post_id'] ?? 0 ) === $id && false === ( $result['staged'] ?? null );
+			if ( 'elementor/build-composition' === $name ) {
+				$ok = $ok && true === ( $result['success'] ?? null ) && ! empty( $result['root_element_ids'] ) && empty( $result['omitted'] );
+			} else {
+				$ok = $ok && 'ok' === ( $result['status'] ?? null ) && 'ok' === ( $result['results'][0]['status'] ?? null );
+			}
+			if ( ! $ok || 'draft' !== get_post_status( $id ) || ! is_string( $after ) || strlen( $after ) > 1000000 || ! is_array( json_decode( $after, true ) ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) || ! empty( $result['results'][0]['warnings'] ) ) {
+				throw new Exception( 'Native edit uncertain or partially applied; inspect recovery checkpoint and current layout before retrying.' );
+			}
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_success' => true, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
 	private static function elementor_native_read( $name, $input ) {
 		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
 			throw new Exception( 'Elementor unavailable.' );
@@ -1903,6 +1998,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
+		}
+		if ( 'wp_request_elementor_native_edit' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_native_edit', $a );
 		}
 		if ( 'wp_elementor_mcp_get_structure' === $n ) {
 			return self::elementor_native_structure( $a );
