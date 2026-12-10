@@ -45,6 +45,8 @@ final class WP_MCP_Operation_Review {
 				return WP_MCP_Integrations::review_elementor_component_draft( $args, $write );
 			case 'elementor_design_token':
 				return WP_MCP_Integrations::review_elementor_design_token( $args, $write );
+			case 'woodmart_theme_setting':
+				return WP_MCP_Integrations::review_woodmart_setting( $args, $write );
 			case 'elementor_native_publish':
 			case 'elementor_native_undo':
 				return WP_MCP_Integrations::review_elementor_document_operation( $kind, $args, $write );
