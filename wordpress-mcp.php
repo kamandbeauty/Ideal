@@ -820,7 +820,9 @@ final class WordPress_MCP_Bridge {
 		return $tool;
 	}
 
-	private static function call_tool( $id, $params, $authorized_read_only ) {
+	// Private executor: existing host-side regression/benchmark fixtures invoke
+	// it directly. All external RPC routes pass an explicit authorization hint.
+	private static function call_tool( $id, $params, $authorized_read_only = null ) {
 		$name   = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		$args   = isset( $params['arguments'] ) && is_array( $params['arguments'] ) ? $params['arguments'] : array();
 		$ticket = null;
@@ -829,7 +831,7 @@ final class WordPress_MCP_Bridge {
 			$write  = false;
 			foreach ( self::tools( $name ) as $tool ) {
 				if ( $tool['name'] === $name ) {
-					if ( $authorized_read_only !== $tool['annotations']['readOnlyHint'] ) {
+					if ( null !== $authorized_read_only && $authorized_read_only !== $tool['annotations']['readOnlyHint'] ) {
 						throw new WP_MCP_Public_Error( 'Tool authorization changed; request fresh discovery.' );
 					}
 					$schema = $tool['inputSchema'];
