@@ -101,6 +101,11 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_elementor_mcp_status', 'Discover native Elementor MCP abilities for V3/V4, design systems and resources, including exact REST exposure and owner approval state. No activation or remote proxy calls.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
 			array( 'wp_woodmart_mcp_status', 'Discover local WoodMart theme, companion MCP plugins, native block types and registered public WoodMart-named abilities. No remote connection or activation.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -343,6 +348,94 @@ final class WP_MCP_Integrations {
 	 * @return array Bounded discovery report.
 	 */
 	/** Identify candidate provider namespaces, not a proof of code provenance. */
+	private static function elementor_mcp_record( $name, $ability ) {
+		if ( ! is_string( $name ) || ! preg_match( '~^elementor/[a-z0-9-]+$~D', $name ) || ! is_object( $ability ) || ! is_callable( array( $ability, 'get_meta' ) ) ) {
+			return null;
+		}
+		$meta = $ability->get_meta();
+		$public = true === ( $meta['show_in_rest'] ?? false );
+		$readonly = $meta['annotations']['readonly'] ?? null;
+		$resource = $meta['mcp'] ?? array();
+		$uri = is_array( $resource ) ? ( $resource['uri'] ?? null ) : null;
+		$resource_uri = is_string( $uri ) && strlen( $uri ) <= 250 && preg_match( '~^elementor://[a-zA-Z0-9_/-]+$~D', $uri ) ? $uri : null;
+		return array(
+			'name' => $name,
+			'public_rest' => $public,
+			'read_only' => is_bool( $readonly ) ? $readonly : null,
+			'description' => $public ? wp_check_invalid_utf8( substr( wp_strip_all_tags( $ability->get_description() ), 0, 1000 ), true ) : null,
+			'mcp_resource_uri' => $resource_uri,
+			'owner_allowlisted_read' => $public && true === $readonly && in_array( $name, self::abilities(), true ),
+			'owner_allowlisted_write' => $public && false === $readonly && in_array( $name, self::write_abilities(), true ),
+			'provider_identity' => 'namespace_candidate',
+		);
+	}
+
+	private static function elementor_mcp_status( $args ) {
+		$loaded = defined( 'ELEMENTOR_VERSION' ) && did_action( 'elementor/loaded' ) && class_exists( '\Elementor\Plugin' );
+		$rows = array();
+		if ( $loaded && function_exists( 'wp_get_abilities' ) ) {
+			foreach ( wp_get_abilities() as $name => $ability ) {
+				$row = self::elementor_mcp_record( $name, $ability );
+				if ( null !== $row ) {
+					$rows[ $name ] = $row;
+				}
+			}
+		}
+		ksort( $rows, SORT_STRING );
+		$features = array(
+			'page_structure' => 'elementor/get-page-structure',
+			'composition' => 'elementor/build-composition',
+			'edit_elements' => 'elementor/manage-elements',
+			'global_classes' => 'elementor/manage-classes',
+			'widget_schemas' => 'elementor/list-widget-schemas',
+			'dynamic_tags' => 'elementor/list-dynamic-tags',
+			'resource_catalog' => 'elementor/list-resources',
+			'resource_reader' => 'elementor/read-resource',
+		);
+		$feature_status = array();
+		foreach ( $features as $feature => $name ) {
+			$feature_status[ $feature ] = array( 'ability' => $name, 'registered' => isset( $rows[ $name ] ), 'public_rest' => $rows[ $name ]['public_rest'] ?? false, 'read_allowed' => $rows[ $name ]['owner_allowlisted_read'] ?? false, 'write_review_allowed' => $rows[ $name ]['owner_allowlisted_write'] ?? false );
+		}
+		$page = max( 1, min( 1000, (int) ( $args['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
+		return array(
+			'elementor_loaded' => (bool) $loaded,
+			'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null,
+			'elementor_pro_version' => defined( 'ELEMENTOR_PRO_VERSION' ) ? ELEMENTOR_PRO_VERSION : null,
+			'native_abilities_available' => function_exists( 'wp_get_abilities' ),
+			'mcp_adapter_loaded' => class_exists( '\WP\MCP\Core\McpAdapter', false ),
+			'abilities_total' => count( $rows ),
+			'page' => $page,
+			'limit' => $limit,
+			'abilities' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ),
+			'features' => $feature_status,
+			'read_tool' => 'wp_integration_run_read_ability',
+			'write_review_tool' => 'wp_request_ability_write',
+			'legacy_editor_preserved' => true,
+			'automatic_allowlisting' => false,
+			'remote_mcp_connection' => false,
+			'scope' => 'Registration metadata only. Non-public resources and unknown annotations cannot execute through this bridge. Native MCP activation and frontend behavior are not verified.',
+		);
+	}
+
+	private static function elementor_mcp_ability_info( $args ) {
+		$name = $args['name'] ?? '';
+		if ( ! did_action( 'elementor/loaded' ) || ! is_string( $name ) || ! preg_match( '~^elementor/[a-z0-9-]+$~D', $name ) || ! function_exists( 'wp_get_ability' ) ) {
+			throw new Exception( 'Registered native Elementor ability required.' );
+		}
+		$ability = wp_get_ability( $name );
+		$row = self::elementor_mcp_record( $name, $ability );
+		if ( null === $row || ! $row['public_rest'] ) {
+			throw new Exception( 'Public native Elementor ability unavailable.' );
+		}
+		return self::bounded( $row + array(
+			'input_schema' => $ability->get_input_schema(),
+			'output_schema' => $ability->get_output_schema(),
+			'execution_requires_owner_allowlist' => true,
+			'write_requires_browser_approval' => true,
+		) );
+	}
+
 	private static function woodmart_name( $name ) {
 		return is_string( $name ) && (bool) preg_match( '~^(?:woodmart(?:-[a-z0-9-]+)?|xtemos(?:-[a-z0-9-]+)?|wd-mcp)/[a-z0-9-]+$~D', $name );
 	}
@@ -1623,6 +1716,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_discover_rest_routes' === $n ) {
 			return self::discover_rest_routes( $a );
+		}
+		if ( 'wp_elementor_mcp_status' === $n ) {
+			return self::elementor_mcp_status( $a );
+		}
+		if ( 'wp_elementor_mcp_ability_info' === $n ) {
+			return self::elementor_mcp_ability_info( $a );
 		}
 		if ( 'wp_woodmart_mcp_status' === $n ) {
 			return self::woodmart_status( $a );
