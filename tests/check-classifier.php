@@ -84,3 +84,22 @@ foreach ( $payload_cases as $payload_case ) {
 	}
 }
 echo "7 structured input tests passed\n";
+
+
+$csv_cases = array(
+	array( "season,number,url\r\n1,2,https://example.com/a.mp4\r\n", array( array( '1', '2', 'https://example.com/a.mp4' ) ) ),
+	array( '1,2,"https://example.com/a%20b.mp4?token=a,b","عنوان, دوم"', array( array( '1', '2', 'https://example.com/a%20b.mp4?token=a,b', 'عنوان, دوم' ) ) ),
+	array( "1,2,\"title\ncontinued\",,\"a\"\"b\"\n", array( array( '1', '2', "title\ncontinued", '', 'a"b' ) ) ),
+	array( "\xEF\xBB\xBFseason,number,url\n\n1,2,a\n", array( array( '1', '2', 'a' ) ) ),
+	array( '1,2,"unterminated', null ),
+	array( '1,2,"closed"unexpected', null ),
+	array( "1,2,a\n2,3,b\n3,4,c", null ),
+	array( " \n,,\r\n", array() ),
+);
+foreach ( $csv_cases as $csv_case ) {
+	if ( $csv_case[1] !== serial_lite_parse_csv( $csv_case[0], 2 ) ) {
+		echo "CSV parser assertion failed.\n";
+		exit( 1 );
+	}
+}
+echo "8 in-memory CSV tests passed\n";

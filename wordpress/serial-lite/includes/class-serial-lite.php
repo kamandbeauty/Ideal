@@ -784,7 +784,7 @@ final class Serial_Lite {
 			$page   = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
 			$queued = isset( $_GET['queued'] );
 		}
-		$base   = array(
+		$base = array(
 			'post_type'      => self::EP,
 			'post_status'    => 'publish',
 			'posts_per_page' => 25,

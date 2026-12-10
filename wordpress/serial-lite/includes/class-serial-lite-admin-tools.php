@@ -196,35 +196,9 @@ final class Serial_Lite_Admin_Tools {
 		if ( ! self::app( $app ) || '' === $csv || strlen( $csv ) > 262144 ) {
 			self::done( array( 'ورودی یا سریال نامعتبر است.' ) );
 		}
-		$csv = preg_replace( '/^\xEF\xBB\xBF/', '', $csv ) ?? $csv;
-		$fp  = fopen( 'php://temp', 'w+' );
-		if ( false === $fp ) {
-			self::done( array( 'امکان آماده‌سازی CSV وجود ندارد.' ) );
-		}if ( fwrite( $fp, $csv ) !== strlen( $csv ) || ! rewind( $fp ) ) {
-			fclose( $fp );
-			self::done( array( 'خواندن CSV ناموفق بود.' ) );
-		}$rows = array();
-		while ( true ) {
-			$row = fgetcsv( $fp, 0, ',', '"', '' );
-			if ( false === $row || null === $row ) {
-				break;
-			}
-			if ( array( null ) === $row || ! array_filter(
-				$row,
-				function ( ?string $v ): bool {
-					return '' !== trim( (string) $v );
-				}
-			) ) {
-				continue;
-			}if ( ! $rows && 'season' === strtolower( trim( (string) $row[0] ) ) ) {
-				continue;
-			}$rows[] = $row;
-			if ( count( $rows ) > self::MAX_ROWS ) {
-				break;
-			}
-		}fclose( $fp );
-		if ( ! $rows || count( $rows ) > self::MAX_ROWS ) {
-			self::done( array( 'بین ۱ تا ۱۰۰ ردیف وارد کنید.' ) );
+		$rows = serial_lite_parse_csv( $csv, self::MAX_ROWS );
+		if ( null === $rows || ! $rows ) {
+			self::done( array( 'CSV نامعتبر است؛ بین ۱ تا ۱۰۰ ردیف معتبر وارد کنید.' ) );
 		}
 		if ( ! self::lock() ) {
 			self::done( array( 'عملیات گروهی دیگری در جریان است.' ) );
@@ -233,16 +207,7 @@ final class Serial_Lite_Admin_Tools {
 		$messages = array();
 		try {
 			foreach ( $rows as $i => $row ) {
-					$row = array_pad(
-						array_map(
-							static function ( ?string $value ): string {
-								return (string) $value;
-							},
-							$row
-						),
-						6,
-						''
-					);
+				$row = array_pad( $row, 6, '' );
 				$n       = $i + 1;
 				if ( 6 !== count( $row ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[0] ) ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[1] ) ) ) {
 					$messages[] = "ردیف $n: شماره فصل یا قسمت نامعتبر.";
