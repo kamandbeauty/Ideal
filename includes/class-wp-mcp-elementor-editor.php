@@ -334,6 +334,18 @@ final class WP_MCP_Elementor_Editor {
 			'pattern' => '^[a-f0-9]{32}$',
 		);
 		$container_patch = array(
+			'gradient' => self::schema( array(
+				'start' => $color, 'end' => $color,
+				'angle' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 360 ),
+			), array( 'start', 'end', 'angle' ) ),
+			'background_image' => self::schema( array(
+				'image_id' => $id,
+				'position' => array( 'type' => 'string', 'enum' => array( 'center center', 'center top', 'center bottom', 'left center', 'right center' ) ),
+				'size' => array( 'type' => 'string', 'enum' => array( 'cover', 'contain', 'auto' ) ),
+			), array( 'image_id', 'position', 'size' ) ),
+			'hide_desktop' => array( 'type' => 'boolean' ),
+			'hide_tablet' => array( 'type' => 'boolean' ),
+			'hide_mobile' => array( 'type' => 'boolean' ),
 			'background' => $color,
 			'border_color' => $color,
 			'border_width' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 20 ),
@@ -1105,6 +1117,11 @@ final class WP_MCP_Elementor_Editor {
 				$fields[ $public ] = array( 'native_control' => $native, 'value' => $node['settings'][ $native ] ?? null );
 			}
 		}
+		foreach ( array( 'background_background', 'background_image', 'background_position', 'background_size', 'background_color_b', 'background_gradient_angle', 'hide_desktop', 'hide_tablet', 'hide_mobile' ) as $native ) {
+			if ( self::container_control( $element, $native ) ) {
+				$fields[ $native ] = array( 'native_control' => $native, 'value' => $node['settings'][ $native ] ?? null );
+			}
+		}
 		return array( 'container_id' => $id, 'controls' => $fields, 'children' => count( $node['elements'] ?? array() ) );
 	}
 
@@ -1177,14 +1194,97 @@ final class WP_MCP_Elementor_Editor {
 		return array( 'tree' => $tree, 'new_ids' => $new, 'widget_ids' => $widgets, 'operation' => 'container_' . $op );
 	}
 
+	/** Construct a bounded native background patch without arbitrary CSS or URLs. */
+	private static function container_background_patch( $node, $element, $field, $value ) {
+		if ( ! is_array( $value ) ) {
+			throw new Exception( 'Invalid background settings.' );
+		}
+		$current = $node['settings']['background_background'] ?? '';
+		if ( ! in_array( $current, array( '', 'classic', 'gradient' ), true ) || ! empty( $node['settings']['background_video_link'] ) || ! empty( $node['settings']['background_slideshow_gallery'] ) ) {
+			throw new Exception( 'Complex existing background requires native editor.' );
+		}
+		if ( 'gradient' === $field ) {
+			foreach ( array( 'start', 'end' ) as $color ) {
+				if ( ! is_string( $value[ $color ] ?? null ) || ! preg_match( '/^#[a-fA-F0-9]{6}$/D', $value[ $color ] ) ) {
+					throw new Exception( 'Invalid gradient color.' );
+				}
+			}
+			$angle = $value['angle'] ?? null;
+			if ( ! is_int( $angle ) || $angle < 0 || $angle > 360 ) {
+				throw new Exception( 'Invalid gradient angle.' );
+			}
+			if ( ! empty( $node['settings']['background_image'] ) ) {
+				throw new Exception( 'Existing image background must be cleared in native editor first.' );
+			}
+			$changes = array(
+				'background_background' => 'gradient',
+				'background_color' => $value['start'],
+				'background_color_b' => $value['end'],
+				'background_gradient_type' => 'linear',
+				'background_gradient_angle' => array( 'unit' => 'deg', 'size' => $angle, 'sizes' => array() ),
+			);
+		} else {
+			$id = $value['image_id'] ?? null;
+			$position = $value['position'] ?? null;
+			$size = $value['size'] ?? null;
+			if ( ! is_int( $id ) || $id < 1 || ! in_array( $position, array( 'center center', 'center top', 'center bottom', 'left center', 'right center' ), true ) || ! in_array( $size, array( 'cover', 'contain', 'auto' ), true ) ) {
+				throw new Exception( 'Invalid background image settings.' );
+			}
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || 'trash' === $p->post_status ) {
+				throw new Exception( 'Background image unavailable.' );
+			}
+			if ( $p->post_parent ) {
+				$parent = get_post( $p->post_parent );
+				if ( ! $parent instanceof WP_Post || 'publish' !== $parent->post_status || '' !== $parent->post_password || ! current_user_can( 'read_post', $parent->ID ) ) {
+					throw new Exception( 'Protected parent media excluded.' );
+				}
+			}
+			$changes = array(
+				'background_background' => 'classic',
+				'background_image' => self::image( array( 'image_id' => $id ) ),
+				'background_position' => $position,
+				'background_size' => $size,
+				'background_repeat' => 'no-repeat',
+			);
+		}
+		foreach ( $changes as $key => $val ) {
+			$control = self::container_control( $element, $key );
+			if ( ! $control || ( is_string( $val ) && ! empty( $control['options'] ) && is_array( $control['options'] ) && ! array_key_exists( $val, $control['options'] ) ) ) {
+				throw new Exception( 'Required native background control or option unavailable.' );
+			}
+			$node['settings'][ $key ] = $val;
+		}
+		return $node;
+	}
+
 	private static function container_plan( $tree, $a ) {
 		list( $node, $element ) = self::container_context( $tree, $a['container_id'] );
 		$patch = $a['patch'] ?? null;
-		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 28 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
+		if ( ! is_array( $patch ) || ! $patch || count( $patch ) > 33 || ! is_array( $node['settings'] ?? null ) || ! empty( $node['settings']['__dynamic__'] ) || ! empty( $node['settings']['__globals__'] ) ) {
 			throw new Exception( 'Container settings unavailable or use dynamic/global bindings.' );
+		}
+		if ( count( array_intersect( array_keys( $patch ), array( 'background', 'gradient', 'background_image' ) ) ) > 1 ) {
+			throw new Exception( 'Choose exactly one background mode per patch.' );
 		}
 		$mapping = self::container_keys();
 		foreach ( $patch as $field => $value ) {
+			if ( in_array( $field, array( 'gradient', 'background_image' ), true ) ) {
+				$node = self::container_background_patch( $node, $element, $field, $value );
+				continue;
+			}
+			if ( in_array( $field, array( 'hide_desktop', 'hide_tablet', 'hide_mobile' ), true ) ) {
+				$control = self::container_control( $element, $field );
+				if ( ! is_bool( $value ) || ! $control || 'switcher' !== ( $control['type'] ?? null ) ) {
+					throw new Exception( 'Native responsive visibility switch unavailable.' );
+				}
+				$on = $control['return_value'] ?? 'yes';
+				if ( ! is_string( $on ) || '' === $on || strlen( $on ) > 80 ) {
+					throw new Exception( 'Unsupported visibility switch value.' );
+				}
+				$node['settings'][ $field ] = $value ? $on : '';
+				continue;
+			}
 			if ( in_array( $field, array( 'background', 'border_color', 'border_width', 'border_radius' ), true ) ) {
 				$key = 'background' === $field ? 'background_color' : $field;
 				if ( ! self::container_control( $element, $key ) ) {
