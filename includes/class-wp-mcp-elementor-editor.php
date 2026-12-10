@@ -350,6 +350,14 @@ final class WP_MCP_Elementor_Editor {
 			$container_patch['width' . $suffix] = array( 'type' => 'integer', 'minimum' => 10, 'maximum' => 100 );
 		}
 		return array(
+			array( 'wp_elementor_restructure_container', 'Move, duplicate or delete a native flex container subtree using exact layout checksum. Only native root or flex-container parents. Published pages require separate preview approval.', self::schema( array(
+				'id' => $id,
+				'container_id' => $eid,
+				'expected_sha256' => $hash,
+				'operation' => array( 'type' => 'string', 'enum' => array( 'move', 'duplicate', 'delete' ) ),
+				'position' => array( 'type' => 'string', 'enum' => array( 'root_start', 'root_end', 'inside_start', 'inside_end', 'before', 'after' ) ),
+				'anchor_id' => $eid,
+			), array( 'id', 'container_id', 'expected_sha256', 'operation' ) ), false ),
 			array( 'wp_elementor_get_container', 'Inspect one native flex container, its supported layout controls and exact document checksum.', self::schema( array( 'id' => $id, 'container_id' => $eid ), array( 'id', 'container_id' ) ), true ),
 			array( 'wp_elementor_edit_container', 'Patch responsive flex layout controls of one existing native Elementor container. Preserve child elements and unrelated settings. Published pages require native preview and browser approval.', self::schema( array( 'id' => $id, 'container_id' => $eid, 'expected_sha256' => $hash, 'patch' => self::schema( $container_patch ) ), array( 'id', 'container_id', 'expected_sha256', 'patch' ) ), false ),
 			array(
@@ -1098,6 +1106,75 @@ final class WP_MCP_Elementor_Editor {
 			}
 		}
 		return array( 'container_id' => $id, 'controls' => $fields, 'children' => count( $node['elements'] ?? array() ) );
+	}
+
+	/** Structural edits use exact native subtree identities, never arbitrary JSON. */
+	private static function restructure_container_plan( $tree, $a ) {
+		$seen = array();
+		self::walk( $tree, $seen, 0 );
+		$id = $a['container_id'];
+		list( $node ) = self::container_context( $tree, $id );
+		$outline = array();
+		self::outline( $tree, $outline );
+		$byid = array_column( $outline, null, 'id' );
+		$source = $byid[ $id ];
+		if ( ! empty( $source['parent_id'] ) && 'container' !== ( $byid[ $source['parent_id'] ]['type'] ?? null ) ) {
+			throw new Exception( 'Only native root or nested flex containers can be restructured.' );
+		}
+		$subtree = array();
+		self::walk( array( $node ), $subtree, 0 );
+		if ( count( $subtree ) > 150 ) {
+			throw new Exception( 'Container subtree exceeds operation limit.' );
+		}
+		$op = $a['operation'] ?? null;
+		$pos = $a['position'] ?? null;
+		$anchor = $a['anchor_id'] ?? null;
+		$new = array();
+		$widgets = array();
+		if ( 'delete' === $op ) {
+			if ( null !== $pos || null !== $anchor || ! self::replace_node( $tree, $id, null ) || ! $tree ) {
+				throw new Exception( 'Cannot remove final root or use a destination for deletion.' );
+			}
+		} elseif ( in_array( $op, array( 'move', 'duplicate' ), true ) ) {
+			$root = in_array( $pos, array( 'root_start', 'root_end' ), true );
+			$inside = in_array( $pos, array( 'inside_start', 'inside_end' ), true );
+			if ( $root ) {
+				if ( null !== $anchor ) {
+					throw new Exception( 'Root positions do not take an anchor.' );
+				}
+			} else {
+				if ( ! is_string( $anchor ) || ! isset( $byid[ $anchor ] ) || isset( $subtree[ $anchor ] ) || ! in_array( $pos, array( 'inside_start', 'inside_end', 'before', 'after' ), true ) ) {
+					throw new Exception( 'Invalid destination or recursive container move.' );
+				}
+				$target = $byid[ $anchor ];
+				$parent = $inside ? $target : ( $byid[ $target['parent_id'] ?? '' ] ?? null );
+				if ( 'container' !== ( $parent['type'] ?? null ) ) {
+					throw new Exception( 'Nested destination must be a native flex container.' );
+				}
+			}
+			if ( 'duplicate' === $op ) {
+				$node = self::clone_section_node( $node, $seen, $new, $widgets );
+			} elseif ( ! self::replace_node( $tree, $id, null ) ) {
+				throw new Exception( 'Source no longer available.' );
+			}
+			$node['isInner'] = ! $root;
+			if ( 'root_start' === $pos ) {
+				array_unshift( $tree, $node );
+			} elseif ( 'root_end' === $pos ) {
+				$tree[] = $node;
+			} elseif ( ! self::insert( $tree, $anchor, $pos, array( $node ), null, $seen ) ) {
+				throw new Exception( 'Destination no longer available.' );
+			}
+		} else {
+			throw new Exception( 'Invalid container operation.' );
+		}
+		$check = array();
+		self::walk( $tree, $check, 0 );
+		$encoded = wp_json_encode( $tree );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > self::MAX_BYTES ) {
+			throw new Exception( 'Container operation exceeds layout size limit.' );
+		}
+		return array( 'tree' => $tree, 'new_ids' => $new, 'widget_ids' => $widgets, 'operation' => 'container_' . $op );
 	}
 
 	private static function container_plan( $tree, $a ) {
@@ -1974,7 +2051,7 @@ final class WP_MCP_Elementor_Editor {
 				'widget'        => $node,
 			);
 		}
-		if ( ! in_array( $n, array( 'wp_elementor_insert_widgets', 'wp_elementor_edit_widget', 'wp_elementor_insert_columns', 'wp_elementor_copy_section', 'wp_elementor_insert_section_template', 'wp_elementor_edit_container' ), true ) ) {
+		if ( ! in_array( $n, array( 'wp_elementor_insert_widgets', 'wp_elementor_edit_widget', 'wp_elementor_insert_columns', 'wp_elementor_copy_section', 'wp_elementor_insert_section_template', 'wp_elementor_edit_container', 'wp_elementor_restructure_container' ), true ) ) {
 			throw new Exception( 'Unknown Elementor tool.' );
 		}
 		return self::locked(
@@ -1985,7 +2062,7 @@ final class WP_MCP_Elementor_Editor {
 				if ( ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) ) {
 					throw new Exception( 'Page layout changed. Read the outline again.' );
 				}
-				$plan = $n === 'wp_elementor_edit_container' ? self::container_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ) ) ) ) );
+				$plan = $n === 'wp_elementor_restructure_container' ? self::restructure_container_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_container' ? self::container_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_section_template' ? self::template_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_copy_section' ? self::copy_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_edit_widget' ? self::edit_plan( self::tree( $raw ), $a ) : ( $n === 'wp_elementor_insert_columns' ? self::columns_plan( self::tree( $raw ), $a ) : self::plan( self::tree( $raw ), $a ) ) ) ) ) );
 				if ( $p->post_status === 'publish' ) {
 					return self::make_preview( $p, $plan, $raw );
 				}
