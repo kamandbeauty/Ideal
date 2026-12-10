@@ -1596,6 +1596,7 @@ final class WP_MCP_Integrations {
 			if ( null === $expected_tree && null === $widget_name ) {
 				self::safe_payload( $input );
 			}
+			$dry_input = null;
 			if ( 'elementor/build-composition' === $name ) {
 				$tree = json_decode( $raw, true, 96 );
 				if ( ! is_array( $tree ) || array_values( $tree ) !== $tree ) {
@@ -1650,6 +1651,9 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Widget control registry changed before execution.' );
 			}
 			if ( 'elementor/build-composition' === $name ) {
+				if ( ! is_array( $dry_input ) || true !== ( $dry_input['dry_run'] ?? null ) ) {
+					throw new Exception( 'Validated native dry run input is unavailable.' );
+				}
 				$dry = $fresh_ability->execute( $dry_input );
 				clean_post_cache( $id );
 				wp_cache_delete( $id, 'post_meta' );
