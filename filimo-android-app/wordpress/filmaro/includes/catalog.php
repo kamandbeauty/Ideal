@@ -53,6 +53,13 @@ function filmaro_render_catalog_box($post) {
         'number'=>array('شماره فصل یا قسمت', 'number'),
         'jellyfin_id'=>array('شناسه داخلی Jellyfin (خصوصی)', 'text'),
     );
+    if (in_array($post->post_type, array('filmaro_movie','filmaro_episode'), true)) {
+        $fields['legacy_id'] = array('شناسه محتوا در API قدیمی (اختیاری)', 'number');
+        $fields['intro_start'] = array('شروع تیتراژ (ثانیه)', 'number');
+        $fields['intro_end'] = array('پایان تیتراژ (ثانیه)', 'number');
+        $fields['recap_start'] = array('شروع خلاصه قسمت قبل (ثانیه)', 'number');
+        $fields['recap_end'] = array('پایان خلاصه قسمت قبل (ثانیه)', 'number');
+    }
     echo '<div dir="rtl">';
     foreach ($fields as $key => $field) {
         $value = get_post_meta($post->ID, '_filmaro_' . $key, true);
@@ -79,6 +86,13 @@ function filmaro_save_catalog_meta($post_id, $post) {
     foreach (array('age_rating','jellyfin_id') as $key) {
         if (isset($data[$key]) && is_string($data[$key])) {
             update_post_meta($post_id, '_filmaro_' . $key, sanitize_text_field(substr($data[$key], 0, 128)));
+        }
+    }
+    if (in_array($post->post_type, array('filmaro_movie','filmaro_episode'), true)) {
+        foreach (array('legacy_id','intro_start','intro_end','recap_start','recap_end') as $key) {
+            if (isset($data[$key]) && is_scalar($data[$key])) {
+                update_post_meta($post_id, '_filmaro_' . $key, max(0, min(2147483647, (int)$data[$key])));
+            }
         }
     }
     $expected = array('filmaro_season'=>'filmaro_series', 'filmaro_episode'=>'filmaro_season');
@@ -117,6 +131,7 @@ function filmaro_public_metadata($post) {
         'number' => (int) get_post_meta($id, '_filmaro_number', true),
         'parent_id' => (int) get_post_meta($id, '_filmaro_parent_id', true),
         'updated_at' => get_post_modified_time('c', true, $post),
+        'playback_markers' => filmaro_playback_markers($post),
         'genres' => array(), 'collections' => array(), 'cast' => array(),
     );
     foreach (array('genres'=>'filmaro_genre','collections'=>'filmaro_collection','cast'=>'filmaro_cast') as $key => $taxonomy) {
