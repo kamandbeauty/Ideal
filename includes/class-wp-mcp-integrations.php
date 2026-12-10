@@ -143,10 +143,10 @@ final class WP_MCP_Integrations {
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'expected_revision_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			), array( 'id', 'revision_id', 'expected_sha256', 'expected_revision_sha256' ) ), false ),
-			array( 'wp_request_elementor_native_edit', 'Stage a single native Elementor manage-elements operation or append-only Atomic composition on an existing draft. Exact layout checksum, owner allowlist, native validation, recovery and browser approval required.', self::schema( array(
+			array( 'wp_request_elementor_native_edit', 'Stage a native Elementor element edit, append-only composition or single registered widget on an existing draft. Exact checksum, native validation, recovery and browser approval required.', self::schema( array(
 				'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
-				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'edit_element' ) ),
+				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'append_widget', 'edit_element' ) ),
 				'input_json' => $json,
 			), array( 'id', 'expected_sha256', 'operation', 'input_json' ) ), false ),
 			array( 'wp_elementor_mcp_get_structure', 'Read native Elementor V3/V4 page structure using the registered Elementor get-page-structure ability. Requires explicit owner read allowlist and native edit permission. Returns a persisted layout checksum separately from staged data.', self::schema( array(
@@ -930,13 +930,88 @@ final class WP_MCP_Integrations {
 		return $tree;
 	}
 
+	/** Return the unique container path used for append-only readback. */
+	private static function elementor_append_parent_path( $tree, $parent ) {
+		if ( 'document' === $parent ) {
+			return array();
+		}
+		if ( ! is_string( $parent ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $parent ) ) {
+			throw new Exception( 'Exact append parent required.' );
+		}
+		$matches = array();
+		$visited = 0;
+		self::elementor_target_path( $tree, $parent, $matches, $visited );
+		if ( count( $matches ) !== 1 ) {
+			throw new Exception( 'Append parent is missing or ambiguous.' );
+		}
+		$node = $tree;
+		foreach ( $matches[0] as $part ) {
+			$node = $node[ $part ];
+		}
+		if ( ! is_array( $node['elements'] ?? null ) || array_values( $node['elements'] ) !== $node['elements'] ) {
+			throw new Exception( 'Append parent has no persisted child list.' );
+		}
+		return array_merge( $matches[0], array( 'elements' ) );
+	}
+
+	private static function elementor_append_readback( $raw, $after, $parent, $ids, $widget = null, $settings = array() ) {
+		$before = json_decode( $raw, true, 96 );
+		$actual = json_decode( $after, true, 96 );
+		if ( ! is_array( $before ) || array_values( $before ) !== $before || ! is_array( $actual ) || array_values( $actual ) !== $actual || ! is_array( $ids ) || array_values( $ids ) !== $ids || ! $ids || count( $ids ) > 100 ) {
+			throw new Exception( 'Unsupported append readback.' );
+		}
+		$path = self::elementor_append_parent_path( $before, $parent );
+		if ( self::elementor_append_parent_path( $actual, $parent ) !== $path ) {
+			throw new Exception( 'Append parent moved unexpectedly.' );
+		}
+		$old_children = $before;
+		$children = &$actual;
+		foreach ( $path as $part ) {
+			$old_children = $old_children[ $part ];
+			$children = &$children[ $part ];
+		}
+		$added = array_slice( $children, count( $old_children ) );
+		if ( count( $added ) !== count( $ids ) ) {
+			throw new Exception( 'Unexpected number of appended elements.' );
+		}
+		$seen = array();
+		foreach ( $ids as $i => $id ) {
+			if ( ! is_string( $id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $id ) || isset( $seen[ $id ] ) || ( $added[ $i ]['id'] ?? null ) !== $id ) {
+				throw new Exception( 'Native appended element IDs differ from persisted IDs.' );
+			}
+			$seen[ $id ] = true;
+			$matches = array();
+			$visited = 0;
+			self::elementor_target_path( $actual, $id, $matches, $visited );
+			if ( count( $matches ) !== 1 ) {
+				throw new Exception( 'Appended element ID is ambiguous.' );
+			}
+		}
+		if ( null !== $widget ) {
+			if ( count( $added ) !== 1 || 'widget' !== ( $added[0]['elType'] ?? null ) || $widget !== ( $added[0]['widgetType'] ?? null ) ) {
+				throw new Exception( 'Persisted widget type differs from request.' );
+			}
+			foreach ( $settings as $key => $value ) {
+				if ( ! array_key_exists( $key, $added[0]['settings'] ?? array() ) || $added[0]['settings'][ $key ] !== $value ) {
+					throw new Exception( 'Persisted new widget settings differ from request.' );
+				}
+			}
+		}
+		$children = array_slice( $children, 0, count( $old_children ) );
+		unset( $children );
+		if ( $actual !== $before ) {
+			throw new Exception( 'Append unexpectedly modified existing elements; inspect recovery checkpoint.' );
+		}
+	}
+
 	public static function review_elementor_native_edit( $a, $write ) {
 		self::cap();
 		$id = $a['id'] ?? null;
 		if ( ! is_int( $id ) || $id < 1 || ! did_action( 'elementor/loaded' ) || ! function_exists( 'wp_get_ability' ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
 			throw new Exception( 'Native Elementor edit prerequisites missing.' );
 		}
-		$name = 'append_composition' === ( $a['operation'] ?? null ) ? 'elementor/build-composition' : ( 'edit_element' === ( $a['operation'] ?? null ) ? 'elementor/manage-elements' : '' );
+		$operation = $a['operation'] ?? null;
+		$name = in_array( $operation, array( 'append_composition', 'append_widget' ), true ) ? 'elementor/build-composition' : ( 'edit_element' === $operation ? 'elementor/manage-elements' : '' );
 		if ( ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
 			throw new Exception( 'Exact native write ability not owner-allowlisted or registered.' );
 		}
@@ -946,6 +1021,28 @@ final class WP_MCP_Integrations {
 		}
 		$input = self::decode( $a['input_json'], true );
 		self::safe_payload( $input );
+		$widget_name = null;
+		$widget_settings = array();
+		if ( 'append_widget' === $operation ) {
+			$widget_name = $input['widget'] ?? null;
+			$parent = $input['parent_id'] ?? null;
+			$widget_settings = $input['settings'] ?? array();
+			if ( array_diff( array_keys( $input ), array( 'widget', 'parent_id', 'settings' ) ) || ! is_string( $widget_name ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,119}$/D', $widget_name ) || ! is_string( $parent ) || 'document' === $parent || ! is_array( $widget_settings ) ) {
+				throw new Exception( 'Exact registered widget, existing parent and settings object required.' );
+			}
+			$widgets = self::registered_elementor_widgets();
+			if ( null === self::registered_widget_record( $widget_name, $widgets[ $widget_name ] ?? null ) ) {
+				throw new Exception( 'Requested widget is not registered.' );
+			}
+			if ( $widget_settings ) {
+				$test_tree = array( array( 'id' => 'mcp-test', 'elType' => 'widget', 'widgetType' => $widget_name, 'settings' => array(), 'elements' => array() ) );
+				self::elementor_widget_expected_tree( wp_json_encode( $test_tree ), array( 'action' => 'update', 'element_id' => 'mcp-test', 'settings' => $widget_settings ) );
+			}
+			$input = array( 'xml_structure' => '<' . $widget_name . ' configuration-id="mcp-new-widget"></' . $widget_name . '>', 'parent_id' => $parent );
+			if ( $widget_settings ) {
+				$input['element_config'] = array( 'mcp-new-widget' => $widget_settings );
+			}
+		}
 		if ( 'elementor/build-composition' === $name ) {
 			$keys = array( 'xml_structure', 'element_config', 'style', 'classes', 'parent_id', 'interactions' );
 			if ( array_key_exists( 'interactions', $input ) ) {
@@ -1003,6 +1100,17 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Editable persisted draft without autosave and exact checksum required.' );
 			}
 			$expected_tree = 'elementor/manage-elements' === $name ? self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) : null;
+			if ( 'elementor/build-composition' === $name ) {
+				$tree = json_decode( $raw, true, 96 );
+				if ( ! is_array( $tree ) || array_values( $tree ) !== $tree ) {
+					throw new Exception( 'Valid persisted Elementor tree required.' );
+				}
+				self::elementor_append_parent_path( $tree, $input['parent_id'] ?? 'document' );
+				$dry_input = $input + array( 'dry_run' => true );
+				if ( ! isset( $schema['properties']['dry_run'] ) || is_wp_error( rest_validate_value_from_schema( $dry_input, $schema, 'input' ) ) ) {
+					throw new Exception( 'Installed native composition does not support verified dry run.' );
+				}
+			}
 			if ( ! $write ) {
 				return;
 			}
@@ -1031,6 +1139,14 @@ final class WP_MCP_Integrations {
 			if ( 'elementor/manage-elements' === $name && self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) !== $expected_tree ) {
 				throw new Exception( 'Widget control registry changed before execution.' );
 			}
+			if ( 'elementor/build-composition' === $name ) {
+				$dry = $fresh_ability->execute( $dry_input );
+				clean_post_cache( $id );
+				wp_cache_delete( $id, 'post_meta' );
+				if ( ! is_array( $dry ) || true !== ( $dry['success'] ?? null ) || ! empty( $dry['warnings'] ) || ! empty( $dry['warning_details'] ) || ! empty( $dry['omitted'] ) || ! empty( $dry['root_element_ids'] ) || $raw !== get_post_meta( $id, '_elementor_data', true ) || 'draft' !== get_post_status( $id ) || ! current_user_can( 'edit_post', $id ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
+					throw new Exception( 'Native append dry run failed or document changed; inspect checkpoint.' );
+				}
+			}
 			$result = $fresh_ability->execute( $input );
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
@@ -1044,10 +1160,13 @@ final class WP_MCP_Integrations {
 			if ( ! $ok || 'draft' !== get_post_status( $id ) || ! is_string( $after ) || strlen( $after ) > 1000000 || ! is_array( json_decode( $after, true ) ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) || ! empty( $result['results'][0]['warnings'] ) ) {
 				throw new Exception( 'Native edit uncertain or partially applied; inspect recovery checkpoint and current layout before retrying.' );
 			}
+			if ( 'elementor/build-composition' === $name ) {
+				self::elementor_append_readback( $raw, $after, $input['parent_id'] ?? 'document', $result['root_element_ids'], $widget_name, $widget_settings );
+			}
 			if ( null !== $expected_tree && json_decode( $after, true, 96 ) !== $expected_tree ) {
 				throw new Exception( 'Persisted widget tree differs from the requested settings-only edit; inspect the recovery checkpoint before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree, 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree || null !== $widget_name, 'append_readback_verified' => 'elementor/build-composition' === $name, 'created_element_ids' => 'elementor/build-composition' === $name ? $result['root_element_ids'] : array(), 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
