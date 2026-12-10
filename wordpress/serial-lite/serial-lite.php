@@ -12,6 +12,7 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+require_once __DIR__ . '/includes/input.php';
 require_once __DIR__ . '/includes/class-serial-lite.php';
 require_once __DIR__ . '/includes/class-serial-lite-stats.php';
 require_once __DIR__ . '/includes/class-serial-lite-admin-tools.php';

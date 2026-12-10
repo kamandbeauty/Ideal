@@ -263,7 +263,10 @@ final class Serial_Lite {
 				continue;
 			}
 			// Validate by field type below before persistence; preserving encoded media URLs is essential.
-			$v = wp_unslash( $_POST[ 'sl_' . $k ] );
+			$v = serial_lite_validate_payload( wp_unslash( $_POST[ 'sl_' . $k ] ) );
+			if ( null === $v ) {
+				continue;
+			}
 			if ( in_array( $k, array( 'poster', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
 				$v = self::url( $v );
 			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_reward_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
@@ -382,7 +385,7 @@ final class Serial_Lite {
 				'meta_query',
 				array(
 					array(
-						'key'     => '_sl_status',
+						'key'     => '_sl_any_status',
 						'compare' => 'NOT EXISTS',
 					),
 				)
@@ -392,7 +395,7 @@ final class Serial_Lite {
 				'meta_query',
 				array(
 					array(
-						'key'   => '_sl_status',
+						'key'   => '_sl_any_status',
 						'value' => $v,
 					),
 				)

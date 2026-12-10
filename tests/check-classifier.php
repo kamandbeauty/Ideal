@@ -66,3 +66,21 @@ foreach ( $cases as $c ) {
 		exit( 1 );
 	}
 }echo count( $cases ) . " classification tests passed\n";
+
+$payload_cases = array(
+	array( 'https://example.com/a%20b.mp4?token=a%2Fb&x=1', true ),
+	array( "1,2,https://example.com/a.mp4,\"عنوان, دوم\"\r\n", true ),
+	array( "bad\x00input", false ),
+	array( "bad\x01input", false ),
+	array( "\xC3\x28", false ),
+	array( str_repeat( 'a', 262145 ), false ),
+	array( '', true ),
+);
+foreach ( $payload_cases as $payload_case ) {
+	$value = serial_lite_validate_payload( $payload_case[0] );
+	if ( $payload_case[1] ? $value !== $payload_case[0] : null !== $value ) {
+		echo "Form payload validation failed.\n";
+		exit( 1 );
+	}
+}
+echo "7 structured input tests passed\n";

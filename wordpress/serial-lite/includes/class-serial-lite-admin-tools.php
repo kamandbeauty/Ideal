@@ -66,7 +66,11 @@ final class Serial_Lite_Admin_Tools {
 			return '';
 		}
 		// CSV is validated field by field by import(); do not alter its quoting or signed URLs.
-		return wp_unslash( $_POST[ $key ] );
+		$value = serial_lite_validate_payload( wp_unslash( $_POST[ $key ] ) );
+		if ( null === $value ) {
+			wp_die( 'Invalid form payload', '', array( 'response' => 400 ) );
+		}
+		return $value;
 	}
 	/**
 	 * Render an application selector.
@@ -182,7 +186,11 @@ final class Serial_Lite_Admin_Tools {
 	public static function import(): void {
 		self::guard( 'sl_import' );
 		check_admin_referer( 'sl_import' );
-		$app     = absint( self::posted( 'app', 'sl_import' ) );
+		$app_raw = self::posted( 'app', 'sl_import' );
+		if ( ! preg_match( '/^[1-9][0-9]*$/D', $app_raw ) ) {
+			self::done( array( 'شناسه سریال نامعتبر است.' ) );
+		}
+		$app = absint( $app_raw );
 		$csv     = self::posted( 'csv', 'sl_import' );
 		$publish = '' !== self::posted( 'publish', 'sl_import' );
 		if ( ! self::app( $app ) || '' === $csv || strlen( $csv ) > 262144 ) {
