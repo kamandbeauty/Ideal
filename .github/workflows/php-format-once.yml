@@ -1,4 +1,4 @@
-name: Apply PHP coding standard fixes (round 5)
+name: Apply PHP coding standard fixes (round 6)
 on:
   push:
     branches: [feat/serial-lite]

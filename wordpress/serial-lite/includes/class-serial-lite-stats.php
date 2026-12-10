@@ -30,6 +30,11 @@ final class Serial_Lite_Stats {
 	 * @return string
 	 */
 	private static function archive_table(): string {
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		return $wpdb->prefix . 'sl_play_daily';
 	}
@@ -112,6 +117,11 @@ final class Serial_Lite_Stats {
 	 * @return void
 	 */
 	public static function cleanup(): void {
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
 			return;
@@ -163,6 +173,11 @@ final class Serial_Lite_Stats {
 	 * @return bool
 	 */
 	private static function transactional_table( string $table ): bool {
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		$row = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table ) ), ARRAY_A );
 		return is_array( $row ) && isset( $row['Engine'] ) && 'InnoDB' === $row['Engine'];
@@ -347,7 +362,7 @@ final class Serial_Lite_Stats {
 		echo ' <label>شناسه قسمت <input type="number" min="0" name="episode" value="' . esc_attr( $episode ) . '" style="width:100px"></label> <button class="button">نمایش</button><p>صفر یعنی همه فصل‌ها یا قسمت‌ها. شناسه قسمت در جدول پایین نمایش داده می‌شود. فیلتر فصل بر اساس اطلاعات فعلی قسمت است.</p></form>';
 		$report = self::report( $from, gmdate( 'Y-m-d' ), $app, $season, $episode, $days );
 		if ( null === $report ) {
-			echo '<p>خطا در خواندن آمار.</p></div>';
+			echo '<p>خواندن آمار ناموفق بود یا حجم گزارش زیاد است؛ بازه یا فیلتر سریال را محدود کنید.</p></div>';
 			return;
 		}
 		$summary = $report['summary'];
@@ -399,6 +414,11 @@ final class Serial_Lite_Stats {
 	 * @return array{summary:array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int},rows:list<array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int}>,trend:array<string,int>}|null
 	 */
 	private static function report( string $from, string $to, int $app, int $season, int $episode, int $days ): ?array {
+		/**
+		 * WordPress database connection.
+		 *
+		 * @var wpdb $wpdb
+		 */
 		global $wpdb;
 		$key = 'sl_stats_v2_' . md5( implode( '|', array( $from, $to, $app, $season, $episode, $days ) ) );
 		$cached = get_transient( $key );
@@ -409,7 +429,7 @@ final class Serial_Lite_Stats {
 				SELECT day,app_id,episode_id,COUNT(*) attempts,SUM(completed) completed,SUM(watch_ms) watch_ms,SUM(errors) errors,SUM(fallbacks) fallbacks FROM %i WHERE day BETWEEN %s AND %s AND (%d=0 OR app_id=%d) AND (%d=0 OR episode_id=%d) GROUP BY day,app_id,episode_id
 				UNION ALL
 				SELECT day,app_id,episode_id,attempts,completed,watch_ms,errors,fallbacks FROM %i WHERE day BETWEEN %s AND %s AND (%d=0 OR app_id=%d) AND (%d=0 OR episode_id=%d)
-			) x WHERE (%d=0 OR EXISTS (SELECT 1 FROM %i pm WHERE pm.post_id=x.episode_id AND pm.meta_key=%s AND pm.meta_value=%s)) GROUP BY x.day,x.app_id,x.episode_id ORDER BY x.day ASC LIMIT 100001',
+			) x WHERE (%d=0 OR EXISTS (SELECT 1 FROM %i pm WHERE pm.post_id=x.episode_id AND pm.meta_key=%s AND pm.meta_value=%s)) GROUP BY x.day,x.app_id,x.episode_id ORDER BY x.day ASC LIMIT 20001',
 			self::table(), $from, $to, $app, $app, $episode, $episode,
 			self::archive_table(), $from, $to, $app, $app, $episode, $episode,
 			$season, $wpdb->postmeta, '_sl_season', (string) $season
@@ -421,7 +441,7 @@ final class Serial_Lite_Stats {
 			$data = $cached;
 		} else {
 			$data = $wpdb->get_results( $sql, ARRAY_A );
-			if ( '' !== $wpdb->last_error || ! is_array( $data ) || count( $data ) > 100000 ) {
+			if ( '' !== $wpdb->last_error || ! is_array( $data ) || count( $data ) > 20000 ) {
 				return null;
 			}
 			// Cache only modest result sets; no session IDs enter this cache.

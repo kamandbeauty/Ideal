@@ -1,0 +1,43 @@
+name: WordPress analytics integration
+on:
+  push:
+    branches: [feat/serial-lite]
+    paths:
+      - 'wordpress/**'
+      - 'tests/integration-analytics.php'
+      - '.github/workflows/analytics-integration.yml'
+permissions:
+  contents: read
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: local-ci-only
+          MYSQL_DATABASE: serial_lite_test
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping --silent"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: mysqli
+          tools: wp-cli
+          coverage: none
+      - name: Install isolated WordPress
+        run: |
+          wp core download --path=/tmp/serial-wp --quiet
+          wp config create --path=/tmp/serial-wp --dbname=serial_lite_test --dbuser=root --dbpass=local-ci-only --dbhost=127.0.0.1:3306
+          wp core install --path=/tmp/serial-wp --url=http://localhost --title=SerialLiteTest --admin_user=ci_admin --admin_password=local-ci-password --admin_email=ci@example.com --skip-email
+          cp -R wordpress/serial-lite /tmp/serial-wp/wp-content/plugins/
+          wp plugin activate serial-lite --path=/tmp/serial-wp
+      - name: Verify annual totals, migration and filters
+        run: wp eval-file "$GITHUB_WORKSPACE/tests/integration-analytics.php" --path=/tmp/serial-wp
