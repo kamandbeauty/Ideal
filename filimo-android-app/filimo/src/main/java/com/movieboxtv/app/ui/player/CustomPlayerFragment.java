@@ -75,6 +75,70 @@ import static com.facebook.FacebookSdk.getApplicationContext;
 public class CustomPlayerFragment extends Fragment {
 
     private static final int PICK_SUBTITLE = 4086;
+    private static final int EXPORT_SUBTITLE = 4087;
+    private Subtitle exportPending;
+    private boolean exportBusy;
+
+    private void chooseSubtitleExport() {
+        if (exportBusy || exportPending != null) return;
+        final java.util.ArrayList<Subtitle> eligible = new java.util.ArrayList<>();
+        final java.util.ArrayList<String> labels = new java.util.ArrayList<>();
+        for (Subtitle item : subtitlesForCast) {
+            if (!SubtitleExport.eligible(item)) continue;
+            eligible.add(item);
+            labels.add((item.getLanguage() == null ? "زیرنویس" : item.getLanguage()) + " • " + SubtitleExport.type(item).toUpperCase(java.util.Locale.ROOT) + " • " + eligible.size());
+        }
+        if (eligible.isEmpty()) {
+            android.widget.Toast.makeText(requireContext(), "زیرنویس دارای مجوز دانلود موجود نیست.", android.widget.Toast.LENGTH_SHORT).show();
+            return;
+        }
+        new androidx.appcompat.app.AlertDialog.Builder(requireContext())
+                .setTitle("انتخاب زیرنویس برای دانلود")
+                .setItems(labels.toArray(new String[0]), (dialog, index) -> {
+                    exportPending = eligible.get(index);
+                    Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                    intent.addCategory(Intent.CATEGORY_OPENABLE);
+                    intent.setType("application/octet-stream");
+                    intent.putExtra(Intent.EXTRA_TITLE, "filmaro-" + (videoId == null ? 0 : videoId) + "-" + index + "." + SubtitleExport.type(exportPending));
+                    try { startActivityForResult(intent, EXPORT_SUBTITLE); }
+                    catch (android.content.ActivityNotFoundException e) { exportPending = null; }
+                }).setNegativeButton("بستن", null).show();
+    }
+
+    private void exportSubtitleResult(int resultCode, Intent data) {
+        final Subtitle selected = exportPending;
+        exportPending = null;
+        if (selected == null || exportBusy || resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null || !isAdded()) return;
+        final Uri target = data.getData();
+        final Context context = requireContext().getApplicationContext();
+        exportBusy = true;
+        com.movieboxtv.app.security.PlaybackRegion.check(requireActivity(), state -> {
+            if (!isAdded() || getView() == null) { exportBusy = false; return; }
+            if (state != com.movieboxtv.app.security.PlaybackRegion.State.ALLOWED) {
+                exportBusy = false;
+                android.widget.Toast.makeText(context, "دانلود زیرنویس با اتصال فعلی مجاز نیست.", android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            android.widget.Toast.makeText(context, "در حال دانلود زیرنویس", android.widget.Toast.LENGTH_SHORT).show();
+            new Thread(() -> {
+                java.io.File temporary = null;
+                boolean success = false;
+                try {
+                    temporary = SubtitleExport.fetch(context, selected);
+                    SubtitleExport.write(context, temporary, target);
+                    success = true;
+                } catch (Exception ignored) {
+                    // Remove only the newly selected output when supported.
+                    try { android.provider.DocumentsContract.deleteDocument(context.getContentResolver(), target); } catch (Exception ignoredDelete) {}
+                } finally { if (temporary != null) temporary.delete(); }
+                final boolean saved = success;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                    exportBusy = false;
+                    android.widget.Toast.makeText(context, saved ? "زیرنویس ذخیره شد" : "دانلود زیرنویس ناموفق بود", android.widget.Toast.LENGTH_LONG).show();
+                });
+            }, "filmaro-subtitle-export").start();
+        });
+    }
     private LocalSubtitleFile localSubtitle;
     private boolean localSubtitleSelected;
     private int localSubtitleGeneration;
@@ -94,6 +158,7 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == EXPORT_SUBTITLE) { exportSubtitleResult(resultCode, data); return; }
         if (requestCode != PICK_SUBTITLE || resultCode != android.app.Activity.RESULT_OK || data == null || data.getData() == null || !isAdded()) return;
         final Uri uri = data.getData();
         final Context context = requireContext().getApplicationContext();
@@ -909,6 +974,7 @@ public class CustomPlayerFragment extends Fragment {
             mCustomPlayerViewModel.selectExternalSubtitle(localSubtitle.subtitle);
             setSubtitleView();
         });
+        view.findViewById(R.id.subtitle_export).setOnClickListener(v -> chooseSubtitleExport());
         view.findViewById(R.id.subtitle_sync).setOnClickListener(v -> showSubtitleSync());
         view.findViewById(R.id.subtitle_reset).setOnClickListener(v -> {
             subtitleAppearance().edit().clear().apply(); setSubtitleView();
