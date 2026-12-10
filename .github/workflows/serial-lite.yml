@@ -14,6 +14,7 @@ jobs:
         run: |
           find wordpress tests -name '*.php' -print0 | xargs -0 -n1 php -l
           php tests/check-classifier.php
+          php tests/check-bulk.php
       - name: Package WordPress plugin
         run: cd wordpress && zip -r ../serial-lite-wordpress.zip serial-lite
       - uses: actions/upload-artifact@v4
@@ -31,6 +32,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Compile and lint

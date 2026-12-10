@@ -1,0 +1,105 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Bounded, administrator-only bulk editing and broken-link notifications. */
+final class Serial_Lite_Admin_Tools {
+ const MAX_ROWS=100;
+ static function boot(){
+  add_action('admin_menu',[self::class,'menu'],30);
+  add_action('admin_post_sl_import',[self::class,'import']);
+  add_action('admin_post_sl_replace_host',[self::class,'replace']);
+  add_action('admin_post_sl_digest_settings',[self::class,'settings']);
+  add_action('admin_init',[self::class,'schedule']);
+  add_action('sl_broken_digest',[self::class,'digest']);
+ }
+ static function menu(){add_submenu_page('sl-dashboard','ورود و اصلاح گروهی','ورود و اصلاح گروهی','manage_options','sl-bulk',[self::class,'page']);}
+ static function guard($action){if(!current_user_can('manage_options'))wp_die('Forbidden','',['response'=>403]);check_admin_referer($action);}
+ static function app($id){$p=get_post($id);return $p&&$p->post_type===Serial_Lite::APP&&in_array($p->post_status,['publish','draft'],true);}
+ static function posted($key){return isset($_POST[$key])&&is_string($_POST[$key])?wp_unslash($_POST[$key]):'';}
+ static function apps($name,$all=false){
+  echo '<select name="'.esc_attr($name).'" required><option value="">انتخاب سریال</option>';
+  if($all)echo '<option value="0">همه سریال‌ها</option>';
+  foreach(get_posts(['post_type'=>Serial_Lite::APP,'post_status'=>['publish','draft'],'numberposts'=>-1,'orderby'=>'title','order'=>'ASC']) as $p)echo '<option value="'.esc_attr($p->ID).'">'.esc_html($p->post_title).'</option>';
+  echo '</select>';
+ }
+ static function done($messages){set_transient('sl_bulk_result_'.get_current_user_id(),$messages,120);wp_safe_redirect(admin_url('admin.php?page=sl-bulk'));exit;}
+ static function page(){
+  if(!current_user_can('manage_options'))return;
+  echo '<div class="wrap" dir="rtl"><h1>ابزارهای مدیریت گروهی</h1>';
+  $messages=get_transient('sl_bulk_result_'.get_current_user_id());if(is_array($messages)){delete_transient('sl_bulk_result_'.get_current_user_id());echo '<div class="notice notice-info"><ul>';foreach($messages as $m)echo '<li>'.esc_html($m).'</li>';echo '</ul></div>';}
+  echo '<h2>افزودن قسمت‌ها با CSV</h2><p>حداکثر ۱۰۰ ردیف در هر عملیات؛ پیش‌فرض پیش‌نویس. تصویر، عنوان و لینک جایگزین اختیاری هستند. قسمت تکراری بر اساس فصل و شماره رد می‌شود.</p><pre dir="ltr">season,number,url,title,image,backup
+1,1,https://example.com/episode1.mp4,,, 
+1,2,https://example.com/episode2.mp4</pre>';
+  echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_import">';wp_nonce_field('sl_import');self::apps('app');
+  echo '<p><textarea name="csv" rows="10" class="large-text code" dir="ltr" required placeholder="season,number,url,title,image,backup"></textarea></p><p><label><input type="checkbox" name="publish"> انتشار فوری (بدون تیک، پیش‌نویس)</label></p><button class="button button-primary">افزودن قسمت‌ها</button></form>';
+  echo '<hr><h2>جایگزینی دامنه لینک‌های پخش</h2><p>تنها نام میزبان دقیق در لینک اصلی، جایگزین و کیفیت‌ها تغییر می‌کند؛ مسیر، پارامترها و قطعه URL دست‌نخورده می‌مانند. لینک امضاشده ممکن است پس از تغییر دامنه نامعتبر شود. پیش‌نمایش اجباری است.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_replace_host">';wp_nonce_field('sl_replace_host');self::apps('app',true);
+  echo '<p><input class="regular-text" dir="ltr" name="old" placeholder="old.example.com" required> ← <input class="regular-text" dir="ltr" name="new" placeholder="new.example.com" required></p><button class="button">پیش‌نمایش تغییرات</button></form>';
+  $preview=get_transient('sl_bulk_preview_'.get_current_user_id());if(is_array($preview)&&isset($preview['token'],$preview['rows'])){
+   echo '<h3>پیش‌نمایش: '.count($preview['rows']).' قسمت</h3><table class="widefat striped"><thead><tr><th>قسمت / فیلد</th><th>قبل</th><th>بعد</th></tr></thead><tbody>';
+   foreach($preview['rows'] as $row){foreach($row['changes'] as $k=>$change)echo '<tr><td>'.esc_html(get_the_title($row['id']).' / '.$k).'</td><td dir="ltr" style="overflow-wrap:anywhere">'.esc_html($change[0]).'</td><td dir="ltr" style="overflow-wrap:anywhere">'.esc_html($change[1]).'</td></tr>';}
+   echo '</tbody></table><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_replace_host"><input type="hidden" name="confirm" value="'.esc_attr($preview['token']).'">';wp_nonce_field('sl_replace_host');echo '<p><button class="button button-primary">تأیید و اعمال همین پیش‌نمایش</button></p></form>';
+  }
+  echo '<hr><h2>اعلان خرابی لینک‌ها</h2><p>گزارش روزانه به ایمیل مدیر؛ تنها در صورت تغییر فهرست خرابی‌ها. آدرس ویدیو در ایمیل ارسال نمی‌شود.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_digest_settings">';wp_nonce_field('sl_digest_settings');echo '<label><input type="checkbox" name="enabled" '.checked(get_option('sl_digest_enabled',false),true,false).'> فعال کردن اعلان ایمیلی</label> <button class="button">ذخیره</button></form></div>';
+ }
+ static function invalidate($id){foreach(['status','backup_status','checked','quality_status','health','any_status'] as $k)delete_post_meta($id,'_sl_'.$k);}
+ static function lock(){if(add_option('sl_bulk_lock',time(),'','no'))return true;if(time()-(int)get_option('sl_bulk_lock')>900)delete_option('sl_bulk_lock');return false;}
+ static function import(){
+  self::guard('sl_import');$app=absint(self::posted('app'));$csv=self::posted('csv');$publish=isset($_POST['publish']);
+  if(!self::app($app)||$csv===''||strlen($csv)>262144)self::done(['ورودی یا سریال نامعتبر است.']);
+  $csv=preg_replace('/^\xEF\xBB\xBF/','',$csv);
+  $fp=fopen('php://temp','w+');fwrite($fp,$csv);rewind($fp);$rows=[];
+  while(($row=fgetcsv($fp,0,',','"',''))!==false){if($row===[null]||!array_filter($row,function($v){return trim((string)$v)!=='';}))continue;if(!$rows&&strtolower(trim((string)$row[0]))==='season')continue;$rows[]=$row;if(count($rows)>self::MAX_ROWS)break;}fclose($fp);
+  if(!$rows||count($rows)>self::MAX_ROWS)self::done(['بین ۱ تا ۱۰۰ ردیف وارد کنید.']);
+  if(!self::lock())self::done(['عملیات گروهی دیگری در جریان است.']);
+  $created=0;$messages=[];
+  try{foreach($rows as $i=>$row){
+   $row=array_pad($row,6,'');$n=$i+1;
+   if(count($row)!==6||!preg_match('/^[1-9][0-9]{0,5}$/D',trim($row[0]))||!preg_match('/^[1-9][0-9]{0,5}$/D',trim($row[1]))){$messages[]="ردیف $n: شماره فصل یا قسمت نامعتبر.";continue;}
+   $season=(int)$row[0];$number=(int)$row[1];$url=Serial_Lite::url($row[2]);$image=trim($row[4])===''?'':Serial_Lite::url($row[4]);$backup=trim($row[5])===''?'':Serial_Lite::url($row[5]);
+   if(!$url||(trim($row[4])!==''&&!$image)||(trim($row[5])!==''&&!$backup)){$messages[]="ردیف $n: لینک نامعتبر.";continue;}
+   $found=get_posts(['post_type'=>Serial_Lite::EP,'post_status'=>['publish','draft','future','pending','private'],'numberposts'=>1,'fields'=>'ids','meta_query'=>[['key'=>'_sl_app','value'=>$app],['key'=>'_sl_season','value'=>$season],['key'=>'_sl_number','value'=>$number]]]);
+   if($found){$messages[]="ردیف $n: قسمت تکراری؛ رد شد.";continue;}
+   $title=sanitize_text_field($row[3]);if($title==='')$title='قسمت '.$number;
+   $id=wp_insert_post(['post_type'=>Serial_Lite::EP,'post_title'=>$title,'post_status'=>'draft','meta_input'=>['_sl_app'=>$app,'_sl_season'=>$season,'_sl_number'=>$number,'_sl_url'=>$url,'_sl_image'=>$image,'_sl_backup'=>$backup]],true);
+   if(is_wp_error($id)||!$id){$messages[]="ردیف $n: ثبت ناموفق.";continue;}
+   $created++;if($publish){$p=wp_update_post(['ID'=>$id,'post_status'=>'publish'],true);if(is_wp_error($p)||!$p)$messages[]="ردیف $n: قسمت ثبت شد اما پیش‌نویس ماند.";}
+  }}finally{delete_option('sl_bulk_lock');}
+  array_unshift($messages,'تعداد قسمت‌های ثبت‌شده: '.$created);self::done($messages);
+ }
+ static function valid_host($s){return strlen($s)<=253&&preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?$/Di',$s);}
+ static function host_replace($url,$old,$new){
+  $p=wp_parse_url($url);if(!is_array($p)||strtolower($p['scheme']??'')!=='https'||strtolower($p['host']??'')!==$old||isset($p['user'])||isset($p['pass']))return $url;
+  return preg_replace('~^https://'.preg_quote($old,'~').'(?=[:/?#]|$)~i','https://'.$new,$url,1);
+ }
+ static function replace(){
+  self::guard('sl_replace_host');$key='sl_bulk_preview_'.get_current_user_id();
+  if(self::posted('confirm')!==''){
+   $preview=get_transient($key);if(!is_array($preview)||!hash_equals($preview['token'],self::posted('confirm')))self::done(['پیش‌نمایش منقضی یا نامعتبر است.']);
+   if(!self::lock())self::done(['عملیات گروهی دیگری در جریان است.']);
+   $changed=0;$skipped=0;delete_transient($key);
+   try{foreach($preview['rows'] as $row){$id=(int)$row['id'];if(get_post_type($id)!==Serial_Lite::EP){$skipped++;continue;}$valid=true;foreach($row['changes'] as $k=>$pair){if(!in_array($k,['url','backup','qualities'],true)||Serial_Lite::meta($id,$k)!==$pair[0]){$valid=false;break;}if($k==='qualities'){foreach(Serial_Lite::quality_no_dns($pair[1]) as $u)if(!Serial_Lite::url($u)){$valid=false;break 2;}}elseif(!Serial_Lite::url($pair[1])){$valid=false;break;}}
+    if(!$valid){$skipped++;continue;}
+    self::invalidate($id);$ok=true;foreach($row['changes'] as $k=>$pair){if(!update_post_meta($id,'_sl_'.$k,$pair[1],$pair[0]))$ok=false;}self::invalidate($id);if($ok)$changed++;else $skipped++;
+   }}finally{delete_option('sl_bulk_lock');}
+   self::done(['قسمت‌های اصلاح‌شده: '.$changed,'موارد ردشده یا نیازمند بازبینی (از جمله تغییر همزمان): '.$skipped]);
+  }
+  delete_transient($key);
+  $raw=self::posted('app');$app=absint($raw);$old=strtolower(trim(self::posted('old')));$new=strtolower(trim(self::posted('new')));
+  if($raw===''||($app&&!self::app($app))||!self::valid_host($old)||!self::valid_host($new)||$old===$new)self::done(['دامنه یا سریال نامعتبر است.']);
+  $args=['post_type'=>Serial_Lite::EP,'post_status'=>['publish','draft','future','pending','private'],'numberposts'=>-1,'fields'=>'ids','orderby'=>'ID','order'=>'ASC'];if($app)$args['meta_query']=[['key'=>'_sl_app','value'=>$app]];
+  $rows=[];
+  foreach(get_posts($args) as $id){$changes=[];foreach(['url','backup','qualities'] as $k){$before=(string)Serial_Lite::meta($id,$k);$after=$before;if($k==='qualities'){$lines=[];foreach(Serial_Lite::quality_no_dns($before) as $q=>$u)$lines[]=$q.'|'.self::host_replace($u,$old,$new);$candidate=implode("\n",$lines);if(stripos($before,'https://'.$old)!==false)$after=$candidate;}else $after=self::host_replace($before,$old,$new);if($after!==$before)$changes[$k]=[$before,$after];}if($changes)$rows[]=['id'=>$id,'changes'=>$changes];if(count($rows)>=self::MAX_ROWS)break;}
+  if(!$rows)self::done(['هیچ لینک مطابق پیدا نشد.']);
+  set_transient($key,['token'=>wp_generate_password(32,false,false),'rows'=>$rows],600);self::done(['پیش‌نمایش آماده است؛ حداکثر ۱۰۰ قسمت در هر مرحله. پس از تأیید برای موارد باقی‌مانده تکرار کنید.']);
+ }
+ static function settings(){self::guard('sl_digest_settings');update_option('sl_digest_enabled',isset($_POST['enabled'])?1:0,false);self::done(['تنظیم اعلان ذخیره شد.']);}
+ static function schedule(){if(current_user_can('manage_options')&&!wp_next_scheduled('sl_broken_digest'))wp_schedule_event(time()+300,'daily','sl_broken_digest');}
+ static function digest(){
+  if(!get_option('sl_digest_enabled',false))return;
+  $ids=get_posts(['post_type'=>Serial_Lite::EP,'post_status'=>'publish','numberposts'=>-1,'fields'=>'ids','meta_key'=>'_sl_any_status','meta_value'=>'bad','orderby'=>'ID','order'=>'ASC']);
+  $fingerprints=[];$lines=[];foreach($ids as $id){foreach(Serial_Lite::broken_rows($id) as $r){$fingerprints[]=$id.'|'.$r['key'].'|'.hash('sha256',$r['url']).'|'.($r['health']['code']??0);if(count($lines)<50)$lines[]=wp_strip_all_tags(get_the_title((int)Serial_Lite::meta($id,'app'))).' / فصل '.Serial_Lite::meta($id,'season',1).' / قسمت '.Serial_Lite::meta($id,'number',1).' / '.Serial_Lite::label($r['key']).' / HTTP '.($r['health']['code']??0);}}
+  $hash=hash('sha256',implode("\n",$fingerprints));if($hash===get_option('sl_digest_last',''))return;
+  if(!$fingerprints){update_option('sl_digest_last',$hash,false);return;}
+  $to=get_option('admin_email');if(!is_email($to))return;$body="تعداد لینک‌های خراب: ".count($fingerprints)."\n".implode("\n",$lines)."\n\n".admin_url('admin.php?page=sl-health&status=bad');
+  if(wp_mail($to,'Serial Lite: گزارش لینک‌های خراب',$body))update_option('sl_digest_last',$hash,false);
+ }
+}

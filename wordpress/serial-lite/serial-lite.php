@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serial Lite | مدیریت اپ سریالی
  * Description: پنل مرکزی سریال‌های تک‌عنوانی با لینک خارجی و پایش سلامت.
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires at least: 6.2
  * Requires PHP: 7.4
  */
@@ -19,7 +19,7 @@ final class Serial_Lite {
   add_action('admin_post_sl_check',[self::class,'manual']); add_action('admin_post_sl_queue',[self::class,'queue']); add_action('admin_notices',[self::class,'notice']);
  }
  static function activate(){if(!wp_next_scheduled(self::CRON))wp_schedule_event(time()+60,'sl_minute',self::CRON);}
- static function deactivate(){wp_clear_scheduled_hook(self::CRON);}
+ static function deactivate(){wp_clear_scheduled_hook(self::CRON);wp_clear_scheduled_hook('sl_stats_cleanup');wp_clear_scheduled_hook('sl_broken_digest');}
  static function types(){
   foreach([self::APP=>['اپلیکیشن‌ها','اپلیکیشن'],self::EP=>['قسمت‌ها','قسمت']] as $type=>$names){
    register_post_type($type,['labels'=>['name'=>$names[0],'singular_name'=>$names[1],'add_new_item'=>'افزودن '.$names[1],'edit_item'=>'ویرایش '.$names[1]],'public'=>false,'show_ui'=>true,'show_in_menu'=>'sl-dashboard','supports'=>['title'],'capability_type'=>'post','map_meta_cap'=>true,'capabilities'=>array_fill_keys(['edit_post','read_post','delete_post','edit_posts','edit_others_posts','publish_posts','read_private_posts','delete_posts','delete_private_posts','delete_published_posts','delete_others_posts','edit_private_posts','edit_published_posts','create_posts'],'manage_options')]);
@@ -112,5 +112,7 @@ final class Serial_Lite {
  static function quality_no_dns($raw){$out=[];foreach(preg_split('/\R/',(string)$raw) as $line){$p=explode('|',$line,2);if(count($p)===2)$out[$p[0]]=$p[1];}return $out;}
 }
 require_once __DIR__.'/includes/stats.php';
+require_once __DIR__.'/includes/admin-tools.php';
+Serial_Lite_Admin_Tools::boot();
 Serial_Lite_Stats::boot();
 Serial_Lite::boot();register_activation_hook(__FILE__,[Serial_Lite::class,'activate']);register_deactivation_hook(__FILE__,[Serial_Lite::class,'deactivate']);

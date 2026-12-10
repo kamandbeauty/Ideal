@@ -2,7 +2,7 @@
 
 Independent single-series Android app and central WordPress plugin.
 
-- `wordpress/serial-lite/`: v0.4.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, opt-in anonymous playback statistics restricted to WordPress administrators.
+- `wordpress/serial-lite/`: v0.5.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
 - `android/`: native Android catalog, cached API, Media3 landscape player, resume, source fallback, track selection, gesture controls and optional anonymous telemetry.
 - `tests/check-classifier.php`: eight link classification cases. Run `php tests/check-classifier.php`.
 
@@ -15,3 +15,5 @@ Statistics are off by default. When enabled in WordPress, reports count playback
 The player UI is a custom approximation; exact Filmaro visual matching, subtitle timing adjustment, full device tests and production release remain pending.
 
 This branch is intentionally isolated from Ideal; do not merge it into main.
+
+Bulk operations are limited to 100 episodes per submission. CSV import defaults to draft; duplicates are checked by application, season and number. Domain replacement requires a 10-minute preview and rechecks previous values before writing. Email alerts are disabled by default; WP-Cron and configured WordPress mail delivery are required.
