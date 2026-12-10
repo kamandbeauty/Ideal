@@ -159,6 +159,15 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_woodmart_theme_setting_state', 'Read a single explicitly owner-approved WoodMart theme setting using the registered native get-theme-setting ability. Supports scalar values only; returns a checksum.', self::schema( array(
+				'key' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
+			), array( 'key' ) ), true ),
+			array( 'wp_request_woodmart_theme_setting', 'Stage a reviewed update of one owner-approved scalar WoodMart theme setting. Requires exact prior value checksum and acknowledgement of sitewide impact. No arbitrary option updates.', self::schema( array(
+				'key' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'value_json' => array( 'type' => 'string', 'maxLength' => 1000 ),
+				'acknowledge_sitewide_effect' => array( 'type' => 'boolean' ),
+			), array( 'key', 'expected_sha256', 'value_json', 'acknowledge_sitewide_effect' ) ), false ),
 			array( 'wp_request_woodmart_mcp_activation', 'Request browser-reviewed activation of an already-installed WoodMart MCP plugin. Does not install companion plugins, create credentials, or enable arbitrary abilities.', self::schema( array(
 				'plugin' => array( 'type' => 'string', 'maxLength' => 180 ),
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
@@ -1291,6 +1300,153 @@ final class WP_MCP_Integrations {
 		return WP_MCP_Admin_Tools::dispatch( 'wp_request_plugin_action', array( 'plugin' => $a['plugin'], 'action' => 'activate' ) );
 	}
 
+	/** Match exact native tool suffix and require one unambiguous owner-approved provider. */
+	private static function woodmart_setting_ability( $suffix, $readonly ) {
+		if ( ! function_exists( 'wp_get_abilities' ) ) {
+			throw new Exception( 'Native abilities unavailable.' );
+		}
+		$matches = array();
+		foreach ( wp_get_abilities() as $name => $ability ) {
+			if ( ! self::woodmart_name( $name ) || substr( $name, strpos( $name, '/' ) + 1 ) !== $suffix ) {
+				continue;
+			}
+			$row = self::woodmart_ability_record( $name, $ability );
+			if ( $row && true === $row[ $readonly ? 'owner_allowlisted_read' : 'owner_allowlisted_write' ] ) {
+				$matches[ $name ] = $ability;
+			}
+		}
+		if ( count( $matches ) !== 1 ) {
+			throw new Exception( 'Unique explicitly allowlisted native WoodMart setting ability required.' );
+		}
+		return array( 'name' => key( $matches ), 'ability' => reset( $matches ) );
+	}
+
+	private static function woodmart_setting_keys() {
+		return self::config( 'WP_MCP_ALLOWED_WOODMART_SETTINGS', '~^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$~D' );
+	}
+
+	/** Adapt only unambiguous installed schemas for single-option tools. */
+	private static function woodmart_setting_input( $ability, $key, $write = false, $value = null ) {
+		$schema = $ability->get_input_schema();
+		$props = is_array( $schema ) ? ( $schema['properties'] ?? null ) : null;
+		if ( ! is_array( $props ) ) {
+			throw new Exception( 'Native setting input schema unavailable.' );
+		}
+		$key_fields = array_intersect( array( 'key', 'id', 'option', 'option_id', 'option_key', 'setting', 'setting_id', 'setting_key' ), array_keys( $props ) );
+		if ( count( $key_fields ) !== 1 ) {
+			throw new Exception( 'Unrecognized native setting identifier schema; inspect installed tool.' );
+		}
+		$field = reset( $key_fields );
+		$input = array( $field => $key );
+		if ( $write ) {
+			if ( ! isset( $props['value'] ) ) {
+				throw new Exception( 'Native setting value schema unavailable.' );
+			}
+			$input['value'] = $value;
+		}
+		if ( array_diff( $schema['required'] ?? array(), array_keys( $input ) ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Installed native setting schema rejected input.' );
+		}
+		return $input;
+	}
+
+	private static function woodmart_setting_state( $key ) {
+		self::cap();
+		if ( ! is_string( $key ) || ! in_array( $key, self::woodmart_setting_keys(), true ) || preg_match( '/password|secret|token|key|license|credential|script|custom.css|custom.js|webhook|email|tracking/i', $key ) ) {
+			throw new Exception( 'Explicit non-sensitive WoodMart setting allowlist required.' );
+		}
+		$theme = wp_get_theme( get_template() );
+		if ( ! preg_match( '/woodmart/i', get_template() . ' ' . $theme->get( 'Name' ) ) ) {
+			throw new Exception( 'Active WoodMart parent theme required.' );
+		}
+		$reader = self::woodmart_setting_ability( 'get-theme-setting', true );
+		$input = self::woodmart_setting_input( $reader['ability'], $key );
+		$result = self::bounded( $reader['ability']->execute( $input ) );
+		// Native response must explicitly echo the requested key; do not
+		// mistake a nested description, default, or status for the value.
+		if ( ! is_array( $result ) || ! array_key_exists( 'value', $result ) ) {
+			throw new Exception( 'Unsupported native setting response shape.' );
+		}
+		$identity = null;
+		foreach ( array( 'key', 'id', 'option', 'option_id', 'option_key', 'setting', 'setting_id', 'setting_key' ) as $field ) {
+			if ( array_key_exists( $field, $result ) ) {
+				if ( $result[ $field ] !== $key ) {
+					throw new Exception( 'Native setting identity differs.' );
+				}
+				$identity = $key;
+			}
+		}
+		$value = $result['value'];
+		if ( null === $identity || ! is_scalar( $value ) || ( is_string( $value ) && strlen( $value ) > 1000 ) ) {
+			throw new Exception( 'Only identified bounded scalar settings are supported.' );
+		}
+		$state = array( 'key' => $key, 'value' => $value, 'theme' => get_template(), 'theme_version' => $theme->get( 'Version' ), 'read_ability' => $reader['name'] );
+		$state['sha256'] = hash( 'sha256', wp_json_encode( $state ) );
+		return $state;
+	}
+
+	public static function review_woodmart_setting( $a, $write ) {
+		self::cap();
+		if ( true !== ( $a['acknowledge_sitewide_effect'] ?? null ) || ! is_string( $a['expected_sha256'] ?? null ) || ! is_string( $a['value_json'] ?? null ) || strlen( $a['value_json'] ) > 1000 ) {
+			throw new Exception( 'Explicit sitewide acknowledgement and checksum required.' );
+		}
+		$value = json_decode( $a['value_json'], true, 4 );
+		if ( JSON_ERROR_NONE !== json_last_error() || ! is_scalar( $value ) || ( is_string( $value ) && ( strlen( $value ) > 200 || sanitize_text_field( $value ) !== $value || preg_match( '~[<>{}\\\\]|://|url\s*\(|javascript:|expression\s*\(~i', $value ) ) ) ) {
+			throw new Exception( 'Only safe bounded scalar settings are supported.' );
+		}
+		$key = $a['key'] ?? '';
+		$lock = 'wp_mcp_woodmart_theme_settings';
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'WoodMart settings busy.' );
+		}
+		try {
+			$before = self::woodmart_setting_state( $key );
+			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) || gettype( $value ) !== gettype( $before['value'] ) ) {
+				throw new Exception( 'Setting changed or scalar type differs.' );
+			}
+			$writer = self::woodmart_setting_ability( 'update-theme-setting', false );
+			if ( explode( '/', $writer['name'] )[0] !== explode( '/', $before['read_ability'] )[0] ) {
+				throw new Exception( 'Native setting reader and writer namespaces differ.' );
+			}
+			$input = self::woodmart_setting_input( $writer['ability'], $key, true, $value );
+			if ( ! $write ) {
+				return;
+			}
+			if ( $before['value'] === $value ) {
+				return array( 'key' => $key, 'changed' => false, 'sha256' => $before['sha256'], 'verified' => true );
+			}
+			// A bounded persistent snapshot is kept before any mutation.
+			$snapshot = 'wp_mcp_woodmart_setting_' . hash( 'sha256', $key );
+			$previous = get_option( $snapshot, null );
+			if ( null === $previous ) {
+				if ( ! add_option( $snapshot, $before, '', false ) ) {
+					throw new Exception( 'Cannot create setting snapshot.' );
+				}
+			} elseif ( ! update_option( $snapshot, $before, false ) && $previous !== $before ) {
+				throw new Exception( 'Cannot save setting snapshot.' );
+			}
+			if ( WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
+				throw new Exception( 'Setting snapshot verification failed.' );
+			}
+			$result = $writer['ability']->execute( $input );
+			if ( is_wp_error( $result ) || ( is_array( $result ) && ( false === ( $result['success'] ?? null ) || ! empty( $result['error'] ) ) ) ) {
+				throw new Exception( 'Native setting write uncertain; inspect snapshot and site.' );
+			}
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			$after = self::woodmart_setting_state( $key );
+			if ( $after['value'] !== $value || $after['theme'] !== $before['theme'] || $after['theme_version'] !== $before['theme_version'] ) {
+				throw new Exception( 'Native setting readback differs; inspect snapshot before retrying.' );
+			}
+			return array( 'key' => $key, 'changed' => true, 'sha256' => $after['sha256'], 'verified' => true, 'snapshot_option' => $snapshot, 'previous_value' => $before['value'], 'visual_verified' => false, 'automatic_restore_supported' => false );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
 	private static function woodmart_status( $args ) {
 		$theme = wp_get_theme();
 		$parent = $theme->parent();
@@ -1329,6 +1485,9 @@ final class WP_MCP_Integrations {
 			'woodmart_detected' => $detected,
 			'activation_candidates' => self::woodmart_activation_candidates(),
 			'activation_tool' => 'wp_request_woodmart_mcp_activation',
+			'allowed_theme_settings' => self::woodmart_setting_keys(),
+			'theme_setting_read_tool' => 'wp_woodmart_theme_setting_state',
+			'theme_setting_write_tool' => 'wp_request_woodmart_theme_setting',
 			'activation_review_status_tool' => 'wp_get_approval_status',
 			'vendor_setup_path' => 'WoodMart > Tools > MCP',
 			'vendor_install_path' => 'WoodMart > Plugins',
@@ -2607,6 +2766,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
+		}
+		if ( 'wp_woodmart_theme_setting_state' === $n ) {
+			return self::woodmart_setting_state( $a['key'] );
+		}
+		if ( 'wp_request_woodmart_theme_setting' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'woodmart_theme_setting', $a );
 		}
 		if ( 'wp_request_woodmart_mcp_activation' === $n ) {
 			return self::request_woodmart_activation( $a );
