@@ -16,10 +16,8 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [ ] Media3 migration, adaptive HLS/DASH and full subtitle/device QA
 - [ ] Separate subtitle download with rights enforcement
 - [ ] Protected offline download manager: pause/resume/retry/delete, storage quota and expiry
-- [ ] Portrait short-video feed, authorized clip metadata and links to full content
-- [ ] Music catalog and background audio queue, only licensed content
-- [ ] Actor shelves, social links, accurate comment counts, blog/news
-- [ ] Family profiles, kids profile and parental limits
+- [ ] Actor shelves, social links and accurate comment counts
+- [ ] Kids content mode and parental limits (without multiple family profiles)
 
 ## WordPress backend / commercial
 - [x] Initial versioned public metadata REST API and authenticated follow endpoints (WordPress smoke CI pending)
@@ -30,7 +28,7 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [x] Per-user follow/unfollow database and REST API (source implementation)
 - [ ] Android follow UI/API migration, notifications for new episodes/seasons, update labels and publication scheduling
 - [ ] Server-side subscription and transaction verification; idempotent callbacks; market payments
-- [ ] Licensed title purchase/rental, rights windows and territorial availability
+- [ ] Licensed streaming rights windows and territorial availability (subscription model, no individual title sales or rentals)
 - [ ] First-party pre-roll ad scheduler, frequency caps, reporting and consent
 - [ ] Server-configurable branding and watermark with safe defaults
 - [ ] Administrator activity log, catalog and revenue analytics
@@ -39,6 +37,10 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [ ] Signed short-lived playback URLs, account entitlement verification, device limits
 - [ ] QR TV pairing: short-lived single-use code, explicit pairing approval, revocation, browser TV client
 - [ ] TV native client and web/PWA for iOS
+
+## Explicitly excluded
+
+Owner decision: do not implement music, short-video/reels feed, news/blog, family/multiple profiles, or individual movie purchase/rental. Keep the main movie/series streaming and subscription model. Kids mode, age ratings and parental restrictions remain separate from family profiles. Do not add excluded modules to navigation, backend or future roadmap.
 
 ## Release gates
 - [x] Debug assembly and automated tests/lint passed for commit f927cc25aef0b406b4268445dc77efe37d052702, run 48016315294
