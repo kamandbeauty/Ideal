@@ -768,6 +768,94 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Locate a persisted element exactly once, with bounded tree traversal. */
+	private static function elementor_target_path( $nodes, $id, &$matches, &$visited, $path = array(), $depth = 0 ) {
+		if ( ! is_array( $nodes ) || array_values( $nodes ) !== $nodes || $depth > 40 ) {
+			throw new Exception( 'Unsupported Elementor element tree.' );
+		}
+		foreach ( $nodes as $index => $node ) {
+			if ( ++$visited > 10000 || ! is_array( $node ) || ! is_string( $node['id'] ?? null ) ) {
+				throw new Exception( 'Invalid or oversized Elementor element tree.' );
+			}
+			$current = array_merge( $path, array( $index ) );
+			if ( $id === $node['id'] ) {
+				$matches[] = $current;
+			}
+			if ( isset( $node['elements'] ) ) {
+				self::elementor_target_path( $node['elements'], $id, $matches, $visited, array_merge( $current, array( 'elements' ) ), $depth + 1 );
+			}
+		}
+	}
+
+	/** For settings-only V3 widget updates, verify registry controls and the complete expected tree. */
+	private static function elementor_widget_expected_tree( $raw, $op ) {
+		$tree = json_decode( $raw, true, 96 );
+		$matches = array();
+		$visited = 0;
+		self::elementor_target_path( $tree, $op['element_id'], $matches, $visited );
+		if ( count( $matches ) !== 1 ) {
+			throw new Exception( 'Exactly one persisted Elementor target required.' );
+		}
+		$node = &$tree;
+		foreach ( $matches[0] as $part ) {
+			$node = &$node[ $part ];
+		}
+		if ( 'update' !== $op['action'] || ! array_key_exists( 'settings', $op ) || 'widget' !== ( $node['elType'] ?? null ) ) {
+			unset( $node );
+			return null;
+		}
+		if ( ! is_array( $op['settings'] ) || ! $op['settings'] || count( $op['settings'] ) > 30 || array_diff( array_keys( $op ), array( 'action', 'element_id', 'settings' ) ) || ! is_array( $node['settings'] ?? null ) ) {
+			throw new Exception( 'Use a separate settings-only operation for registered widget controls.' );
+		}
+		$name = $node['widgetType'] ?? null;
+		$widgets = self::registered_elementor_widgets();
+		$widget = is_string( $name ) ? ( $widgets[ $name ] ?? null ) : null;
+		if ( null === self::registered_widget_record( $name, $widget ) || ! is_callable( array( $widget, 'get_controls' ) ) ) {
+			throw new Exception( 'Persisted widget type is not registered.' );
+		}
+		$controls = $widget->get_controls();
+		if ( ! is_array( $controls ) || count( $controls ) > 5000 ) {
+			throw new Exception( 'Widget control registry unavailable.' );
+		}
+		foreach ( $op['settings'] as $key => $value ) {
+			$control = is_string( $key ) ? ( $controls[ $key ] ?? null ) : null;
+			if ( ! is_array( $control ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential|(?:^|_)(?:html|css|script|shortcode|query|callback|url)(?:_|$)/i', $key ) ) {
+				throw new Exception( 'Unknown or unsupported registered widget control.' );
+			}
+			$type = $control['type'] ?? null;
+			if ( 'text' === $type || 'textarea' === $type ) {
+				if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
+					throw new Exception( 'Only bounded plain text widget controls are supported.' );
+				}
+			} elseif ( in_array( $type, array( 'select', 'choose', 'select2' ), true ) ) {
+				if ( ! is_string( $value ) || ! is_array( $control['options'] ?? null ) || ! array_key_exists( $value, $control['options'] ) ) {
+					throw new Exception( 'Select one exact registered widget option.' );
+				}
+			} elseif ( 'switcher' === $type ) {
+				$on = $control['return_value'] ?? 'yes';
+				if ( ! is_string( $on ) || ! is_string( $value ) || ! in_array( $value, array( '', $on ), true ) ) {
+					throw new Exception( 'Unsupported switcher value.' );
+				}
+			} elseif ( 'number' === $type ) {
+				if ( ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || abs( $value ) > 1000000 || ( is_numeric( $control['min'] ?? null ) && $value < $control['min'] ) || ( is_numeric( $control['max'] ?? null ) && $value > $control['max'] ) ) {
+					throw new Exception( 'Widget number outside supported bounds.' );
+				}
+			} elseif ( 'color' === $type ) {
+				if ( ! is_string( $value ) || ! preg_match( '/^#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?$/D', $value ) ) {
+					throw new Exception( 'Use an explicit hexadecimal widget color.' );
+				}
+			} else {
+				throw new Exception( 'Widget control type requires a dedicated adapter.' );
+			}
+			if ( ! empty( $node['settings']['__dynamic__'][ $key ] ) || ! empty( $node['settings']['__globals__'][ $key ] ) ) {
+				throw new Exception( 'Dynamic or global widget binding requires a dedicated adapter.' );
+			}
+			$node['settings'][ $key ] = $value;
+		}
+		unset( $node );
+		return $tree;
+	}
+
 	public static function review_elementor_native_edit( $a, $write ) {
 		self::cap();
 		$id = $a['id'] ?? null;
@@ -837,9 +925,10 @@ final class WP_MCP_Integrations {
 			wp_cache_delete( $id, 'post_meta' );
 			$p = get_post( $id );
 			$raw = get_post_meta( $id, '_elementor_data', true );
-			if ( ! $p instanceof WP_Post || 'page' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id, get_current_user_id() ) ) {
+			if ( ! $p instanceof WP_Post || 'page' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id ) ) {
 				throw new Exception( 'Editable persisted draft without autosave and exact checksum required.' );
 			}
+			$expected_tree = 'elementor/manage-elements' === $name ? self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) : null;
 			if ( ! $write ) {
 				return;
 			}
@@ -848,11 +937,27 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Page is open in another editor.' );
 			}
 			$checkpoint = WP_MCP_Content_Recovery::capture( $id, 'before_elementor_native_mcp' );
-			wp_cache_delete( $id, 'post_meta' );
-			if ( $raw !== get_post_meta( $id, '_elementor_data', true ) || 'draft' !== get_post_status( $id ) ) {
-				throw new Exception( 'Draft changed during checkpoint creation.' );
+			if ( ! is_array( $checkpoint ) || empty( $checkpoint['checkpoint_id'] ) ) {
+				throw new Exception( 'Recovery checkpoint unavailable.' );
 			}
-			$result = $ability->execute( $input );
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			$current_post = get_post( $id );
+			if ( ! $current_post instanceof WP_Post || 'page' !== $current_post->post_type || 'draft' !== $current_post->post_status || '' !== $current_post->post_password || ! current_user_can( 'edit_post', $id ) || $raw !== get_post_meta( $id, '_elementor_data', true ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
+				throw new Exception( 'Draft or editor state changed during checkpoint creation.' );
+			}
+			$fresh_ability = wp_get_ability( $name );
+			$fresh_meta = $fresh_ability ? $fresh_ability->get_meta() : array();
+			if ( ! $fresh_ability || ! in_array( $name, self::write_abilities(), true ) || true !== ( $fresh_meta['show_in_rest'] ?? false ) || false !== ( $fresh_meta['annotations']['readonly'] ?? null ) || $fresh_ability->get_input_schema() !== $schema ) {
+				throw new Exception( 'Native edit registration changed during checkpoint creation.' );
+			}
+			if ( 'elementor/manage-elements' === $name && self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) !== $expected_tree ) {
+				throw new Exception( 'Widget control registry changed before execution.' );
+			}
+			$result = $fresh_ability->execute( $input );
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
 			$after = get_post_meta( $id, '_elementor_data', true );
@@ -865,7 +970,10 @@ final class WP_MCP_Integrations {
 			if ( ! $ok || 'draft' !== get_post_status( $id ) || ! is_string( $after ) || strlen( $after ) > 1000000 || ! is_array( json_decode( $after, true ) ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) || ! empty( $result['results'][0]['warnings'] ) ) {
 				throw new Exception( 'Native edit uncertain or partially applied; inspect recovery checkpoint and current layout before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			if ( null !== $expected_tree && json_decode( $after, true, 96 ) !== $expected_tree ) {
+				throw new Exception( 'Persisted widget tree differs from the requested settings-only edit; inspect the recovery checkpoint before retrying.' );
+			}
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
