@@ -1696,15 +1696,64 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Native component inventory unavailable or exceeds limit.' );
 		}
 		$rows = array();
+		$seen = array();
 		foreach ( $result['components'] as $row ) {
 			if ( ! is_array( $row ) || ! is_int( $row['id'] ?? null ) || $row['id'] < 1 || ! is_string( $row['name'] ?? null ) ) {
 				throw new Exception( 'Unexpected native component record.' );
 			}
+			if ( isset( $seen[ $row['id'] ] ) || ( isset( $ids ) && ! in_array( $row['id'], $ids, true ) ) ) {
+				throw new Exception( 'Duplicate or unexpected native component identity.' );
+			}
+			$seen[ $row['id'] ] = true;
 			if ( current_user_can( 'edit_post', $row['id'] ) ) {
 				$rows[] = $row;
 			}
 		}
-		return self::bounded( array( 'components' => $rows, 'capabilities' => $result['capabilities'] ?? array(), 'sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'inventory_complete' => count( $rows ) === count( $result['components'] ), 'scope' => isset( $input['component_ids'] ) ? 'selected' : 'active_inventory' ) );
+		usort( $rows, function ( $a, $b ) { return $a['id'] <=> $b['id']; } );
+		$complete = count( $rows ) === count( $result['components'] ) && ( ! isset( $ids ) || count( $rows ) === count( $ids ) );
+		return self::bounded( array( 'components' => $rows, 'capabilities' => $result['capabilities'] ?? array(), 'sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'inventory_complete' => $complete, 'scope' => isset( $input['component_ids'] ) ? 'selected' : 'active_inventory' ) );
+	}
+
+	/** Validate XML locally without resolving entities, network resources or vendor callbacks. */
+	private static function elementor_validate_component_xml( $xml ) {
+		if ( ! class_exists( 'DOMDocument' ) || ! class_exists( 'DOMElement' ) ) {
+			throw new Exception( 'Safe component XML validation requires the PHP DOM extension.' );
+		}
+		$doc = new DOMDocument();
+		$doc->resolveExternals = false;
+		$doc->substituteEntities = false;
+		$doc->validateOnParse = false;
+		$previous = libxml_use_internal_errors( true );
+		try {
+			$ok = $doc->loadXML( $xml, LIBXML_NONET );
+			if ( ! $ok || $doc->doctype || ! $doc->documentElement instanceof DOMElement ) {
+				throw new Exception( 'Valid single-root component XML required.' );
+			}
+			$stack = array( array( $doc->documentElement, 1 ) );
+			$count = 0;
+			while ( $stack ) {
+				list( $node, $depth ) = array_pop( $stack );
+				if ( ++$count > 300 || $depth > 20 || $node->namespaceURI || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,119}$/D', $node->tagName ) || preg_match( '/^(?:script|iframe|object|embed|link|meta|style|html)$/iD', $node->tagName ) || $node->attributes->length > 20 ) {
+					throw new Exception( 'Unsupported or oversized component XML element.' );
+				}
+				foreach ( $node->attributes as $attr ) {
+					if ( $attr->namespaceURI || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,119}$/D', $attr->name ) || preg_match( '/^on|^(?:srcdoc|style)$/i', $attr->name ) || strlen( $attr->value ) > 2000 || preg_match( '~(?:javascript|vbscript|data)\s*:~i', $attr->value ) ) {
+						throw new Exception( 'Unsupported component XML attribute.' );
+					}
+				}
+				foreach ( $node->childNodes as $child ) {
+					if ( $child instanceof DOMElement ) {
+						$stack[] = array( $child, $depth + 1 );
+					} elseif ( XML_TEXT_NODE !== $child->nodeType && XML_COMMENT_NODE !== $child->nodeType ) {
+						throw new Exception( 'Unsupported component XML node.' );
+					}
+				}
+			}
+			return $count;
+		} finally {
+			libxml_clear_errors();
+			libxml_use_internal_errors( $previous );
+		}
 	}
 
 	public static function review_elementor_component_draft( $a, $write ) {
@@ -1724,6 +1773,7 @@ final class WP_MCP_Integrations {
 		if ( array_diff( array_keys( $input ), array( 'title', 'xml_structure', 'element_config', 'style', 'classes', 'overridable_props' ) ) || ! is_string( $title ) || strlen( $title ) < 2 || strlen( $title ) > 200 || trim( $title ) !== $title || sanitize_text_field( $title ) !== $title || ! is_string( $xml ) || '' === trim( $xml ) || strlen( $xml ) > 20000 || preg_match( '/<!|<\?/i', $xml ) ) {
 			throw new Exception( 'Bounded single-root component XML and plain title required.' );
 		}
+		$node_count = self::elementor_validate_component_xml( $xml );
 		$input['action'] = 'create';
 		$input['publish_status'] = 'draft';
 		$schema = $ability->get_input_schema();
@@ -1747,21 +1797,46 @@ final class WP_MCP_Integrations {
 			if ( ! $write ) {
 				return;
 			}
-			$result = $ability->execute( $input );
+			$snapshot = 'wp_mcp_component_inventory_' . bin2hex( random_bytes( 16 ) );
+			if ( ! add_option( $snapshot, $before, '', false ) || WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
+				throw new Exception( 'Cannot persist component inventory snapshot.' );
+			}
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			if ( self::elementor_components( array() ) !== $before ) {
+				throw new Exception( 'Component inventory changed during snapshot creation.' );
+			}
+			$fresh = wp_get_ability( $name );
+			$fresh_meta = $fresh ? $fresh->get_meta() : array();
+			if ( ! $fresh || ! in_array( $name, self::write_abilities(), true ) || true !== ( $fresh_meta['show_in_rest'] ?? false ) || false !== ( $fresh_meta['annotations']['readonly'] ?? null ) || $fresh->get_input_schema() !== $schema ) {
+				throw new Exception( 'Native component write registration changed.' );
+			}
+			$result = $fresh->execute( $input );
 			$id = is_array( $result ) ? ( $result['component_id'] ?? null ) : null;
 			if ( ! is_int( $id ) || $id < 1 || true !== ( $result['success'] ?? null ) || in_array( $id, array_column( $before['components'], 'id' ), true ) ) {
 				throw new Exception( 'Native component creation uncertain; inspect library before retrying.' );
 			}
 			clean_post_cache( $id );
 			$p = get_post( $id );
-			if ( ! $p instanceof WP_Post || 'draft' !== $p->post_status || $title !== $p->post_title || ! current_user_can( 'edit_post', $id ) ) {
+			if ( ! $p instanceof WP_Post || 'draft' !== $p->post_status || '' !== $p->post_password || $title !== $p->post_title || ! current_user_can( 'edit_post', $id ) ) {
 				throw new Exception( 'Native component draft readback differs; inspect library.' );
 			}
 			$detail = self::elementor_components( array( 'component_ids' => array( $id ) ) );
 			if ( count( $detail['components'] ) !== 1 || $id !== $detail['components'][0]['id'] || ! empty( $detail['components'][0]['is_archived'] ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) ) {
 				throw new Exception( 'Component schema or warnings require manual inspection.' );
 			}
-			return array( 'id' => $id, 'status' => 'draft', 'verified' => true, 'component' => $detail['components'][0], 'published' => false, 'visual_verified' => false );
+			$after = self::elementor_components( array() );
+			$existing = array_values( array_filter( $after['components'], function ( $row ) use ( $id ) { return $id !== $row['id']; } ) );
+			if ( empty( $after['inventory_complete'] ) || $existing !== $before['components'] ) {
+				throw new Exception( 'Existing component inventory changed; inspect snapshot before retrying.' );
+			}
+			$raw = get_post_meta( $id, '_elementor_data', true );
+			$layout = is_string( $raw ) && strlen( $raw ) <= 1000000 ? json_decode( $raw, true, 96 ) : null;
+			if ( ! is_array( $layout ) || count( $layout ) !== 1 || ! is_array( $layout[0] ?? null ) ) {
+				throw new Exception( 'Persisted single-root component layout not verified.' );
+			}
+			return array( 'id' => $id, 'status' => 'draft', 'verified' => true, 'component' => $detail['components'][0], 'published' => false, 'visual_verified' => false, 'input_xml_nodes' => $node_count, 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'inventory_snapshot' => $snapshot, 'existing_inventory_unchanged' => true, 'automatic_restore_supported' => false );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $key );
