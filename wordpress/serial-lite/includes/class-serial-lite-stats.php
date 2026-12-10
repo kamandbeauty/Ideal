@@ -319,14 +319,14 @@ final class Serial_Lite_Stats {
 		 * @var wpdb $wpdb
 		 */
 		global $wpdb;
-		$days = 7;
-		$app  = 0;
-		$season = 0;
+		$days    = 7;
+		$app     = 0;
+		$season  = 0;
 		$episode = 0;
 		if ( isset( $_GET['sl_stats_nonce'] ) && is_string( $_GET['sl_stats_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_stats_nonce'] ) ), 'sl_view_stats' ) ) {
-			$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
-			$app  = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
-			$season = isset( $_GET['season'] ) && is_string( $_GET['season'] ) ? absint( wp_unslash( $_GET['season'] ) ) : 0;
+			$days    = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
+			$app     = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
+			$season  = isset( $_GET['season'] ) && is_string( $_GET['season'] ) ? absint( wp_unslash( $_GET['season'] ) ) : 0;
 			$episode = isset( $_GET['episode'] ) && is_string( $_GET['episode'] ) ? absint( wp_unslash( $_GET['episode'] ) ) : 0;
 		}
 		if ( ! in_array( $days, array( 1, 7, 30, 90, 365 ), true ) ) {
@@ -355,7 +355,13 @@ final class Serial_Lite_Stats {
 		) as $a ) {
 			echo '<option value="' . esc_attr( $a->ID ) . '" ' . selected( $app, $a->ID, false ) . '>' . esc_html( $a->post_title ) . '</option>';
 		}echo '</select> <select name="days">';
-		foreach ( array( 1 => 'روزانه', 7 => 'هفتگی', 30 => 'ماهانه', 90 => 'سه‌ماهه', 365 => 'سالانه' ) as $n => $label ) {
+		foreach ( array(
+			1   => 'روزانه',
+			7   => 'هفتگی',
+			30  => 'ماهانه',
+			90  => 'سه‌ماهه',
+			365 => 'سالانه',
+		) as $n => $label ) {
 			echo '<option value="' . esc_attr( $n ) . '" ' . selected( $days, $n, false ) . '>' . esc_html( $label ) . '</option>';
 		}
 		echo '</select> <label>فصل <input type="number" min="0" name="season" value="' . esc_attr( $season ) . '" style="width:80px"></label>';
@@ -366,7 +372,7 @@ final class Serial_Lite_Stats {
 			return;
 		}
 		$summary = $report['summary'];
-		$rows = $report['rows'];
+		$rows    = $report['rows'];
 		echo '<p><strong>' . esc_html( 'دفعات شروع: ' . $summary['attempts'] . ' | پایان: ' . $summary['completed'] . ' | مجموع دقیقه: ' . round( $summary['watch_ms'] / 60000, 1 ) . ' | خطا: ' . $summary['errors'] . ' | لینک جایگزین: ' . $summary['fallbacks'] ) . '</strong></p>';
 		self::trend( $report['trend'] );
 		echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
@@ -407,10 +413,10 @@ final class Serial_Lite_Stats {
 	 *
 	 * @param string $from Start date UTC.
 	 * @param string $to End date UTC.
-	 * @param int $app Application filter.
-	 * @param int $season Current season filter.
-	 * @param int $episode Episode filter.
-	 * @param int $days Report length.
+	 * @param int    $app Application filter.
+	 * @param int    $season Current season filter.
+	 * @param int    $episode Episode filter.
+	 * @param int    $days Report length.
 	 * @return array{summary:array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int},rows:list<array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int}>,trend:array<string,int>}|null
 	 */
 	private static function report( string $from, string $to, int $app, int $season, int $episode, int $days ): ?array {
@@ -420,7 +426,7 @@ final class Serial_Lite_Stats {
 		 * @var wpdb $wpdb
 		 */
 		global $wpdb;
-		$key = 'sl_stats_v2_' . md5( implode( '|', array( $from, $to, $app, $season, $episode, $days ) ) );
+		$key    = 'sl_stats_v2_' . md5( implode( '|', array( $from, $to, $app, $season, $episode, $days ) ) );
 		$cached = get_transient( $key );
 		// Read daily episode totals in one statement so archive transfers cannot double count.
 		// Stream by date range and aggregate only the requested filters.
@@ -430,9 +436,24 @@ final class Serial_Lite_Stats {
 				UNION ALL
 				SELECT day,app_id,episode_id,attempts,completed,watch_ms,errors,fallbacks FROM %i WHERE day BETWEEN %s AND %s AND (%d=0 OR app_id=%d) AND (%d=0 OR episode_id=%d)
 			) x WHERE (%d=0 OR EXISTS (SELECT 1 FROM %i pm WHERE pm.post_id=x.episode_id AND pm.meta_key=%s AND pm.meta_value=%s)) GROUP BY x.day,x.app_id,x.episode_id ORDER BY x.day ASC LIMIT 20001',
-			self::table(), $from, $to, $app, $app, $episode, $episode,
-			self::archive_table(), $from, $to, $app, $app, $episode, $episode,
-			$season, $wpdb->postmeta, '_sl_season', (string) $season
+			self::table(),
+			$from,
+			$to,
+			$app,
+			$app,
+			$episode,
+			$episode,
+			self::archive_table(),
+			$from,
+			$to,
+			$app,
+			$app,
+			$episode,
+			$episode,
+			$season,
+			$wpdb->postmeta,
+			'_sl_season',
+			(string) $season
 		);
 		if ( ! is_string( $sql ) ) {
 			return null;
@@ -449,11 +470,11 @@ final class Serial_Lite_Stats {
 				set_transient( $key, $data, 30 );
 			}
 		}
-		$summary = self::numeric_row( array() );
+		$summary    = self::numeric_row( array() );
 		$by_episode = array();
-		$trend = array();
-		$cursor = new DateTimeImmutable( $from, new DateTimeZone( 'UTC' ) );
-		$end = new DateTimeImmutable( $to, new DateTimeZone( 'UTC' ) );
+		$trend      = array();
+		$cursor     = new DateTimeImmutable( $from, new DateTimeZone( 'UTC' ) );
+		$end        = new DateTimeImmutable( $to, new DateTimeZone( 'UTC' ) );
 		while ( $cursor <= $end ) {
 			$trend[ $cursor->format( $days > 90 ? 'Y-m' : 'Y-m-d' ) ] = 0;
 			$cursor = $cursor->modify( '+1 day' );
@@ -462,13 +483,18 @@ final class Serial_Lite_Stats {
 			if ( ! is_array( $row ) || ! isset( $row['day'] ) || ! is_string( $row['day'] ) ) {
 				continue;
 			}
-			$r = self::numeric_row( $row );
+			$r  = self::numeric_row( $row );
 			$id = $r['app_id'] . ':' . $r['episode_id'];
 			if ( ! isset( $by_episode[ $id ] ) ) {
-				$by_episode[ $id ] = self::numeric_row( array( 'app_id' => $r['app_id'], 'episode_id' => $r['episode_id'] ) );
+				$by_episode[ $id ] = self::numeric_row(
+					array(
+						'app_id'     => $r['app_id'],
+						'episode_id' => $r['episode_id'],
+					)
+				);
 			}
 			foreach ( array( 'attempts', 'completed', 'watch_ms', 'errors', 'fallbacks' ) as $field ) {
-				$summary[ $field ] += $r[ $field ];
+				$summary[ $field ]           += $r[ $field ];
 				$by_episode[ $id ][ $field ] += $r[ $field ];
 			}
 			$bucket = $days > 90 ? substr( $row['day'], 0, 7 ) : $row['day'];
@@ -477,10 +503,17 @@ final class Serial_Lite_Stats {
 			}
 		}
 		$rows = array_values( $by_episode );
-		usort( $rows, static function ( array $left, array $right ): int {
-			return $right['attempts'] <=> $left['attempts'];
-		} );
-		return array( 'summary' => $summary, 'rows' => array_slice( $rows, 0, 200 ), 'trend' => $trend );
+		usort(
+			$rows,
+			static function ( array $left, array $right ): int {
+				return $right['attempts'] <=> $left['attempts'];
+			}
+		);
+		return array(
+			'summary' => $summary,
+			'rows'    => array_slice( $rows, 0, 200 ),
+			'trend'   => $trend,
+		);
 	}
 
 	/**

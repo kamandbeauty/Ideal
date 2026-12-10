@@ -12,7 +12,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /**
  * Fail the integration run if a condition is false.
  *
- * @param bool $condition Assertion.
+ * @param bool   $condition Assertion.
  * @param string $message Error description.
  * @return void
  */
@@ -32,19 +32,52 @@ serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Daily 
  * @var wpdb $wpdb
  */
 global $wpdb;
-$app = wp_insert_post( array( 'post_type' => Serial_Lite::APP, 'post_status' => 'publish', 'post_title' => 'Analytics test' ), true );
+$app = wp_insert_post(
+	array(
+		'post_type'   => Serial_Lite::APP,
+		'post_status' => 'publish',
+		'post_title'  => 'Analytics test',
+	),
+	true
+);
 if ( is_wp_error( $app ) ) {
 	throw new RuntimeException( 'Cannot create test application.' );
 }
-$ep = wp_insert_post( array( 'post_type' => Serial_Lite::EP, 'post_status' => 'publish', 'post_title' => 'Episode one', 'meta_input' => array( '_sl_app' => $app, '_sl_season' => 2, '_sl_number' => 1 ) ), true );
+$ep = wp_insert_post(
+	array(
+		'post_type'   => Serial_Lite::EP,
+		'post_status' => 'publish',
+		'post_title'  => 'Episode one',
+		'meta_input'  => array(
+			'_sl_app'    => $app,
+			'_sl_season' => 2,
+			'_sl_number' => 1,
+		),
+	),
+	true
+);
 if ( is_wp_error( $ep ) ) {
 	throw new RuntimeException( 'Cannot create test episode.' );
 }
 $today = gmdate( 'Y-m-d' );
-$old = gmdate( 'Y-m-d', time() - 100 * DAY_IN_SECONDS );
+$old   = gmdate( 'Y-m-d', time() - 100 * DAY_IN_SECONDS );
 $table = Serial_Lite_Stats::table();
 foreach ( array( $old, $old, $today ) as $day ) {
-	$result = $wpdb->insert( $table, array( 'session_id' => wp_generate_uuid4(), 'app_id' => $app, 'episode_id' => $ep, 'day' => $day, 'started' => time(), 'last_seq' => 1, 'watch_ms' => 60000, 'errors' => 1, 'fallbacks' => 0, 'completed' => 1 ) );
+	$result = $wpdb->insert(
+		$table,
+		array(
+			'session_id' => wp_generate_uuid4(),
+			'app_id'     => $app,
+			'episode_id' => $ep,
+			'day'        => $day,
+			'started'    => time(),
+			'last_seq'   => 1,
+			'watch_ms'   => 60000,
+			'errors'     => 1,
+			'fallbacks'  => 0,
+			'completed'  => 1,
+		)
+	);
 	serial_lite_integration_assert( false !== $result, 'Cannot seed test session.' );
 }
 Serial_Lite_Stats::cleanup();
