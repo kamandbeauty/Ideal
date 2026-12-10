@@ -538,6 +538,7 @@ final class WP_MCP_Catalog {
 			$plans[] = array( $r, $map, $reg, $sale );
 		}
 		$created = array();
+		$out = array();
 		try {
 			foreach ( $plans as $plan ) {
 				list($r, $map, $reg, $sale) = $plan;
@@ -558,7 +559,31 @@ final class WP_MCP_Catalog {
 				$id = $v->save();
 				if ( ! $id ) {
 					throw new Exception( 'Variation save failed.' );
-				}$created[] = $id;
+				}
+				$created[] = $id;
+				clean_post_cache( $id );
+				$stored = wc_get_product( $id );
+				if ( ! $stored instanceof WC_Product_Variation || $stored->get_parent_id() !== $p->get_id() || 'publish' !== $stored->get_status() ) {
+					throw new WP_MCP_Public_Error( 'New variation identity could not be verified; inspect before retrying.' );
+				}
+				$actual = $stored->get_attributes( 'edit' );
+				ksort( $actual );
+				if ( $actual !== $map || (float) $stored->get_regular_price( 'edit' ) !== (float) $reg || ( '' === $sale ? '' !== $stored->get_sale_price( 'edit' ) : (float) $stored->get_sale_price( 'edit' ) !== (float) $sale ) || ( isset( $r['sku'] ) && self::label( $r['sku'] ) !== $stored->get_sku( 'edit' ) ) ) {
+					throw new WP_MCP_Public_Error( 'New variation fields differ from the requested fields; inspect before retrying.' );
+				}
+				$observed_quantity = $stored->get_stock_quantity( 'edit' );
+				$out[] = array(
+					'id' => $id,
+					'attributes' => $actual,
+					'regular_price' => $stored->get_regular_price( 'edit' ),
+					'sale_price' => $stored->get_sale_price( 'edit' ),
+					'quantity' => $observed_quantity,
+					'requested_quantity' => $r['quantity'] ?? null,
+					'quantity_matches_requested' => isset( $r['quantity'] ) ? $stored->get_manage_stock( 'edit' ) && null !== $observed_quantity && (float) $observed_quantity === (float) $r['quantity'] : null,
+				);
+				if ( isset( $r['quantity'] ) && ! $out[ count( $out ) - 1 ]['quantity_matches_requested'] ) {
+					throw new WP_MCP_Public_Error( 'Initial stock differs from requested stock; concurrent sale or provider change possible. Inspect before retrying.' );
+				}
 			}
 		} catch ( Throwable $e ) {
 			// Do not delete saved variations on a live shop: a concurrent order
@@ -568,20 +593,13 @@ final class WP_MCP_Catalog {
 			return array(
 				'state'       => 'partial_failure',
 				'created_ids' => $created,
+				'verified_rows' => $out,
 				'error'       => WP_MCP_Public_Error::message( $e ),
 				'parent_id'   => $p->get_id(),
 			);
 		}
 		WC_Product_Variable::sync( $p->get_id() );
 		wc_delete_product_transients( $p->get_id() );
-		$out = array();foreach ( $created as $id ) {
-			$v = wc_get_product( $id );$out[] = array(
-				'id'            => $id,
-				'attributes'    => $v->get_attributes(),
-				'regular_price' => $v->get_regular_price(),
-				'sale_price'    => $v->get_sale_price(),
-				'quantity'      => $v->get_stock_quantity(),
-			);}
 		return array(
 			'state'     => 'completed',
 			'parent_id' => $p->get_id(),
