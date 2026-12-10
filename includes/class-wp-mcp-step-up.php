@@ -81,10 +81,10 @@ final class WP_MCP_Step_Up {
 		// A unique row plus conditional UPDATE makes one-time use monotonic
 		// even when concurrent browser requests carry the same valid code.
 		$insert = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no')", $key, (string) $matched ) );
-		if ( $insert === 1 ) {
+		if ( $insert === 1 && '' === $wpdb->last_error ) {
 			return true;
 		}
-		if ( $insert === false ) {
+		if ( $insert === false || '' !== $wpdb->last_error ) {
 			return false;
 		}
 		return $wpdb->query( $wpdb->prepare( "UPDATE {$wpdb->options} SET option_value=%s WHERE option_name=%s AND option_value REGEXP '^[0-9]+$' AND CAST(option_value AS UNSIGNED)<%d", (string) $matched, $key, $matched ) ) === 1;
@@ -93,12 +93,18 @@ final class WP_MCP_Step_Up {
 		if ( ! self::enabled() ) {
 			return;
 		}
-		$uid  = get_current_user_id();
-		$code = isset( $_POST['mcp_totp'] ) && is_string( $_POST['mcp_totp'] ) ? wp_unslash( $_POST['mcp_totp'] ) : null;
+		// Callers verify the action-specific nonce before reaching this gate.
+		// Reject ineligible requests before touching any authentication secret.
+		$uid = get_current_user_id();
+		if ( ! is_ssl() || 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) || $uid < 1 || ! current_user_can( 'manage_options' ) ) {
+			wp_die( 'Second-factor verification failed.', '', array( 'response' => 403 ) );
+		}
+		$raw = $_POST['mcp_totp'] ?? null;
+		$code = is_string( $raw ) && strlen( $raw ) <= 24 ? wp_unslash( $raw ) : null;
 		if ( ! is_string( $code ) || ! preg_match( '/^(?:[0-9]{6}|[a-f0-9]{24})$/D', $code ) ) {
 			$code = null;
 		}
-		$ok = is_ssl() && ( $_SERVER['REQUEST_METHOD'] ?? '' ) === 'POST' && current_user_can( 'manage_options' ) && WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
+		$ok = WP_MCP_OAuth::throttle( 'stepup', 'user:' . $uid, 5 ) && self::verify( $uid, $code, time() );
 		if ( ! $ok ) {
 			if ( $uid ) {
 				WP_MCP_Admin_Tools::log( 'step_up_denied', false );
