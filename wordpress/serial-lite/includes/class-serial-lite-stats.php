@@ -233,11 +233,15 @@ final class Serial_Lite_Stats {
 		 */
 		global $wpdb;
 		$t    = self::table();
-		$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
+		$days = 7;
+		$app  = 0;
+		if ( isset( $_GET['sl_stats_nonce'] ) && is_string( $_GET['sl_stats_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_stats_nonce'] ) ), 'sl_view_stats' ) ) {
+			$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
+			$app  = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
+		}
 		if ( ! in_array( $days, array( 1, 7, 30, 90 ), true ) ) {
 			$days = 7;
 		}
-		$app  = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
 		$from = gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS );
 		echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نگهداری ۹۰ روزه.</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="sl_stats_settings">';
@@ -246,7 +250,9 @@ final class Serial_Lite_Stats {
 		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
 			echo '<p>جدول آمار آماده نیست.</p></div>';
 			return;}
-		echo '<form method="get" style="margin:15px 0"><input type="hidden" name="page" value="sl-stats"><select name="app"><option value="0">همه سریال‌ها</option>';
+		echo '<form method="get" style="margin:15px 0"><input type="hidden" name="page" value="sl-stats">';
+		wp_nonce_field( 'sl_view_stats', 'sl_stats_nonce', false );
+		echo '<select name="app"><option value="0">همه سریال‌ها</option>';
 		foreach ( get_posts(
 			array(
 				'post_type'   => Serial_Lite::APP,

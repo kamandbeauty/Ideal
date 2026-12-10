@@ -360,7 +360,11 @@ final class Serial_Lite {
 	public static function filters( string $type ): void {
 		if ( self::EP !== $type ) {
 			return;
-		}$v = isset( $_GET['sl_status'] ) && is_string( $_GET['sl_status'] ) ? sanitize_key( wp_unslash( $_GET['sl_status'] ) ) : '';
+		}$v = '';
+		if ( isset( $_GET['sl_status_nonce'] ) && is_string( $_GET['sl_status_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_status_nonce'] ) ), 'sl_filter_status' ) ) {
+			$v = isset( $_GET['sl_status'] ) && is_string( $_GET['sl_status'] ) ? sanitize_key( wp_unslash( $_GET['sl_status'] ) ) : '';
+		}
+		wp_nonce_field( 'sl_filter_status', 'sl_status_nonce', false );
 		echo '<select name="sl_status"><option value="">همه وضعیت‌ها</option>';
 		foreach ( array(
 			'bad'       => 'خراب',
@@ -377,7 +381,13 @@ final class Serial_Lite {
 	 * @return void
 	 */
 	public static function filter_query( WP_Query $q ): void {
-		if ( ! is_admin() || ! $q->is_main_query() || self::EP !== $q->get( 'post_type' ) || ! isset( $_GET['sl_status'] ) || ! is_string( $_GET['sl_status'] ) ) {
+		if ( ! is_admin() || ! current_user_can( 'manage_options' ) || ! $q->is_main_query() || self::EP !== $q->get( 'post_type' ) ) {
+			return;
+		}
+		if ( ! isset( $_GET['sl_status_nonce'] ) || ! is_string( $_GET['sl_status_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_status_nonce'] ) ), 'sl_filter_status' ) ) {
+			return;
+		}
+		if ( ! isset( $_GET['sl_status'] ) || ! is_string( $_GET['sl_status'] ) ) {
 			return;
 		}$v = sanitize_key( wp_unslash( $_GET['sl_status'] ) );
 		if ( 'unchecked' === $v ) {
@@ -503,7 +513,7 @@ final class Serial_Lite {
 					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( $h['code'] ? $h['code'] : '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
 			}
 			echo '</tbody></table></div>';}
-		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health&status=bad' ) ) . '">همه لینک‌های خراب</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health' ) ) . '">سلامت لینک‌ها</a></p></div>';
+		echo '<p><a class="button" href="' . esc_url( self::health_url( '&status=bad' ) ) . '">همه لینک‌های خراب</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health' ) ) . '">سلامت لینک‌ها</a></p></div>';
 	}
 	/**
 	 * Render the main administrative dashboard.
@@ -524,7 +534,7 @@ final class Serial_Lite {
 			'ok'        => 'سالم',
 			'unchecked' => 'بررسی نشده',
 		) as $v => $label ) {
-			echo '<p><a href="' . esc_url( admin_url( 'admin.php?page=sl-health&status=' . $v ) ) . '">' . esc_html( $label ) . ' : ' . esc_html( self::health_count( $v ) ) . '</a></p>';
+			echo '<p><a href="' . esc_url( self::health_url( '&status=' . $v ) ) . '">' . esc_html( $label ) . ' : ' . esc_html( self::health_count( $v ) ) . '</a></p>';
 		}echo '<p>API: <code>' . esc_html( rest_url( 'serial-lite/v1/apps/' ) ) . '{slug}</code></p><p>بررسی خودکار: هر دقیقه حداکثر یک قسمت عقب‌افتاده، فاصله بررسی هر قسمت ۶ ساعت.</p></div>';}
 	/**
 	 * Classify a bounded HTTP response.
@@ -753,7 +763,7 @@ final class Serial_Lite {
 			if ( $id > 0 ) {
 				delete_post_meta( $id, '_sl_checked' );
 			}
-		}wp_safe_redirect( admin_url( 'admin.php?page=sl-health&queued=1' . ( $app ? '&app=' . $app : '' ) ) );
+		}wp_safe_redirect( self::health_url( '&queued=1' . ( $app ? '&app=' . $app : '' ) ) );
 		exit;}
 	/**
 	 * Render the link health management screen.
@@ -764,9 +774,16 @@ final class Serial_Lite {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
-		$app    = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
-		$status = isset( $_GET['status'] ) && is_string( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
-		$page   = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+		$app    = 0;
+		$status = '';
+		$page   = 1;
+		$queued = false;
+		if ( isset( $_GET['sl_view_nonce'] ) && is_string( $_GET['sl_view_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_view_nonce'] ) ), 'sl_view_health' ) ) {
+			$app    = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
+			$status = isset( $_GET['status'] ) && is_string( $_GET['status'] ) ? sanitize_key( wp_unslash( $_GET['status'] ) ) : '';
+			$page   = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) : 1;
+			$queued = isset( $_GET['queued'] );
+		}
 		$base   = array(
 			'post_type'      => self::EP,
 			'post_status'    => 'publish',
@@ -781,7 +798,7 @@ final class Serial_Lite {
 			);
 		}
 		echo '<div class="wrap" dir="rtl"><h1>سلامت لینک‌های پخش</h1><p>پایش فقط در وردپرس انجام می‌شود. بررسی اولیه فایل به معنی تضمین پخش کامل یا دسترسی از شبکه کاربران نیست.</p>';
-		if ( isset( $_GET['queued'] ) ) {
+		if ( $queued ) {
 			echo '<div class="notice notice-success"><p>درخواست بررسی ثبت شد؛ پردازش به‌صورت نوبتی با WP-Cron انجام می‌شود.</p></div>';
 		}
 		echo '<p>';
@@ -798,9 +815,11 @@ final class Serial_Lite {
 				'value' => $st,
 			);
 			$count                  = new WP_Query( $args );
-			echo '<a class="button" style="margin:4px" href="' . esc_url( admin_url( 'admin.php?page=sl-health&status=' . $st . '&app=' . $app ) ) . '">' . esc_html( self::status_label( $st ) ) . ' : ' . esc_html( $count->found_posts ) . '</a>';
+			echo '<a class="button" style="margin:4px" href="' . esc_url( self::health_url( '&status=' . $st . '&app=' . $app ) ) . '">' . esc_html( self::status_label( $st ) ) . ' : ' . esc_html( $count->found_posts ) . '</a>';
 		}echo '</p>';
-		echo '<form method="get"><input type="hidden" name="page" value="sl-health"><select name="app"><option value="0">تمام اپلیکیشن‌ها</option>';
+		echo '<form method="get"><input type="hidden" name="page" value="sl-health">';
+		wp_nonce_field( 'sl_view_health', 'sl_view_nonce', false );
+		echo '<select name="app"><option value="0">تمام اپلیکیشن‌ها</option>';
 		foreach ( get_posts(
 			array(
 				'post_type'   => self::APP,
@@ -851,7 +870,7 @@ final class Serial_Lite {
 		echo wp_kses_post(
 			( paginate_links(
 				array(
-					'base'    => add_query_arg( 'paged', '%#%' ),
+					'base'    => add_query_arg( 'paged', '%#%', self::health_url( '&app=' . $app . '&status=' . $status ) ),
 					'format'  => '',
 					'current' => $page,
 					'total'   => $q->max_num_pages,
@@ -1000,5 +1019,14 @@ final class Serial_Lite {
 	private static function format_checked_date( int $timestamp ): string {
 		$date = wp_date( 'Y-m-d H:i', $timestamp );
 		return false === $date || '' === $date ? '—' : $date;
+	}
+	/**
+	 * Build a signed admin health view URL.
+	 *
+	 * @param string $suffix Internal filter query string.
+	 * @return string
+	 */
+	private static function health_url( string $suffix = '' ): string {
+		return add_query_arg( 'sl_view_nonce', wp_create_nonce( 'sl_view_health' ), admin_url( 'admin.php?page=sl-health' . $suffix ) );
 	}
 }

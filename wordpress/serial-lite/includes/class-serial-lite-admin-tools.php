@@ -190,7 +190,7 @@ final class Serial_Lite_Admin_Tools {
 		if ( ! preg_match( '/^[1-9][0-9]*$/D', $app_raw ) ) {
 			self::done( array( 'شناسه سریال نامعتبر است.' ) );
 		}
-		$app = absint( $app_raw );
+		$app     = absint( $app_raw );
 		$csv     = self::posted( 'csv', 'sl_import' );
 		$publish = '' !== self::posted( 'publish', 'sl_import' );
 		if ( ! self::app( $app ) || '' === $csv || strlen( $csv ) > 262144 ) {
@@ -531,7 +531,7 @@ final class Serial_Lite_Admin_Tools {
 		$to = get_option( 'admin_email' );
 		if ( ! is_string( $to ) || ! is_email( $to ) ) {
 			return;
-		}$body = 'تعداد لینک‌های خراب: ' . count( $fingerprints ) . "\n" . implode( "\n", $lines ) . "\n\n" . admin_url( 'admin.php?page=sl-health&status=bad' );
+		}$body = 'تعداد لینک‌های خراب: ' . count( $fingerprints ) . "\n" . implode( "\n", $lines ) . "\n\n" . admin_url( 'admin.php?page=sl-dashboard' );
 		if ( wp_mail( $to, 'Serial Lite: گزارش لینک‌های خراب', $body ) ) {
 			update_option( 'sl_digest_last', $hash, false );
 		}
