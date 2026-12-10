@@ -10,4 +10,6 @@ parameters:
         - vendor/php-stubs/woocommerce-stubs/woocommerce-stubs.php
         - vendor/php-stubs/wp-cli-stubs/wp-cli-stubs.php
         - vendor/arts/elementor-stubs/elementor-stubs.php
+    parallel:
+        maximumNumberOfProcesses: 2
     tmpDir: /tmp/mcp-phpstan-cache
