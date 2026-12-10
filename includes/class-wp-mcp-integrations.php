@@ -2286,10 +2286,17 @@ final class WP_MCP_Integrations {
 
 	private static function elementor_native_structure( $a ) {
 		$id = $a['id'] ?? null;
-		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
-		if ( ! $p instanceof WP_Post || ! in_array( $p->post_type, array( 'post', 'page' ), true ) || ! in_array( $p->post_status, array( 'draft', 'publish' ), true ) || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) ) {
-			throw new Exception( 'Authorized Elementor post or page required.' );
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new Exception( 'Exact positive document ID required.' );
 		}
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$p = get_post( $id );
+		$is_pro = $p instanceof WP_Post && 'elementor_library' === $p->post_type;
+		if ( ! $p instanceof WP_Post || ( ! $is_pro && ! in_array( $p->post_type, array( 'post', 'page' ), true ) ) || ! in_array( $p->post_status, array( 'draft', 'publish' ), true ) || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) ) {
+			throw new Exception( 'Authorized Elementor document required.' );
+		}
+		$template = $is_pro ? self::elementor_pro_template_state( $id ) : null;
 		$raw = get_post_meta( $id, '_elementor_data', true );
 		if ( ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 ) {
 			throw new Exception( 'Persisted Elementor layout unavailable or exceeds limit.' );
@@ -2308,11 +2315,13 @@ final class WP_MCP_Integrations {
 			$input['include_content'] = (bool) $a['include_content'];
 		}
 		$result = self::elementor_native_read( 'elementor/get-page-structure', $input );
+		clean_post_cache( $id );
 		wp_cache_delete( $id, 'post_meta' );
-		if ( ! is_array( $result ) || ! is_array( $result['elements'] ?? null ) || $raw !== get_post_meta( $id, '_elementor_data', true ) ) {
-			throw new Exception( 'Native structure response unavailable or persisted layout changed; read again.' );
+		$current = get_post( $id );
+		if ( ! is_array( $result ) || ! is_array( $result['elements'] ?? null ) || ! $current instanceof WP_Post || $current->post_type !== $p->post_type || $current->post_status !== $p->post_status || '' !== $current->post_password || ! current_user_can( 'edit_post', $id ) || $raw !== get_post_meta( $id, '_elementor_data', true ) || ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) ) {
+			throw new Exception( 'Native structure response unavailable or persisted document changed; read again.' );
 		}
-		return self::bounded( array( 'id' => $id, 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'native_structure' => $result, 'checksum_covers_staged_data' => false ) );
+		return self::bounded( array( 'id' => $id, 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'template_sha256' => $template['template_sha256'] ?? null, 'document_type' => $template['type'] ?? $p->post_type, 'native_structure' => $result, 'checksum_covers_staged_data' => false ) );
 	}
 
 	private static function elementor_mcp_ability_info( $args ) {
