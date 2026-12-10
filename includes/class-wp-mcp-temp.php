@@ -11,6 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Local, private temporary leases. Kernel locks, not lock-file existence, represent ownership. */
 final class WP_MCP_Temp {
 	const MAX_LEASES = 32;
+	const MAX_SCAN_ENTRIES = 256;
 	const MIN_FREE   = 67108864;
 	/**
 	 * Request-owned open lease handles indexed by payload path.
@@ -165,7 +166,11 @@ final class WP_MCP_Temp {
 		$lease = null;
 		try {
 			$count = 0;
+			$scanned = 0;
 			foreach ( new DirectoryIterator( $root ) as $f ) {
+				if ( ++$scanned > self::MAX_SCAN_ENTRIES ) {
+					throw new Exception( 'Temporary storage contains unexpected entries; host review required.' );
+				}
 				if ( preg_match( '/^job-[a-f0-9]{32}$/D', $f->getFilename() ) && ++$count >= self::MAX_LEASES ) {
 					throw new Exception( 'MCP temporary storage capacity reached.' );
 				}
@@ -234,8 +239,8 @@ final class WP_MCP_Temp {
 		} finally {
 			fclose( $fh );
 		}
-		if ( ! rename( $tmp, $dir . '/state.json' ) ) {
-			throw new Exception( 'Upload state unavailable.' );
+		if ( ! rename( $tmp, $dir . '/state.json' ) || WP_MCP_Stable_File::snapshot( $dir . '/state.json', 16384 ) !== $json ) {
+			throw new Exception( 'Upload state persistence could not be verified.' );
 		}
 	}
 
@@ -245,7 +250,7 @@ final class WP_MCP_Temp {
 		if ( ! isset( self::$leases[ $file ] ) || is_link( $p ) || ! is_file( $p ) ) {
 			throw new Exception( 'Upload lease unavailable.' );
 		}
-		$raw = file_get_contents( $p, false, null, 0, 16385 );
+		$raw = WP_MCP_Stable_File::snapshot( $p, 16384 );
 		$state = is_string( $raw ) && strlen( $raw ) <= 16384 ? json_decode( $raw, true, 12 ) : null;
 		if ( ! is_array( $state ) ) {
 			throw new Exception( 'Invalid upload state.' );
@@ -329,7 +334,11 @@ final class WP_MCP_Temp {
 			}
 			try {
 				$checked = 0;
+				$scanned = 0;
 				foreach ( new DirectoryIterator( $root ) as $f ) {
+					if ( ++$scanned > self::MAX_SCAN_ENTRIES ) {
+						break;
+					}
 					if ( ! preg_match( '/^job-[a-f0-9]{32}$/D', $f->getFilename() ) ) {
 						continue;
 					}
@@ -353,6 +362,26 @@ final class WP_MCP_Temp {
 						continue;
 					}
 					try {
+						// Recheck age after acquiring the lease: a recently resumed
+						// writer may have updated its state before releasing it.
+						clearstatcache( true, $dir );
+						$mtime = @filemtime( $dir );
+						if ( ! is_int( $mtime ) || $mtime > time() - DAY_IN_SECONDS ) {
+							continue;
+						}
+						$state_path = $dir . '/state.json';
+						clearstatcache( true, $state_path );
+						if ( file_exists( $state_path ) || is_link( $state_path ) ) {
+							try {
+								$state = json_decode( WP_MCP_Stable_File::snapshot( $state_path, 16384 ), true, 12 );
+							} catch ( Throwable $e ) {
+								// An unreadable record may be evidence of an interrupted write.
+								continue;
+							}
+							if ( ! is_array( $state ) || 'chunked_document_v2' !== ( $state['type'] ?? null ) || ! in_array( $state['status'] ?? null, array( 'receiving', 'complete' ), true ) || ! is_int( $state['expires'] ?? null ) || $state['expires'] > time() ) {
+								continue;
+							}
+						}
 						self::remove_dir( $dir, $lease );
 					} finally {
 						fclose( $lease );}
