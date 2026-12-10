@@ -1766,15 +1766,29 @@ final class WP_MCP_Integrations {
 			if ( WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
 				throw new Exception( 'Setting snapshot verification failed.' );
 			}
-			$result = $writer['ability']->execute( $input );
-			if ( is_wp_error( $result ) || ( is_array( $result ) && ( false === ( $result['success'] ?? null ) || ! empty( $result['error'] ) ) ) ) {
+			// A browser or another provider may have written while the snapshot
+			// was being saved. The MCP lock only serializes MCP writers.
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			$current = self::woodmart_setting_state( $key );
+			if ( ! hash_equals( $before['sha256'], $current['sha256'] ) ) {
+				throw new Exception( 'Native setting changed before write; refresh state and request new approval.' );
+			}
+			// Resolve the writer again so a changed registration fails closed.
+			$fresh_writer = self::woodmart_setting_ability( 'update-theme-setting', false );
+			if ( $fresh_writer['name'] !== $writer['name'] || self::woodmart_setting_input( $fresh_writer['ability'], $key, true, $value ) !== $input ) {
+				throw new Exception( 'Native setting writer changed before write.' );
+			}
+			$result = $fresh_writer['ability']->execute( $input );
+			if ( is_wp_error( $result ) || false === $result || ( is_array( $result ) && ( false === ( $result['success'] ?? null ) || ! empty( $result['error'] ) ) ) ) {
 				throw new Exception( 'Native setting write uncertain; inspect snapshot and site.' );
 			}
 			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
 				wp_cache_flush_runtime();
 			}
 			$after = self::woodmart_setting_state( $key );
-			if ( $after['value'] !== $value || $after['theme'] !== $before['theme'] || $after['theme_version'] !== $before['theme_version'] ) {
+			if ( $after['value'] !== $value || $after['theme'] !== $before['theme'] || $after['theme_version'] !== $before['theme_version'] || $after['read_ability'] !== $before['read_ability'] || $after['writable'] !== $before['writable'] || $after['has_preset_overrides'] !== $before['has_preset_overrides'] || $after['value_format'] !== $before['value_format'] ) {
 				throw new Exception( 'Native setting readback differs; inspect snapshot before retrying.' );
 			}
 			return array( 'key' => $key, 'changed' => true, 'sha256' => $after['sha256'], 'verified' => true, 'snapshot_option' => $snapshot, 'previous_value' => $before['value'], 'visual_verified' => false, 'automatic_restore_supported' => false );
