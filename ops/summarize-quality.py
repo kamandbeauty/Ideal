@@ -29,7 +29,11 @@ def summarize(root,tool):
                 counts[item.get("identifier") or "unclassified"]+=1
                 if len(findings)<150:
                     findings.append({"file":Path(file).name,"line":item.get("line"),"message":item.get("message","")[:500]})
+        general=report.get("errors", [])
+        if not isinstance(general,list) or not all(isinstance(item,str) for item in general):
+            raise ValueError("Invalid PHPStan general error report")
         result.update(phpstan_file_errors=totals["file_errors"],phpstan_general_errors=totals["errors"],
+                      phpstan_general_messages=[item[:1200] for item in general[:20]],
                       phpstan_top_identifiers=counts.most_common(20),first_findings=findings)
         clean=clean and totals["file_errors"]==0 and totals["errors"]==0
     else:
