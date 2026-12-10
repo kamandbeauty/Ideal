@@ -101,6 +101,11 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_woodmart_mcp_status', 'Discover local WoodMart theme, companion MCP plugins, native block types and registered public WoodMart-named abilities. No remote connection or activation.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_woodmart_mcp_ability_info', 'Inspect the exact schema and approval status of a registered public WoodMart-named native ability. Discovery does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
 			array( 'wp_discover_native_abilities', 'Discover registered public REST abilities and their read/write annotations; discovery does not grant execution access.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -337,6 +342,102 @@ final class WP_MCP_Integrations {
 	 * @param array $args Pagination.
 	 * @return array Bounded discovery report.
 	 */
+	/** Identify candidate provider namespaces, not a proof of code provenance. */
+	private static function woodmart_name( $name ) {
+		return is_string( $name ) && (bool) preg_match( '~^(?:woodmart(?:-[a-z0-9-]+)?|xtemos(?:-[a-z0-9-]+)?|wd-mcp)/[a-z0-9-]+$~D', $name );
+	}
+
+	private static function woodmart_ability_record( $name, $ability ) {
+		if ( ! self::woodmart_name( $name ) || ! is_object( $ability ) || ! is_callable( array( $ability, 'get_meta' ) ) ) {
+			return null;
+		}
+		$meta = $ability->get_meta();
+		if ( true !== ( $meta['show_in_rest'] ?? false ) ) {
+			return null;
+		}
+		$readonly = $meta['annotations']['readonly'] ?? null;
+		return array(
+			'name' => $name,
+			'description' => wp_check_invalid_utf8( substr( wp_strip_all_tags( $ability->get_description() ), 0, 1000 ), true ),
+			'read_only' => is_bool( $readonly ) ? $readonly : null,
+			'owner_allowlisted_read' => true === $readonly && in_array( $name, self::abilities(), true ),
+			'owner_allowlisted_write' => false === $readonly && in_array( $name, self::write_abilities(), true ),
+			'provider_identity' => 'namespace_candidate',
+		);
+	}
+
+	private static function woodmart_status( $args ) {
+		$theme = wp_get_theme();
+		$parent = $theme->parent();
+		$detected = (bool) preg_match( '/woodmart/i', get_template() . ' ' . $theme->get( 'Name' ) . ' ' . ( $parent ? $parent->get( 'Name' ) : '' ) );
+		$plugins = array();
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		foreach ( get_plugins() as $file => $info ) {
+			$name = (string) ( $info['Name'] ?? '' );
+			if ( preg_match( '/woodmart|xtemos|mcp.adapter|abilities.api/i', $file . ' ' . $name ) ) {
+				$plugins[] = array( 'file' => $file, 'name' => sanitize_text_field( $name ), 'version' => sanitize_text_field( $info['Version'] ?? '' ), 'active' => is_plugin_active( $file ) );
+				if ( count( $plugins ) >= 30 ) {
+					break;
+				}
+			}
+		}
+		$rows = array();
+		if ( function_exists( 'wp_get_abilities' ) ) {
+			foreach ( wp_get_abilities() as $name => $ability ) {
+				$row = self::woodmart_ability_record( $name, $ability );
+				if ( null !== $row ) {
+					$rows[ $name ] = $row;
+				}
+			}
+		}
+		ksort( $rows, SORT_STRING );
+		$blocks = array();
+		foreach ( WP_Block_Type_Registry::get_instance()->get_all_registered() as $name => $block ) {
+			if ( preg_match( '~^(?:woodmart|xtemos|wd)/~i', $name ) ) {
+				$blocks[] = $name;
+			}
+		}
+		sort( $blocks, SORT_STRING );
+		$page = max( 1, min( 1000, (int) ( $args['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
+		return array(
+			'woodmart_detected' => $detected,
+			'theme_version' => $detected ? ( $parent ? $parent->get( 'Version' ) : $theme->get( 'Version' ) ) : null,
+			'candidate_plugins' => $plugins,
+			'native_abilities_available' => function_exists( 'wp_get_abilities' ),
+			'registered_blocks' => array_slice( $blocks, 0, 150 ),
+			'registered_blocks_total' => count( $blocks ),
+			'abilities_total' => count( $rows ),
+			'page' => $page,
+			'limit' => $limit,
+			'abilities' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ),
+			'read_tool' => 'wp_integration_run_read_ability',
+			'write_review_tool' => 'wp_request_ability_write',
+			'unknown_annotations_block_execution' => true,
+			'automatic_allowlisting' => false,
+			'remote_mcp_connection' => false,
+			'scope' => 'Local registry discovery; exact host allowlists and native permissions still apply. Namespace matches are candidates, not verified vendor provenance.',
+		);
+	}
+
+	private static function woodmart_ability_info( $args ) {
+		$name = $args['name'] ?? '';
+		if ( ! self::woodmart_name( $name ) || ! function_exists( 'wp_get_ability' ) ) {
+			throw new Exception( 'Registered WoodMart candidate ability required.' );
+		}
+		$ability = wp_get_ability( $name );
+		$row = self::woodmart_ability_record( $name, $ability );
+		if ( null === $row ) {
+			throw new Exception( 'Public WoodMart candidate ability not found.' );
+		}
+		return self::bounded( $row + array(
+			'input_schema' => $ability->get_input_schema(),
+			'output_schema' => $ability->get_output_schema(),
+			'execution_requires_owner_allowlist' => true,
+			'write_requires_browser_approval' => true,
+		) );
+	}
+
 	private static function discover_abilities( $args ) {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			return array( 'available' => false, 'abilities' => array(), 'total' => 0 );
@@ -1522,6 +1623,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_discover_rest_routes' === $n ) {
 			return self::discover_rest_routes( $a );
+		}
+		if ( 'wp_woodmart_mcp_status' === $n ) {
+			return self::woodmart_status( $a );
+		}
+		if ( 'wp_woodmart_mcp_ability_info' === $n ) {
+			return self::woodmart_ability_info( $a );
 		}
 		if ( 'wp_discover_native_abilities' === $n ) {
 			return self::discover_abilities( $a );
