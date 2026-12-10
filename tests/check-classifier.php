@@ -97,7 +97,7 @@ $csv_cases = array(
 	array( " \n,,\r\n", array() ),
 );
 foreach ( $csv_cases as $csv_case ) {
-	if ( $csv_case[1] !== serial_lite_parse_csv( $csv_case[0], 2 ) ) {
+	if ( serial_lite_parse_csv( $csv_case[0], 2 ) !== $csv_case[1] ) {
 		echo "CSV parser assertion failed.\n";
 		exit( 1 );
 	}

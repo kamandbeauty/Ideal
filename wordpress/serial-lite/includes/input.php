@@ -111,8 +111,10 @@ function serial_lite_parse_csv( string $csv, int $limit ): ?array {
 /**
  * Add a nonempty data record and enforce the batch limit.
  *
- * @param list<list<string>> $rows Collected data records.
- * @param list<string>       $row Parsed record.
+ * @param array $rows Collected data records.
+ * @phpstan-param list<list<string>> $rows
+ * @param array $row Parsed record.
+ * @phpstan-param list<string> $row
  * @param bool               $header_seen Whether the optional header was consumed.
  * @param int                $limit Maximum data records.
  * @return bool
