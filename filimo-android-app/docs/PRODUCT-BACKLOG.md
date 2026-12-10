@@ -16,7 +16,9 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [ ] Skip intro/recap with server-supplied markers
 - [x] Audio track selection on current ExoPlayer engine (implementation, QA pending)
 - [ ] Media3 migration, adaptive HLS/DASH and full subtitle/device QA
-- [ ] Separate subtitle download with rights enforcement
+- [x] Vertical subtitle drag adjustment and saved position (source implementation, device QA pending)
+- [x] Android separate subtitle export via SAF, HTTPS and bounded download, explicit download_allowed flag (source implementation)
+- [ ] Server-side subtitle export entitlement and signed URL issuance; verify export on device
 - [ ] Protected offline download manager: pause/resume/retry/delete, storage quota and expiry
 - [ ] Actor shelves, social links and accurate comment counts
 - [ ] Kids content mode and parental limits (without multiple family profiles)
@@ -50,7 +52,7 @@ Owner decision: do not implement music, short-video/reels feed, news/blog, famil
 - [x] Debug assembly, unit tests and lint passed for autoplay and audio track changes, run 48019949164
 - [x] WordPress smoke integration CI passed: 48023721367
 - [x] Android build passed with startup-only VPN detection: 48046286128
-- [ ] Native client migration and new resume/import CI verification
+- [ ] Native client migration and new resume/import/drag/export CI verification
 - [ ] Physical device and emulator smoke tests (minimum and modern Android)
 - [ ] Configure own HTTPS API; never use another operator's service credentials
 - [ ] Remove inherited push/analytics identifiers; verify privacy settings
