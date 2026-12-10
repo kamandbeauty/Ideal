@@ -2,7 +2,7 @@
 
 Independent single-series Android app and central WordPress plugin.
 
-- `wordpress/serial-lite/`: v0.7.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
+- `wordpress/serial-lite/`: v0.8.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
 - `android/`: native Android catalog, cached API, Media3 landscape player, resume, source fallback, track selection, gesture controls and optional anonymous telemetry.
 - `tests/check-classifier.php`: eight link classification cases. Run `php tests/check-classifier.php`.
 
@@ -18,6 +18,6 @@ This branch is intentionally isolated from Ideal; do not merge it into main.
 
 Bulk operations are limited to 100 episodes per submission. CSV import defaults to draft; duplicates are checked by application, season and number. Domain replacement requires a 10-minute preview and rechecks previous values before writing. Email alerts are disabled by default; WP-Cron and configured WordPress mail delivery are required.
 
-Adivery is the sole advertising provider for all generated Serial Lite apps. Direct promotions are disabled. Each app has its own public SDK app ID and banner placement ID, entered in WordPress. The SDK initializes once per process and only after fresh configuration, explicit adult-only app eligibility and local user opt-in. The banner is outside playback; failure must not block watching. Child-directed and mixed-audience apps must keep advertising disabled until suitability, SDK data handling, consent and store rules have been verified. Production SDK integration, manifest audit, policy checks, size and ad delivery are not yet verified. No publisher credentials or test IDs are embedded.
+Adivery is the sole ad provider. Banners are removed. Per-app settings configure rewarded pre-play and fullscreen interstitial mid-play placement IDs and switches. The optional reward is skipping the one mid-play ad for that episode; declining or unavailable inventory never blocks playback. Mid-play defaults to 50% (25–75% configurable), requires at least 10 minutes duration and 2 minutes actual watching, and runs at most once in the current playback session. SDK initialization requires fresh catalog, adult-only eligibility and local opt-in. Child-directed/mixed-audience apps must remain disabled pending SDK and store-policy verification. Ads are SDK fullscreen formats, not stitched VAST video. Production integration, manifest audit, size and ad lifecycle still require testing.
 
 Configure the public Bazaar page URL for sharing and rating. Manual workflow dispatch accepts package, name, HTTPS API and version properties; release builds are unsigned. The branch-only workflow may require equivalent local Gradle invocation.

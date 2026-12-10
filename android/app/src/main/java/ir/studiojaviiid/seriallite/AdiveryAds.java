@@ -1,42 +1,56 @@
 package ir.studiojaviiid.seriallite;
 
 import android.app.Activity;
-import android.view.View;
-import android.view.ViewGroup;
-import android.widget.LinearLayout;
+import android.os.Handler;
+import android.os.Looper;
 import com.adivery.sdk.Adivery;
-import com.adivery.sdk.AdiveryBannerAdView;
-import com.adivery.sdk.BannerSize;
-import com.adivery.sdk.AdiveryAdListener;
+import com.adivery.sdk.AdiveryListener;
 import org.json.JSONObject;
 
-/** One non-blocking banner; no ads inside the playback activity. */
+/** SDK adapter. All callbacks are confined to the activity main thread. */
 final class AdiveryAds {
- private static String configuredApp="";
- private AdiveryBannerAdView banner;
- private String placement="";
- private static boolean valid(String id){return id!=null&&id.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");}
- void hide(){if(banner!=null){banner.setVisibility(View.GONE);if(banner.getParent() instanceof ViewGroup)((ViewGroup)banner.getParent()).removeView(banner);}}
- void attach(Activity activity,LinearLayout host,JSONObject cfg){
-  if(cfg==null||!cfg.optBoolean("enabled")||!cfg.optBoolean("adult_only")||!Catalog.prefs(activity).getBoolean("ad_consent",false))return;
-  String id=cfg.optString("app_id"),p=cfg.optString("banner_id");
-  if(!valid(id)||!valid(p))return;
+ interface Result { void finish(boolean rewarded); }
+ private static String configured="";
+ private static String preparedReward="",preparedMid="";
+ private final Activity host;
+ private final Handler ui=new Handler(Looper.getMainLooper());
+ private final JSONObject config;
+ private String pending="";
+ private Result callback;
+ private boolean closed;
+ private final Runnable timeout=()->complete(false);
+ private final AdiveryListener listener=new AdiveryListener(){
+  @Override public void onRewardedAdClosed(String placement,boolean earned){ui.post(()->{if(placement.equals(pending))complete(earned);});}
+  @Override public void onInterstitialAdClosed(String placement){ui.post(()->{if(placement.equals(pending))complete(false);});}
+ };
+ AdiveryAds(Activity a,JSONObject c){host=a;config=c;}
+ private static boolean valid(String s){return s!=null&&s.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");}
+ private static boolean allowed(Activity a,JSONObject c){return c!=null&&c.optBoolean("enabled")&&c.optBoolean("adult_only")&&valid(c.optString("app_id"))&&Catalog.prefs(a).getBoolean("ad_consent",false);}
+ static void preload(Activity a,JSONObject c){
+  if(!allowed(a,c))return;
   try{
-   if(configuredApp.isEmpty()){Adivery.setLoggingEnabled(false);Adivery.configure(activity.getApplication(),id);configuredApp=id;}
-   if(!configuredApp.equalsIgnoreCase(id))return; // SDK initializes once per process; new app ID needs restart.
-   if(banner!=null&&!placement.equals(p)){hide();banner=null;}
-   if(banner!=null){hide();host.addView(banner,new LinearLayout.LayoutParams(-1,-2));if(loaded)banner.setVisibility(View.VISIBLE);return;}
-   loaded=false;placement=p;
-   AdiveryBannerAdView view=new AdiveryBannerAdView(activity);banner=view;
-   view.setVisibility(View.GONE);view.setPlacementId(p);view.setBannerSize(BannerSize.BANNER);
-   view.setBannerAdListener(new AdiveryAdListener(){
-    @Override public void onAdLoaded(){activity.runOnUiThread(()->{if(banner==view&&!activity.isDestroyed()){loaded=true;if(view.getParent()!=null&&Catalog.prefs(activity).getBoolean("ad_consent",false))view.setVisibility(View.VISIBLE);}});}
-    @Override public void onAdShown(){}
-    @Override public void onAdClicked(){}
-    @Override public void onError(String reason){activity.runOnUiThread(()->{if(banner==view){loaded=false;view.setVisibility(View.GONE);}});}
-   });
-   host.addView(view,new LinearLayout.LayoutParams(-1,-2));view.loadAd();
-  }catch(RuntimeException|LinkageError failure){hide();banner=null;}
+   String app=c.optString("app_id");
+   if(configured.isEmpty()){Adivery.setLoggingEnabled(false);Adivery.configure(a.getApplication(),app);configured=app;}
+   if(!configured.equals(app))return;
+   String r=c.optString("reward_id"),m=c.optString("mid_id");
+   if(c.optBoolean("reward_enabled")&&valid(r)&&!r.equals(preparedReward)){Adivery.prepareRewardedAd(a,r);preparedReward=r;}
+   if(c.optBoolean("mid_enabled")&&valid(m)&&!m.equals(r)&&!m.equals(preparedMid)){Adivery.prepareInterstitialAd(a,m);preparedMid=m;}
+  }catch(RuntimeException|LinkageError ignored){}
  }
- private boolean loaded;
+ private String id(boolean reward){return config==null?"":config.optString(reward?"reward_id":"mid_id");}
+ boolean ready(boolean reward){
+  if(closed||!allowed(host,config)||!configured.equals(config.optString("app_id"))||!config.optBoolean(reward?"reward_enabled":"mid_enabled")||!valid(id(reward))||(!reward&&id(false).equals(id(true))))return false;
+  try{return Adivery.isLoaded(id(reward));}catch(RuntimeException|LinkageError ignored){return false;}
+ }
+ int midpoint(){return config==null?50:Math.max(25,Math.min(75,config.optInt("mid_percent",50)));}
+ boolean showing(){return !pending.isEmpty();}
+ boolean show(boolean reward,Result done){
+  if(showing()||!ready(reward)||host.isFinishing()||host.isDestroyed()||!host.hasWindowFocus())return false;
+  pending=id(reward);callback=done;
+  try{Adivery.addPlacementListener(pending,listener);ui.postDelayed(timeout,120000);Adivery.showAd(pending);return true;}
+  catch(RuntimeException|LinkageError ignored){detach();callback=null;return false;}
+ }
+ private void detach(){ui.removeCallbacks(timeout);String p=pending;pending="";if(!p.isEmpty())try{Adivery.removePlacementListener(p);}catch(RuntimeException|LinkageError ignored){}}
+ private void complete(boolean reward){Result r=callback;callback=null;detach();if(!closed&&r!=null)r.finish(reward);}
+ void close(){closed=true;callback=null;detach();ui.removeCallbacksAndMessages(null);}
 }
