@@ -222,9 +222,11 @@ final class WordPress_MCP_Bridge {
 	private static function authorize_tool( WP_REST_Request $request, $id, $params ) {
 		$name  = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		$scope = null;
-		foreach ( self::tools() as $tool ) {
+		$authorized_read_only = null;
+		foreach ( self::tools( $name ) as $tool ) {
 			if ( $tool['name'] === $name ) {
-				$scope = WP_MCP_OAuth::tool_scope( $name, $tool['annotations']['readOnlyHint'] );
+				$authorized_read_only = $tool['annotations']['readOnlyHint'];
+				$scope = WP_MCP_OAuth::tool_scope( $name, $authorized_read_only );
 				break;
 			}
 		}
@@ -253,7 +255,7 @@ final class WordPress_MCP_Bridge {
 					wp_set_current_user( $identity['uid'] );
 					self::$delegation = WP_MCP_OAuth::job_authority( $identity, $name );
 					self::$media_principal = hash_hmac( 'sha256', wp_json_encode( array( 'oauth', $identity['uid'], $identity['client_id'], $identity['family'] ) ), wp_salt( 'auth' ) . '|wp-mcp-media-principal-v1' );
-					$response         = self::call_tool( $id, $params );
+					$response         = self::call_tool( $id, $params, $authorized_read_only );
 					$body = $response->get_data();
 					WP_MCP_Audit_Log::append_client( $identity['client_id'], $response->get_status() < 400 && isset( $body['result'] ) && empty( $body['result']['isError'] ) );
 					$response->header( 'Cache-Control', 'no-store' );
@@ -282,7 +284,7 @@ final class WordPress_MCP_Bridge {
 			$old_media_principal = self::$media_principal;
 			try {
 				self::$media_principal = hash_hmac( 'sha256', 'wp-account:' . get_current_user_id(), wp_salt( 'auth' ) . '|wp-mcp-media-principal-v1' );
-				$response = self::call_tool( $id, $params );
+				$response = self::call_tool( $id, $params, $authorized_read_only );
 				$response->header( 'Cache-Control', 'no-store' );
 				return $response;
 			} finally {
@@ -517,9 +519,25 @@ final class WordPress_MCP_Bridge {
 	/** Names and schemas for advisory skill compatibility; registration is not authorization. */
 	public static function registered_tools() {
 		return self::tools();}
-	private static function tools() {
+	/**
+	 * Build the complete public catalog or materialize just one tool.
+	 * Registration and availability are reevaluated in the current user context;
+	 * never cache permissions, provider data or schemas across requests.
+	 */
+	private static function tools( $only_name = null ) {
 		$oauth_enabled = WP_MCP_OAuth::enabled();
-		$make          = function ( $name, $description, $schema, $read_only = null ) use ( $oauth_enabled ) {
+		$seen = array();
+		$make = function ( $name, $description, $schema, $read_only = null ) use ( $oauth_enabled, $only_name, &$seen ) {
+			if ( isset( $seen[ $name ] ) ) {
+				throw new RuntimeException( 'Duplicate MCP tool registration.' );
+			}
+			$seen[ $name ] = true;
+			if ( null !== $read_only && ! is_bool( $read_only ) ) {
+				throw new RuntimeException( 'Invalid MCP tool annotation.' );
+			}
+			if ( null !== $only_name && $only_name !== $name ) {
+				return null;
+			}
 			return self::tool( $name, $description, $schema, $read_only, $oauth_enabled );
 		};
 		$tools         = array(
@@ -749,12 +767,7 @@ final class WordPress_MCP_Bridge {
 		foreach ( array_merge( WP_MCP_Editorial::definitions(), WP_MCP_Yoast::definitions(), WP_MCP_Builders::definitions(), WP_MCP_Admin_Tools::definitions(), WP_MCP_Batch::definitions(), WP_MCP_Theme_Preview::definitions(), WP_MCP_PageSpeed::definitions(), WP_MCP_Block_Theme::definitions(), WP_MCP_Elementor_Editor::definitions(), WP_MCP_Catalog::definitions(), WP_MCP_Commerce::definitions(), WP_MCP_Integrations::definitions(), WP_MCP_Operation_Review::definitions(), WP_MCP_Plugin_Packages::definitions(), WP_MCP_Theme_Workspace::definitions(), WP_MCP_File_Transfer::definitions(), WP_MCP_Site_Settings::definitions(), WP_MCP_Content_Recovery::definitions(), WP_MCP_Package_Recovery::definitions(), WP_MCP_Security_Review::definitions(), WP_MCP_Theme_Packages::definitions(), WP_MCP_SEO_Audit::definitions(), WP_MCP_Image_Optimization::definitions(), WP_MCP_Store_Reports::definitions(), WP_MCP_Rank_Math::definitions(), WP_MCP_Link_Audit::definitions(), WP_MCP_Internal_Linking::definitions(), WP_MCP_Stored_Links::definitions(), WP_MCP_Elementor_Kit::definitions(), WP_MCP_Widget_Layout::definitions(), WP_MCP_PHP_Log_Summary::definitions() ) as $def ) {
 			$tools[] = $make( $def[0], $def[1], $def[2], $def[3] );
 		}
-		$seen = array();
-		foreach ( $tools as $tool ) {
-			if ( isset( $seen[ $tool['name'] ] ) ) {
-				throw new RuntimeException( 'Duplicate MCP tool registration.' );
-			}$seen[ $tool['name'] ] = true;}
-		return $tools;
+		return null === $only_name ? $tools : array_values( array_filter( $tools, 'is_array' ) );
 	}
 
 	private static function tool( $name, $description, $schema, $read_only, $oauth_enabled ) {
@@ -807,15 +820,18 @@ final class WordPress_MCP_Bridge {
 		return $tool;
 	}
 
-	private static function call_tool( $id, $params ) {
+	private static function call_tool( $id, $params, $authorized_read_only ) {
 		$name   = isset( $params['name'] ) && is_string( $params['name'] ) ? $params['name'] : '';
 		$args   = isset( $params['arguments'] ) && is_array( $params['arguments'] ) ? $params['arguments'] : array();
 		$ticket = null;
 		try {
 			$schema = null;
 			$write  = false;
-			foreach ( self::tools() as $tool ) {
+			foreach ( self::tools( $name ) as $tool ) {
 				if ( $tool['name'] === $name ) {
+					if ( $authorized_read_only !== $tool['annotations']['readOnlyHint'] ) {
+						throw new WP_MCP_Public_Error( 'Tool authorization changed; request fresh discovery.' );
+					}
 					$schema = $tool['inputSchema'];
 					$write  = ! $tool['annotations']['readOnlyHint'];
 					break; }
