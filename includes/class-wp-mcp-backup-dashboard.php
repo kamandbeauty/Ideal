@@ -20,10 +20,19 @@ final class WP_MCP_Backup_Dashboard {
 			throw new Exception( 'Private backup status directory unavailable.' );
 		}
 		$roots = array( realpath( ABSPATH ), realpath( WP_CONTENT_DIR ) );
-		if ( ! empty( $_SERVER['DOCUMENT_ROOT'] ) ) {
-			$roots[] = realpath( $_SERVER['DOCUMENT_ROOT'] );
+		// Treat the server-provided document root as a filesystem identity,
+		// never normalize it with a text sanitizer that changes path bytes.
+		$document_root = $_SERVER['DOCUMENT_ROOT'] ?? '';
+		if ( '' !== $document_root ) {
+			if ( ! is_string( $document_root ) || strlen( $document_root ) > 4096 || false !== strpos( $document_root, "\0" ) ) {
+				throw new Exception( 'Invalid server document root.' );
+			}
+			$roots[] = realpath( $document_root );
 		}
-		foreach ( array_filter( $roots ) as $r ) {
+		foreach ( $roots as $r ) {
+			if ( ! is_string( $r ) || '' === $r || ! is_dir( $r ) ) {
+				throw new Exception( 'Cannot verify public filesystem boundaries.' );
+			}
 			if ( $r === DIRECTORY_SEPARATOR || self::inside( $p, $r ) || self::inside( $r, $p ) ) {
 				throw new Exception( 'Unsafe backup status directory.' );
 			}
