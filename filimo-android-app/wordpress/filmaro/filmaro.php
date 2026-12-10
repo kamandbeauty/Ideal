@@ -13,10 +13,12 @@ require_once __DIR__ . '/includes/catalog.php';
 require_once __DIR__ . '/includes/rest.php';
 require_once __DIR__ . '/includes/follows.php';
 require_once __DIR__ . '/includes/region.php';
+require_once __DIR__ . '/includes/markers.php';
 
 add_action('init', 'filmaro_register_catalog');
 add_action('add_meta_boxes', 'filmaro_add_catalog_boxes');
 add_action('save_post', 'filmaro_save_catalog_meta', 10, 2);
 add_action('rest_api_init', 'filmaro_register_rest_routes');
 add_action('rest_api_init', 'filmaro_register_region_routes');
+add_action('rest_api_init', 'filmaro_register_marker_routes');
 register_activation_hook(__FILE__, 'filmaro_install_follows');
