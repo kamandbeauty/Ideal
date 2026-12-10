@@ -49,6 +49,7 @@ final class WP_MCP_Content_Recovery {
 			),
 			array( 'wp_get_content_checkpoint_state', 'Read a post/page fingerprint and checkpoint support, including trash.', self::schema( array( 'id' => $id ), array( 'id' ) ), true ),
 			array( 'wp_create_content_checkpoint', 'Save an independent checkpoint of a supported post/page and its selected metadata.', self::schema( array( 'id' => $id ), array( 'id' ) ), false ),
+			array( 'wp_preview_content_checkpoint_restore', 'Validate one indexed checkpoint and current-state fingerprint and preview restoration without modifying content. Does not create an approval or restore data.', $item, true ),
 			array( 'wp_list_content_checkpoints', 'List available checkpoints for a specific post/page without exposing stored raw content.', self::schema( array( 'id' => $id ), array( 'id' ) ), true ),
 			array(
 				'wp_request_content_checkpoint_restore',
@@ -294,6 +295,9 @@ final class WP_MCP_Content_Recovery {
 		}
 		$id = $a['id'];
 		self::post( $id );
+		if ( 'wp_preview_content_checkpoint_restore' === $n ) {
+			return self::preview_restore( $a );
+		}
 		if ( $n === 'wp_get_content_checkpoint_state' ) {
 			$s = self::state( $id );return array(
 				'id'      => $id,
@@ -312,15 +316,53 @@ final class WP_MCP_Content_Recovery {
 		}
 		throw new Exception( 'Unknown checkpoint operation.' );
 	}
+	/** Validate the index, immutable payload identity and exact content fingerprint. */
 	private static function target( $a ) {
-		if ( ! preg_match( '/^[a-f0-9]{32}$/D', $a['checkpoint_id'] ) ) {
-			throw new Exception( 'Invalid checkpoint.' );
+		$id = $a['id'] ?? null;
+		$cid = $a['checkpoint_id'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || ! is_string( $cid ) || ! preg_match( '/^[a-f0-9]{32}$/D', $cid ) ) {
+			throw new Exception( 'Invalid checkpoint identity.' );
 		}
-		$r = WP_MCP_Lock::fresh_option( 'wp_mcp_checkpoint_' . $a['checkpoint_id'] );
-		if ( ! is_array( $r ) || $r['record']['post_id'] !== (int) $a['id'] ) {
-			throw new Exception( 'Checkpoint unavailable for this post.' );
+		$matches = array_values( array_filter( self::index( $id ), function ( $row ) use ( $cid ) { return $row['checkpoint_id'] === $cid; } ) );
+		$r = WP_MCP_Lock::fresh_option( 'wp_mcp_checkpoint_' . $cid, null );
+		$record = is_array( $r ) ? ( $r['record'] ?? null ) : null;
+		$state = is_array( $r ) ? ( $r['state'] ?? null ) : null;
+		if ( count( $matches ) !== 1 || ! is_array( $record ) || ! is_array( $state ) || ( $record['post_id'] ?? null ) !== $id || ( $record['checkpoint_id'] ?? null ) !== $cid || ( $state['id'] ?? null ) !== $id || ! is_string( $state['sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $state['sha256'] ) || ! hash_equals( $matches[0]['sha256'], $state['sha256'] ) || ( $record['sha256'] ?? null ) !== $state['sha256'] ) {
+			throw new Exception( 'Checkpoint unavailable, unindexed or inconsistent; inspect on host.' );
 		}
-		return $r['state'];
+		$hash = $state['sha256'];
+		$payload = $state;
+		unset( $payload['sha256'] );
+		$json = wp_json_encode( $payload );
+		if ( ! is_string( $json ) || strlen( $json ) > 2 * 1024 * 1024 || ! hash_equals( $hash, hash( 'sha256', $json ) ) || ! is_array( $state['fields'] ?? null ) || ! is_array( $state['meta'] ?? null ) || ! is_array( $state['terms'] ?? null ) || ! is_string( $state['type'] ?? null ) || ! is_string( $state['builder'] ?? null ) || ( $record['builder'] ?? null ) !== $state['builder'] || ( $record['status'] ?? null ) !== ( $state['fields']['post_status'] ?? null ) ) {
+			throw new Exception( 'Checkpoint content fingerprint or structure invalid.' );
+		}
+		return $state;
+	}
+
+	private static function preview_restore( $a ) {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			throw new Exception( 'Administrator permission required.' );
+		}
+		$id = $a['id'];
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		self::restore_one( $a, false );
+		$current = self::state( $id );
+		$target = self::target( $a );
+		if ( ! hash_equals( $current['sha256'], $a['expected_sha256'] ) ) {
+			throw new Exception( 'Content changed during restore preview.' );
+		}
+		$changed = array();
+		foreach ( array( 'fields', 'meta', 'terms' ) as $group ) {
+			$changed[ $group ] = array();
+			foreach ( array_unique( array_merge( array_keys( $current[ $group ] ), array_keys( $target[ $group ] ) ) ) as $key ) {
+				if ( array_key_exists( $key, $current[ $group ] ) !== array_key_exists( $key, $target[ $group ] ) || ( $current[ $group ][ $key ] ?? null ) !== ( $target[ $group ][ $key ] ?? null ) ) {
+					$changed[ $group ][] = $key;
+				}
+			}
+		}
+		return array( 'id' => $id, 'checkpoint_id' => $a['checkpoint_id'], 'current_sha256' => $current['sha256'], 'target_sha256' => $target['sha256'], 'current_status' => $current['fields']['post_status'], 'target_status' => $target['fields']['post_status'], 'builder' => $current['builder'], 'changed_keys' => $changed, 'checkpoint_integrity_verified' => true, 'browser_approval_required' => true, 'automatic_rollback' => false, 'saved' => false );
 	}
 	public static function review_operation( $kind, $a, $write ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -340,7 +382,9 @@ final class WP_MCP_Content_Recovery {
 			WP_MCP_Lock::release( $lock );}
 	}
 	private static function restore_one( $a, $write, $prepared = null ) {
-			$id  = $a['id'];
+		$id = $a['id'];
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
 		$current = self::state( $id );
 		$target  = self::target( $a );
 		if ( ! hash_equals( $current['sha256'], $a['expected_sha256'] ) ) {
@@ -404,10 +448,23 @@ final class WP_MCP_Content_Recovery {
 		if ( wp_check_post_lock( $id ) ) {
 			throw new Exception( 'Content currently open in another editor.' );
 		}
-			$backup = $prepared ?? self::capture( $id, 'before_restore', $a['checkpoint_id'] );
-		if ( ! hash_equals( $current['sha256'], $backup['sha256'] ) ) {
-			throw new Exception( 'Content changed before undo checkpoint.' );
+		$backup = $prepared ?? self::capture( $id, 'before_restore', $a['checkpoint_id'], true );
+		if ( ! is_array( $backup ) || empty( $backup['protected'] ) || ! is_string( $backup['sha256'] ?? null ) || ! hash_equals( $current['sha256'], $backup['sha256'] ) ) {
+			throw new Exception( 'Protected undo checkpoint unavailable or content changed.' );
 		}
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		}
+		$undo = self::target( array( 'id' => $id, 'checkpoint_id' => $backup['checkpoint_id'] ) );
+		if ( $undo !== $current || self::state( $id ) !== $current || self::target( $a ) !== $target || wp_check_post_lock( $id ) || WP_MCP_Security_Policy::stopped() ) {
+			throw new Exception( 'Restore preconditions changed; no restore attempted.' );
+		}
+		if ( 'elementor' === $current['builder'] && wp_get_post_autosave( $id ) ) {
+			throw new Exception( 'Elementor autosave exists; resolve it before restoring.' );
+		}
+		try {
 		if ( $current['fields']['post_status'] === 'trash' ) {
 			if ( ! wp_untrash_post( $id ) ) {
 				throw new Exception( 'Untrash failed.' );
@@ -438,7 +495,12 @@ final class WP_MCP_Content_Recovery {
 		if ( $target['builder'] === 'elementor' ) {
 			WP_MCP_Elementor_Editor::restore_checkpoint( $id, $target['meta']['_elementor_data'] );
 		}
-			$actual = self::state( $id );
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+			wp_cache_flush_runtime();
+		}
+		$actual = self::state( $id );
 		if ( $actual['builder'] === 'elementor' ) {
 			// Elementor may regenerate the textual fallback. Verify native
 			// element tree separately; all other checkpoint fields must match.
@@ -455,7 +517,13 @@ final class WP_MCP_Content_Recovery {
 				'undo_checkpoint'       => $backup['checkpoint_id'],
 				'status'                => get_post_status( $id ),
 				'database_wide_restore' => false,
+				'undo_checkpoint_protected' => true,
 			);
+		} catch ( Throwable $e ) {
+			// A native write may have partially succeeded; keep the protected undo
+			// point and do not overwrite possible concurrent edits automatically.
+			throw new Exception( 'Restore may be partially applied; inspect protected undo checkpoint ' . $backup['checkpoint_id'] . ' before retrying.', 0, $e );
+		}
 	}
 	private static function group_items( $a ) {
 		if ( ! is_array( $a['items'] ?? null ) || count( $a['items'] ) < 1 || count( $a['items'] ) > 5 ) {
