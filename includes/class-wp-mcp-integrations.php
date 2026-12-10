@@ -131,6 +131,12 @@ final class WP_MCP_Integrations {
 				'input_json' => $json,
 				'acknowledge_sitewide_effect' => array( 'type' => 'boolean' ),
 			), array( 'kind', 'expected_sha256', 'input_json', 'acknowledge_sitewide_effect' ) ), false ),
+			array( 'wp_elementor_pro_templates', 'List native Elementor Pro theme templates and popups with bounded pagination. Published templates are inventory-only; no assignment or activation changes.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+				'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish', 'all' ) ),
+			) ), true ),
+			array( 'wp_elementor_pro_template_state', 'Read native draft template layout and activation metadata checksums for safe reviewed native content edits. No condition values, publication or activation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_elementor_mcp_document_state', 'Inspect an editable Elementor draft page, full recovery-state checksum and recent native MCP undo points. No public preview token or mutation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_request_elementor_native_publish', 'Request publication of one persisted Elementor draft page with exact recovery-state checksum and separate administrator approval. No autosave promotion or theme template activation.', self::schema( array(
 				'id' => $tid,
@@ -146,6 +152,7 @@ final class WP_MCP_Integrations {
 			array( 'wp_request_elementor_native_edit', 'Stage a native Elementor element edit, append-only composition or single registered widget on an existing draft. Exact checksum, native validation, recovery and browser approval required.', self::schema( array(
 				'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'expected_template_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'append_widget', 'edit_element' ) ),
 				'input_json' => $json,
 			), array( 'id', 'expected_sha256', 'operation', 'input_json' ) ), false ),
@@ -635,6 +642,8 @@ final class WP_MCP_Integrations {
 			'legacy_editor_preserved' => true,
 			'native_resource_tools' => array( 'wp_elementor_mcp_list_resources', 'wp_elementor_mcp_read_resource' ),
 			'native_structure_tool' => 'wp_elementor_mcp_get_structure',
+			'pro_template_inventory_tool' => 'wp_elementor_pro_templates',
+			'pro_template_state_tool' => 'wp_elementor_pro_template_state',
 			'registered_widget_inventory_tool' => 'wp_elementor_registered_widgets',
 			'registered_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
 			'resource_uri_allowlist' => self::elementor_resource_uris(),
@@ -659,6 +668,84 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Native revision exceeds inspection limit.' );
 		}
 		return array( 'id' => $revision_id, 'sha256' => hash( 'sha256', $json ), 'meta' => $meta );
+	}
+
+	private static function elementor_pro_manager() {
+		self::cap();
+		if ( ! defined( 'ELEMENTOR_PRO_VERSION' ) || ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) || ! current_user_can( 'edit_theme_options' ) ) {
+			throw new Exception( 'Native Elementor Pro and theme edit permission required.' );
+		}
+		$manager = \Elementor\Plugin::$instance->documents ?? null;
+		if ( ! is_object( $manager ) || ! is_callable( array( $manager, 'get_document_types' ) ) ) {
+			throw new Exception( 'Native document type registry unavailable.' );
+		}
+		return $manager;
+	}
+
+	private static function elementor_pro_template_type( $manager, $id, $registered ) {
+		$doc = $manager->get( $id );
+		if ( ! is_object( $doc ) || ! is_callable( array( $doc, 'get_name' ) ) || ! is_callable( array( $doc, 'is_editable_by_current_user' ) ) || ! $doc->is_editable_by_current_user() ) {
+			return null;
+		}
+		$type = $doc->get_name();
+		return is_string( $type ) && in_array( $type, array( 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'product', 'product-archive', 'popup', 'error-404', 'search-results' ), true ) && isset( $registered[ $type ] ) ? $type : null;
+	}
+
+	private static function elementor_pro_templates( $a ) {
+		$manager = self::elementor_pro_manager();
+		$registered = $manager->get_document_types();
+		if ( ! is_array( $registered ) ) {
+			throw new Exception( 'Native Pro document types unavailable.' );
+		}
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		$status = $a['status'] ?? 'all';
+		if ( ! in_array( $status, array( 'draft', 'publish', 'all' ), true ) ) {
+			throw new Exception( 'Unsupported template status.' );
+		}
+		$query = new WP_Query( array( 'post_type' => 'elementor_library', 'post_status' => 'all' === $status ? array( 'draft', 'publish' ) : array( $status ), 'posts_per_page' => $limit, 'paged' => $page, 'orderby' => 'ID', 'order' => 'DESC', 'no_found_rows' => false ) );
+		$items = array();
+		foreach ( $query->posts as $p ) {
+			if ( ! $p instanceof WP_Post || '' !== $p->post_password || ! current_user_can( 'edit_post', $p->ID ) ) {
+				continue;
+			}
+			$type = self::elementor_pro_template_type( $manager, (int) $p->ID, $registered );
+			if ( null === $type ) {
+				continue;
+			}
+			$items[] = array( 'id' => (int) $p->ID, 'title' => sanitize_text_field( $p->post_title ), 'type' => $type, 'status' => $p->post_status, 'edit_url' => admin_url( 'post.php?post=' . $p->ID . '&action=elementor' ), 'native_draft_edit_candidate' => 'draft' === $p->post_status && class_exists( 'WP_MCP_Elementor_Editor' ) && WP_MCP_Elementor_Editor::is_editable_pro_draft( $p ), 'frontend_assignment_verified' => false );
+		}
+		return self::bounded( array( 'items' => $items, 'page' => $page, 'limit' => $limit, 'library_pages_before_filtering' => (int) $query->max_num_pages, 'has_next_library_page' => $page < (int) $query->max_num_pages, 'filtered_page_may_be_empty' => true, 'publication_supported' => false, 'assignment_write_supported' => false ) );
+	}
+
+	private static function elementor_pro_template_state( $id ) {
+		$manager = self::elementor_pro_manager();
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$p = get_post( $id );
+		if ( ! class_exists( 'WP_MCP_Elementor_Editor' ) || ! WP_MCP_Elementor_Editor::is_editable_pro_draft( $p ) ) {
+			throw new Exception( 'Editable native Pro template draft required.' );
+		}
+		$registered = $manager->get_document_types();
+		$type = is_array( $registered ) ? self::elementor_pro_template_type( $manager, $id, $registered ) : null;
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		if ( null === $type || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! is_array( json_decode( $raw, true, 96 ) ) ) {
+			throw new Exception( 'Supported persisted Pro template layout required.' );
+		}
+		$meta = array();
+		foreach ( array( '_elementor_conditions', '_elementor_template_type', '_elementor_page_settings', '_elementor_popup_display_settings', '_elementor_popup_settings', '_elementor_edit_mode' ) as $key ) {
+			$meta[ $key ] = get_post_meta( $id, $key, false );
+		}
+		$encoded = wp_json_encode( $meta );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 500000 ) {
+			throw new Exception( 'Pro template activation metadata exceeds limit.' );
+		}
+		$state = array( 'id' => $id, 'type' => $type, 'status' => 'draft', 'title' => $p->post_title, 'activation_sha256' => hash( 'sha256', $encoded ), 'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null, 'elementor_pro_version' => ELEMENTOR_PRO_VERSION );
+		$state['template_sha256'] = hash( 'sha256', wp_json_encode( $state ) );
+		return self::bounded( $state + array( 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'autosave_present' => (bool) wp_get_post_autosave( $id ), 'assignment_write_supported' => false, 'frontend_verified' => false ) );
+	}
+
+	private static function elementor_native_edit_draft_allowed( $p ) {
+		return $p instanceof WP_Post && 'draft' === $p->post_status && '' === $p->post_password && current_user_can( 'edit_post', $p->ID ) && ( 'page' === $p->post_type || ( class_exists( 'WP_MCP_Elementor_Editor' ) && WP_MCP_Elementor_Editor::is_editable_pro_draft( $p ) ) );
 	}
 
 	private static function elementor_document_state( $id ) {
@@ -1319,8 +1406,15 @@ final class WP_MCP_Integrations {
 			wp_cache_delete( $id, 'post_meta' );
 			$p = get_post( $id );
 			$raw = get_post_meta( $id, '_elementor_data', true );
-			if ( ! $p instanceof WP_Post || 'page' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id ) ) {
+			if ( ! self::elementor_native_edit_draft_allowed( $p ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id ) ) {
 				throw new Exception( 'Editable persisted draft without autosave and exact checksum required.' );
+			}
+			$template = 'elementor_library' === $p->post_type ? self::elementor_pro_template_state( $id ) : null;
+			if ( null !== $template && ( ! is_string( $a['expected_template_sha256'] ?? null ) || ! hash_equals( $template['template_sha256'], $a['expected_template_sha256'] ) || $template['persisted_layout_sha256'] !== hash( 'sha256', $raw ) || $template['autosave_present'] ) ) {
+				throw new Exception( 'Exact Pro template and layout checksums required.' );
+			}
+			if ( null === $template && isset( $a['expected_template_sha256'] ) ) {
+				throw new Exception( 'Unexpected template checksum for a normal page.' );
 			}
 			$expected_tree = 'elementor/manage-elements' === $name ? self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) : null;
 			if ( null === $expected_tree && null === $widget_name ) {
@@ -1354,8 +1448,11 @@ final class WP_MCP_Integrations {
 				wp_cache_flush_runtime();
 			}
 			$current_post = get_post( $id );
-			if ( ! $current_post instanceof WP_Post || 'page' !== $current_post->post_type || 'draft' !== $current_post->post_status || '' !== $current_post->post_password || ! current_user_can( 'edit_post', $id ) || $raw !== get_post_meta( $id, '_elementor_data', true ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
+			if ( ! self::elementor_native_edit_draft_allowed( $current_post ) || $current_post->post_type !== $p->post_type || $raw !== get_post_meta( $id, '_elementor_data', true ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
 				throw new Exception( 'Draft or editor state changed during checkpoint creation.' );
+			}
+			if ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) {
+				throw new Exception( 'Pro template changed during checkpoint creation.' );
 			}
 			$fresh_ability = wp_get_ability( $name );
 			$fresh_meta = $fresh_ability ? $fresh_ability->get_meta() : array();
@@ -1373,10 +1470,19 @@ final class WP_MCP_Integrations {
 					throw new Exception( 'Native append dry run failed or document changed; inspect checkpoint.' );
 				}
 			}
+			if ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) {
+				throw new Exception( 'Pro template activation state changed before execution.' );
+			}
 			$result = $fresh_ability->execute( $input );
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
 			$after = get_post_meta( $id, '_elementor_data', true );
+			if ( null !== $template ) {
+				$current_template = self::elementor_pro_template_state( $id );
+				if ( ! hash_equals( $template['template_sha256'], $current_template['template_sha256'] ) || $current_template['autosave_present'] ) {
+					throw new Exception( 'Pro template activation metadata changed unexpectedly; inspect checkpoint.' );
+				}
+			}
 			$ok = is_array( $result ) && (int) ( $result['post_id'] ?? 0 ) === $id && false === ( $result['staged'] ?? null );
 			if ( 'elementor/build-composition' === $name ) {
 				$ok = $ok && true === ( $result['success'] ?? null ) && ! empty( $result['root_element_ids'] ) && empty( $result['omitted'] );
@@ -1392,7 +1498,7 @@ final class WP_MCP_Integrations {
 			if ( null !== $expected_tree && json_decode( $after, true, 96 ) !== $expected_tree ) {
 				throw new Exception( 'Persisted widget tree differs from the requested settings-only edit; inspect the recovery checkpoint before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree || null !== $widget_name, 'append_readback_verified' => 'elementor/build-composition' === $name, 'created_element_ids' => 'elementor/build-composition' === $name ? $result['root_element_ids'] : array(), 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree || null !== $widget_name, 'append_readback_verified' => 'elementor/build-composition' === $name, 'pro_template_activation_metadata_unchanged' => null !== $template, 'created_element_ids' => 'elementor/build-composition' === $name ? $result['root_element_ids'] : array(), 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
@@ -3870,6 +3976,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_request_elementor_design_token' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_design_token', $a );
+		}
+		if ( 'wp_elementor_pro_templates' === $n ) {
+			return self::elementor_pro_templates( $a );
+		}
+		if ( 'wp_elementor_pro_template_state' === $n ) {
+			return self::elementor_pro_template_state( $a['id'] );
 		}
 		if ( 'wp_elementor_mcp_document_state' === $n ) {
 			return self::elementor_document_state( $a['id'] );
