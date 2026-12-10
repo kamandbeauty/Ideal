@@ -787,6 +787,38 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Accept only existing, accessible raster media with the exact native attachment URL. */
+	private static function elementor_validate_widget_media( $value ) {
+		if ( ! is_array( $value ) || count( $value ) !== 2 || ! is_int( $value['id'] ?? null ) || $value['id'] < 1 || ! is_string( $value['url'] ?? null ) ) {
+			throw new Exception( 'Exact image attachment ID and URL required.' );
+		}
+		$id = $value['id'];
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$post = get_post( $id );
+		$mime = get_post_mime_type( $id );
+		$url = wp_get_attachment_url( $id );
+		if ( ! $post instanceof WP_Post || 'attachment' !== $post->post_type || 'inherit' !== $post->post_status || '' !== $post->post_password || ! current_user_can( 'edit_post', $id ) || ! in_array( $mime, array( 'image/jpeg', 'image/png', 'image/webp', 'image/avif', 'image/gif' ), true ) || ! wp_attachment_is_image( $id ) || ! is_string( $url ) || $url !== $value['url'] || ! in_array( wp_parse_url( $url, PHP_URL_SCHEME ), array( 'http', 'https' ), true ) || preg_match( '/[\x00-\x20\x7f<>"\x27]/', $url ) ) {
+			throw new Exception( 'Accessible raster image with exact native URL required.' );
+		}
+	}
+
+	private static function elementor_validate_widget_measure( $value, $range ) {
+		if ( ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || abs( $value ) > 10000 || ( is_numeric( $range['min'] ?? null ) && $value < $range['min'] ) || ( is_numeric( $range['max'] ?? null ) && $value > $range['max'] ) ) {
+			throw new Exception( 'Widget measurement outside supported bounds.' );
+		}
+	}
+
+	private static function elementor_validate_widget_units( $value, $control ) {
+		$unit = is_array( $value ) ? ( $value['unit'] ?? null ) : null;
+		$units = $control['size_units'] ?? array( 'px' );
+		if ( ! is_string( $unit ) || ! is_array( $units ) || ! in_array( $unit, $units, true ) || ! in_array( $unit, array( 'px', '%', 'em', 'rem', 'vh', 'vw', 'vmin', 'vmax', 'deg', 's', 'ms' ), true ) ) {
+			throw new Exception( 'Only registered standard measurement units are supported.' );
+		}
+		$range = $control['range'][ $unit ] ?? array();
+		return is_array( $range ) ? $range : array();
+	}
+
 	/** For settings-only V3 widget updates, verify registry controls and the complete expected tree. */
 	private static function elementor_widget_expected_tree( $raw, $op ) {
 		$tree = json_decode( $raw, true, 96 );
@@ -826,6 +858,48 @@ final class WP_MCP_Integrations {
 			if ( 'text' === $type || 'textarea' === $type ) {
 				if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
 					throw new Exception( 'Only bounded plain text widget controls are supported.' );
+				}
+			} elseif ( 'media' === $type ) {
+				self::elementor_validate_widget_media( $value );
+			} elseif ( 'gallery' === $type ) {
+				if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 20 ) {
+					throw new Exception( 'Gallery requires a list of at most twenty registered images.' );
+				}
+				$seen = array();
+				foreach ( $value as $image ) {
+					self::elementor_validate_widget_media( $image );
+					if ( isset( $seen[ $image['id'] ] ) ) {
+						throw new Exception( 'Duplicate gallery attachment.' );
+					}
+					$seen[ $image['id'] ] = true;
+				}
+			} elseif ( 'slider' === $type ) {
+				$range = self::elementor_validate_widget_units( $value, $control );
+				if ( count( $value ) !== 2 || ! array_key_exists( 'size', $value ) ) {
+					throw new Exception( 'Slider requires exactly size and unit.' );
+				}
+				self::elementor_validate_widget_measure( $value['size'], $range );
+			} elseif ( 'dimensions' === $type ) {
+				$range = self::elementor_validate_widget_units( $value, $control );
+				if ( count( $value ) !== 6 || ! is_bool( $value['isLinked'] ?? null ) ) {
+					throw new Exception( 'Four dimensions, unit and boolean link flag required.' );
+				}
+				foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+					self::elementor_validate_widget_measure( $value[ $side ] ?? null, $range );
+					if ( $value['isLinked'] && $value[ $side ] !== $value['top'] ) {
+						throw new Exception( 'Linked dimensions must match.' );
+					}
+				}
+			} elseif ( 'select2' === $type && true === ( $control['multiple'] ?? false ) ) {
+				if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 30 || ! is_array( $control['options'] ?? null ) ) {
+					throw new Exception( 'Bounded multi-select option list required.' );
+				}
+				$seen = array();
+				foreach ( $value as $option ) {
+					if ( ! is_string( $option ) || ! array_key_exists( $option, $control['options'] ) || isset( $seen[ $option ] ) ) {
+						throw new Exception( 'Unknown or duplicate multi-select option.' );
+					}
+					$seen[ $option ] = true;
 				}
 			} elseif ( in_array( $type, array( 'select', 'choose', 'select2' ), true ) ) {
 				if ( ! is_string( $value ) || ! is_array( $control['options'] ?? null ) || ! array_key_exists( $value, $control['options'] ) ) {
@@ -973,7 +1047,7 @@ final class WP_MCP_Integrations {
 			if ( null !== $expected_tree && json_decode( $after, true, 96 ) !== $expected_tree ) {
 				throw new Exception( 'Persisted widget tree differs from the requested settings-only edit; inspect the recovery checkpoint before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree, 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
