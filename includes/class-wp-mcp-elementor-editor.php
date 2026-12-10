@@ -492,8 +492,46 @@ final class WP_MCP_Elementor_Editor {
 		add_action( 'admin_menu', array( __CLASS__, 'menu' ) );
 		add_action( 'admin_post_wp_mcp_elementor_review', array( __CLASS__, 'review' ) );
 		add_action( 'wp_mcp_maintenance', array( __CLASS__, 'cleanup' ) );}
+	/** Allow editing registered Pro templates only while they are private drafts. */
+	public static function is_editable_pro_draft( $p ) {
+		if ( ! self::available() || ! defined( 'ELEMENTOR_PRO_VERSION' ) || ! $p instanceof WP_Post || 'elementor_library' !== $p->post_type || 'draft' !== $p->post_status || '' !== $p->post_password || ! current_user_can( 'edit_theme_options' ) || ! current_user_can( 'edit_post', $p->ID ) ) {
+			return false;
+		}
+		$manager = \Elementor\Plugin::$instance->documents;
+		if ( ! is_callable( array( $manager, 'get_document_types' ) ) ) {
+			return false;
+		}
+		$doc = $manager->get( $p->ID );
+		if ( ! $doc || ! is_callable( array( $doc, 'get_name' ) ) || ! is_callable( array( $doc, 'is_editable_by_current_user' ) ) || ! $doc->is_editable_by_current_user() ) {
+			return false;
+		}
+		$type = $doc->get_name();
+		$registered = $manager->get_document_types();
+		return is_string( $type ) && in_array( $type, array( 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'product', 'product-archive', 'popup', 'error-404', 'search-results' ), true ) && is_array( $registered ) && isset( $registered[ $type ] );
+	}
+
+	/** Observe native activation settings without changing them. */
+	private static function pro_assignment_fingerprint( $id ) {
+		$p = get_post( $id );
+		if ( ! self::is_editable_pro_draft( $p ) ) {
+			throw new Exception( 'Only editable native Pro template drafts are supported.' );
+		}
+		$values = array();
+		foreach ( array( '_elementor_conditions', '_elementor_template_type', '_elementor_page_settings', '_elementor_popup_display_settings', '_elementor_popup_settings', '_elementor_edit_mode' ) as $key ) {
+			$values[ $key ] = get_post_meta( $id, $key, false );
+		}
+		$encoded = wp_json_encode( $values );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 500000 ) {
+			throw new Exception( 'Template settings exceed supported inspection limit.' );
+		}
+		return hash( 'sha256', $encoded );
+	}
+
 	private static function page( $id ) {
 		$p = get_post( $id );
+		if ( self::is_editable_pro_draft( $p ) ) {
+			return $p;
+		}
 		if ( ! self::available() || ! $p || $p->post_type !== 'page' || ! in_array( $p->post_status, array( 'draft', 'publish' ), true ) || ! current_user_can( 'edit_post', $id ) || ! current_user_can( 'edit_pages' ) ) {
 			throw new Exception( 'Editable Elementor draft or published page required.' );
 		}
@@ -1982,9 +2020,19 @@ final class WP_MCP_Elementor_Editor {
 		return $out;
 	}
 	private static function save( $id, $tree ) {
+		$p = self::page( $id );
+		$is_template = 'elementor_library' === $p->post_type;
+		$before = $is_template ? self::pro_assignment_fingerprint( $id ) : null;
 		$doc = self::document( $id );
 		if ( ! $doc->save( array( 'elements' => $tree ) ) ) {
 			throw new Exception( 'Elementor refused the save.' );
+		}
+		if ( $is_template ) {
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			if ( ! hash_equals( $before, self::pro_assignment_fingerprint( $id ) ) ) {
+				throw new Exception( 'Pro template activation settings changed; inspect before retrying.' );
+			}
 		}
 		return self::raw( $id );
 	}
@@ -2168,6 +2216,8 @@ final class WP_MCP_Elementor_Editor {
 				'total'             => count( $rows ),
 				'elements'          => array_slice( $rows, $a['offset'] ?? 0, $a['limit'] ?? 100 ),
 				'elementor_version' => ELEMENTOR_VERSION,
+				'document_post_type' => $p->post_type,
+				'template_assignment_editable' => false,
 			);
 		}
 		if ( 'wp_elementor_get_container' === $n ) {
