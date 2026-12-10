@@ -109,6 +109,14 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_elementor_mcp_components', 'List native Elementor components or inspect selected component override schemas. Owner-allowlisted native read and post permissions required.', self::schema( array(
+				'component_ids' => array( 'type' => 'array', 'minItems' => 1, 'maxItems' => 20, 'uniqueItems' => true, 'items' => $tid ),
+			) ), true ),
+			array( 'wp_request_elementor_component_draft', 'Create one new native Atomic component as a draft from bounded XML. Requires native component permissions, explicit owner allowlist and browser approval; never publishes or updates shared live components.', self::schema( array(
+				'input_json' => $json,
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'input_json', 'expected_sha256' ) ), false ),
+			array( 'wp_elementor_mcp_dynamic_tags', 'Read native Elementor dynamic tag schema through the exact owner-allowlisted resource URI. Does not resolve tag values or read private data.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_design_tokens', 'Read native Elementor global variables or class inventory from the active kit with an exact checksum. Requires owner-allowlisted resource URI and native read ability.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
 			), array( 'kind' ) ), true ),
@@ -504,6 +512,8 @@ final class WP_MCP_Integrations {
 			'edit_elements' => 'elementor/manage-elements',
 			'global_classes' => 'elementor/manage-classes',
 			'global_variables' => 'elementor/manage-global-variable',
+			'components_inventory' => 'elementor/list-components',
+			'components_management' => 'elementor/manage-component',
 			'widget_schemas' => 'elementor/list-widget-schemas',
 			'dynamic_tags' => 'elementor/list-dynamic-tags',
 			'resource_catalog' => 'elementor/list-resources',
@@ -630,6 +640,98 @@ final class WP_MCP_Integrations {
 	}
 
 	/** Read exact native design-token resources through the existing permission bridge. */
+	private static function elementor_components( $args ) {
+		$input = array();
+		if ( isset( $args['component_ids'] ) ) {
+			$ids = $args['component_ids'];
+			if ( ! is_array( $ids ) || ! $ids || count( $ids ) > 20 || count( array_unique( $ids, SORT_REGULAR ) ) !== count( $ids ) ) {
+				throw new Exception( 'One to twenty unique component IDs required.' );
+			}
+			foreach ( $ids as $id ) {
+				if ( ! is_int( $id ) || $id < 1 || ! current_user_can( 'edit_post', $id ) ) {
+					throw new Exception( 'Component edit permission required.' );
+				}
+			}
+			$input['component_ids'] = $ids;
+		}
+		$result = self::elementor_native_read( 'elementor/list-components', $input );
+		if ( ! is_array( $result ) || ! is_array( $result['components'] ?? null ) || count( $result['components'] ) > 500 ) {
+			throw new Exception( 'Native component inventory unavailable or exceeds limit.' );
+		}
+		$rows = array();
+		foreach ( $result['components'] as $row ) {
+			if ( ! is_array( $row ) || ! is_int( $row['id'] ?? null ) || $row['id'] < 1 || ! is_string( $row['name'] ?? null ) ) {
+				throw new Exception( 'Unexpected native component record.' );
+			}
+			if ( current_user_can( 'edit_post', $row['id'] ) ) {
+				$rows[] = $row;
+			}
+		}
+		return self::bounded( array( 'components' => $rows, 'capabilities' => $result['capabilities'] ?? array(), 'sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'inventory_complete' => count( $rows ) === count( $result['components'] ), 'scope' => isset( $input['component_ids'] ) ? 'selected' : 'active_inventory' ) );
+	}
+
+	public static function review_elementor_component_draft( $a, $write ) {
+		self::cap();
+		$name = 'elementor/manage-component';
+		if ( ! did_action( 'elementor/loaded' ) || ! function_exists( 'wp_get_ability' ) || ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
+			throw new Exception( 'Native component ability not registered or owner-allowlisted.' );
+		}
+		$meta = $ability->get_meta();
+		if ( true !== ( $meta['show_in_rest'] ?? false ) || false !== ( $meta['annotations']['readonly'] ?? null ) ) {
+			throw new Exception( 'Explicit public native write annotation required.' );
+		}
+		$input = self::decode( $a['input_json'], true );
+		self::safe_payload( $input );
+		$title = $input['title'] ?? null;
+		$xml = $input['xml_structure'] ?? null;
+		if ( array_diff( array_keys( $input ), array( 'title', 'xml_structure', 'element_config', 'style', 'classes', 'overridable_props' ) ) || ! is_string( $title ) || strlen( $title ) < 2 || strlen( $title ) > 200 || trim( $title ) !== $title || sanitize_text_field( $title ) !== $title || ! is_string( $xml ) || '' === trim( $xml ) || strlen( $xml ) > 20000 || preg_match( '/<!|<\?/i', $xml ) ) {
+			throw new Exception( 'Bounded single-root component XML and plain title required.' );
+		}
+		$input['action'] = 'create';
+		$input['publish_status'] = 'draft';
+		$schema = $ability->get_input_schema();
+		if ( ! is_array( $schema ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native component schema rejected input.' );
+		}
+		$key = 'wp_mcp_elementor_component_create';
+		if ( $write && ! WP_MCP_Lock::acquire( $key ) ) {
+			throw new Exception( 'Component creation busy.' );
+		}
+		try {
+			$before = self::elementor_components( array() );
+			if ( empty( $before['inventory_complete'] ) || true !== ( $before['capabilities']['can_create'] ?? null ) || ! is_string( $a['expected_sha256'] ?? null ) || ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Component inventory changed or native creation unavailable.' );
+			}
+			foreach ( $before['components'] as $row ) {
+				if ( 0 === strcasecmp( $title, $row['name'] ) ) {
+					throw new Exception( 'Component title already exists.' );
+				}
+			}
+			if ( ! $write ) {
+				return;
+			}
+			$result = $ability->execute( $input );
+			$id = is_array( $result ) ? ( $result['component_id'] ?? null ) : null;
+			if ( ! is_int( $id ) || $id < 1 || true !== ( $result['success'] ?? null ) || in_array( $id, array_column( $before['components'], 'id' ), true ) ) {
+				throw new Exception( 'Native component creation uncertain; inspect library before retrying.' );
+			}
+			clean_post_cache( $id );
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || 'draft' !== $p->post_status || $title !== $p->post_title || ! current_user_can( 'edit_post', $id ) ) {
+				throw new Exception( 'Native component draft readback differs; inspect library.' );
+			}
+			$detail = self::elementor_components( array( 'component_ids' => array( $id ) ) );
+			if ( count( $detail['components'] ) !== 1 || $id !== $detail['components'][0]['id'] || ! empty( $detail['components'][0]['is_archived'] ) || ! empty( $result['warnings'] ) || ! empty( $result['warning_details'] ) ) {
+				throw new Exception( 'Component schema or warnings require manual inspection.' );
+			}
+			return array( 'id' => $id, 'status' => 'draft', 'verified' => true, 'component' => $detail['components'][0], 'published' => false, 'visual_verified' => false );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $key );
+			}
+		}
+	}
+
 	private static function elementor_token_state( $kind ) {
 		if ( ! in_array( $kind, array( 'variables', 'classes' ), true ) || ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
 			throw new Exception( 'Native design-token inventory unavailable.' );
@@ -2147,6 +2249,15 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
+		}
+		if ( 'wp_elementor_mcp_components' === $n ) {
+			return self::elementor_components( $a );
+		}
+		if ( 'wp_request_elementor_component_draft' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_component_draft', $a );
+		}
+		if ( 'wp_elementor_mcp_dynamic_tags' === $n ) {
+			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://dynamic-tags' ) );
 		}
 		if ( 'wp_elementor_mcp_design_tokens' === $n ) {
 			return self::elementor_token_state( $a['kind'] );
