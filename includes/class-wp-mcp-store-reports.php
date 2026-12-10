@@ -39,7 +39,7 @@ final class WP_MCP_Store_Reports {
 			),
 			array(
 				'wc_sales_quantity_page',
-				'Aggregate gross ordered units by product and variation for one bounded page of currently paid orders. Supports large stores; pages are not a transactional snapshot or a complete ranking. Refunds not subtracted. No customer data returned.',
+				'Aggregate gross ordered units, recorded refunded units and net units by product and variation for one bounded page of currently paid orders. Monetary-only refunds do not imply returned units. Pages are not a transactional snapshot or a complete ranking. No customer data returned.',
 				self::schema(
 					array(
 						'from' => $date,
@@ -252,6 +252,42 @@ final class WP_MCP_Store_Reports {
 	 * Bounded, read-only quantities for one page. No full-catalog hydration.
 	 * A changing order set can move records between offset-based pages.
 	 */
+	/**
+	 * Index recorded refund quantities once per order, using native WooCommerce
+	 * refund objects. Amount-only refunds must not be interpreted as units.
+	 */
+	private static function refund_quantity_map( $order, $items, &$refund_lines, &$refund_records ) {
+		$map = array();
+		$seen = array();
+		$refunds = $order->get_refunds();
+		if ( ! is_array( $refunds ) || count( $refunds ) > 100 ) {
+			throw new WP_MCP_Public_Error( 'Refund record limit exceeded; use a smaller page.' );
+		}
+		foreach ( $refunds as $refund ) {
+			if ( ++$refund_records > 500 || ! $refund instanceof WC_Order_Refund || $refund->get_parent_id() !== $order->get_id() || isset( $seen[ $refund->get_id() ] ) ) {
+				throw new WP_MCP_Public_Error( 'Invalid or excessive refund records.' );
+			}
+			$seen[ $refund->get_id() ] = true;
+			foreach ( $refund->get_items( 'line_item' ) as $line ) {
+				if ( ++$refund_lines > 3000 || ! $line instanceof WC_Order_Item_Product ) {
+					throw new WP_MCP_Public_Error( 'Refund line limit or type exceeded.' );
+				}
+				$qty = (float) $line->get_quantity();
+				$original_id = absint( $line->get_meta( '_refunded_item_id', true ) );
+				if ( ! is_finite( $qty ) || $qty > 0 ) {
+					throw new WP_MCP_Public_Error( 'Invalid native refund quantity.' );
+				}
+				if ( 0.0 === $qty ) {
+					continue;
+				}
+				if ( ! isset( $items[ $original_id ] ) || ! $items[ $original_id ] instanceof WC_Order_Item_Product || $items[ $original_id ]->get_product_id() !== $line->get_product_id() || $items[ $original_id ]->get_variation_id() !== $line->get_variation_id() ) {
+					throw new WP_MCP_Public_Error( 'Refund quantity cannot be mapped to its original order line.' );
+				}
+				$map[ $original_id ] = ( $map[ $original_id ] ?? 0.0 ) - $qty;
+			}
+		}
+		return $map;
+	}
 	private static function sales_quantity_page( $a ) {
 		$from = self::date( $a['from'] );
 		$to = self::date( $a['to'] );
@@ -282,6 +318,9 @@ final class WP_MCP_Store_Reports {
 		$counted = 0;
 		$refunds = 0;
 		$unmapped = 0.0;
+		$unmapped_refunded = 0.0;
+		$refund_lines = 0;
+		$refund_records = 0;
 		foreach ( $result->orders as $id ) {
 			if ( ! is_int( $id ) && ( ! is_string( $id ) || ! preg_match( '/^[1-9][0-9]{0,18}$/D', $id ) || (string) (int) $id !== $id ) ) {
 				throw new WP_MCP_Public_Error( 'Unexpected order identifier.' );
@@ -299,21 +338,26 @@ final class WP_MCP_Store_Reports {
 				throw new WP_MCP_Public_Error( 'Order set changed during page read; retry.' );
 			}
 			++$counted;
-			if ( $order->get_total_refunded() > 0 ) {
+			$items = $order->get_items( 'line_item' );
+			$previous_refund_count = $refund_records;
+			$refunded_by_line = self::refund_quantity_map( $order, $items, $refund_lines, $refund_records );
+			if ( $refund_records > $previous_refund_count || $order->get_total_refunded() > 0 ) {
 				++$refunds;
 			}
-			foreach ( $order->get_items( 'line_item' ) as $item ) {
+			foreach ( $items as $item ) {
 				if ( ++$lines > 3000 || ! $item instanceof WC_Order_Item_Product ) {
 					throw new WP_MCP_Public_Error( 'Order line limit or type exceeded; use a smaller page.' );
 				}
 				$pid = (int) $item->get_product_id();
 				$vid = (int) $item->get_variation_id();
 				$qty = (float) $item->get_quantity();
-				if ( ! is_finite( $qty ) ) {
-					throw new WP_MCP_Public_Error( 'Invalid order line quantity.' );
+				$returned = $refunded_by_line[ $item->get_id() ] ?? 0.0;
+				if ( ! is_finite( $qty ) || $qty < 0 || ! is_finite( $returned ) || $returned < 0 || $returned > $qty ) {
+					throw new WP_MCP_Public_Error( 'Invalid or excessive refunded order line quantity.' );
 				}
 				if ( $pid < 1 || ! current_user_can( 'edit_post', $pid ) || ( $vid > 0 && ! current_user_can( 'edit_post', $vid ) ) ) {
 					$unmapped += $qty;
+					$unmapped_refunded += $returned;
 					continue;
 				}
 				$key = $pid . ':' . $vid;
@@ -321,9 +365,11 @@ final class WP_MCP_Store_Reports {
 					if ( count( $rows ) >= 500 ) {
 						throw new WP_MCP_Public_Error( 'Distinct merchandise limit exceeded; use a smaller page.' );
 					}
-					$rows[ $key ] = array( 'product_id' => $pid, 'variation_id' => $vid, 'gross_units' => 0.0 );
+					$rows[ $key ] = array( 'product_id' => $pid, 'variation_id' => $vid, 'gross_units' => 0.0, 'refunded_units' => 0.0, 'net_units' => 0.0 );
 				}
 				$rows[ $key ]['gross_units'] += $qty;
+				$rows[ $key ]['refunded_units'] += $returned;
+				$rows[ $key ]['net_units'] += $qty - $returned;
 			}
 		}
 		return array(
@@ -339,10 +385,14 @@ final class WP_MCP_Store_Reports {
 			'orders_with_refunds' => $refunds,
 			'line_items_examined' => $lines,
 			'unmapped_gross_units' => $unmapped,
+			'unmapped_refunded_units' => $unmapped_refunded,
+			'unmapped_net_units' => $unmapped - $unmapped_refunded,
+			'refund_records_examined' => $refund_records,
+			'refund_line_items_examined' => $refund_lines,
 			'rows' => array_values( $rows ),
 			'consistent_snapshot' => false,
 			'complete_store_ranking' => false,
-			'scope' => 'Page totals only. Aggregate by product_id and variation_id across a stable order set; changing orders can shift pages. No zero-sales rows; partial refunds are not subtracted.',
+			'scope' => 'Page totals only. Aggregate by product_id and variation_id across a stable order set; changing orders can shift pages. No zero-sales rows. Net units deduct recorded item quantities, including later refunds on the selected orders; amount-only refunds do not imply returned units. Fully refunded orders outside currently paid statuses remain excluded. Not a monetary revenue or inventory movement report.',
 		);
 	}
 	private static function low_stock( $a ) {
