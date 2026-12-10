@@ -121,6 +121,11 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_elementor_dynamic_bindings', 'Inspect existing persisted dynamic binding identities on one draft, without resolving values or exposing raw settings. Includes exact layout and registry checksums.', self::schema( array(
+				'id' => $tid,
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			), array( 'id' ) ), true ),
 			array( 'wp_elementor_preview_dynamic_binding', 'Inspect compatibility of one registered dynamic tag and exact widget control on an editable draft. No tag resolution, settings changes or binding writes.', self::schema( array(
 				'id' => $tid,
 				'element_id' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,64}$' ),
@@ -666,6 +671,7 @@ final class WP_MCP_Integrations {
 			'pro_template_inventory_tool' => 'wp_elementor_pro_templates',
 			'pro_template_state_tool' => 'wp_elementor_pro_template_state',
 			'registered_dynamic_tags_tool' => 'wp_elementor_registered_dynamic_tags',
+			'dynamic_binding_inventory_tool' => 'wp_elementor_dynamic_bindings',
 			'dynamic_binding_preview_tool' => 'wp_elementor_preview_dynamic_binding',
 			'pro_display_rules_tool' => 'wp_elementor_pro_display_rules',
 			'pro_display_rules_preview_tool' => 'wp_elementor_pro_preview_display_rules',
@@ -2395,6 +2401,94 @@ final class WP_MCP_Integrations {
 		list( $page, $limit ) = self::registered_widget_page( $a );
 		$rows = self::elementor_registered_dynamic_tags();
 		return self::bounded( array( 'items' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'registry_sha256' => hash( 'sha256', wp_json_encode( $rows ) ), 'tag_values_resolved' => false, 'binding_write_supported' => false ) );
+	}
+
+	/**
+	 * Inspect persisted bindings without calling any dynamic tag renderer,
+	 * constructor, or value resolver. Unknown formats remain opaque.
+	 */
+	private static function elementor_dynamic_binding_rows( $nodes, $registry, &$rows, &$unknown, &$visited ) {
+		foreach ( $nodes as $node ) {
+			$settings = $node['settings'] ?? array();
+			$bindings = is_array( $settings ) ? ( $settings['__dynamic__'] ?? array() ) : array();
+			if ( ! is_array( $bindings ) || count( $bindings ) > 100 ) {
+				throw new Exception( 'Unsupported dynamic binding map.' );
+			}
+			foreach ( $bindings as $key => $binding ) {
+				if ( ++$visited > 2000 ) {
+					throw new Exception( 'Dynamic binding inventory exceeds inspection limit.' );
+				}
+				if ( ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential/i', $key ) ) {
+					++$unknown;
+					continue;
+				}
+				// Recognize only the canonical native tag shortcode envelope.
+				// Do not decode its settings, which can contain private values.
+				$tag = null;
+				if ( is_string( $binding ) && strlen( $binding ) <= 16384 && preg_match( '~^\[elementor-tag id="[a-zA-Z0-9_-]{1,64}" name="([a-zA-Z0-9_-]{1,120})" settings="[^"\r\n]*"\]$~D', $binding, $match ) ) {
+					$tag = $match[1];
+				} else {
+					++$unknown;
+				}
+				$rows[] = array(
+					'element_id' => $node['id'],
+					'control' => $key,
+					'tag' => $tag,
+					'registered' => null !== $tag && isset( $registry[ $tag ] ),
+					'owner_allowlisted' => null !== $tag && ! empty( $registry[ $tag ]['owner_allowlisted'] ),
+					'global_binding_present' => ! empty( $settings['__globals__'][ $key ] ),
+					'settings_exposed' => false,
+				);
+			}
+			if ( isset( $node['elements'] ) ) {
+				self::elementor_dynamic_binding_rows( $node['elements'], $registry, $rows, $unknown, $visited );
+			}
+		}
+	}
+
+	private static function elementor_dynamic_bindings( $a ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new Exception( 'Exact positive draft ID required.' );
+		}
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$p = get_post( $id );
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		if ( ! self::elementor_native_edit_draft_allowed( $p ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 ) {
+			throw new Exception( 'Editable persisted Elementor draft required.' );
+		}
+		$template = 'elementor_library' === $p->post_type ? self::elementor_pro_template_state( $id ) : null;
+		$tree = json_decode( $raw, true, 96 );
+		$ids = array();
+		self::elementor_tree_ids( $tree, $ids );
+		$registry = self::elementor_registered_dynamic_tags();
+		$rows = array();
+		$unknown = 0;
+		$visited = 0;
+		self::elementor_dynamic_binding_rows( $tree, $registry, $rows, $unknown, $visited );
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		if ( ! self::elementor_native_edit_draft_allowed( get_post( $id ) ) || $raw !== get_post_meta( $id, '_elementor_data', true ) || ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) || self::elementor_registered_dynamic_tags() !== $registry ) {
+			throw new Exception( 'Draft or registry changed during inspection.' );
+		}
+		return self::bounded( array(
+			'id' => $id,
+			'layout_sha256' => hash( 'sha256', $raw ),
+			'template_sha256' => $template['template_sha256'] ?? null,
+			'registry_sha256' => hash( 'sha256', wp_json_encode( $registry ) ),
+			'items' => array_slice( $rows, ( $page - 1 ) * $limit, $limit ),
+			'total_visible_bindings' => count( $rows ),
+			'unsupported_or_redacted_bindings' => $unknown,
+			'page' => $page,
+			'limit' => $limit,
+			'has_more' => $page * $limit < count( $rows ),
+			'values_resolved' => false,
+			'binding_write_supported' => false,
+			'scope' => 'Persisted element-level bindings only; repeater nested bindings and runtime resolution are not inspected.',
+		) );
 	}
 
 	private static function elementor_preview_dynamic_binding( $a ) {
@@ -4491,6 +4585,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_registered_dynamic_tags' === $n ) {
 			return self::elementor_dynamic_tag_inventory( $a );
+		}
+		if ( 'wp_elementor_dynamic_bindings' === $n ) {
+			return self::elementor_dynamic_bindings( $a );
 		}
 		if ( 'wp_elementor_preview_dynamic_binding' === $n ) {
 			return self::elementor_preview_dynamic_binding( $a );
