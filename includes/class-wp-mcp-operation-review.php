@@ -45,6 +45,9 @@ final class WP_MCP_Operation_Review {
 				return WP_MCP_Integrations::review_elementor_component_draft( $args, $write );
 			case 'elementor_design_token':
 				return WP_MCP_Integrations::review_elementor_design_token( $args, $write );
+			case 'elementor_native_publish':
+			case 'elementor_native_undo':
+				return WP_MCP_Integrations::review_elementor_document_operation( $kind, $args, $write );
 			case 'elementor_native_edit':
 				return WP_MCP_Integrations::review_elementor_native_edit( $args, $write );
 			case 'elementor_mcp_activation':
