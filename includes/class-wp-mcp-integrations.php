@@ -116,6 +116,7 @@ final class WP_MCP_Integrations {
 				'input_json' => $json,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			), array( 'input_json', 'expected_sha256' ) ), false ),
+			array( 'wp_elementor_mcp_interactions_schema', 'Read official Elementor V4 interaction schema from the owner-allowlisted resource. Code effects are not supported by the guarded native edit adapter.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_dynamic_tags', 'Read native Elementor dynamic tag schema through the exact owner-allowlisted resource URI. Does not resolve tag values or read private data.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_design_tokens', 'Read native Elementor global variables or class inventory from the active kit with an exact checksum. Requires owner-allowlisted resource URI and native read ability.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
@@ -568,7 +569,18 @@ final class WP_MCP_Integrations {
 		$input = self::decode( $a['input_json'], true );
 		self::safe_payload( $input );
 		if ( 'elementor/build-composition' === $name ) {
-			$keys = array( 'xml_structure', 'element_config', 'style', 'classes', 'parent_id' );
+			$keys = array( 'xml_structure', 'element_config', 'style', 'classes', 'parent_id', 'interactions' );
+			if ( array_key_exists( 'interactions', $input ) ) {
+				if ( ! is_array( $input['interactions'] ) || count( $input['interactions'] ) > 20 ) {
+					throw new Exception( 'Too many interaction targets.' );
+				}
+				foreach ( $input['interactions'] as $config_id => $items ) {
+					if ( ! is_string( $config_id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $config_id ) ) {
+						throw new Exception( 'Invalid interaction target.' );
+					}
+					self::validate_elementor_interactions( $items );
+				}
+			}
 			$xml = $input['xml_structure'] ?? null;
 			if ( ! is_string( $xml ) || '' === trim( $xml ) || strlen( $xml ) > 20000 || preg_match( '/<!|<\?/i', $xml ) ) {
 				throw new Exception( 'Bounded native XML without declarations or entities required.' );
@@ -585,8 +597,14 @@ final class WP_MCP_Integrations {
 			if ( ! in_array( $op['action'] ?? null, array( 'update', 'move', 'duplicate', 'delete' ), true ) || ! is_string( $op['element_id'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $op['element_id'] ) ) {
 				throw new Exception( 'Invalid native element operation.' );
 			}
-			if ( array_diff( array_keys( $op ), array( 'action', 'element_id', 'settings', 'editor_settings', 'style', 'style_apply_mode', 'classes', 'new_parent_id', 'index' ) ) ) {
+			if ( array_diff( array_keys( $op ), array( 'action', 'element_id', 'settings', 'editor_settings', 'style', 'style_apply_mode', 'classes', 'new_parent_id', 'index', 'interactions' ) ) ) {
 				throw new Exception( 'Unsupported native operation field.' );
+			}
+			if ( array_key_exists( 'interactions', $op ) ) {
+				if ( 'update' !== $op['action'] ) {
+					throw new Exception( 'Interactions require an update operation.' );
+				}
+				self::validate_elementor_interactions( $op['interactions'] );
 			}
 		}
 		$input['post_id'] = $id;
@@ -866,6 +884,59 @@ final class WP_MCP_Integrations {
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
+	/** Conservative native motion presets, without custom effects, code or looping. */
+	private static function validate_elementor_interactions( $items ) {
+		if ( ! is_array( $items ) || count( $items ) > 5 || array_values( $items ) !== $items ) {
+			throw new Exception( 'Interactions must be a list of at most five native presets.' );
+		}
+		$ids = array();
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) || array_diff( array_keys( $item ), array( 'interaction_id', 'trigger', 'animation', 'breakpoints' ) ) ) {
+				throw new Exception( 'Unsupported native interaction fields.' );
+			}
+			$id = $item['interaction_id'] ?? null;
+			if ( ! is_string( $id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $id ) || isset( $ids[ $id ] ) || ! in_array( $item['trigger'] ?? null, array( 'load', 'scrollIn', 'scrollOut', 'hover', 'click' ), true ) ) {
+				throw new Exception( 'Unique interaction ID and supported trigger required.' );
+			}
+			$ids[ $id ] = true;
+			$animation = $item['animation'] ?? null;
+			if ( ! is_array( $animation ) || array_diff( array_keys( $animation ), array( 'effect', 'type', 'direction', 'timing_config', 'config' ) ) || ! in_array( $animation['effect'] ?? null, array( 'fade', 'slide', 'scale' ), true ) || ! in_array( $animation['type'] ?? null, array( 'in', 'out' ), true ) ) {
+				throw new Exception( 'Only native fade, slide and scale effects are supported.' );
+			}
+			if ( isset( $animation['direction'] ) && ! in_array( $animation['direction'], array( '', 'left', 'right', 'top', 'bottom', 'top-left', 'top-right', 'bottom-left', 'bottom-right' ), true ) ) {
+				throw new Exception( 'Unsupported animation direction.' );
+			}
+			if ( isset( $animation['timing_config'] ) ) {
+				$timing = $animation['timing_config'];
+				if ( ! is_array( $timing ) || array_diff( array_keys( $timing ), array( 'duration', 'delay' ) ) ) {
+					throw new Exception( 'Unsupported animation timing fields.' );
+				}
+				foreach ( $timing as $time ) {
+					if ( ! is_string( $time ) || ! preg_match( '/^(?:0|[1-9][0-9]{0,3})ms$/D', $time ) || (int) $time > 3000 ) {
+						throw new Exception( 'Animation times must be bounded millisecond strings.' );
+					}
+				}
+			}
+			if ( isset( $animation['config'] ) ) {
+				$config = $animation['config'];
+				if ( ! is_array( $config ) || array_diff( array_keys( $config ), array( 'easing', 'replay' ) ) || ( isset( $config['easing'] ) && ! in_array( $config['easing'], array( 'easeIn', 'easeOut', 'easeInOut', 'linear' ), true ) ) || ( isset( $config['replay'] ) && false !== $config['replay'] ) ) {
+					throw new Exception( 'Only bounded easing and non-repeating interactions are supported.' );
+				}
+			}
+			if ( isset( $item['breakpoints'] ) ) {
+				$bp = $item['breakpoints'];
+				if ( ! is_array( $bp ) || array_diff( array_keys( $bp ), array( 'excluded' ) ) || ! is_array( $bp['excluded'] ?? null ) || count( $bp['excluded'] ) > 8 ) {
+					throw new Exception( 'Invalid interaction breakpoint exclusions.' );
+				}
+				foreach ( $bp['excluded'] as $device ) {
+					if ( ! in_array( $device, array( 'desktop', 'mobile', 'tablet', 'mobile_extra', 'tablet_extra', 'laptop', 'widescreen' ), true ) ) {
+						throw new Exception( 'Unknown interaction breakpoint.' );
+					}
+				}
 			}
 		}
 	}
@@ -2255,6 +2326,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_request_elementor_component_draft' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_component_draft', $a );
+		}
+		if ( 'wp_elementor_mcp_interactions_schema' === $n ) {
+			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://interactions/schema' ) );
 		}
 		if ( 'wp_elementor_mcp_dynamic_tags' === $n ) {
 			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://dynamic-tags' ) );
