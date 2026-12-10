@@ -3,7 +3,7 @@
   "title": "Elementor V4",
   "description": "گردش کار رسمی Elementor MCP و Atomic V4 با مجوز و تایید مدیر",
   "version": "2.1.0",
-  "min_plugin_version": "1.0.0-rc.1",
+  "min_plugin_version": "0.6.1",
   "requires": [
     "elementor"
   ],
