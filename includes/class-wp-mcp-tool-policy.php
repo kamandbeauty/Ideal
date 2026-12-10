@@ -192,16 +192,43 @@ final class WP_MCP_Tool_Policy {
 			wp_die( 'Permission denied.', '', array( 'response' => 403 ) );
 		}
 		check_admin_referer( 'wp_mcp_tool_policy' );
-		WP_MCP_Step_Up::require_code();
-		$uid = isset( $_POST['uid'] ) && is_string( $_POST['uid'] ) ? absint( $_POST['uid'] ) : 0;
+		$uid = 0;
 		try {
+			if ( isset( $_POST['uid'] ) ) {
+				$raw_uid = is_string( $_POST['uid'] ) ? wp_unslash( $_POST['uid'] ) : '';
+				if ( ! preg_match( '/^[1-9][0-9]{0,18}$/D', $raw_uid ) || (string) (int) $raw_uid !== $raw_uid ) {
+					throw new Exception( 'Invalid account ID.' );
+				}
+				$uid = (int) $raw_uid;
+			}
 			$revision = isset( $_POST['revision'] ) && is_string( $_POST['revision'] ) ? wp_unslash( $_POST['revision'] ) : '';
 			$mode     = isset( $_POST['mode'] ) && is_string( $_POST['mode'] ) ? wp_unslash( $_POST['mode'] ) : '';
 			if ( ! preg_match( '/^(?:initial|[a-f0-9]{32})$/D', $revision ) || ! in_array( $mode, array( 'enable', 'disable', 'save', 'remove' ), true ) ) {
 				throw new Exception( 'Invalid policy request.' );
 			}
-			$selected = isset( $_POST['tools'] ) ? wp_unslash( $_POST['tools'] ) : array();
-			$confirm  = isset( $_POST['confirm_disable'] ) && is_string( $_POST['confirm_disable'] ) && 'yes' === wp_unslash( $_POST['confirm_disable'] );
+			$selected = array();
+			if ( isset( $_POST['tools'] ) ) {
+				if ( ! is_array( $_POST['tools'] ) || count( $_POST['tools'] ) > 500 ) {
+					throw new Exception( 'Invalid tool selection.' );
+				}
+				foreach ( $_POST['tools'] as $raw_tool ) {
+					if ( ! is_string( $raw_tool ) || strlen( $raw_tool ) > 128 || ! preg_match( '/^[A-Za-z0-9_]{1,128}$/D', $raw_tool ) ) {
+						throw new Exception( 'Invalid tool name.' );
+					}
+					$selected[] = $raw_tool;
+				}
+			}
+			$confirm = isset( $_POST['confirm_disable'] ) && is_string( $_POST['confirm_disable'] ) && 'yes' === wp_unslash( $_POST['confirm_disable'] );
+			$state = self::state();
+			if ( ! hash_equals( $state['revision'], $revision ) || ( 'disable' === $mode && ! $confirm ) || ( in_array( $mode, array( 'save', 'remove' ), true ) && $uid < 1 ) ) {
+				throw new Exception( 'Policy request is stale or incomplete.' );
+			}
+			if ( 'save' === $mode ) {
+				if ( ! get_userdata( $uid ) || ! is_user_member_of_blog( $uid ) || array_diff( $selected, array_keys( self::tools() ) ) ) {
+					throw new Exception( 'Invalid account or tool selection.' );
+				}
+			}
+			WP_MCP_Step_Up::require_code();
 			self::apply( $revision, $mode, $uid, $selected, $confirm );
 		} catch ( Throwable $e ) {
 			wp_die( 'Policy not saved. Reload the page and review permissions.', '', array( 'response' => 409 ) );}
