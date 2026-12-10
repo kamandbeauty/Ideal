@@ -109,6 +109,15 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_elementor_mcp_design_tokens', 'Read native Elementor global variables or class inventory from the active kit with an exact checksum. Requires owner-allowlisted resource URI and native read ability.', self::schema( array(
+				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
+			), array( 'kind' ) ), true ),
+			array( 'wp_request_elementor_design_token', 'Stage creation of a native global color/font/size variable or CSS class, or update an existing color variable by ID. Administrator approval required; no deletion or replacement of global classes.', self::schema( array(
+				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'input_json' => $json,
+				'acknowledge_sitewide_effect' => array( 'type' => 'boolean' ),
+			), array( 'kind', 'expected_sha256', 'input_json', 'acknowledge_sitewide_effect' ) ), false ),
 			array( 'wp_request_elementor_native_edit', 'Stage a single native Elementor manage-elements operation or append-only Atomic composition on an existing draft. Exact layout checksum, owner allowlist, native validation, recovery and browser approval required.', self::schema( array(
 				'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
@@ -494,6 +503,7 @@ final class WP_MCP_Integrations {
 			'composition' => 'elementor/build-composition',
 			'edit_elements' => 'elementor/manage-elements',
 			'global_classes' => 'elementor/manage-classes',
+			'global_variables' => 'elementor/manage-global-variable',
 			'widget_schemas' => 'elementor/list-widget-schemas',
 			'dynamic_tags' => 'elementor/list-dynamic-tags',
 			'resource_catalog' => 'elementor/list-resources',
@@ -612,6 +622,145 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Native edit uncertain or partially applied; inspect recovery checkpoint and current layout before retrying.' );
 			}
 			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_success' => true, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
+	/** Read exact native design-token resources through the existing permission bridge. */
+	private static function elementor_token_state( $kind ) {
+		if ( ! in_array( $kind, array( 'variables', 'classes' ), true ) || ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Native design-token inventory unavailable.' );
+		}
+		$kit = \Elementor\Plugin::$instance->kits_manager->get_active_kit();
+		if ( ! is_object( $kit ) || ! is_callable( array( $kit, 'get_main_id' ) ) ) {
+			throw new Exception( 'Active Elementor kit unavailable.' );
+		}
+		$id = (int) $kit->get_main_id();
+		if ( $id < 1 || ! current_user_can( 'edit_post', $id ) ) {
+			throw new Exception( 'Active kit edit permission required.' );
+		}
+		$uri = 'elementor://global-' . $kind;
+		$resource = self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => $uri ) );
+		$data = json_decode( $resource['content'], true, 24 );
+		if ( ! is_array( $data ) || ! is_array( $data[ $kind ] ?? null ) || count( $data[ $kind ] ) > 1000 ) {
+			throw new Exception( 'Native token resource format unsupported.' );
+		}
+		$items = array();
+		foreach ( $data[ $kind ] as $key => $row ) {
+			$token_id = 'classes' === $kind ? ( $row['id'] ?? null ) : $key;
+			if ( ! is_array( $row ) || ! is_string( $token_id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $token_id ) || ! is_string( $row['label'] ?? null ) || isset( $items[ $token_id ] ) ) {
+				throw new Exception( 'Unsupported or duplicate native token identity.' );
+			}
+			$items[ $token_id ] = $row;
+		}
+		return array( 'kind' => $kind, 'kit_id' => $id, 'sha256' => hash( 'sha256', $id . ':' . $resource['content'] ), 'items' => $items, 'class_inventory_includes_css' => false );
+	}
+
+	/** New classes only: native class resource does not include existing CSS. */
+	public static function review_elementor_design_token( $a, $write ) {
+		self::cap();
+		if ( true !== ( $a['acknowledge_sitewide_effect'] ?? null ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Explicit sitewide effect acknowledgement and checksum required.' );
+		}
+		$kind = $a['kind'] ?? '';
+		$name = 'variables' === $kind ? 'elementor/manage-global-variable' : ( 'classes' === $kind ? 'elementor/manage-classes' : '' );
+		if ( '' === $name || ! function_exists( 'wp_get_ability' ) || ! in_array( $name, self::write_abilities(), true ) || ! ( $ability = wp_get_ability( $name ) ) ) {
+			throw new Exception( 'Native design write ability not registered or owner-allowlisted.' );
+		}
+		$meta = $ability->get_meta();
+		if ( true !== ( $meta['show_in_rest'] ?? false ) || false !== ( $meta['annotations']['readonly'] ?? null ) ) {
+			throw new Exception( 'Native design write annotation required.' );
+		}
+		$op = self::decode( $a['input_json'], true );
+		self::safe_payload( $op );
+		$action = $op['action'] ?? null;
+		$label = $op['label'] ?? null;
+		if ( ! is_string( $label ) || '' === trim( $label ) || strlen( $label ) > 100 || sanitize_text_field( $label ) !== $label || ! in_array( $action, array( 'create', 'update' ), true ) ) {
+			throw new Exception( 'Supported token action and plain label required.' );
+		}
+		if ( 'classes' === $kind ) {
+			$css = $op['css'] ?? null;
+			if ( 'create' !== $action || array_diff( array_keys( $op ), array( 'action', 'label', 'css' ) ) || ! is_string( $css ) || strlen( $css ) > 4000 || '' === trim( $css ) || preg_match( '~[<>{}\\\\]|@|url\s*\(|expression\s*\(|javascript:|/\*~i', $css ) ) {
+				throw new Exception( 'Only new classes with bounded plain CSS declarations are supported.' );
+			}
+		} else {
+			$type = $op['type'] ?? null;
+			$value = $op['value'] ?? null;
+			if ( ! is_string( $value ) || strlen( $value ) > 100 || array_diff( array_keys( $op ), 'create' === $action ? array( 'action', 'label', 'type', 'value' ) : array( 'action', 'label', 'id', 'value' ) ) ) {
+				throw new Exception( 'Unsupported variable payload.' );
+			}
+			if ( 'update' === $action || 'global-color-variable' === $type ) {
+				if ( ! preg_match( '/^#[a-fA-F0-9]{6}$/D', $value ) ) {
+					throw new Exception( 'Six-digit color required.' );
+				}
+			} elseif ( 'global-font-variable' === $type ) {
+				if ( ! preg_match( '/^[\p{L}\p{N} _-]{1,80}$/uD', $value ) ) {
+					throw new Exception( 'Plain font family required.' );
+				}
+			} elseif ( 'global-size-variable' === $type ) {
+				if ( ! preg_match( '/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?(?:px|rem|em|%)$/D', $value ) ) {
+					throw new Exception( 'Bounded simple size required.' );
+				}
+			} else {
+				throw new Exception( 'Unsupported variable type.' );
+			}
+		}
+		$input = array( 'operations' => array( $op ) );
+		$schema = $ability->get_input_schema();
+		if ( ! is_array( $schema ) || is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native design schema rejected input.' );
+		}
+		$lock = 'wp_mcp_elementor_design_tokens';
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Global design token operation busy.' );
+		}
+		try {
+			$before = self::elementor_token_state( $kind );
+			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Native design inventory changed.' );
+			}
+			$target = $op['id'] ?? null;
+			if ( 'update' === $action && ( ! is_string( $target ) || 'global-color-variable' !== ( $before['items'][ $target ]['type'] ?? null ) ) ) {
+				throw new Exception( 'Only existing native color variables can be updated.' );
+			}
+			foreach ( $before['items'] as $token_id => $row ) {
+				if ( $token_id !== $target && 0 === strcasecmp( $label, $row['label'] ) ) {
+					throw new Exception( 'Token label already exists.' );
+				}
+			}
+			if ( ! $write ) {
+				return;
+			}
+			// Persist an inspection snapshot before any sitewide mutation.
+			$snapshot = 'wp_mcp_design_snapshot_' . bin2hex( random_bytes( 16 ) );
+			if ( ! add_option( $snapshot, $before, '', false ) || WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
+				throw new Exception( 'Cannot persist design inspection snapshot.' );
+			}
+			$result = $ability->execute( $input );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			$after = self::elementor_token_state( $kind );
+			$new_id = is_array( $result ) ? ( $result['results'][0]['id'] ?? null ) : null;
+			$valid = is_array( $result ) && 'ok' === ( $result['status'] ?? null ) && 'ok' === ( $result['results'][0]['status'] ?? null ) && is_string( $new_id ) && $before['kit_id'] === $after['kit_id'] && ( $after['items'][ $new_id ]['label'] ?? null ) === $label;
+			if ( 'variables' === $kind ) {
+				$valid = $valid && ( $after['items'][ $new_id ]['value'] ?? null ) === $op['value'];
+			}
+			if ( 'update' === $action ) {
+				$valid = $valid && $new_id === $target;
+			} else {
+				$valid = $valid && ! isset( $before['items'][ $new_id ] );
+			}
+			$old_other = $before['items'];
+			$new_other = $after['items'];
+			unset( $old_other[ $new_id ], $new_other[ $new_id ] );
+			if ( ! $valid || $old_other !== $new_other || ! empty( $result['warnings'] ) || ! empty( $result['results'][0]['warnings'] ) ) {
+				throw new Exception( 'Native design edit uncertain; inspect stored snapshot and native kit before retrying.' );
+			}
+			return array( 'kind' => $kind, 'id' => $new_id, 'kit_id' => $after['kit_id'], 'sha256' => $after['sha256'], 'inventory_verified' => true, 'class_css_verified' => false, 'snapshot_option' => $snapshot, 'automatic_restore_supported' => false );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
@@ -1998,6 +2147,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
+		}
+		if ( 'wp_elementor_mcp_design_tokens' === $n ) {
+			return self::elementor_token_state( $a['kind'] );
+		}
+		if ( 'wp_request_elementor_design_token' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_design_token', $a );
 		}
 		if ( 'wp_request_elementor_native_edit' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'elementor_native_edit', $a );
