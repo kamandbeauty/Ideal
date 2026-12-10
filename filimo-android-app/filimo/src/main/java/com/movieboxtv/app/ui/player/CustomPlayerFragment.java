@@ -191,6 +191,49 @@ public class CustomPlayerFragment extends Fragment {
         }, "filmaro-subtitle-import").start();
     }
 
+    private final android.os.Handler markerHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private java.util.List<PlaybackMarker> playbackMarkers = java.util.Collections.emptyList();
+    private okhttp3.Call markerCall;
+    private int markerGeneration;
+    private final Runnable markerTicker = new Runnable() {
+        @Override public void run() {
+            if (!isResumed() || getView() == null) return;
+            refreshMarkerButton();
+            markerHandler.postDelayed(this, 250L);
+        }
+    };
+
+    private PlaybackMarker activeMarker() {
+        if (mCustomPlayerViewModel == null || mCustomPlayerViewModel.getExoPlayer() == null) return null;
+        ExoPlayer player = mCustomPlayerViewModel.getExoPlayer();
+        if (player.getPlaybackState() != ExoPlayer.STATE_READY || !player.isCurrentWindowSeekable()) return null;
+        for (PlaybackMarker marker : playbackMarkers) {
+            if (marker.active(player.getCurrentPosition(), player.getDuration())) return marker;
+        }
+        return null;
+    }
+
+    private void refreshMarkerButton() {
+        if (view == null) return;
+        TextView skip = view.findViewById(R.id.player_skip_marker);
+        PlaybackMarker marker = activeMarker();
+        boolean visible = marker != null && !subtitleDragging
+                && relative_layout_subtitles_dialog.getVisibility() != View.VISIBLE;
+        skip.setVisibility(visible ? View.VISIBLE : View.GONE);
+        if (visible) skip.setText("recap".equals(marker.kind) ? "رد کردن خلاصه قسمت قبل" : "رد کردن تیتراژ");
+    }
+
+    private void loadPlaybackMarkers() {
+        Bundle args = getUrlExtra();
+        if (args == null || args.getBoolean("isLive") || videoId == null || videoId <= 0) return;
+        final int generation = ++markerGeneration;
+        markerCall = PlaybackMarker.load(videoKind, videoId, markers -> markerHandler.post(() -> {
+            if (generation != markerGeneration || !isAdded() || getView() == null) return;
+            playbackMarkers = markers;
+            refreshMarkerButton();
+        }));
+    }
+
     private String videoKind;
     private CustomPlayerViewModel mCustomPlayerViewModel;
     private SimpleExoPlayerView mSimpleExoPlayerView;
@@ -289,12 +332,15 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onResume() {
         super.onResume();
+        markerHandler.removeCallbacks(markerTicker);
+        markerHandler.post(markerTicker);
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.enterRegionForeground();
     }
 
     @Override
     public void onPause() {
         cancelNextEpisodeCountdown();
+        markerHandler.removeCallbacks(markerTicker);
         finishSubtitleDrag(false);
         super.onPause();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.leaveRegionForeground();
@@ -1013,6 +1059,14 @@ public class CustomPlayerFragment extends Fragment {
         mCustomPlayerViewModel.onStart(mSimpleExoPlayerView, getUrlExtra());
         mCustomPlayerViewModel.setSubtitleEnabled("TRUE".equals(pref.getString("subtitle_enabled")));
         SelectCurrentSubtitle();
+        loadPlaybackMarkers();
+        view.findViewById(R.id.player_skip_marker).setOnClickListener(v -> {
+            PlaybackMarker marker = activeMarker();
+            if (marker != null && mCustomPlayerViewModel.getExoPlayer() != null) {
+                mCustomPlayerViewModel.getExoPlayer().seekTo(marker.endMs);
+                v.setVisibility(View.GONE);
+            }
+        });
         if (!done)
             setUpMediaRouteButton();
     }
@@ -1077,6 +1131,11 @@ public class CustomPlayerFragment extends Fragment {
     public void onDestroyView() {
         cancelNextEpisodeCountdown();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.release();
+        markerGeneration++;
+        markerHandler.removeCallbacks(markerTicker);
+        if (markerCall != null) markerCall.cancel();
+        markerCall = null;
+        playbackMarkers = java.util.Collections.emptyList();
         localSubtitleGeneration++;
         for (LocalSubtitleFile file : importedSubtitles) file.delete();
         importedSubtitles.clear();
