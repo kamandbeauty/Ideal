@@ -2,10 +2,16 @@
 
 Independent single-series Android app and central WordPress plugin.
 
-- `wordpress/serial-lite/`: WordPress plugin v0.3.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks.
-- `android/`: native Android catalog, cached API and playback progress data model; PlayerActivity is not yet implemented. Android build is not ready.
-- `tests/check-classifier.php`: eight link classification tests. Run `php tests/check-classifier.php`.
+- `wordpress/serial-lite/`: v0.4.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, opt-in anonymous playback statistics restricted to WordPress administrators.
+- `android/`: native Android catalog, cached API, Media3 landscape player, resume, source fallback, track selection, gesture controls and optional anonymous telemetry.
+- `tests/check-classifier.php`: eight link classification cases. Run `php tests/check-classifier.php`.
 
-Android settings use a placeholder API URL. Configure `serialApi`, `serialApplicationId`, and `serialName` for each licensed series before building. No video files or credentials are included.
+Configure the published app slug and HTTPS API URL, package and display name using Gradle properties `serialApi`, `serialApplicationId`, `serialName`. The default URL is a placeholder. No video files or credentials are included.
 
-This branch is intentionally isolated from the Ideal application; do not merge it into the main branch.
+Use JDK 17, Android SDK 35 and Gradle 8.9: `cd android && gradle :app:assembleDebug :app:lintDebug`. CI produces a debug APK and unsigned release outputs if successful. Production signing is not configured.
+
+Statistics are off by default. When enabled in WordPress, reports count playback attempts, approximate reported watch time, completed playback events and errors. The public endpoint accepts writes only and is not an authoritative analytics source. Configure abuse protection and disclose telemetry appropriately before release. Session rows expire after 90 days. No account or device ID is sent. Network/server logs may still contain IP addresses.
+
+The player UI is a custom approximation; exact Filmaro visual matching, subtitle timing adjustment, full device tests and production release remain pending.
+
+This branch is intentionally isolated from Ideal; do not merge it into main.

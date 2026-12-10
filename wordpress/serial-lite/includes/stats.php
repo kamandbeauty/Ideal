@@ -1,0 +1,84 @@
+<?php
+if (!defined('ABSPATH')) exit;
+/** Aggregate anonymous playback reports. No public read endpoint. */
+final class Serial_Lite_Stats {
+ const VERSION='1';
+ static function table(){global $wpdb;return $wpdb->prefix.'sl_play_sessions';}
+ static function boot(){
+  add_action('admin_init',[self::class,'install']);
+  add_action('rest_api_init',[self::class,'routes']);
+  add_action('admin_menu',[self::class,'menu'],20);
+  add_action('admin_post_sl_stats_settings',[self::class,'settings']);
+  add_action('sl_stats_cleanup',[self::class,'cleanup']);
+ }
+ static function install(){
+  if(!current_user_can('manage_options'))return;
+  if(get_option('sl_stats_schema')!==self::VERSION){
+   global $wpdb;$t=self::table();$charset=$wpdb->get_charset_collate();
+   require_once ABSPATH.'wp-admin/includes/upgrade.php';
+   dbDelta("CREATE TABLE $t (
+    session_id char(36) NOT NULL,
+    app_id bigint unsigned NOT NULL,
+    episode_id bigint unsigned NOT NULL,
+    day date NOT NULL,
+    started bigint unsigned NOT NULL,
+    last_seq int NOT NULL DEFAULT -1,
+    watch_ms bigint unsigned NOT NULL DEFAULT 0,
+    errors int unsigned NOT NULL DEFAULT 0,
+    fallbacks int unsigned NOT NULL DEFAULT 0,
+    completed tinyint unsigned NOT NULL DEFAULT 0,
+    PRIMARY KEY  (session_id),
+    KEY app_day (app_id,day),
+    KEY episode_day (episode_id,day)
+   ) $charset;");
+   if($wpdb->get_var($wpdb->prepare('SHOW TABLES LIKE %s',$wpdb->esc_like($t)))===$t)update_option('sl_stats_schema',self::VERSION,false);
+  }
+  if(!wp_next_scheduled('sl_stats_cleanup'))wp_schedule_event(time()+3600,'daily','sl_stats_cleanup');
+ }
+ static function cleanup(){global $wpdb;$t=self::table();if(get_option('sl_stats_schema')===self::VERSION)$wpdb->query($wpdb->prepare("DELETE FROM $t WHERE day < %s",gmdate('Y-m-d',time()-90*DAY_IN_SECONDS)));}
+ static function routes(){register_rest_route('serial-lite/v1','/apps/(?P<slug>[a-zA-Z0-9_-]+)/stats',['methods'=>'POST','permission_callback'=>'__return_true','callback'=>[self::class,'receive']]);}
+ static function error($code,$status){return new WP_Error($code,$code,['status'=>$status]);}
+ static function receive($r){
+  if(!get_option('sl_stats_enabled',false)||get_option('sl_stats_schema')!==self::VERSION)return self::error('stats_disabled',404);
+  if(strlen($r->get_body())>2048)return self::error('payload_too_large',413);
+  $j=$r->get_json_params();if(!is_array($j))return self::error('invalid_payload',400);
+  $session=$j['session']??'';if(!is_string($session)||!preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/D',$session))return self::error('invalid_session',400);
+  foreach(['episode'=>[1,PHP_INT_MAX],'seq'=>[0,2400],'watch_ms'=>[0,60000],'errors'=>[0,10],'fallbacks'=>[0,10]] as $k=>$bounds){if(!isset($j[$k])||!is_int($j[$k])||$j[$k]<$bounds[0]||$j[$k]>$bounds[1])return self::error('invalid_'.$k,400);}
+  if(!isset($j['completed'])||!is_bool($j['completed']))return self::error('invalid_completed',400);
+  // Best-effort abuse throttling; reverse proxy/WAF limits are recommended for production.
+  $addr=(string)($_SERVER['REMOTE_ADDR']??'unknown');$bucket='sl_stats_rl_'.substr(hash_hmac('sha256',$addr.'|'.floor(time()/60),wp_salt('nonce')),0,32);
+  $n=(int)get_transient($bucket);if($n>=180)return self::error('rate_limited',429);set_transient($bucket,$n+1,90);
+  $app=get_page_by_path(sanitize_title($r['slug']),OBJECT,Serial_Lite::APP);
+  $ep=get_post($j['episode']);if(!$app||$app->post_status!=='publish'||!$ep||$ep->post_type!==Serial_Lite::EP||$ep->post_status!=='publish'||(int)Serial_Lite::meta($ep->ID,'app')!==(int)$app->ID)return self::error('episode_not_found',404);
+  global $wpdb;$t=self::table();$now=time();
+  if($j['seq']===0){
+   if($j['watch_ms']!==0||$j['errors']!==0||$j['fallbacks']!==0||$j['completed'])return self::error('invalid_start',400);
+   $ok=$wpdb->query($wpdb->prepare("INSERT IGNORE INTO $t (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)",$session,$app->ID,$ep->ID,gmdate('Y-m-d',$now),$now));
+  }else{
+   // Atomic deduplication and monotonic sequence. Lost reports are intentionally not replayed.
+   $ok=$wpdb->query($wpdb->prepare("UPDATE $t SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000",$j['seq'],$j['watch_ms'],$j['errors'],$j['fallbacks'],$j['completed']?1:0,$session,$app->ID,$ep->ID,$j['seq'],$now-8*HOUR_IN_SECONDS,$j['watch_ms'],$now));
+  }
+  if($ok===false)return self::error('database_error',503);
+  $response=new WP_REST_Response(null,204);$response->header('Cache-Control','no-store');return $response;
+ }
+ static function menu(){add_submenu_page('sl-dashboard','آمار تماشا','آمار تماشا','manage_options','sl-stats',[self::class,'page']);}
+ static function settings(){if(!current_user_can('manage_options'))wp_die('Forbidden','',['response'=>403]);check_admin_referer('sl_stats_settings');update_option('sl_stats_enabled',isset($_POST['enabled'])?1:0,false);wp_safe_redirect(admin_url('admin.php?page=sl-stats'));exit;}
+ static function page(){
+  if(!current_user_can('manage_options'))return;
+  global $wpdb;$t=self::table();
+  $days=absint($_GET['days']??7);if(!in_array($days,[1,7,30,90],true))$days=7;
+  $app=absint($_GET['app']??0);$from=gmdate('Y-m-d',time()-($days-1)*DAY_IN_SECONDS);
+  echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نگهداری ۹۰ روزه.</p>';
+  echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_stats_settings">';wp_nonce_field('sl_stats_settings');echo '<label><input type="checkbox" name="enabled" '.checked(get_option('sl_stats_enabled',false),true,false).'> فعال کردن ارسال آمار ناشناس</label> <button class="button">ذخیره</button></form>';
+  if(get_option('sl_stats_schema')!==self::VERSION){echo '<p>جدول آمار آماده نیست.</p></div>';return;}
+  echo '<form method="get" style="margin:15px 0"><input type="hidden" name="page" value="sl-stats"><select name="app"><option value="0">همه سریال‌ها</option>';foreach(get_posts(['post_type'=>Serial_Lite::APP,'post_status'=>'publish','numberposts'=>-1]) as $a)echo '<option value="'.esc_attr($a->ID).'" '.selected($app,$a->ID,false).'>'.esc_html($a->post_title).'</option>';echo '</select> <select name="days">';foreach([1,7,30,90] as $n)echo '<option value="'.esc_attr($n).'" '.selected($days,$n,false).'>'.esc_html($n).' روز</option>';echo '</select> <button class="button">نمایش</button></form>';
+  $where=$wpdb->prepare('day >= %s',$from);if($app)$where.=$wpdb->prepare(' AND app_id=%d',$app);
+  $summary=$wpdb->get_row("SELECT COUNT(*) attempts,COALESCE(SUM(completed),0) completed,COALESCE(SUM(watch_ms),0) watch_ms,COALESCE(SUM(errors),0) errors,COALESCE(SUM(fallbacks),0) fallbacks FROM $t WHERE $where",ARRAY_A);
+  if(!$summary){echo '<p>خطا در خواندن آمار.</p></div>';return;}
+  echo '<p><strong>'.esc_html('دفعات شروع: '.$summary['attempts'].' | پایان: '.$summary['completed'].' | مجموع دقیقه: '.round($summary['watch_ms']/60000,1).' | خطا: '.$summary['errors'].' | لینک جایگزین: '.$summary['fallbacks']).'</strong></p>';
+  $rows=$wpdb->get_results("SELECT app_id,episode_id,COUNT(*) attempts,SUM(completed) completed,SUM(watch_ms) watch_ms,SUM(errors) errors,SUM(fallbacks) fallbacks FROM $t WHERE $where GROUP BY app_id,episode_id ORDER BY attempts DESC,episode_id ASC LIMIT 200",ARRAY_A);
+  echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
+  foreach((array)$rows as $r){$id=(int)$r['episode_id'];echo '<tr><td>'.esc_html(get_the_title((int)$r['app_id']).' / '.Serial_Lite::meta($id,'season',1).' / '.Serial_Lite::meta($id,'number',1)).'</td>';foreach([$r['attempts'],$r['completed'],round($r['watch_ms']/60000,1),round($r['watch_ms']/60000/max(1,$r['attempts']),1),$r['errors'],$r['fallbacks']] as $v)echo '<td>'.esc_html($v).'</td>';echo '</tr>';}
+  if(!$rows)echo '<tr><td colspan="7">هنوز آماری ثبت نشده است.</td></tr>';echo '</tbody></table></div>';
+ }
+}

@@ -1,0 +1,46 @@
+name: Serial Lite checks
+on:
+  push:
+    branches: [feat/serial-lite]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  wordpress:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: PHP syntax and classifier tests
+        run: |
+          find wordpress tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/check-classifier.php
+      - name: Package WordPress plugin
+        run: cd wordpress && zip -r ../serial-lite-wordpress.zip serial-lite
+      - uses: actions/upload-artifact@v4
+        with:
+          name: serial-lite-wordpress
+          path: serial-lite-wordpress.zip
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Compile and lint
+        working-directory: android
+        run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease :app:bundleRelease
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: serial-lite-android
+          path: |
+            android/app/build/outputs/apk/**/*.apk
+            android/app/build/outputs/bundle/**/*.aab
+            android/app/build/reports/lint-results-debug.*
