@@ -175,11 +175,11 @@ final class WP_MCP_Integrations {
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'expected_revision_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			), array( 'id', 'revision_id', 'expected_sha256', 'expected_revision_sha256' ) ), false ),
-			array( 'wp_request_elementor_native_edit', 'Stage a native Elementor element edit, append-only composition or single registered widget on an existing draft. Exact checksum, native validation, recovery and browser approval required.', self::schema( array(
+			array( 'wp_request_elementor_native_edit', 'Stage a native Elementor element edit, append-only composition, single registered widget or owner-enabled removal of an existing dynamic binding on a draft. Exact checksum, native validation, recovery and browser approval required.', self::schema( array(
 				'id' => $tid,
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'expected_template_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
-				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'append_widget', 'edit_element' ) ),
+				'operation' => array( 'type' => 'string', 'enum' => array( 'append_composition', 'append_widget', 'edit_element', 'remove_dynamic_binding' ) ),
 				'input_json' => $json,
 			), array( 'id', 'expected_sha256', 'operation', 'input_json' ) ), false ),
 			array( 'wp_elementor_mcp_get_structure', 'Read native Elementor V3/V4 page structure using the registered Elementor get-page-structure ability. Requires explicit owner read allowlist and native edit permission. Returns a persisted layout checksum separately from staged data.', self::schema( array(
@@ -672,6 +672,7 @@ final class WP_MCP_Integrations {
 			'pro_template_state_tool' => 'wp_elementor_pro_template_state',
 			'registered_dynamic_tags_tool' => 'wp_elementor_registered_dynamic_tags',
 			'dynamic_binding_inventory_tool' => 'wp_elementor_dynamic_bindings',
+			'dynamic_unbind_owner_enabled' => defined( 'WP_MCP_ALLOW_ELEMENTOR_DYNAMIC_UNBIND' ) && true === WP_MCP_ALLOW_ELEMENTOR_DYNAMIC_UNBIND,
 			'dynamic_binding_preview_tool' => 'wp_elementor_preview_dynamic_binding',
 			'pro_display_rules_tool' => 'wp_elementor_pro_display_rules',
 			'pro_display_rules_preview_tool' => 'wp_elementor_pro_preview_display_rules',
@@ -1518,8 +1519,119 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/**
+	 * Remove one existing element-level dynamic binding via the native document
+	 * save path. No tag creation, arbitrary reserved keys or raw metadata writes.
+	 */
+	private static function elementor_unbind_plan( $a ) {
+		if ( ! defined( 'WP_MCP_ALLOW_ELEMENTOR_DYNAMIC_UNBIND' ) || true !== WP_MCP_ALLOW_ELEMENTOR_DYNAMIC_UNBIND || ! did_action( 'elementor/loaded' ) || ! class_exists( 'WP_MCP_Elementor_Editor' ) || WP_MCP_Security_Policy::stopped() ) {
+			throw new Exception( 'Dynamic unbinding requires explicit host opt-in and native editor availability.' );
+		}
+		$id = $a['id'] ?? null;
+		$input = self::decode( $a['input_json'], true );
+		$element = $input['element_id'] ?? null;
+		$key = $input['control'] ?? null;
+		$tag = $input['expected_tag'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || array_diff( array_keys( $input ), array( 'element_id', 'control', 'expected_tag' ) ) || ! is_string( $element ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $element ) || ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || ! is_string( $tag ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $tag ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Exact element, control, expected tag and draft checksum required.' );
+		}
+		require_once ABSPATH . 'wp-admin/includes/post.php';
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$p = get_post( $id );
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		if ( ! self::elementor_native_edit_draft_allowed( $p ) || ! is_string( $raw ) || '' === $raw || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
+			throw new Exception( 'Unchanged editable draft without autosave or editor lock required.' );
+		}
+		$template = 'elementor_library' === $p->post_type ? self::elementor_pro_template_state( $id ) : null;
+		if ( null !== $template ? ( ! is_string( $a['expected_template_sha256'] ?? null ) || ! hash_equals( $template['template_sha256'], $a['expected_template_sha256'] ) ) : isset( $a['expected_template_sha256'] ) ) {
+			throw new Exception( 'Exact applicable Pro template checksum required.' );
+		}
+		$tree = json_decode( $raw, true, 96 );
+		$ids = array();
+		self::elementor_tree_ids( $tree, $ids );
+		$matches = array();
+		$visited = 0;
+		self::elementor_target_path( $tree, $element, $matches, $visited );
+		if ( count( $matches ) !== 1 ) {
+			throw new Exception( 'Exact existing widget required.' );
+		}
+		$node = &$tree;
+		foreach ( $matches[0] as $part ) {
+			$node = &$node[ $part ];
+		}
+		$name = $node['widgetType'] ?? null;
+		$widgets = self::registered_elementor_widgets();
+		$widget = is_string( $name ) ? ( $widgets[ $name ] ?? null ) : null;
+		if ( 'widget' !== ( $node['elType'] ?? null ) || null === self::registered_widget_record( $name, $widget ) || ! is_callable( array( $widget, 'get_controls' ) ) || ! is_array( $node['settings'] ?? null ) ) {
+			throw new Exception( 'Registered native widget and persisted settings required.' );
+		}
+		$controls = $widget->get_controls();
+		$control = is_array( $controls ) ? ( $controls[ $key ] ?? null ) : null;
+		$settings = &$node['settings'];
+		$bindings = $settings['__dynamic__'] ?? null;
+		$binding = is_array( $bindings ) ? ( $bindings[ $key ] ?? null ) : null;
+		if ( ! self::elementor_safe_widget_control_key( $key, $control ) || ! is_string( $binding ) || strlen( $binding ) > 16384 || ! preg_match( '~^\[elementor-tag id="[a-zA-Z0-9_-]{1,64}" name="([a-zA-Z0-9_-]{1,120})" settings="[^"\r\n]*"\]$~D', $binding, $match ) || $match[1] !== $tag || ! empty( $settings['__globals__'][ $key ] ) || ! array_key_exists( $key, $settings ) ) {
+			throw new Exception( 'Exact existing dynamic binding and explicit static fallback required.' );
+		}
+		// Only reveal an already stored fallback that passes the ordinary
+		// safe widget-control validator; no arbitrary tag settings are read.
+		$rules = self::elementor_woo_reference_map( $name );
+		self::elementor_validate_widget_control_value( $settings[ $key ], $control, $rules[ $key ] ?? null );
+		unset( $settings['__dynamic__'][ $key ] );
+		if ( ! $settings['__dynamic__'] ) {
+			unset( $settings['__dynamic__'] );
+		}
+		unset( $settings, $node );
+		$planned = wp_json_encode( $tree );
+		if ( ! is_string( $planned ) || strlen( $planned ) > 1000000 ) {
+			throw new Exception( 'Invalid planned layout.' );
+		}
+		WP_MCP_Elementor_Editor::validate_checkpoint( $id, $raw );
+		WP_MCP_Elementor_Editor::validate_checkpoint( $id, $planned );
+		return array( 'id' => $id, 'raw' => $raw, 'planned' => $planned, 'template' => $template, 'element_id' => $element, 'control' => $key, 'removed_tag' => $tag );
+	}
+
+	private static function review_elementor_unbind( $a, $write ) {
+		$id = $a['id'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new Exception( 'Exact positive draft ID required.' );
+		}
+		$lock = 'wp_mcp_builder_lock_' . $id;
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'Elementor layout busy.' );
+		}
+		try {
+			$plan = self::elementor_unbind_plan( $a );
+			if ( ! $write ) {
+				return;
+			}
+			$checkpoint = WP_MCP_Content_Recovery::capture( $id, 'before_elementor_dynamic_unbind', null, true );
+			if ( empty( $checkpoint['checkpoint_id'] ) || empty( $checkpoint['protected'] ) || self::elementor_unbind_plan( $a ) !== $plan ) {
+				throw new Exception( 'Recovery checkpoint unavailable or draft changed.' );
+			}
+			// Existing native document save helper verifies the complete tree
+			// and Pro assignment fingerprint. Never blindly roll back on error.
+			WP_MCP_Elementor_Editor::restore_checkpoint( $id, $plan['planned'] );
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			$after = get_post_meta( $id, '_elementor_data', true );
+			if ( ! self::elementor_native_edit_draft_allowed( get_post( $id ) ) || ! is_string( $after ) || strlen( $after ) > 1000000 || wp_get_post_autosave( $id ) || ( null !== $plan['template'] && self::elementor_pro_template_state( $id )['template_sha256'] !== $plan['template']['template_sha256'] ) ) {
+				throw new Exception( 'Dynamic unbind outcome uncertain; inspect protected checkpoint.' );
+			}
+			return array( 'id' => $id, 'element_id' => $plan['element_id'], 'control' => $plan['control'], 'removed_tag' => $plan['removed_tag'], 'checkpoint_id' => $checkpoint['checkpoint_id'], 'checkpoint_protected' => true, 'persisted_layout_sha256' => hash( 'sha256', $after ), 'native_tree_readback_verified' => true, 'visual_verified' => false );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
 	public static function review_elementor_native_edit( $a, $write ) {
 		self::cap();
+		if ( 'remove_dynamic_binding' === ( $a['operation'] ?? null ) ) {
+			return self::review_elementor_unbind( $a, $write );
+		}
 		$id = $a['id'] ?? null;
 		if ( ! is_int( $id ) || $id < 1 || ! did_action( 'elementor/loaded' ) || ! function_exists( 'wp_get_ability' ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
 			throw new Exception( 'Native Elementor edit prerequisites missing.' );
