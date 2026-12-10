@@ -143,7 +143,7 @@ final class Serial_Lite_Stats {
 				if ( '' !== $wpdb->last_error ) {
 					return;
 				}
-				if ( ! is_string( $day ) || '' === $day ) {
+				if ( ! is_string( $day ) ) {
 					break;
 				}
 				// Exact replacement is retry-safe; the archive and deletion commit together.
@@ -179,8 +179,8 @@ final class Serial_Lite_Stats {
 		 * @var wpdb $wpdb
 		 */
 		global $wpdb;
-		$row = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table ) ), ARRAY_A );
-		return is_array( $row ) && isset( $row['Engine'] ) && 'InnoDB' === $row['Engine'];
+		$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ) );
+		return is_string( $engine ) && 'innodb' === strtolower( $engine );
 	}
 
 	/**

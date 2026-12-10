@@ -22,7 +22,12 @@ function serial_lite_integration_assert( bool $condition, string $message ): voi
 	}
 }
 
-wp_set_current_user( 1 );
+$admin = get_user_by( 'login', 'ci_admin' );
+if ( ! $admin instanceof WP_User ) {
+	throw new RuntimeException( 'CI administrator missing.' );
+}
+wp_set_current_user( $admin->ID );
+serial_lite_integration_assert( current_user_can( 'manage_options' ), 'CI administrator lacks permissions.' );
 Serial_Lite_Stats::install();
 serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Daily archive schema was not installed.' );
 
