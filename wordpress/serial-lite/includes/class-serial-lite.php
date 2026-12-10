@@ -80,7 +80,7 @@ final class Serial_Lite {
 	 *
 	 * @param string $plural Plural display label.
 	 * @param string $singular Singular display label.
-	 * @return array<string, mixed>
+	 * @return array{labels:array<string,string>,public:bool,show_ui:bool,show_in_menu:string,supports:list<string>,capability_type:string,map_meta_cap:bool,capabilities:array<string,string>}
 	 */
 	private static function post_type_args( string $plural, string $singular ): array {
 		return array(
