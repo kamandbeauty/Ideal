@@ -84,20 +84,20 @@ final class Serial_Lite {
 	 */
 	private static function post_type_args( string $plural, string $singular ): array {
 		return array(
-					'labels'          => array(
-						'name'          => $plural,
-						'singular_name' => $singular,
-						'add_new_item'  => 'افزودن ' . $singular,
-						'edit_item'     => 'ویرایش ' . $singular,
-					),
-					'public'          => false,
-					'show_ui'         => true,
-					'show_in_menu'    => 'sl-dashboard',
-					'supports'        => array( 'title' ),
-					'capability_type' => 'post',
-					'map_meta_cap'    => true,
-					'capabilities'    => array_fill_keys( array( 'edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_private_posts', 'delete_published_posts', 'delete_others_posts', 'edit_private_posts', 'edit_published_posts', 'create_posts' ), 'manage_options' ),
-				);
+			'labels'          => array(
+				'name'          => $plural,
+				'singular_name' => $singular,
+				'add_new_item'  => 'افزودن ' . $singular,
+				'edit_item'     => 'ویرایش ' . $singular,
+			),
+			'public'          => false,
+			'show_ui'         => true,
+			'show_in_menu'    => 'sl-dashboard',
+			'supports'        => array( 'title' ),
+			'capability_type' => 'post',
+			'map_meta_cap'    => true,
+			'capabilities'    => array_fill_keys( array( 'edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_private_posts', 'delete_published_posts', 'delete_others_posts', 'edit_private_posts', 'edit_published_posts', 'create_posts' ), 'manage_options' ),
+		);
 	}
 
 	/**
@@ -235,7 +235,7 @@ final class Serial_Lite {
 	 * @return array<int, string>
 	 */
 	public static function quality( string $raw ): array {
-		$out = array();
+		$out   = array();
 		$lines = preg_split( '/\R/', $raw );
 		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
@@ -272,7 +272,7 @@ final class Serial_Lite {
 				$v = self::adivery_id( $v );
 			} elseif ( 'accent' === $k ) {
 				$color = sanitize_hex_color( $v );
-				$v = $color ? $color : '#7957E8';
+				$v     = $color ? $color : '#7957E8';
 			} elseif ( 'qualities' === $k ) {
 				$q = self::quality( $v );
 				$v = implode(
@@ -970,7 +970,7 @@ final class Serial_Lite {
 	 * @return array<int, string>
 	 */
 	public static function quality_no_dns( string $raw ): array {
-		$out = array();
+		$out   = array();
 		$lines = preg_split( '/\R/', $raw );
 		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
