@@ -76,6 +76,9 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     private boolean regionForeground;
     private boolean regionChecking;
     private boolean regionPrepared;
+    private boolean resumeChoicePending;
+    private boolean resumeOnForeground = true;
+    private androidx.appcompat.app.AlertDialog resumeDialog;
     private int regionGeneration;
     private long regionResumePosition;
     private long regionLastCheck;
@@ -119,7 +122,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         if (!regionChecking && regionDialog == null && mExoPlayer != null) {
             // Foreground return always requires a fresh decision before playback.
             regionAuthorized = false;
-            verifyRegion(!regionPrepared);
+            verifyRegion(resumeOnForeground || !regionPrepared);
         }
         regionHandler.postDelayed(regionMonitor, 1000L);
     }
@@ -130,7 +133,11 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         regionChecking = false;
         regionHandler.removeCallbacks(regionMonitor);
         if (regionDialog != null) { regionDialog.dismiss(); regionDialog = null; }
-        if (mExoPlayer != null) pause();
+        if (resumeDialog != null) { resumeDialog.dismiss(); resumeDialog = null; }
+        if (mExoPlayer != null) {
+            resumeOnForeground = !regionPrepared || mExoPlayer.getPlayWhenReady();
+            pause();
+        }
     }
 
     private void verifyRegion(boolean startPlayback) {
@@ -153,13 +160,41 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
             regionLastCheck = android.os.SystemClock.elapsedRealtime();
             regionNetwork = network;
             if (!regionPrepared) {
-                regionPrepared = true;
-                preparePlayer(currentExternalSubtitle, regionResumePosition);
-                mExoPlayer.setPlayWhenReady(startPlayback);
+                if (resumeChoicePending) showResumeChoice();
+                else startAuthorizedPlayback(startPlayback);
             } else if (startPlayback) {
                 mExoPlayer.setPlayWhenReady(true);
             }
         });
+    }
+
+    private void startAuthorizedPlayback(boolean startPlayback) {
+        if (!regionAuthorized || !regionForeground || mExoPlayer == null || mActivity.isFinishing()) return;
+        regionPrepared = true;
+        preparePlayer(currentExternalSubtitle, regionResumePosition);
+        mExoPlayer.setPlayWhenReady(startPlayback);
+    }
+
+    private void showResumeChoice() {
+        if (resumeDialog != null || !regionForeground || !regionAuthorized || mActivity.isFinishing()) return;
+        String time = ResumePolicy.formatPosition(regionResumePosition);
+        resumeDialog = new androidx.appcompat.app.AlertDialog.Builder(mActivity)
+                .setTitle("ادامه تماشا")
+                .setMessage("قبلاً تا " + time + " تماشا کردید. ادامه می‌دهید؟")
+                .setCancelable(false)
+                .setPositiveButton("بله حتماً", (d,w) -> {
+                    resumeDialog = null;
+                    resumeChoicePending = false;
+                    startAuthorizedPlayback(true);
+                })
+                .setNegativeButton("شروع از ابتدا", (d,w) -> {
+                    resumeDialog = null;
+                    resumeChoicePending = false;
+                    regionResumePosition = 0L;
+                    startAuthorizedPlayback(true);
+                })
+                .setNeutralButton("بازگشت", (d,w) -> mActivity.finish()).create();
+        resumeDialog.show();
     }
 
     private void suspendForRegion(com.movieboxtv.app.security.PlaybackRegion.State state) {
@@ -240,6 +275,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         regionAuthorized = false;
         regionPrepared = false;
         regionResumePosition = Math.max(0L, resumePosition);
+        resumeChoicePending = regionResumePosition >= ResumePolicy.MIN_POSITION_MS;
 
     }
 
@@ -374,13 +410,14 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         subtitleOffsetMs = 0;
         subtitlesEnabled = true;
         applyTextSelection(null, -1, -1, -1);
-        preparePlayer(subtitle, mExoPlayer.getCurrentPosition());
+        if (regionPrepared && !resumeChoicePending) preparePlayer(subtitle, mExoPlayer.getCurrentPosition());
+        else currentExternalSubtitle = subtitle;
     }
 
     public void setSubtitleOffsetMs(long offsetMs) {
         if (mExoPlayer == null || currentExternalSubtitle == null) return;
         subtitleOffsetMs = Math.max(-30000L, Math.min(30000L, offsetMs));
-        preparePlayer(currentExternalSubtitle, mExoPlayer.getCurrentPosition());
+        if (regionPrepared && !resumeChoicePending) preparePlayer(currentExternalSubtitle, mExoPlayer.getCurrentPosition());
     }
 
     public void showTextTracks(Runnable onEnabled) {
@@ -428,7 +465,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         if (mExoPlayer == null) return;
         boolean autoPlay = mExoPlayer.getPlaybackState() == Player.STATE_IDLE || mExoPlayer.getPlayWhenReady();
         currentExternalSubtitle = subtitle;
-        if (!regionAuthorized) return;
+        if (!regionAuthorized || resumeChoicePending) return;
 
 
 
@@ -543,7 +580,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         }
     }
     public void play() {
-        if (mExoPlayer == null || !regionForeground || regionDialog != null) return;
+        if (mExoPlayer == null || !regionForeground || regionDialog != null || resumeChoicePending) return;
         if (!regionAuthorized || !regionPrepared) { verifyRegion(true); return; }
         mExoPlayer.setPlayWhenReady(true);
     }
@@ -817,7 +854,7 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
     }
 
     private void savePlaybackPosition() {
-        if (mExoPlayer == null || resumePreferences == null || resumeKey == null || (mCastSession != null && mCastSession.isConnected())) return;
+        if (!regionPrepared || resumeChoicePending || mExoPlayer == null || resumePreferences == null || resumeKey == null || (mCastSession != null && mCastSession.isConnected())) return;
         long position = mExoPlayer.getCurrentPosition();
         long duration = mExoPlayer.getDuration();
         if (ResumePolicy.finished(position, duration)) resumePreferences.edit().remove(resumeKey).apply();
@@ -829,7 +866,6 @@ public class CustomPlayerViewModel extends BaseObservable implements ExoPlayer.E
         regionAuthorized = false;
         regionPrepared = false;
         playbackEndedListener = null;
-        savePlaybackPosition();
         if (mSimpleExoPlayerView != null) mSimpleExoPlayerView.setPlayer(null);
         if (mExoPlayer != null) {
             mExoPlayer.removeListener(this);
