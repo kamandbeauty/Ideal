@@ -243,11 +243,23 @@ final class WP_MCP_Operation_Review {
 	}
 	public static function review() {
 		try {
+			self::cap();
+			if ( 'POST' !== ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+				throw new Exception( 'POST required.' );
+			}
 			$id = isset( $_POST['id'] ) && is_string( $_POST['id'] ) ? wp_unslash( $_POST['id'] ) : '';
+			if ( ! preg_match( '/^[a-f0-9]{32}$/D', $id ) ) {
+				throw new Exception( 'Invalid proposal ID.' );
+			}
 			check_admin_referer( 'wp_mcp_operation_' . $id );
 			$decision = isset( $_POST['decision'] ) && is_string( $_POST['decision'] ) ? wp_unslash( $_POST['decision'] ) : '';
 			if ( ! in_array( $decision, array( 'approve', 'deny', 'reconcile' ), true ) ) {
 				throw new Exception( 'Invalid decision.' );
+			}
+			// Check ownership and eligibility before consuming a one-time code.
+			$r = self::load( $id );
+			if ( 'reconcile' === $decision ? 'needs_review' !== $r['state'] : ( 'pending' !== $r['state'] || $r['expires'] < time() ) ) {
+				throw new Exception( 'Proposal is not eligible for this decision.' );
 			}
 			if ( 'deny' !== $decision ) {
 				WP_MCP_Step_Up::require_code();
