@@ -159,6 +159,21 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_woodmart_library_read', 'Inspect official WoodMart Gutenberg template search, template details, block inventory or block schemas. Exact installed schema and owner read allowlist required.', self::schema( array(
+				'kind' => array( 'type' => 'string', 'enum' => array( 'templates', 'template', 'blocks', 'block_schema', 'attribute_groups' ) ),
+				'input_json' => $json,
+			), array( 'kind' ) ), true ),
+			array( 'wp_woodmart_html_blocks', 'List editable native HTML Blocks with bounded pagination and their content checksums.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_request_woodmart_html_block_draft', 'Create one empty native WoodMart HTML Block draft after separate browser approval. No live assignment or template import.', self::schema( array(
+				'title' => array( 'type' => 'string', 'maxLength' => 180 ),
+			), array( 'title' ) ), false ),
+			array( 'wp_woodmart_queue_status', 'Inspect one native WoodMart Gutenberg batch and distinguish queued from finalized. Does not enable finalization or assert frontend success.', self::schema( array(
+				'batch_id' => array( 'type' => 'string', 'maxLength' => 100, 'pattern' => '^[a-zA-Z0-9_-]+$' ),
+				'target_id' => $tid,
+			), array( 'batch_id', 'target_id' ) ), true ),
 			array( 'wp_request_woodmart_layout_draft', 'Create one native WoodMart layout as a draft, empty or from a predefined native template. Requires exact type inventory checksum and administrator approval.', self::schema( array(
 				'layout_type' => array( 'type' => 'string', 'pattern' => '^[a-z0-9_]{1,60}$' ),
 				'title' => array( 'type' => 'string', 'maxLength' => 180 ),
@@ -1342,6 +1357,119 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Unique explicitly allowlisted native WoodMart setting ability required.' );
 		}
 		return array( 'name' => key( $matches ), 'ability' => reset( $matches ) );
+	}
+
+	private static function woodmart_library_read( $a ) {
+		self::cap();
+		$map = array( 'templates' => 'gutenberg-search-templates', 'template' => 'gutenberg-get-template', 'blocks' => 'gutenberg-list-blocks', 'block_schema' => 'gutenberg-describe-block', 'attribute_groups' => 'gutenberg-describe-attribute-group' );
+		$kind = $a['kind'] ?? '';
+		if ( ! is_string( $kind ) || ! isset( $map[ $kind ] ) ) {
+			throw new Exception( 'Unknown native library read kind.' );
+		}
+		$name = 'woodmart/' . $map[ $kind ];
+		$ability = self::ability( $name );
+		$input = isset( $a['input_json'] ) ? self::decode( $a['input_json'], true ) : array();
+		self::safe_payload( $input );
+		$schema = $ability->get_input_schema();
+		if ( $schema && is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native library schema rejected input.' );
+		}
+		$result = self::bounded( $ability->execute( $input ) );
+		if ( ! is_array( $result ) ) {
+			throw new Exception( 'Unexpected native library response.' );
+		}
+		// Never send raw template markup to the agent as an editable replacement.
+		unset( $result['raw_markup'] );
+		return self::bounded( array( 'kind' => $kind, 'ability' => $name, 'native_result' => $result, 'imported' => false, 'queue_finalized' => false ) );
+	}
+
+	private static function woodmart_html_requirements() {
+		self::cap();
+		$theme = wp_get_theme( get_template() );
+		$pt = get_post_type_object( 'cms_block' );
+		if ( ! preg_match( '/woodmart/i', get_template() . ' ' . $theme->get( 'Name' ) ) || ! $pt || ! current_user_can( $pt->cap->edit_posts ) ) {
+			throw new Exception( 'Active WoodMart HTML Blocks and native permissions required.' );
+		}
+		return $pt;
+	}
+
+	private static function woodmart_html_blocks( $a ) {
+		self::woodmart_html_requirements();
+		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+		$query = new WP_Query( array( 'post_type' => 'cms_block', 'post_status' => array( 'draft', 'publish' ), 'posts_per_page' => $limit, 'paged' => $page, 'orderby' => 'ID', 'order' => 'DESC', 'no_found_rows' => false ) );
+		$rows = array();
+		foreach ( $query->posts as $p ) {
+			if ( ! $p instanceof WP_Post || '' !== $p->post_password || ! current_user_can( 'edit_post', $p->ID ) ) {
+				continue;
+			}
+			$rows[] = array( 'id' => $p->ID, 'title' => $p->post_title, 'status' => $p->post_status, 'content_sha256' => hash( 'sha256', $p->post_content ), 'modified_gmt' => $p->post_modified_gmt, 'edit_url' => admin_url( 'post.php?post=' . $p->ID . '&action=edit' ) );
+		}
+		return array( 'items' => $rows, 'page' => $page, 'limit' => $limit, 'total_pages' => (int) $query->max_num_pages, 'assignment_inventory_verified' => false );
+	}
+
+	public static function review_woodmart_html_block( $a, $write ) {
+		$pt = self::woodmart_html_requirements();
+		$title = $a['title'] ?? null;
+		if ( ! current_user_can( $pt->cap->create_posts ) || ! is_string( $title ) || '' === trim( $title ) || trim( $title ) !== $title || strlen( $title ) > 180 || sanitize_text_field( $title ) !== $title ) {
+			throw new Exception( 'Plain HTML Block title and native create permission required.' );
+		}
+		$input = array( 'title' => $title, 'post_type' => 'cms_block', 'status' => 'draft' );
+		$ability = self::woodmart_layout_writer( 'woodmart/create-content', $input );
+		$lock = 'wp_mcp_woodmart_html_block_create';
+		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
+			throw new Exception( 'HTML Block creation busy.' );
+		}
+		try {
+			$existing = new WP_Query( array( 'post_type' => 'cms_block', 'post_status' => array( 'draft', 'publish', 'pending', 'private', 'future', 'trash' ), 'title' => $title, 'posts_per_page' => 1, 'fields' => 'ids', 'no_found_rows' => true ) );
+			if ( $existing->posts ) {
+				throw new Exception( 'HTML Block title already exists.' );
+			}
+			if ( ! $write ) {
+				return;
+			}
+			$result = $ability->execute( $input );
+			$id = is_array( $result ) ? ( $result['id'] ?? null ) : null;
+			if ( ! is_int( $id ) || $id < 1 || 'cms_block' !== ( $result['post_type'] ?? null ) || 'draft' !== ( $result['post_status'] ?? null ) ) {
+				throw new Exception( 'Native HTML Block creation uncertain; inspect library before retrying.' );
+			}
+			clean_post_cache( $id );
+			$p = get_post( $id );
+			if ( ! $p instanceof WP_Post || 'cms_block' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || '' !== $p->post_content || ! current_user_can( 'edit_post', $id ) ) {
+				throw new Exception( 'Native HTML Block readback differs; inspect draft.' );
+			}
+			return array( 'id' => $id, 'status' => 'draft', 'content_sha256' => hash( 'sha256', $p->post_content ), 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=edit' ), 'draft_verified' => true, 'assigned' => false, 'visual_verified' => false );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $lock );
+			}
+		}
+	}
+
+	private static function woodmart_queue_status( $a ) {
+		self::cap();
+		$id = $a['target_id'] ?? null;
+		$batch = $a['batch_id'] ?? null;
+		$p = is_int( $id ) && $id > 0 ? get_post( $id ) : null;
+		if ( ! $p instanceof WP_Post || ! in_array( $p->post_type, array( 'page', 'post', 'cms_block', 'woodmart_layout', 'portfolio' ), true ) || ! current_user_can( 'edit_post', $id ) || ! is_string( $batch ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $batch ) ) {
+			throw new Exception( 'Authorized queue target and valid batch ID required.' );
+		}
+		$ability = self::ability( 'woodmart/gutenberg-get-pending-batch' );
+		$input = array( 'batch_id' => $batch );
+		$schema = $ability->get_input_schema();
+		if ( $schema && is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native queue schema rejected batch ID.' );
+		}
+		$result = self::bounded( $ability->execute( $input ) );
+		if ( ! is_array( $result ) || ( $result['target_id'] ?? null ) !== $id || (string) ( $result['batch_id'] ?? $result['id'] ?? '' ) !== $batch || ! is_string( $result['status'] ?? null ) ) {
+			throw new Exception( 'Native batch identity or response format not verified.' );
+		}
+		clean_post_cache( $id );
+		$after = get_post( $id );
+		if ( ! $after instanceof WP_Post || ! current_user_can( 'edit_post', $id ) ) {
+			throw new Exception( 'Queue target no longer accessible.' );
+		}
+		return array( 'batch_id' => $batch, 'target_id' => $id, 'status' => sanitize_text_field( $result['status'] ), 'native_finalized' => 'finalized' === $result['status'], 'content_sha256' => hash( 'sha256', $after->post_content ), 'target_status' => $after->post_status, 'frontend_verified' => false, 'manual_queue_required' => 'ready' === $result['status'], 'queue_admin_path' => 'WoodMart > Tools > AI Block Queue' );
 	}
 
 	private static function woodmart_layout_inventory( $a ) {
@@ -2978,6 +3106,18 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
+		}
+		if ( 'wp_woodmart_library_read' === $n ) {
+			return self::woodmart_library_read( $a );
+		}
+		if ( 'wp_woodmart_html_blocks' === $n ) {
+			return self::woodmart_html_blocks( $a );
+		}
+		if ( 'wp_request_woodmart_html_block_draft' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'woodmart_html_block_draft', $a );
+		}
+		if ( 'wp_woodmart_queue_status' === $n ) {
+			return self::woodmart_queue_status( $a );
 		}
 		if ( 'wp_request_woodmart_layout_draft' === $n ) {
 			return WP_MCP_Operation_Review::stage( 'woodmart_layout_draft', $a );
