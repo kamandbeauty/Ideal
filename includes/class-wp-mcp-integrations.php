@@ -929,6 +929,144 @@ final class WP_MCP_Integrations {
 		return null;
 	}
 
+	/** Read exact native repeater fields; do not infer IDs, execute callbacks or permit nested repeaters. */
+	private static function elementor_repeater_fields( $control ) {
+		$fields = $control['fields'] ?? null;
+		if ( ! is_array( $fields ) || ! $fields || count( $fields ) > 100 ) {
+			throw new Exception( 'Unsupported native repeater field inventory.' );
+		}
+		$out = array();
+		foreach ( $fields as $key => $field ) {
+			$name = is_array( $field ) ? ( $field['name'] ?? ( is_string( $key ) ? $key : null ) ) : null;
+			if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $name ) || isset( $out[ $name ] ) || ! is_string( $field['type'] ?? null ) ) {
+				throw new Exception( 'Ambiguous native repeater field schema.' );
+			}
+			$out[ $name ] = $field;
+		}
+		return $out;
+	}
+
+	private static function elementor_safe_widget_control_key( $key, $control ) {
+		return is_string( $key ) && is_array( $control ) && (bool) preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) && ! preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential|(?:^|_)(?:html|css|script|shortcode|query|callback)(?:_|$)/i', $key ) && ( ! preg_match( '/(?:^|_)url(?:_|$)/i', $key ) || 'url' === ( $control['type'] ?? null ) );
+	}
+
+	private static function elementor_validate_repeater( $value, $control, $previous ) {
+		if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 20 || ! is_array( $previous ) || array_values( $previous ) !== $previous || count( $previous ) > 100 ) {
+			throw new Exception( 'Repeater requires a bounded ordered row list.' );
+		}
+		$fields = self::elementor_repeater_fields( $control );
+		$old = array();
+		foreach ( $previous as $row ) {
+			if ( ! is_array( $row ) || ! is_string( $row['_id'] ?? null ) || isset( $old[ $row['_id'] ] ) ) {
+				throw new Exception( 'Existing repeater row identities are ambiguous.' );
+			}
+			$old[ $row['_id'] ] = $row;
+		}
+		$seen = array();
+		foreach ( $value as $row ) {
+			$id = is_array( $row ) ? ( $row['_id'] ?? null ) : null;
+			if ( ! is_string( $id ) || ! preg_match( '/^[a-f0-9]{7}$/D', $id ) || isset( $seen[ $id ] ) || count( $row ) < 2 || count( $row ) > 31 ) {
+				throw new Exception( 'Each repeater row requires a unique seven-character hex ID and bounded fields.' );
+			}
+			$seen[ $id ] = true;
+			$prior = $old[ $id ] ?? array();
+			// Preserve existing uneditable data exactly; removal of a row is an explicit reviewed operation.
+			foreach ( $prior as $key => $entry ) {
+				if ( ! array_key_exists( $key, $row ) ) {
+					throw new Exception( 'Existing repeater fields may not be silently removed.' );
+				}
+			}
+			foreach ( $row as $key => $entry ) {
+				if ( '_id' === $key ) {
+					continue;
+				}
+				$field = $fields[ $key ] ?? null;
+				if ( ! self::elementor_safe_widget_control_key( $key, $field ) || 'repeater' === ( $field['type'] ?? null ) ) {
+					throw new Exception( 'Unsupported repeater field; use a dedicated adapter.' );
+				}
+				if ( ! empty( $prior['__dynamic__'][ $key ] ) || ! empty( $prior['__globals__'][ $key ] ) ) {
+					throw new Exception( 'Bound repeater controls require a dedicated adapter.' );
+				}
+				self::elementor_validate_widget_control_value( $entry, $field );
+			}
+		}
+	}
+
+	private static function elementor_validate_widget_control_value( $value, $control, $woo_rule = null ) {
+		self::safe_payload( $value );
+		$type = $control['type'] ?? null;
+		if ( null !== $woo_rule ) {
+			self::elementor_validate_woo_reference( $value, $control, $woo_rule );
+		} elseif ( 'text' === $type || 'textarea' === $type ) {
+			if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
+				throw new Exception( 'Only bounded plain text widget controls are supported.' );
+			}
+		} elseif ( 'url' === $type ) {
+			self::elementor_validate_widget_link( $value );
+		} elseif ( 'media' === $type ) {
+			self::elementor_validate_widget_media( $value );
+		} elseif ( 'gallery' === $type ) {
+			if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 20 ) {
+				throw new Exception( 'Gallery requires a list of at most twenty registered images.' );
+			}
+			$seen = array();
+			foreach ( $value as $image ) {
+				self::elementor_validate_widget_media( $image );
+				if ( isset( $seen[ $image['id'] ] ) ) {
+					throw new Exception( 'Duplicate gallery attachment.' );
+				}
+				$seen[ $image['id'] ] = true;
+			}
+		} elseif ( 'slider' === $type ) {
+			$range = self::elementor_validate_widget_units( $value, $control );
+			if ( count( $value ) !== 2 || ! array_key_exists( 'size', $value ) ) {
+				throw new Exception( 'Slider requires exactly size and unit.' );
+			}
+			self::elementor_validate_widget_measure( $value['size'], $range );
+		} elseif ( 'dimensions' === $type ) {
+			$range = self::elementor_validate_widget_units( $value, $control );
+			if ( count( $value ) !== 6 || ! is_bool( $value['isLinked'] ?? null ) ) {
+				throw new Exception( 'Four dimensions, unit and boolean link flag required.' );
+			}
+			foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
+				self::elementor_validate_widget_measure( $value[ $side ] ?? null, $range );
+				if ( $value['isLinked'] && $value[ $side ] !== $value['top'] ) {
+					throw new Exception( 'Linked dimensions must match.' );
+				}
+			}
+		} elseif ( 'select2' === $type && true === ( $control['multiple'] ?? false ) ) {
+			if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 30 || ! is_array( $control['options'] ?? null ) ) {
+				throw new Exception( 'Bounded multi-select option list required.' );
+			}
+			$seen = array();
+			foreach ( $value as $option ) {
+				if ( ! is_string( $option ) || ! array_key_exists( $option, $control['options'] ) || isset( $seen[ $option ] ) ) {
+					throw new Exception( 'Unknown or duplicate multi-select option.' );
+				}
+				$seen[ $option ] = true;
+			}
+		} elseif ( in_array( $type, array( 'select', 'choose', 'select2' ), true ) ) {
+			if ( ! is_string( $value ) || ! is_array( $control['options'] ?? null ) || ! array_key_exists( $value, $control['options'] ) ) {
+				throw new Exception( 'Select one exact registered widget option.' );
+			}
+		} elseif ( 'switcher' === $type ) {
+			$on = $control['return_value'] ?? 'yes';
+			if ( ! is_string( $on ) || ! is_string( $value ) || ! in_array( $value, array( '', $on ), true ) ) {
+				throw new Exception( 'Unsupported switcher value.' );
+			}
+		} elseif ( 'number' === $type ) {
+			if ( ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || abs( $value ) > 1000000 || ( is_numeric( $control['min'] ?? null ) && $value < $control['min'] ) || ( is_numeric( $control['max'] ?? null ) && $value > $control['max'] ) ) {
+				throw new Exception( 'Widget number outside supported bounds.' );
+			}
+		} elseif ( 'color' === $type ) {
+			if ( ! is_string( $value ) || ! preg_match( '/^#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?$/D', $value ) ) {
+				throw new Exception( 'Use an explicit hexadecimal widget color.' );
+			}
+		} else {
+			throw new Exception( 'Widget control type requires a dedicated adapter.' );
+		}
+	}
+
 	/** For settings-only V3 widget updates, verify registry controls and the complete expected tree. */
 	private static function elementor_widget_expected_tree( $raw, $op ) {
 		$tree = json_decode( $raw, true, 96 );
@@ -976,75 +1114,13 @@ final class WP_MCP_Integrations {
 					throw new Exception( 'Responsive control targets an inactive breakpoint.' );
 				}
 			}
-			if ( isset( $woo_rules[ $key ] ) ) {
-				self::elementor_validate_woo_reference( $value, $control, $woo_rules[ $key ] );
-			} elseif ( 'text' === $type || 'textarea' === $type ) {
-				if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
-					throw new Exception( 'Only bounded plain text widget controls are supported.' );
+			if ( 'repeater' === $type ) {
+				if ( isset( $woo_rules[ $key ] ) ) {
+					throw new Exception( 'Repeater reference mappings are unsupported.' );
 				}
-			} elseif ( 'url' === $type ) {
-				self::elementor_validate_widget_link( $value );
-			} elseif ( 'media' === $type ) {
-				self::elementor_validate_widget_media( $value );
-			} elseif ( 'gallery' === $type ) {
-				if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 20 ) {
-					throw new Exception( 'Gallery requires a list of at most twenty registered images.' );
-				}
-				$seen = array();
-				foreach ( $value as $image ) {
-					self::elementor_validate_widget_media( $image );
-					if ( isset( $seen[ $image['id'] ] ) ) {
-						throw new Exception( 'Duplicate gallery attachment.' );
-					}
-					$seen[ $image['id'] ] = true;
-				}
-			} elseif ( 'slider' === $type ) {
-				$range = self::elementor_validate_widget_units( $value, $control );
-				if ( count( $value ) !== 2 || ! array_key_exists( 'size', $value ) ) {
-					throw new Exception( 'Slider requires exactly size and unit.' );
-				}
-				self::elementor_validate_widget_measure( $value['size'], $range );
-			} elseif ( 'dimensions' === $type ) {
-				$range = self::elementor_validate_widget_units( $value, $control );
-				if ( count( $value ) !== 6 || ! is_bool( $value['isLinked'] ?? null ) ) {
-					throw new Exception( 'Four dimensions, unit and boolean link flag required.' );
-				}
-				foreach ( array( 'top', 'right', 'bottom', 'left' ) as $side ) {
-					self::elementor_validate_widget_measure( $value[ $side ] ?? null, $range );
-					if ( $value['isLinked'] && $value[ $side ] !== $value['top'] ) {
-						throw new Exception( 'Linked dimensions must match.' );
-					}
-				}
-			} elseif ( 'select2' === $type && true === ( $control['multiple'] ?? false ) ) {
-				if ( ! is_array( $value ) || array_values( $value ) !== $value || count( $value ) > 30 || ! is_array( $control['options'] ?? null ) ) {
-					throw new Exception( 'Bounded multi-select option list required.' );
-				}
-				$seen = array();
-				foreach ( $value as $option ) {
-					if ( ! is_string( $option ) || ! array_key_exists( $option, $control['options'] ) || isset( $seen[ $option ] ) ) {
-						throw new Exception( 'Unknown or duplicate multi-select option.' );
-					}
-					$seen[ $option ] = true;
-				}
-			} elseif ( in_array( $type, array( 'select', 'choose', 'select2' ), true ) ) {
-				if ( ! is_string( $value ) || ! is_array( $control['options'] ?? null ) || ! array_key_exists( $value, $control['options'] ) ) {
-					throw new Exception( 'Select one exact registered widget option.' );
-				}
-			} elseif ( 'switcher' === $type ) {
-				$on = $control['return_value'] ?? 'yes';
-				if ( ! is_string( $on ) || ! is_string( $value ) || ! in_array( $value, array( '', $on ), true ) ) {
-					throw new Exception( 'Unsupported switcher value.' );
-				}
-			} elseif ( 'number' === $type ) {
-				if ( ( ! is_int( $value ) && ! is_float( $value ) ) || ! is_finite( (float) $value ) || abs( $value ) > 1000000 || ( is_numeric( $control['min'] ?? null ) && $value < $control['min'] ) || ( is_numeric( $control['max'] ?? null ) && $value > $control['max'] ) ) {
-					throw new Exception( 'Widget number outside supported bounds.' );
-				}
-			} elseif ( 'color' === $type ) {
-				if ( ! is_string( $value ) || ! preg_match( '/^#[a-fA-F0-9]{6}(?:[a-fA-F0-9]{2})?$/D', $value ) ) {
-					throw new Exception( 'Use an explicit hexadecimal widget color.' );
-				}
+				self::elementor_validate_repeater( $value, $control, $node['settings'][ $key ] ?? array() );
 			} else {
-				throw new Exception( 'Widget control type requires a dedicated adapter.' );
+				self::elementor_validate_widget_control_value( $value, $control, $woo_rules[ $key ] ?? null );
 			}
 			if ( ! empty( $node['settings']['__dynamic__'][ $key ] ) || ! empty( $node['settings']['__globals__'][ $key ] ) ) {
 				throw new Exception( 'Dynamic or global widget binding requires a dedicated adapter.' );
@@ -1129,6 +1205,26 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	private static function elementor_native_edit_safe_payload( $input, $depth = 0 ) {
+		if ( $depth > 16 ) {
+			throw new Exception( 'Native edit payload too deeply nested.' );
+		}
+		if ( ! is_array( $input ) ) {
+			return;
+		}
+		foreach ( $input as $key => $value ) {
+			if ( '_id' === $key ) {
+				if ( ! is_string( $value ) || ! preg_match( '/^[a-f0-9]{7}$/D', $value ) ) {
+					throw new Exception( 'Invalid native repeater row ID.' );
+				}
+				continue;
+			}
+			// Reuse the generic key validator without bypassing other reserved fields.
+			self::safe_payload( array( $key => null ) );
+			self::elementor_native_edit_safe_payload( $value, $depth + 1 );
+		}
+	}
+
 	public static function review_elementor_native_edit( $a, $write ) {
 		self::cap();
 		$id = $a['id'] ?? null;
@@ -1145,7 +1241,9 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Native write annotation required.' );
 		}
 		$input = self::decode( $a['input_json'], true );
-		self::safe_payload( $input );
+		// Native repeater row IDs are the sole reserved-key exception in this adapter.
+		// Validate them later against the exact registered repeater schema.
+		self::elementor_native_edit_safe_payload( $input );
 		$widget_name = null;
 		$widget_settings = array();
 		if ( 'append_widget' === $operation ) {
@@ -1225,6 +1323,9 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Editable persisted draft without autosave and exact checksum required.' );
 			}
 			$expected_tree = 'elementor/manage-elements' === $name ? self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) : null;
+			if ( null === $expected_tree && null === $widget_name ) {
+				self::safe_payload( $input );
+			}
 			if ( 'elementor/build-composition' === $name ) {
 				$tree = json_decode( $raw, true, 96 );
 				if ( ! is_array( $tree ) || array_values( $tree ) !== $tree ) {
@@ -1821,8 +1922,20 @@ final class WP_MCP_Integrations {
 					}
 				}
 			}
+			$repeater_fields = array();
+			if ( 'repeater' === $type ) {
+				try {
+					foreach ( self::elementor_repeater_fields( $control ) as $field_id => $field ) {
+						if ( self::elementor_safe_widget_control_key( $field_id, $field ) && preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $field['type'] ) ) {
+							$repeater_fields[] = array( 'id' => $field_id, 'type' => $field['type'], 'label' => sanitize_text_field( is_string( $field['label'] ?? null ) ? substr( $field['label'], 0, 200 ) : '' ) );
+						}
+					}
+				} catch ( Exception $e ) {
+					$repeater_fields = array();
+				}
+			}
 			$dynamic = $control['dynamic'] ?? null;
-			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'responsive_device' => self::elementor_widget_responsive_device( $key, $controls ), 'static_choices' => $choices, 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
+			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'responsive_device' => self::elementor_widget_responsive_device( $key, $controls ), 'static_choices' => $choices, 'repeater_fields' => $repeater_fields, 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
 		}
 		$encoded = wp_json_encode( $items );
 		if ( ! is_string( $encoded ) ) {
