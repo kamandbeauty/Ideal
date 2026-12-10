@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.os.Handler;
 import android.os.Looper;
 import com.adivery.sdk.Adivery;
+import com.adivery.sdk.AdiveryBannerAdView;
+import com.adivery.sdk.BannerSize;
 import com.adivery.sdk.AdiveryListener;
 import org.json.JSONObject;
 
@@ -36,6 +38,21 @@ final class AdiveryAds {
    if(c.optBoolean("reward_enabled")&&valid(r)&&!r.equals(preparedReward)){Adivery.prepareRewardedAd(a,r);preparedReward=r;}
    if(c.optBoolean("mid_enabled")&&valid(m)&&!m.equals(r)&&!m.equals(preparedMid)){Adivery.prepareInterstitialAd(a,m);preparedMid=m;}
   }catch(RuntimeException|LinkageError ignored){}
+ }
+ static AdiveryBannerAdView createBanner(Activity activity, JSONObject config) {
+  if (!allowed(activity, config) || !config.optBoolean("banner_enabled")) return null;
+  String placement = config.optString("banner_id");
+  if (!valid(placement) || placement.equals(config.optString("reward_id"))
+      || placement.equals(config.optString("mid_id"))) return null;
+  if (!configured.equals(config.optString("app_id"))) return null;
+  try {
+   AdiveryBannerAdView view = new AdiveryBannerAdView(activity);
+   view.setBannerSize(BannerSize.BANNER);
+   view.setPlacementId(placement);
+   return view;
+  } catch (RuntimeException | LinkageError unavailable) {
+   return null;
+  }
  }
  private String id(boolean reward){return config==null?"":config.optString(reward?"reward_id":"mid_id");}
  boolean ready(boolean reward){
