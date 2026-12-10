@@ -136,7 +136,11 @@ final class WP_MCP_Integrations {
 			array( 'wp_elementor_mcp_design_tokens', 'Read native Elementor global variables or class inventory from the active kit with an exact checksum. Requires owner-allowlisted resource URI and native read ability.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
 			), array( 'kind' ) ), true ),
-			array( 'wp_request_elementor_design_token', 'Stage creation of a native global color/font/size variable or CSS class, or update an existing color variable by ID. Administrator approval required; no deletion or replacement of global classes.', self::schema( array(
+			array( 'wp_elementor_preview_design_restore', 'Inspect a stored design snapshot and preview restoring one existing supported variable through the normal reviewed token update. Does not execute a restore.', self::schema( array(
+				'snapshot' => array( 'type' => 'string', 'pattern' => '^wp_mcp_design_snapshot_[a-f0-9]{32}$' ),
+				'id' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
+			), array( 'snapshot', 'id' ) ), true ),
+			array( 'wp_request_elementor_design_token', 'Stage creation of a native global color/font/size variable or CSS class, or update an existing supported variable by ID. Administrator approval required; no deletion or replacement of global classes.', self::schema( array(
 				'kind' => array( 'type' => 'string', 'enum' => array( 'variables', 'classes' ) ),
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 				'input_json' => $json,
@@ -1843,6 +1847,52 @@ final class WP_MCP_Integrations {
 		return array( 'kind' => $kind, 'kit_id' => $id, 'sha256' => hash( 'sha256', $id . ':' . $resource['content'] ), 'items' => $items, 'class_inventory_includes_css' => false );
 	}
 
+	/** Validate only supported native variable types, never coerce an existing type. */
+	private static function elementor_validate_design_variable( $type, $value ) {
+		if ( ! is_string( $value ) || strlen( $value ) > 100 ) {
+			throw new Exception( 'Bounded string variable value required.' );
+		}
+		if ( 'global-color-variable' === $type ) {
+			$valid = preg_match( '/^#[a-fA-F0-9]{6}$/D', $value );
+		} elseif ( 'global-font-variable' === $type ) {
+			$valid = preg_match( '/^[\p{L}\p{N} _-]{1,80}$/uD', $value );
+		} elseif ( 'global-size-variable' === $type ) {
+			$valid = preg_match( '/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?(?:px|rem|em|%)$/D', $value );
+		} else {
+			$valid = false;
+		}
+		if ( ! $valid ) {
+			throw new Exception( 'Unsupported variable type or value.' );
+		}
+	}
+
+	private static function elementor_preview_design_restore( $a ) {
+		self::cap();
+		$snapshot = $a['snapshot'] ?? null;
+		$id = $a['id'] ?? null;
+		if ( ! is_string( $snapshot ) || ! preg_match( '/^wp_mcp_design_snapshot_[a-f0-9]{32}$/D', $snapshot ) || ! is_string( $id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $id ) ) {
+			throw new Exception( 'Exact design snapshot and variable ID required.' );
+		}
+		$before = WP_MCP_Lock::fresh_option( $snapshot, null );
+		if ( ! is_array( $before ) || 'variables' !== ( $before['kind'] ?? null ) || ! is_array( $before['items'] ?? null ) || count( $before['items'] ) > 1000 || ! is_string( $before['sha256'] ?? null ) || ! preg_match( '/^[a-f0-9]{64}$/D', $before['sha256'] ) ) {
+			throw new Exception( 'Supported variable snapshot unavailable.' );
+		}
+		$old = $before['items'][ $id ] ?? null;
+		$current = self::elementor_token_state( 'variables' );
+		$now = $current['items'][ $id ] ?? null;
+		if ( $before['kit_id'] !== $current['kit_id'] || ! is_array( $old ) || ! is_array( $now ) || ( $old['type'] ?? null ) !== ( $now['type'] ?? null ) || ! is_string( $old['label'] ?? null ) || '' === trim( $old['label'] ) || strlen( $old['label'] ) > 100 || sanitize_text_field( $old['label'] ) !== $old['label'] ) {
+			throw new Exception( 'Restore requires the same active kit and existing matching variable type.' );
+		}
+		self::elementor_validate_design_variable( $old['type'], $old['value'] ?? null );
+		foreach ( $current['items'] as $other_id => $row ) {
+			if ( $other_id !== $id && 0 === strcasecmp( $old['label'], $row['label'] ) ) {
+				throw new Exception( 'Previous variable label now belongs to another token.' );
+			}
+		}
+		$op = array( 'action' => 'update', 'id' => $id, 'label' => $old['label'], 'value' => $old['value'] );
+		return self::bounded( array( 'id' => $id, 'kit_id' => $current['kit_id'], 'snapshot' => $snapshot, 'current_sha256' => $current['sha256'], 'current' => array( 'label' => $now['label'], 'value' => $now['value'] ?? null, 'type' => $now['type'] ), 'proposed' => $op, 'request_tool' => 'wp_request_elementor_design_token', 'request_arguments' => array( 'kind' => 'variables', 'expected_sha256' => $current['sha256'], 'input_json' => wp_json_encode( $op ) ), 'sitewide_acknowledgement_required' => true, 'browser_approval_required' => true, 'saved' => false, 'full_kit_restore_supported' => false ) );
+	}
+
 	/** New classes only: native class resource does not include existing CSS. */
 	public static function review_elementor_design_token( $a, $write ) {
 		self::cap();
@@ -1876,20 +1926,10 @@ final class WP_MCP_Integrations {
 			if ( ! is_string( $value ) || strlen( $value ) > 100 || array_diff( array_keys( $op ), 'create' === $action ? array( 'action', 'label', 'type', 'value' ) : array( 'action', 'label', 'id', 'value' ) ) ) {
 				throw new Exception( 'Unsupported variable payload.' );
 			}
-			if ( 'update' === $action || 'global-color-variable' === $type ) {
-				if ( ! preg_match( '/^#[a-fA-F0-9]{6}$/D', $value ) ) {
-					throw new Exception( 'Six-digit color required.' );
-				}
-			} elseif ( 'global-font-variable' === $type ) {
-				if ( ! preg_match( '/^[\p{L}\p{N} _-]{1,80}$/uD', $value ) ) {
-					throw new Exception( 'Plain font family required.' );
-				}
-			} elseif ( 'global-size-variable' === $type ) {
-				if ( ! preg_match( '/^(?:0|[1-9][0-9]{0,2})(?:\.[0-9]{1,2})?(?:px|rem|em|%)$/D', $value ) ) {
-					throw new Exception( 'Bounded simple size required.' );
-				}
-			} else {
-				throw new Exception( 'Unsupported variable type.' );
+			if ( 'create' === $action ) {
+				self::elementor_validate_design_variable( $type, $value );
+			} elseif ( ! is_string( $op['id'] ?? null ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $op['id'] ) ) {
+				throw new Exception( 'Exact existing variable ID required.' );
 			}
 		}
 		$input = array( 'operations' => array( $op ) );
@@ -1907,8 +1947,9 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Native design inventory changed.' );
 			}
 			$target = $op['id'] ?? null;
-			if ( 'update' === $action && ( ! is_string( $target ) || 'global-color-variable' !== ( $before['items'][ $target ]['type'] ?? null ) ) ) {
-				throw new Exception( 'Only existing native color variables can be updated.' );
+			$expected_type = 'variables' === $kind ? ( 'update' === $action ? ( $before['items'][ $target ]['type'] ?? null ) : ( $op['type'] ?? null ) ) : null;
+			if ( 'variables' === $kind ) {
+				self::elementor_validate_design_variable( $expected_type, $op['value'] );
 			}
 			foreach ( $before['items'] as $token_id => $row ) {
 				if ( $token_id !== $target && 0 === strcasecmp( $label, $row['label'] ) ) {
@@ -1923,7 +1964,18 @@ final class WP_MCP_Integrations {
 			if ( ! add_option( $snapshot, $before, '', false ) || WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
 				throw new Exception( 'Cannot persist design inspection snapshot.' );
 			}
-			$result = $ability->execute( $input );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			if ( self::elementor_token_state( $kind ) !== $before ) {
+				throw new Exception( 'Active kit or token inventory changed while creating snapshot.' );
+			}
+			$fresh = wp_get_ability( $name );
+			$fresh_meta = $fresh ? $fresh->get_meta() : array();
+			if ( ! $fresh || ! in_array( $name, self::write_abilities(), true ) || true !== ( $fresh_meta['show_in_rest'] ?? false ) || false !== ( $fresh_meta['annotations']['readonly'] ?? null ) || $fresh->get_input_schema() !== $schema ) {
+				throw new Exception( 'Native design write registration changed.' );
+			}
+			$result = $fresh->execute( $input );
 			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
 				wp_cache_flush_runtime();
 			}
@@ -1931,7 +1983,7 @@ final class WP_MCP_Integrations {
 			$new_id = is_array( $result ) ? ( $result['results'][0]['id'] ?? null ) : null;
 			$valid = is_array( $result ) && 'ok' === ( $result['status'] ?? null ) && 'ok' === ( $result['results'][0]['status'] ?? null ) && is_string( $new_id ) && $before['kit_id'] === $after['kit_id'] && ( $after['items'][ $new_id ]['label'] ?? null ) === $label;
 			if ( 'variables' === $kind ) {
-				$valid = $valid && ( $after['items'][ $new_id ]['value'] ?? null ) === $op['value'];
+				$valid = $valid && ( $after['items'][ $new_id ]['value'] ?? null ) === $op['value'] && ( $after['items'][ $new_id ]['type'] ?? null ) === $expected_type;
 			}
 			if ( 'update' === $action ) {
 				$valid = $valid && $new_id === $target;
@@ -4241,6 +4293,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_breakpoints' === $n ) {
 			return self::elementor_breakpoints();
+		}
+		if ( 'wp_elementor_preview_design_restore' === $n ) {
+			return self::elementor_preview_design_restore( $a );
 		}
 		if ( 'wp_elementor_mcp_design_tokens' === $n ) {
 			return self::elementor_token_state( $a['kind'] );
