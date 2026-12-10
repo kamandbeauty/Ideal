@@ -1551,6 +1551,9 @@ final class WP_MCP_Integrations {
 		if ( ! is_string( $type ) || ! preg_match( '/^[a-z0-9_]{1,60}$/D', $type ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
 			throw new Exception( 'Native layout type and exact checksum required.' );
 		}
+		if ( ! in_array( $kind, array( 'woodmart_layout_draft', 'woodmart_layout_conditions' ), true ) || ! preg_match( '/^[a-f0-9]{64}$/D', $a['expected_sha256'] ) ) {
+			throw new Exception( 'Unsupported layout operation or checksum.' );
+		}
 		$create = 'woodmart_layout_draft' === $kind;
 		$lock = 'wp_mcp_woodmart_layouts';
 		if ( $write && ! WP_MCP_Lock::acquire( $lock ) ) {
@@ -1630,14 +1633,35 @@ final class WP_MCP_Integrations {
 			if ( WP_MCP_Lock::fresh_option( $snapshot ) !== $before ) {
 				throw new Exception( 'Condition snapshot could not be verified.' );
 			}
-			$result = $ability->execute( $input );
+			// MCP locks do not serialize native dashboard writers. Recheck after the snapshot.
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
+			$current = self::woodmart_layout_state( $a );
+			if ( ! hash_equals( $before['sha256'], $current['sha256'] ) ) {
+				throw new Exception( 'Layout changed before write; refresh state and request new approval.' );
+			}
+			$ability = self::woodmart_layout_writer( 'woodmart/set-layout-conditions', $input );
+			$result = $ability->execute( $input );
+			if ( is_wp_error( $result ) || false === $result || ( is_array( $result ) && ( false === ( $result['success'] ?? null ) || ! empty( $result['error'] ) || ! empty( $result['warnings'] ) ) ) ) {
+				throw new Exception( 'Native condition write uncertain; inspect snapshot and layout before retrying.' );
+			}
+			clean_post_cache( $id );
+			wp_cache_delete( $id, 'post_meta' );
+			if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+				wp_cache_flush_runtime();
+			}
 			$after = self::woodmart_layout_state( $a );
-			if ( is_wp_error( $result ) || ( is_array( $result ) && false === ( $result['success'] ?? null ) ) || $after['conditions'] !== $conditions || $after['content_sha256'] !== $before['content_sha256'] || $after['theme'] !== $before['theme'] || $after['title'] !== $before['title'] ) {
+			$expected = $before;
+			$expected['conditions'] = $conditions;
+			$after_checksum = $after['sha256'];
+			unset( $expected['sha256'], $after['sha256'] );
+			if ( $after !== $expected ) {
 				throw new Exception( 'Condition readback differs; inspect snapshot and layout before retrying.' );
 			}
-			return array( 'id' => $id, 'status' => 'draft', 'conditions_verified' => true, 'sha256' => $after['sha256'], 'snapshot_option' => $snapshot, 'frontend_assignment_verified' => false );
+			return array( 'id' => $id, 'status' => 'draft', 'conditions_verified' => true, 'sha256' => $after_checksum, 'snapshot_option' => $snapshot, 'frontend_assignment_verified' => false );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
