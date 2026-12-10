@@ -159,6 +159,11 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_woodmart_layout_inventory', 'Read official WoodMart layout types or saved layout inventory through the exact owner-allowlisted native ability and installed input schema. No layout assignment changes.', self::schema( array(
+				'kind' => array( 'type' => 'string', 'enum' => array( 'types', 'layouts' ) ),
+				'input_json' => $json,
+			), array( 'kind' ) ), true ),
+			array( 'wp_woodmart_header_logo_info', 'Inspect the registered native replace-header-logo ability and its schema. This vendor operation affects all saved headers, not only the active one. No mutation.', self::schema( array() ), true ),
 			array( 'wp_woodmart_theme_setting_state', 'Read a single explicitly owner-approved WoodMart theme setting using the registered native get-theme-setting ability. Supports scalar values only; returns a checksum.', self::schema( array(
 				'key' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,100}$' ),
 			), array( 'key' ) ), true ),
@@ -1321,6 +1326,42 @@ final class WP_MCP_Integrations {
 		return array( 'name' => key( $matches ), 'ability' => reset( $matches ) );
 	}
 
+	private static function woodmart_layout_inventory( $a ) {
+		self::cap();
+		$kind = $a['kind'] ?? '';
+		if ( ! in_array( $kind, array( 'types', 'layouts' ), true ) ) {
+			throw new Exception( 'Unknown layout inventory kind.' );
+		}
+		$name = 'types' === $kind ? 'woodmart/list-layout-types' : 'woodmart/list-layouts';
+		$ability = self::ability( $name );
+		$input = isset( $a['input_json'] ) ? self::decode( $a['input_json'], true ) : array();
+		self::safe_payload( $input );
+		$schema = $ability->get_input_schema();
+		if ( $schema && is_wp_error( rest_validate_value_from_schema( $input, $schema, 'input' ) ) ) {
+			throw new Exception( 'Native layout inventory schema rejected input.' );
+		}
+		$result = self::bounded( $ability->execute( $input ) );
+		if ( ! is_array( $result ) ) {
+			throw new Exception( 'Unexpected native layout inventory response.' );
+		}
+		$encoded = wp_json_encode( $result );
+		return self::bounded( array( 'ability' => $name, 'kind' => $kind, 'inventory_sha256' => hash( 'sha256', $encoded ), 'native_inventory' => $result, 'assignment_verified' => false, 'note' => 'Use stored conditions, not context-dependent is_assigned, to assess layout assignments.' ) );
+	}
+
+	private static function woodmart_header_logo_info() {
+		self::cap();
+		if ( ! function_exists( 'wp_get_ability' ) ) {
+			throw new Exception( 'Native abilities unavailable.' );
+		}
+		$name = 'woodmart/replace-header-logo';
+		$ability = wp_get_ability( $name );
+		$row = self::woodmart_ability_record( $name, $ability );
+		if ( null === $row ) {
+			throw new Exception( 'Native WoodMart header logo ability unavailable.' );
+		}
+		return self::bounded( $row + array( 'input_schema' => $ability->get_input_schema(), 'output_schema' => $ability->get_output_schema(), 'scope' => 'all_saved_headers', 'single_header_supported' => false, 'native_readback_available' => false, 'direct_write_supported' => false, 'note' => 'Use official Header Builder to inspect and back up each header before any global replacement.' ) );
+	}
+
 	private static function woodmart_setting_keys() {
 		return self::config( 'WP_MCP_ALLOWED_WOODMART_SETTINGS', '~^[a-zA-Z0-9][a-zA-Z0-9_-]{0,99}$~D' );
 	}
@@ -1364,7 +1405,7 @@ final class WP_MCP_Integrations {
 		$result = self::bounded( $reader['ability']->execute( $input ) );
 		// Native response must explicitly echo the requested key; do not
 		// mistake a nested description, default, or status for the value.
-		if ( ! is_array( $result ) || ! array_key_exists( 'value', $result ) ) {
+		if ( ! is_array( $result ) || ! array_key_exists( 'current_value', $result ) ) {
 			throw new Exception( 'Unsupported native setting response shape.' );
 		}
 		$identity = null;
@@ -1376,11 +1417,11 @@ final class WP_MCP_Integrations {
 				$identity = $key;
 			}
 		}
-		$value = $result['value'];
+		$value = $result['current_value'];
 		if ( null === $identity || ! is_scalar( $value ) || ( is_string( $value ) && strlen( $value ) > 1000 ) ) {
 			throw new Exception( 'Only identified bounded scalar settings are supported.' );
 		}
-		$state = array( 'key' => $key, 'value' => $value, 'theme' => get_template(), 'theme_version' => $theme->get( 'Version' ), 'read_ability' => $reader['name'] );
+		$state = array( 'key' => $key, 'value' => $value, 'theme' => get_template(), 'theme_version' => $theme->get( 'Version' ), 'read_ability' => $reader['name'], 'writable' => true === ( $result['writable'] ?? null ), 'has_preset_overrides' => $result['has_preset_overrides'] ?? null, 'value_format' => is_string( $result['value_format'] ?? null ) ? $result['value_format'] : null );
 		$state['sha256'] = hash( 'sha256', wp_json_encode( $state ) );
 		return $state;
 	}
@@ -1401,7 +1442,7 @@ final class WP_MCP_Integrations {
 		}
 		try {
 			$before = self::woodmart_setting_state( $key );
-			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) || gettype( $value ) !== gettype( $before['value'] ) ) {
+			if ( ! hash_equals( $before['sha256'], $a['expected_sha256'] ) || empty( $before['writable'] ) || false !== $before['has_preset_overrides'] || gettype( $value ) !== gettype( $before['value'] ) ) {
 				throw new Exception( 'Setting changed or scalar type differs.' );
 			}
 			$writer = self::woodmart_setting_ability( 'update-theme-setting', false );
@@ -1488,6 +1529,8 @@ final class WP_MCP_Integrations {
 			'allowed_theme_settings' => self::woodmart_setting_keys(),
 			'theme_setting_read_tool' => 'wp_woodmart_theme_setting_state',
 			'theme_setting_write_tool' => 'wp_request_woodmart_theme_setting',
+			'layout_inventory_tool' => 'wp_woodmart_layout_inventory',
+			'header_logo_info_tool' => 'wp_woodmart_header_logo_info',
 			'activation_review_status_tool' => 'wp_get_approval_status',
 			'vendor_setup_path' => 'WoodMart > Tools > MCP',
 			'vendor_install_path' => 'WoodMart > Plugins',
@@ -2766,6 +2809,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
+		}
+		if ( 'wp_woodmart_layout_inventory' === $n ) {
+			return self::woodmart_layout_inventory( $a );
+		}
+		if ( 'wp_woodmart_header_logo_info' === $n ) {
+			return self::woodmart_header_logo_info();
 		}
 		if ( 'wp_woodmart_theme_setting_state' === $n ) {
 			return self::woodmart_setting_state( $a['key'] );
