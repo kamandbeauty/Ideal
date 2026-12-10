@@ -8,6 +8,11 @@ public class ResumePolicyTest {
         assertFalse(ResumePolicy.shouldSave(4999L, 600000L));
         assertTrue(ResumePolicy.shouldSave(5000L, 600000L));
     }
+    @Test public void formatsResumeTime() {
+        assertEquals("00:00:48", ResumePolicy.formatPosition(48000L));
+        assertEquals("01:01:01", ResumePolicy.formatPosition(3661000L));
+        assertEquals("00:00:00", ResumePolicy.formatPosition(-1L));
+    }
     @Test public void nearEndClearsProgress() {
         assertTrue(ResumePolicy.finished(570000L, 600000L));
         assertFalse(ResumePolicy.shouldSave(590000L, 600000L));
