@@ -1,26 +1,24 @@
 {
   "id": "woodmart",
   "title": "WoodMart",
-  "description": "گردش کار تخصصی WoodMart",
-  "version": "2.0.0",
+  "description": "گردش کار هماهنگی WoodMart MCP و صفحه‌سازهای بومی با مجوز و تأیید مدیر",
+  "version": "2.1.0",
   "min_plugin_version": "0.6.1",
-  "requires": [
-    "elementor",
-    "woocommerce"
-  ],
+  "requires": [],
   "required_tools": [
-    "wp_elementor_shop_status",
-    "wp_elementor_insert_widgets",
-    "wp_elementor_edit_widget",
-    "wc_search_products",
-    "wc_list_product_categories"
+    "wp_woodmart_mcp_status",
+    "wp_woodmart_mcp_ability_info",
+    "wp_integration_run_read_ability",
+    "wp_request_ability_write",
+    "wp_get_operation_review"
   ],
-  "reviewed_on": "2026-12-08",
+  "reviewed_on": "2026-12-10",
   "review_interval_days": 90,
   "references": [
     "https://developer.wordpress.org/themes/",
     "https://developers.elementor.com/docs/editor-controls/using-controls",
-    "https://developer.woocommerce.com/docs/"
+    "https://developer.woocommerce.com/docs/",
+    "https://developer.wordpress.org/apis/abilities-api/"
   ],
-  "mode": "advisory"
+  "mode": "workflow"
 }
