@@ -46,7 +46,7 @@ final class Serial_Lite_Stats {
   foreach(['episode'=>[1,PHP_INT_MAX],'seq'=>[0,2400],'watch_ms'=>[0,60000],'errors'=>[0,10],'fallbacks'=>[0,10]] as $k=>$bounds){if(!isset($j[$k])||!is_int($j[$k])||$j[$k]<$bounds[0]||$j[$k]>$bounds[1])return self::error('invalid_'.$k,400);}
   if(!isset($j['completed'])||!is_bool($j['completed']))return self::error('invalid_completed',400);
   // Best-effort abuse throttling; reverse proxy/WAF limits are recommended for production.
-  $addr=(string)($_SERVER['REMOTE_ADDR']??'unknown');$bucket='sl_stats_rl_'.substr(hash_hmac('sha256',$addr.'|'.floor(time()/60),wp_salt('nonce')),0,32);
+  $addr=isset($_SERVER['REMOTE_ADDR'])&&is_string($_SERVER['REMOTE_ADDR'])?sanitize_text_field(wp_unslash($_SERVER['REMOTE_ADDR'])):'unknown';if(!filter_var($addr,FILTER_VALIDATE_IP))$addr='unknown';$bucket='sl_stats_rl_'.substr(hash_hmac('sha256',$addr.'|'.floor(time()/60),wp_salt('nonce')),0,32);
   $n=(int)get_transient($bucket);if($n>=180)return self::error('rate_limited',429);set_transient($bucket,$n+1,90);
   $app=get_page_by_path(sanitize_title($r['slug']),OBJECT,Serial_Lite::APP);
   $ep=get_post($j['episode']);if(!$app||$app->post_status!=='publish'||!$ep||$ep->post_type!==Serial_Lite::EP||$ep->post_status!=='publish'||(int)Serial_Lite::meta($ep->ID,'app')!==(int)$app->ID)return self::error('episode_not_found',404);
@@ -66,8 +66,8 @@ final class Serial_Lite_Stats {
  static function page(){
   if(!current_user_can('manage_options'))return;
   global $wpdb;$t=self::table();
-  $days=absint($_GET['days']??7);if(!in_array($days,[1,7,30,90],true))$days=7;
-  $app=absint($_GET['app']??0);$from=gmdate('Y-m-d',time()-($days-1)*DAY_IN_SECONDS);
+  $days=isset($_GET['days'])&&is_string($_GET['days'])?absint(wp_unslash($_GET['days'])):7;if(!in_array($days,[1,7,30,90],true))$days=7;
+  $app=isset($_GET['app'])&&is_string($_GET['app'])?absint(wp_unslash($_GET['app'])):0;$from=gmdate('Y-m-d',time()-($days-1)*DAY_IN_SECONDS);
   echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نگهداری ۹۰ روزه.</p>';
   echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_stats_settings">';wp_nonce_field('sl_stats_settings');echo '<label><input type="checkbox" name="enabled" '.checked(get_option('sl_stats_enabled',false),true,false).'> فعال کردن ارسال آمار ناشناس</label> <button class="button">ذخیره</button></form>';
   if(get_option('sl_stats_schema')!==self::VERSION){echo '<p>جدول آمار آماده نیست.</p></div>';return;}

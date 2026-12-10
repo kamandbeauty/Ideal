@@ -41,18 +41,18 @@ final class Serial_Lite_Admin_Tools {
   echo '<hr><h2>اعلان خرابی لینک‌ها</h2><p>گزارش روزانه به ایمیل مدیر؛ تنها در صورت تغییر فهرست خرابی‌ها. آدرس ویدیو در ایمیل ارسال نمی‌شود.</p><form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="sl_digest_settings">';wp_nonce_field('sl_digest_settings');echo '<label><input type="checkbox" name="enabled" '.checked(get_option('sl_digest_enabled',false),true,false).'> فعال کردن اعلان ایمیلی</label> <button class="button">ذخیره</button></form></div>';
  }
  static function invalidate($id){foreach(['status','backup_status','checked','quality_status','health','any_status'] as $k)delete_post_meta($id,'_sl_'.$k);}
- static function lock(){if(add_option('sl_bulk_lock',time(),'','no'))return true;if(time()-(int)get_option('sl_bulk_lock')>900)delete_option('sl_bulk_lock');return false;}
+ static function lock(){if(add_option('sl_bulk_lock',time(),'',false))return true;if(time()-(int)get_option('sl_bulk_lock')>900)delete_option('sl_bulk_lock');return false;}
  static function import(){
   self::guard('sl_import');$app=absint(self::posted('app'));$csv=self::posted('csv');$publish=isset($_POST['publish']);
   if(!self::app($app)||$csv===''||strlen($csv)>262144)self::done(['ورودی یا سریال نامعتبر است.']);
-  $csv=preg_replace('/^\xEF\xBB\xBF/','',$csv);
-  $fp=fopen('php://temp','w+');fwrite($fp,$csv);rewind($fp);$rows=[];
+  $csv=preg_replace('/^\xEF\xBB\xBF/','',$csv)??$csv;
+  $fp=fopen('php://temp','w+');if($fp===false)self::done(['امکان آماده‌سازی CSV وجود ندارد.']);if(fwrite($fp,$csv)!==strlen($csv)||!rewind($fp)){fclose($fp);self::done(['خواندن CSV ناموفق بود.']);}$rows=[];
   while(($row=fgetcsv($fp,0,',','"',''))!==false){if($row===[null]||!array_filter($row,function($v){return trim((string)$v)!=='';}))continue;if(!$rows&&strtolower(trim((string)$row[0]))==='season')continue;$rows[]=$row;if(count($rows)>self::MAX_ROWS)break;}fclose($fp);
   if(!$rows||count($rows)>self::MAX_ROWS)self::done(['بین ۱ تا ۱۰۰ ردیف وارد کنید.']);
   if(!self::lock())self::done(['عملیات گروهی دیگری در جریان است.']);
   $created=0;$messages=[];
   try{foreach($rows as $i=>$row){
-   $row=array_pad($row,6,'');$n=$i+1;
+   $row=array_pad(array_map(static function($value):string{return (string)$value;},$row),6,'');$n=$i+1;
    if(count($row)!==6||!preg_match('/^[1-9][0-9]{0,5}$/D',trim($row[0]))||!preg_match('/^[1-9][0-9]{0,5}$/D',trim($row[1]))){$messages[]="ردیف $n: شماره فصل یا قسمت نامعتبر.";continue;}
    $season=(int)$row[0];$number=(int)$row[1];$url=Serial_Lite::url($row[2]);$image=trim($row[4])===''?'':Serial_Lite::url($row[4]);$backup=trim($row[5])===''?'':Serial_Lite::url($row[5]);
    if(!$url||(trim($row[4])!==''&&!$image)||(trim($row[5])!==''&&!$backup)){$messages[]="ردیف $n: لینک نامعتبر.";continue;}
@@ -73,7 +73,7 @@ final class Serial_Lite_Admin_Tools {
  static function replace(){
   self::guard('sl_replace_host');$key='sl_bulk_preview_'.get_current_user_id();
   if(self::posted('confirm')!==''){
-   $preview=get_transient($key);if(!is_array($preview)||!hash_equals($preview['token'],self::posted('confirm')))self::done(['پیش‌نمایش منقضی یا نامعتبر است.']);
+   $preview=get_transient($key);if(!is_array($preview)||!isset($preview['token'],$preview['rows'])||!is_string($preview['token'])||!is_array($preview['rows'])||!hash_equals($preview['token'],self::posted('confirm')))self::done(['پیش‌نمایش منقضی یا نامعتبر است.']);
    if(!self::lock())self::done(['عملیات گروهی دیگری در جریان است.']);
    $changed=0;$skipped=0;delete_transient($key);
    try{foreach($preview['rows'] as $row){$id=(int)$row['id'];if(get_post_type($id)!==Serial_Lite::EP){$skipped++;continue;}$valid=true;foreach($row['changes'] as $k=>$pair){if(!in_array($k,['url','backup','qualities'],true)||Serial_Lite::meta($id,$k)!==$pair[0]){$valid=false;break;}if($k==='qualities'){foreach(Serial_Lite::quality_no_dns($pair[1]) as $u)if(!Serial_Lite::url($u)){$valid=false;break 2;}}elseif(!Serial_Lite::url($pair[1])){$valid=false;break;}}
@@ -84,7 +84,7 @@ final class Serial_Lite_Admin_Tools {
   }
   delete_transient($key);
   $raw=self::posted('app');$app=absint($raw);$old=strtolower(trim(self::posted('old')));$new=strtolower(trim(self::posted('new')));
-  if($raw===''||($app&&!self::app($app))||!self::valid_host($old)||!self::valid_host($new)||$old===$new)self::done(['دامنه یا سریال نامعتبر است.']);
+  if(!preg_match('/^(0|[1-9][0-9]*)$/D',$raw)||($app&&!self::app($app))||!self::valid_host($old)||!self::valid_host($new)||$old===$new)self::done(['دامنه یا سریال نامعتبر است.']);
   $args=['post_type'=>Serial_Lite::EP,'post_status'=>['publish','draft','future','pending','private'],'numberposts'=>-1,'fields'=>'ids','orderby'=>'ID','order'=>'ASC'];if($app)$args['meta_query']=[['key'=>'_sl_app','value'=>$app]];
   $rows=[];
   foreach(get_posts($args) as $id){$changes=[];foreach(['url','backup','qualities'] as $k){$before=(string)Serial_Lite::meta($id,$k);$after=$before;if($k==='qualities'){$lines=[];foreach(Serial_Lite::quality_no_dns($before) as $q=>$u)$lines[]=$q.'|'.self::host_replace($u,$old,$new);$candidate=implode("\n",$lines);if(stripos($before,'https://'.$old)!==false)$after=$candidate;}else $after=self::host_replace($before,$old,$new);if($after!==$before)$changes[$k]=[$before,$after];}if($changes)$rows[]=['id'=>$id,'changes'=>$changes];if(count($rows)>=self::MAX_ROWS)break;}

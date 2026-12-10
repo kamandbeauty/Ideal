@@ -1,0 +1,64 @@
+name: Apply PHP coding standard fixes
+on:
+  push:
+    branches: [feat/serial-lite]
+    paths:
+      - '.github/workflows/php-format-once.yml'
+permissions:
+  contents: read
+jobs:
+  format:
+    if: github.actor != 'github-actions[bot]'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/serial-lite
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          tools: composer:v2
+          coverage: none
+      - name: Install checkers
+        run: composer install --no-interaction --prefer-dist
+      - name: Format and recheck
+        shell: bash
+        run: |
+          set -e
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p audit-results
+          set +e
+          vendor/bin/phpcbf --standard=phpcs.xml.dist | tee audit-results/phpcbf.txt
+          fix=$?
+          set -e
+          if [ "$fix" -gt 3 ]; then exit "$fix"; fi
+          find wordpress tests -name '*.php' -print0 | xargs -0 -n1 php -l
+          php tests/check-classifier.php
+          php tests/check-bulk.php
+          set +e
+          vendor/bin/phpcs --standard=phpcs.xml.dist --report=json > audit-results/formatted-phpcs.json 2>audit-results/formatted-phpcs.stderr
+          cs=$?
+          vendor/bin/phpstan analyse --configuration=phpstan.neon.dist --no-progress --error-format=json > audit-results/formatted-phpstan.json 2>audit-results/formatted-phpstan.stderr
+          stan=$?
+          set -e
+          python3 scripts/audit-counts.py formatted "$cs" "$stan" | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --check
+          git diff -- wordpress tests > audit-results/format.patch
+          git status --short
+      - name: Save formatting and regression evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: php-format-evidence
+          path: audit-results/
+      - name: Commit only checked PHP sources
+        shell: bash
+        run: |
+          git add -- wordpress tests
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Apply PHPCBF formatting after syntax and regression checks"
+          git push origin HEAD:refs/heads/feat/serial-lite
