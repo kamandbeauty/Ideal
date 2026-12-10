@@ -1,16 +1,25 @@
 plugins { id 'com.android.application' }
 def setting = { key, fallback -> providers.gradleProperty(key).getOrElse(fallback) }
+def serialId = setting('serialApplicationId','ir.studiojaviiid.seriallite')
+def serialApi = setting('serialApi','https://example.com/wp-json/serial-lite/v1/apps/demo')
+def serialName = setting('serialName','سریال')
+def serialVersion = setting('serialVersionCode','1')
+if (!(serialId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) throw new GradleException('Invalid application ID')
+def uri = new URI(serialApi)
+if (uri.scheme != 'https' || !uri.host || uri.userInfo || uri.fragment || uri.query || !(serialApi ==~ /https:\/\/[A-Za-z0-9.:-]+\/[A-Za-z0-9_\/-]+/)) throw new GradleException('Use a plain HTTPS catalog URL')
+if (!serialName.trim() || serialName.length()>80 || serialName =~ /[\p{Cntrl}]/) throw new GradleException('Invalid app name')
+if (!(serialVersion ==~ /[1-9][0-9]{0,8}/)) throw new GradleException('Invalid version code')
 android {
  namespace 'ir.studiojaviiid.seriallite'
  compileSdk 35
  defaultConfig {
-  applicationId setting('serialApplicationId','ir.studiojaviiid.seriallite')
+  applicationId serialId
   minSdk 23
   targetSdk 35
-  versionCode 1
-  versionName '0.1.0'
-  buildConfigField 'String', 'API_URL', '"' + setting('serialApi','https://example.com/wp-json/serial-lite/v1/apps/demo').replace('"','\\"') + '"'
-  resValue 'string', 'app_name', setting('serialName','سریال')
+  versionCode serialVersion.toInteger()
+  versionName setting('serialVersionName','0.2.0')
+  buildConfigField 'String', 'API_URL', '"' + serialApi + '"'
+  resValue 'string', 'app_name', serialName.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace("'", "\\'").replace('"','\\"')
  }
  buildFeatures { buildConfig true }
  buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt') } }

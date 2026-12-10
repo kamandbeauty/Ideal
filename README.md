@@ -2,7 +2,7 @@
 
 Independent single-series Android app and central WordPress plugin.
 
-- `wordpress/serial-lite/`: v0.5.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
+- `wordpress/serial-lite/`: v0.6.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
 - `android/`: native Android catalog, cached API, Media3 landscape player, resume, source fallback, track selection, gesture controls and optional anonymous telemetry.
 - `tests/check-classifier.php`: eight link classification cases. Run `php tests/check-classifier.php`.
 
@@ -17,3 +17,5 @@ The player UI is a custom approximation; exact Filmaro visual matching, subtitle
 This branch is intentionally isolated from Ideal; do not merge it into main.
 
 Bulk operations are limited to 100 episodes per submission. CSV import defaults to draft; duplicates are checked by application, season and number. Domain replacement requires a 10-minute preview and rechecks previous values before writing. Email alerts are disabled by default; WP-Cron and configured WordPress mail delivery are required.
+
+Per-app promotion settings provide a clearly labeled first-party text banner with an HTTPS external destination. No ad SDK, tracking or video interruption is included; network ad monetization is not implemented. Configure the public Bazaar page URL to enable sharing and rating navigation. Manual workflow dispatch accepts package, name, HTTPS API and version properties; release builds are unsigned. Since the workflow exists only on the feature branch, manual dispatch may require adding the workflow to the default branch or using the equivalent local Gradle command. Do not merge this isolated project into Ideal main.

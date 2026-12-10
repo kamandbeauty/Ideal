@@ -3,6 +3,27 @@ on:
   push:
     branches: [feat/serial-lite]
   workflow_dispatch:
+    inputs:
+      app_id:
+        description: Android application ID
+        default: ir.studiojaviiid.seriallite
+        type: string
+      app_name:
+        description: Series app display name
+        default: سریال
+        type: string
+      api_url:
+        description: HTTPS catalog endpoint (public, no secrets)
+        default: https://example.com/wp-json/serial-lite/v1/apps/demo
+        type: string
+      version_code:
+        description: Increasing Android version code
+        default: '1'
+        type: string
+      version_name:
+        description: Display version
+        default: '0.2.0'
+        type: string
 permissions:
   contents: read
 jobs:
@@ -32,12 +53,19 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
+      - uses: android-actions/setup-android@v4.0.3
       - name: Install Android SDK
         run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - name: Compile and lint
         working-directory: android
-        run: gradle --no-daemon :app:assembleDebug :app:lintDebug :app:assembleRelease :app:bundleRelease
+        env:
+          APP_ID: ${{ inputs.app_id || 'ir.studiojaviiid.seriallite' }}
+          APP_NAME: ${{ inputs.app_name || 'سریال' }}
+          API_URL: ${{ inputs.api_url || 'https://example.com/wp-json/serial-lite/v1/apps/demo' }}
+          VERSION_CODE: ${{ inputs.version_code || '1' }}
+          VERSION_NAME: ${{ inputs.version_name || '0.2.0' }}
+        run: |
+          gradle --no-daemon "-PserialApplicationId=$APP_ID" "-PserialName=$APP_NAME" "-PserialApi=$API_URL" "-PserialVersionCode=$VERSION_CODE" "-PserialVersionName=$VERSION_NAME" :app:assembleDebug :app:lintDebug :app:assembleRelease :app:bundleRelease
       - uses: actions/upload-artifact@v4
         if: always()
         with:
