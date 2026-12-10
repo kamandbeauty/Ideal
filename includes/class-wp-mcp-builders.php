@@ -164,8 +164,28 @@ final class WP_MCP_Builders {
 		}
 		if ( defined( 'ELEMENTOR_PRO_VERSION' ) && class_exists( '\Elementor\Plugin' ) && did_action( 'elementor/loaded' ) ) {
 			$out[] = array(
+				'wp_elementor_pro_document_types',
+				'Discover supported Theme Builder and popup document types registered by the installed Elementor Pro version. No writes.',
+				array( 'type' => 'object', 'properties' => array(), 'additionalProperties' => false ),
+				true,
+			);
+			$out[] = array(
+				'wp_list_elementor_pro_templates',
+				'List authorized Elementor library templates and registered native types, bounded by page. No template assignment changes.',
+				array(
+					'type' => 'object',
+					'additionalProperties' => false,
+					'properties' => array(
+						'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+						'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+						'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish' ) ),
+					),
+				),
+				true,
+			);
+			$out[] = array(
 				'wp_create_elementor_theme_part',
-				'Create a draft Elementor Pro header or footer document. No display conditions or live assignment.',
+				'Create a draft Elementor Pro header, footer, single, archive, product, product archive or popup document when the exact native document type is registered. No display conditions, triggers or live assignment.',
 				array(
 					'type'       => 'object',
 					'properties' => array_merge(
@@ -173,7 +193,7 @@ final class WP_MCP_Builders {
 						array(
 							'part' => array(
 								'type' => 'string',
-								'enum' => array( 'header', 'footer' ),
+								'enum' => array( 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'product', 'product-archive', 'popup', 'error-404', 'search-results' ),
 							),
 						)
 					),
@@ -472,10 +492,67 @@ final class WP_MCP_Builders {
 		}
 		return '[et_pb_section][et_pb_row][et_pb_column type="4_4"]' . $body . '[/et_pb_column][/et_pb_row][/et_pb_section]';
 	}
+	/** Conservative allowlist; never instantiate unregistered arbitrary document classes. */
+	private static function pro_types() {
+		self::cap( 'edit_theme_options' );
+		if ( ! defined( 'ELEMENTOR_PRO_VERSION' ) || ! class_exists( '\Elementor\Plugin' ) || ! did_action( 'elementor/loaded' ) ) {
+			throw new Exception( 'Elementor Pro unavailable.' );
+		}
+		$manager = \Elementor\Plugin::$instance->documents;
+		if ( ! is_callable( array( $manager, 'get_document_types' ) ) ) {
+			throw new Exception( 'Native document type discovery unavailable.' );
+		}
+		$registered = $manager->get_document_types();
+		if ( ! is_array( $registered ) ) {
+			throw new Exception( 'Native document type discovery returned unsupported data.' );
+		}
+		$types = array();
+		foreach ( array( 'header', 'footer', 'single', 'single-post', 'single-page', 'archive', 'product', 'product-archive', 'popup', 'error-404', 'search-results' ) as $type ) {
+			$types[] = array( 'type' => $type, 'registered' => isset( $registered[ $type ] ), 'draft_creation_supported' => isset( $registered[ $type ] ) && is_callable( array( $manager, 'create' ) ) );
+		}
+		return $types;
+	}
+
+	private static function pro_template_inventory( $a ) {
+		$types = self::pro_types();
+		$pt = get_post_type_object( 'elementor_library' );
+		if ( ! $pt || ! current_user_can( $pt->cap->edit_posts ) ) {
+			throw new Exception( 'Template inventory permission required.' );
+		}
+		$page = max( 1, min( 1000, (int) ( $a['page'] ?? 1 ) ) );
+		$limit = max( 1, min( 50, (int) ( $a['limit'] ?? 20 ) ) );
+		$status = $a['status'] ?? 'draft';
+		if ( ! in_array( $status, array( 'draft', 'publish' ), true ) ) {
+			throw new Exception( 'Invalid template status.' );
+		}
+		$query = new WP_Query( array( 'post_type' => 'elementor_library', 'post_status' => $status, 'posts_per_page' => $limit + 1, 'offset' => ( $page - 1 ) * $limit, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'update_post_term_cache' => false, 'update_post_meta_cache' => false ) );
+		$registered = array_column( array_filter( $types, static function ( $row ) { return $row['registered']; } ), 'type' );
+		$items = array();
+		foreach ( array_slice( $query->posts, 0, $limit ) as $p ) {
+			if ( ! $p instanceof WP_Post || '' !== $p->post_password || ! current_user_can( 'edit_post', $p->ID ) ) {
+				continue;
+			}
+			$doc = \Elementor\Plugin::$instance->documents->get( $p->ID );
+			if ( ! $doc || ! is_callable( array( $doc, 'get_name' ) ) ) {
+				continue;
+			}
+			$type = $doc->get_name();
+			if ( ! in_array( $type, $registered, true ) ) {
+				continue;
+			}
+			$items[] = array( 'id' => (int) $p->ID, 'type' => $type, 'title' => $p->post_title, 'status' => $p->post_status, 'edit_url' => admin_url( 'post.php?post=' . $p->ID . '&action=elementor' ) );
+		}
+		return array( 'templates' => $items, 'page' => $page, 'has_more' => count( $query->posts ) > $limit, 'assignment_verified' => false );
+	}
+
 	private static function theme_part( $a ) {
 		self::cap( 'edit_theme_options' );
 		if ( ! defined( 'ELEMENTOR_PRO_VERSION' ) ) {
 			throw new Exception( 'Elementor Pro required.' );
+		}
+		$available = array_column( self::pro_types(), null, 'type' );
+		if ( empty( $available[ $a['part'] ]['draft_creation_supported'] ) || '' === trim( sanitize_text_field( $a['title'] ) ) ) {
+			throw new Exception( 'Requested native document type or title unavailable.' );
 		}
 		$pt = get_post_type_object( 'elementor_library' );
 		if ( ! $pt || ! current_user_can( $pt->cap->create_posts ) ) {
@@ -502,6 +579,9 @@ final class WP_MCP_Builders {
 		try {
 			if ( ! $id || get_post_status( $id ) !== 'draft' || get_post_type( $id ) !== 'elementor_library' || ! current_user_can( 'edit_post', $id ) ) {
 				throw new Exception( 'Draft template verification failed.' );
+			}
+			if ( ! is_callable( array( $doc, 'get_name' ) ) || $doc->get_name() !== $a['part'] ) {
+				throw new Exception( 'Native document type differs from request.' );
 			}
 			if ( ! is_callable( array( $doc, 'save' ) ) || ! $doc->save( array( 'elements' => $data ) ) ) {
 				throw new Exception( 'Template save failed.' );
@@ -893,6 +973,13 @@ final class WP_MCP_Builders {
 				'content_sha256' => hash( 'sha256', $p->post_content ),
 				'blocks'         => strlen( $p->post_content ) <= 150000 ? parse_blocks( $p->post_content ) : null,
 			);
+		}
+		if ( 'wp_elementor_pro_document_types' === $n ) {
+			$types = self::pro_types();
+			return array( 'elementor_pro_version' => ELEMENTOR_PRO_VERSION, 'types' => $types, 'live_assignment_supported' => false );
+		}
+		if ( 'wp_list_elementor_pro_templates' === $n ) {
+			return self::pro_template_inventory( $a );
 		}
 		if ( $n === 'wp_create_elementor_theme_part' ) {
 			return self::theme_part( $a );
