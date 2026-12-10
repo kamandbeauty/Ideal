@@ -53,6 +53,7 @@
         <Button android:id="@+id/subtitle_drag" android:layout_width="match_parent" android:layout_height="48dp" android:text="جابه‌جایی زیرنویس با انگشت" android:textAllCaps="false"/>
         <Button android:id="@+id/subtitle_local" android:layout_width="match_parent" android:layout_height="48dp" android:text="انتخاب زیرنویس از گوشی" android:textAllCaps="false"/>
         <TextView android:id="@+id/subtitle_local_name" android:layout_width="match_parent" android:layout_height="wrap_content" android:visibility="gone" android:padding="8dp" android:maxLines="2" android:ellipsize="end" android:textColor="#B59AFF" android:textSize="13sp"/>
+        <Button android:id="@+id/subtitle_export" android:layout_width="match_parent" android:layout_height="48dp" android:text="دانلود جداگانه زیرنویس" android:textAllCaps="false"/>
         <Button android:id="@+id/subtitle_sync" android:layout_width="match_parent" android:layout_height="48dp" android:text="همگام‌سازی زمانی زیرنویس" android:textAllCaps="false"/>
         <Button android:id="@+id/subtitle_reset" android:layout_width="match_parent" android:layout_height="48dp" android:text="بازنشانی تنظیمات ظاهر" android:textAllCaps="false"/>
     </LinearLayout>
