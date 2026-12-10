@@ -10,7 +10,7 @@ define( 'ABSPATH', __DIR__ );
  * Mimic WordPress URL parsing for standalone tests.
  *
  * @param string $u URL.
- * @param int $component URL component.
+ * @param int    $component URL component.
  * @return array<string, int|string>|string|int|false|null
  */
 function wp_parse_url( string $u, int $component = -1 ) {

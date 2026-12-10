@@ -62,7 +62,7 @@ final class Serial_Lite_Admin_Tools {
 	 * Render an application selector.
 	 *
 	 * @param string $name name.
-	 * @param bool $all all.
+	 * @param bool   $all all.
 	 * @return void
 	 */
 	public static function apps( string $name, bool $all = false ): void {
@@ -538,8 +538,14 @@ final class Serial_Lite_Admin_Tools {
 				}
 				$changes[ $field ] = array( $pair[0], $pair[1] );
 			}
-			$rows[] = array( 'id' => $row['id'], 'changes' => $changes );
+			$rows[] = array(
+				'id'      => $row['id'],
+				'changes' => $changes,
+			);
 		}
-		return array( 'token' => $value['token'], 'rows' => $rows );
+		return array(
+			'token' => $value['token'],
+			'rows'  => $rows,
+		);
 	}
 }

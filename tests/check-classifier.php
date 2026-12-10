@@ -9,10 +9,10 @@ define( 'ABSPATH', __DIR__ );
 /**
  * Register a hook in the test registry.
  *
- * @param string $hook_name Hook name.
+ * @param string   $hook_name Hook name.
  * @param callable $callback Callback.
- * @param int $priority Hook priority.
- * @param int $accepted_args Accepted arguments.
+ * @param int      $priority Hook priority.
+ * @param int      $accepted_args Accepted arguments.
  * @return bool
  */
 function add_action( string $hook_name, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
@@ -20,17 +20,17 @@ function add_action( string $hook_name, callable $callback, int $priority = 10, 
 	if ( ! is_array( $hooks ) ) {
 		$hooks = array();
 	}
-	$hooks[] = array( $hook_name, $callback, $priority, $accepted_args );
+	$hooks[]                  = array( $hook_name, $callback, $priority, $accepted_args );
 	$GLOBALS['sl_test_hooks'] = $hooks;
 	return true;
 }
 /**
  * Register a filter in the test registry.
  *
- * @param string $hook_name Hook name.
+ * @param string   $hook_name Hook name.
  * @param callable $callback Callback.
- * @param int $priority Hook priority.
- * @param int $accepted_args Accepted arguments.
+ * @param int      $priority Hook priority.
+ * @param int      $accepted_args Accepted arguments.
  * @return bool
  */
 function add_filter( string $hook_name, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
@@ -39,7 +39,7 @@ function add_filter( string $hook_name, callable $callback, int $priority = 10, 
 /**
  * Register an activation hook in the test registry.
  *
- * @param string $file Plugin file.
+ * @param string   $file Plugin file.
  * @param callable $callback Callback.
  * @return void
  */
@@ -49,7 +49,7 @@ function register_activation_hook( string $file, callable $callback ): void {
 /**
  * Register a deactivation hook in the test registry.
  *
- * @param string $file Plugin file.
+ * @param string   $file Plugin file.
  * @param callable $callback Callback.
  * @return void
  */

@@ -43,7 +43,7 @@ final class Serial_Lite_Stats {
 		}
 		if ( get_option( 'sl_stats_schema' ) !== self::VERSION ) {
 			/** @var wpdb $wpdb WordPress database connection. */
-		global $wpdb;
+			global $wpdb;
 			$t       = self::table();
 			$charset = $wpdb->get_charset_collate();
 			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -106,7 +106,7 @@ final class Serial_Lite_Stats {
 	 * Create a REST error response.
 	 *
 	 * @param string $code code.
-	 * @param int $status status.
+	 * @param int    $status status.
 	 * @return WP_Error
 	 */
 	public static function error( string $code, int $status ): WP_Error {
@@ -150,9 +150,9 @@ final class Serial_Lite_Stats {
 		$addr = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : 'unknown';
 		if ( ! filter_var( $addr, FILTER_VALIDATE_IP ) ) {
 			$addr = 'unknown';
-		}$bucket = 'sl_stats_rl_' . substr( hash_hmac( 'sha256', $addr . '|' . floor( time() / 60 ), wp_salt( 'nonce' ) ), 0, 32 );
+		}$bucket  = 'sl_stats_rl_' . substr( hash_hmac( 'sha256', $addr . '|' . floor( time() / 60 ), wp_salt( 'nonce' ) ), 0, 32 );
 		$previous = get_transient( $bucket );
-		$n = is_numeric( $previous ) ? (int) $previous : 0;
+		$n        = is_numeric( $previous ) ? (int) $previous : 0;
 		if ( $n >= 180 ) {
 			return self::error( 'rate_limited', 429 );
 		}set_transient( $bucket, $n + 1, 90 );
@@ -174,11 +174,11 @@ final class Serial_Lite_Stats {
 				return self::error( 'invalid_start', 400 );
 			}
 			$query = $wpdb->prepare( 'INSERT IGNORE INTO %i (session_id,app_id,episode_id,day,started,last_seq) VALUES (%s,%d,%d,%s,%d,0)', $t, $session, $app->ID, $ep->ID, gmdate( 'Y-m-d', $now ), $now );
-			$ok = is_string( $query ) ? $wpdb->query( $query ) : false;
+			$ok    = is_string( $query ) ? $wpdb->query( $query ) : false;
 		} else {
 			// Atomic deduplication and monotonic sequence. Lost reports are intentionally not replayed.
 			$query = $wpdb->prepare( 'UPDATE %i SET last_seq=%d,watch_ms=watch_ms+%d,errors=LEAST(errors+%d,100),fallbacks=LEAST(fallbacks+%d,100),completed=%d WHERE session_id=%s AND app_id=%d AND episode_id=%d AND last_seq < %d AND completed=0 AND started >= %d AND watch_ms+%d <= (%d-started+30)*1000', $t, $j['seq'], $j['watch_ms'], $j['errors'], $j['fallbacks'], $j['completed'] ? 1 : 0, $session, $app->ID, $ep->ID, $j['seq'], $now - 8 * HOUR_IN_SECONDS, $j['watch_ms'], $now );
-			$ok = is_string( $query ) ? $wpdb->query( $query ) : false;
+			$ok    = is_string( $query ) ? $wpdb->query( $query ) : false;
 		}
 		if ( $ok === false ) {
 			return self::error( 'database_error', 503 );
@@ -253,7 +253,7 @@ final class Serial_Lite_Stats {
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT app_id, episode_id, COUNT(*) attempts, SUM(completed) completed, SUM(watch_ms) watch_ms, SUM(errors) errors, SUM(fallbacks) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d) GROUP BY app_id, episode_id ORDER BY attempts DESC, episode_id ASC LIMIT 200', $t, $from, $app, $app ), ARRAY_A );
 		echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
 		foreach ( $rows ?? array() as $r ) {
-			$r = self::numeric_row( $r );
+			$r  = self::numeric_row( $r );
 			$id = $r['episode_id'];
 			echo '<tr><td>' . esc_html( get_the_title( (int) $r['app_id'] ) . ' / ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / ' . Serial_Lite::meta( $id, 'number', 1 ) ) . '</td>';
 			foreach ( array( $r['attempts'], $r['completed'], round( $r['watch_ms'] / 60000, 1 ), round( $r['watch_ms'] / 60000 / max( 1, $r['attempts'] ), 1 ), $r['errors'], $r['fallbacks'] ) as $v ) {
@@ -275,13 +275,13 @@ final class Serial_Lite_Stats {
 			return is_numeric( $value ) ? (int) $value : 0;
 		};
 		return array(
-			'app_id' => $int( 'app_id' ),
+			'app_id'     => $int( 'app_id' ),
 			'episode_id' => $int( 'episode_id' ),
-			'attempts' => $int( 'attempts' ),
-			'completed' => $int( 'completed' ),
-			'watch_ms' => $int( 'watch_ms' ),
-			'errors' => $int( 'errors' ),
-			'fallbacks' => $int( 'fallbacks' ),
+			'attempts'   => $int( 'attempts' ),
+			'completed'  => $int( 'completed' ),
+			'watch_ms'   => $int( 'watch_ms' ),
+			'errors'     => $int( 'errors' ),
+			'fallbacks'  => $int( 'fallbacks' ),
 		);
 	}
 }

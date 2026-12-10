@@ -109,8 +109,8 @@ final class Serial_Lite {
 	/**
 	 * Read and normalize metadata according to its fallback type.
 	 *
-	 * @param int $id Post ID.
-	 * @param string $key Metadata key.
+	 * @param int                                                                          $id Post ID.
+	 * @param string                                                                       $key Metadata key.
 	 * @param int|string|array<string, array{status:string,code:int,detail:string,at:int}> $fallback Fallback value.
 	 * @return int|string|array<string, array{status:string,code:int,detail:string,at:int}>
 	 * @phpstan-return ($fallback is int ? int : ($fallback is string ? string : array<string, array{status:string,code:int,detail:string,at:int}>))
@@ -124,7 +124,12 @@ final class Serial_Lite {
 			$out = array();
 			foreach ( $v as $source => $row ) {
 				if ( is_string( $source ) && is_array( $row ) && isset( $row['status'], $row['code'], $row['detail'], $row['at'] ) && is_string( $row['status'] ) && is_int( $row['code'] ) && is_string( $row['detail'] ) && is_int( $row['at'] ) ) {
-					$out[ $source ] = array( 'status' => $row['status'], 'code' => $row['code'], 'detail' => $row['detail'], 'at' => $row['at'] );
+					$out[ $source ] = array(
+						'status' => $row['status'],
+						'code'   => $row['code'],
+						'detail' => $row['detail'],
+						'at'     => $row['at'],
+					);
 				}
 			}
 			return $out;
@@ -241,7 +246,7 @@ final class Serial_Lite {
 	/**
 	 * Validate and persist authorized editor submissions.
 	 *
-	 * @param int $id id.
+	 * @param int     $id id.
 	 * @param WP_Post $post post.
 	 * @return void
 	 */
@@ -326,7 +331,7 @@ final class Serial_Lite {
 	 * Render an episode list column.
 	 *
 	 * @param string $c c.
-	 * @param int $id id.
+	 * @param int    $id id.
 	 * @return void
 	 */
 	public static function column( string $c, int $id ): void {
@@ -452,7 +457,7 @@ final class Serial_Lite {
 	/**
 	 * Render a bounded table of broken links.
 	 *
-	 * @param int $limit limit.
+	 * @param int  $limit limit.
 	 * @param bool $compact compact.
 	 * @return void
 	 */
@@ -515,7 +520,7 @@ final class Serial_Lite {
 	/**
 	 * Classify a bounded HTTP response.
 	 *
-	 * @param int $code code.
+	 * @param int    $code code.
 	 * @param string $type type.
 	 * @param string $body body.
 	 * @param string $url url.
@@ -571,9 +576,9 @@ final class Serial_Lite {
 		if ( is_wp_error( $r ) ) {
 			return $result( 'suspect', 0, (string) $r->get_error_code() );
 		}
-		$code    = (int) wp_remote_retrieve_response_code( $r );
+		$code   = (int) wp_remote_retrieve_response_code( $r );
 		$header = wp_remote_retrieve_header( $r, 'content-type' );
-		$type = is_string( $header ) ? $header : '';
+		$type   = is_string( $header ) ? $header : '';
 		if ( is_array( $header ) ) {
 			$type = implode( ', ', array_filter( $header, 'is_string' ) );
 		}
@@ -596,7 +601,7 @@ final class Serial_Lite {
 	 */
 	public static function sources( int $id ): array {
 		$out = array( 'main' => self::meta( $id, 'url' ) );
-		$u = self::meta( $id, 'backup' );
+		$u   = self::meta( $id, 'backup' );
 		if ( '' !== $u ) {
 			$out['backup'] = $u;
 		}foreach ( self::quality_no_dns( self::meta( $id, 'qualities' ) ) as $q => $u ) {
@@ -813,9 +818,9 @@ final class Serial_Lite {
 		}$q = new WP_Query( $base );
 		echo '<table class="widefat striped"><thead><tr><th>سریال / قسمت</th><th>لینک و نوع</th><th>وضعیت</th><th>HTTP / علت</th><th>آخرین بررسی</th><th>عملیات</th></tr></thead><tbody>';
 		foreach ( $q->posts ?? array() as $ep ) {
-				if ( ! $ep instanceof WP_Post ) {
-					continue;
-				}
+			if ( ! $ep instanceof WP_Post ) {
+				continue;
+			}
 			$id     = $ep->ID;
 			$health = self::meta( $id, 'health', array() );
 			foreach ( self::sources( $id ) as $key => $url ) {
@@ -919,7 +924,7 @@ final class Serial_Lite {
 				return array( $x['season'], $x['number'], $x['id'] ) <=> array( $y['season'], $y['number'], $y['id'] );
 			}
 		);
-		$data     = array(
+		$data = array(
 			'schema'        => 1,
 			'promotion'     => array( 'enabled' => false ),
 			'adivery'       => array(
@@ -947,7 +952,7 @@ final class Serial_Lite {
 		if ( false === $json ) {
 			return new WP_Error( 'sl_encoding_failed', 'Catalog encoding failed', array( 'status' => 500 ) );
 		}
-		$etag = '"' . hash( 'sha256', $json ) . '"';
+		$etag     = '"' . hash( 'sha256', $json ) . '"';
 		$response = new WP_REST_Response( $r->get_header( 'if-none-match' ) === $etag ? null : $data, $r->get_header( 'if-none-match' ) === $etag ? 304 : 200 );
 		$response->header( 'ETag', $etag );
 		$response->header( 'Cache-Control', 'public, max-age=60' );
