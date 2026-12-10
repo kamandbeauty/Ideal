@@ -10,7 +10,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 /** Aggregate anonymous playback reports. No public read endpoint. */
 final class Serial_Lite_Stats {
-	const VERSION = '1';
+	const VERSION = '2';
 	/**
 	 * Return the site-specific statistics table name.
 	 *
@@ -24,6 +24,16 @@ final class Serial_Lite_Stats {
 		 */
 		global $wpdb;
 		return $wpdb->prefix . 'sl_play_sessions';}
+	/**
+	 * Return the daily archive table name.
+	 *
+	 * @return string
+	 */
+	private static function archive_table(): string {
+		global $wpdb;
+		return $wpdb->prefix . 'sl_play_daily';
+	}
+
 	/**
 	 * Register statistics hooks.
 	 *
@@ -53,6 +63,7 @@ final class Serial_Lite_Stats {
 		 */
 			global $wpdb;
 			$t       = self::table();
+			$archive = self::archive_table();
 			$charset = $wpdb->get_charset_collate();
 			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 			dbDelta(
@@ -70,9 +81,24 @@ final class Serial_Lite_Stats {
     PRIMARY KEY  (session_id),
     KEY app_day (app_id,day),
     KEY episode_day (episode_id,day)
-   ) $charset;"
+   ) ENGINE=InnoDB $charset;"
 			);
-			if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $t ) ) ) === $t ) {
+			dbDelta(
+				"CREATE TABLE $archive (
+					day date NOT NULL,
+					app_id bigint unsigned NOT NULL,
+					episode_id bigint unsigned NOT NULL,
+					attempts bigint unsigned NOT NULL DEFAULT 0,
+					completed bigint unsigned NOT NULL DEFAULT 0,
+					watch_ms bigint unsigned NOT NULL DEFAULT 0,
+					errors bigint unsigned NOT NULL DEFAULT 0,
+					fallbacks bigint unsigned NOT NULL DEFAULT 0,
+					PRIMARY KEY  (day,app_id,episode_id),
+					KEY app_day (app_id,day),
+					KEY episode_day (episode_id,day)
+				) ENGINE=InnoDB $charset;"
+			);
+			if ( self::transactional_table( $t ) && self::transactional_table( $archive ) ) {
 				update_option( 'sl_stats_schema', self::VERSION, false );
 			}
 		}
@@ -86,16 +112,62 @@ final class Serial_Lite_Stats {
 	 * @return void
 	 */
 	public static function cleanup(): void {
-		/**
-		 * WordPress database connection.
-		 *
-		 * @var wpdb $wpdb
-		 */
 		global $wpdb;
+		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
+			return;
+		}
 		$t = self::table();
-		if ( self::VERSION === get_option( 'sl_stats_schema' ) ) {
-			$wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $t, gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS ) ) );
-		}}
+		$a = self::archive_table();
+		if ( ! self::transactional_table( $t ) || ! self::transactional_table( $a ) ) {
+			return;
+		}
+		$cutoff = gmdate( 'Y-m-d', time() - 90 * DAY_IN_SECONDS );
+		// Transfer at most seven expired days per run. Rows are immutable after eight hours.
+		for ( $i = 0; $i < 7; ++$i ) {
+			if ( false === $wpdb->query( 'START TRANSACTION' ) ) {
+				return;
+			}
+			$committed = false;
+			try {
+				$day = $wpdb->get_var( $wpdb->prepare( 'SELECT MIN(day) FROM %i WHERE day < %s', $t, $cutoff ) );
+				if ( '' !== $wpdb->last_error ) {
+					return;
+				}
+				if ( ! is_string( $day ) || '' === $day ) {
+					break;
+				}
+				// Exact replacement is retry-safe; the archive and deletion commit together.
+				$written = $wpdb->query( (string) $wpdb->prepare( 'INSERT INTO %i (day,app_id,episode_id,attempts,completed,watch_ms,errors,fallbacks) SELECT day,app_id,episode_id,COUNT(*),SUM(completed),SUM(watch_ms),SUM(errors),SUM(fallbacks) FROM %i WHERE day = %s GROUP BY day,app_id,episode_id ON DUPLICATE KEY UPDATE attempts=VALUES(attempts),completed=VALUES(completed),watch_ms=VALUES(watch_ms),errors=VALUES(errors),fallbacks=VALUES(fallbacks)', $a, $t, $day ) );
+				if ( false === $written ) {
+					return;
+				}
+				$deleted = $wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day = %s', $t, $day ) );
+				if ( false === $deleted || false === $wpdb->query( 'COMMIT' ) ) {
+					return;
+				}
+				$committed = true;
+			} finally {
+				if ( ! $committed ) {
+					$wpdb->query( 'ROLLBACK' );
+				}
+			}
+		}
+		// Keep two years of anonymous aggregates; never remove unarchived sessions here.
+		$wpdb->query( (string) $wpdb->prepare( 'DELETE FROM %i WHERE day < %s', $a, gmdate( 'Y-m-d', time() - 730 * DAY_IN_SECONDS ) ) );
+	}
+
+	/**
+	 * Require a transactional storage engine before archive migration.
+	 *
+	 * @param string $table Site-specific table name.
+	 * @return bool
+	 */
+	private static function transactional_table( string $table ): bool {
+		global $wpdb;
+		$row = $wpdb->get_row( $wpdb->prepare( 'SHOW TABLE STATUS LIKE %s', $wpdb->esc_like( $table ) ), ARRAY_A );
+		return is_array( $row ) && isset( $row['Engine'] ) && 'InnoDB' === $row['Engine'];
+	}
+
 	/**
 	 * Register the opt-in anonymous reporting route.
 	 *
@@ -127,7 +199,7 @@ final class Serial_Lite_Stats {
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function receive( WP_REST_Request $r ) {
-		if ( ! get_option( 'sl_stats_enabled', false ) || self::VERSION !== get_option( 'sl_stats_schema' ) ) {
+		if ( ! get_option( 'sl_stats_enabled', false ) || ! in_array( get_option( 'sl_stats_schema' ), array( '1', self::VERSION ), true ) ) {
 			return self::error( 'stats_disabled', 404 );
 		}
 		if ( strlen( $r->get_body() ?? '' ) > 2048 ) {
@@ -232,26 +304,29 @@ final class Serial_Lite_Stats {
 		 * @var wpdb $wpdb
 		 */
 		global $wpdb;
-		$t    = self::table();
 		$days = 7;
 		$app  = 0;
+		$season = 0;
+		$episode = 0;
 		if ( isset( $_GET['sl_stats_nonce'] ) && is_string( $_GET['sl_stats_nonce'] ) && wp_verify_nonce( sanitize_text_field( wp_unslash( $_GET['sl_stats_nonce'] ) ), 'sl_view_stats' ) ) {
 			$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
 			$app  = isset( $_GET['app'] ) && is_string( $_GET['app'] ) ? absint( wp_unslash( $_GET['app'] ) ) : 0;
+			$season = isset( $_GET['season'] ) && is_string( $_GET['season'] ) ? absint( wp_unslash( $_GET['season'] ) ) : 0;
+			$episode = isset( $_GET['episode'] ) && is_string( $_GET['episode'] ) ? absint( wp_unslash( $_GET['episode'] ) ) : 0;
 		}
-		if ( ! in_array( $days, array( 1, 7, 30, 90 ), true ) ) {
+		if ( ! in_array( $days, array( 1, 7, 30, 90, 365 ), true ) ) {
 			$days = 7;
 		}
 		if ( $app > 0 && Serial_Lite::APP !== get_post_type( $app ) ) {
 			$app = 0;
 		}
 		$from = gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS );
-		echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نگهداری ۹۰ روزه.</p>';
+		echo '<div class="wrap" dir="rtl"><h1>آمار تماشای سریال‌ها</h1><p>گزارش فقط برای مدیر سایت است. شمارش تلاش برای پخش و زمان گزارش‌شده توسط اپ؛ اعداد تقریبی و قابل دستکاری توسط کلاینت هستند. بدون حساب کاربری یا شناسه دستگاه؛ نشست‌ها ۹۰ روز و آمار روزانه بدون شناسه نشست تا ۷۳۰ روز نگهداری می‌شوند. تاریخ‌ها براساس UTC و بازه‌ها متحرک هستند.</p>';
 		echo '<form method="post" action="' . esc_url( admin_url( 'admin-post.php' ) ) . '"><input type="hidden" name="action" value="sl_stats_settings">';
 		wp_nonce_field( 'sl_stats_settings' );
 		echo '<label><input type="checkbox" name="enabled" ' . checked( get_option( 'sl_stats_enabled', false ), true, false ) . '> فعال کردن ارسال آمار ناشناس</label> <button class="button">ذخیره</button></form>';
 		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
-			echo '<p>جدول آمار آماده نیست.</p></div>';
+			echo '<p>ارتقای جدول آمار آماده نیست؛ جداول باید از InnoDB پشتیبانی کنند. آمار قبلی حذف نشده است.</p></div>';
 			return;}
 		echo '<form method="get" style="margin:15px 0"><input type="hidden" name="page" value="sl-stats">';
 		wp_nonce_field( 'sl_view_stats', 'sl_stats_nonce', false );
@@ -265,48 +340,24 @@ final class Serial_Lite_Stats {
 		) as $a ) {
 			echo '<option value="' . esc_attr( $a->ID ) . '" ' . selected( $app, $a->ID, false ) . '>' . esc_html( $a->post_title ) . '</option>';
 		}echo '</select> <select name="days">';
-		foreach ( array( 1, 7, 30, 90 ) as $n ) {
-			echo '<option value="' . esc_attr( $n ) . '" ' . selected( $days, $n, false ) . '>' . esc_html( $n ) . ' روز</option>';
-		}echo '</select> <button class="button">نمایش</button></form>';
-		$summary_key = 'sl_stats_summary_' . md5( $from . '|' . $app );
-		$summary     = wp_using_ext_object_cache() ? wp_cache_get( $summary_key, 'serial_lite_stats' ) : get_transient( $summary_key );
-		if ( ! is_array( $summary ) ) {
-			$summary = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*) attempts, COALESCE(SUM(completed),0) completed, COALESCE(SUM(watch_ms),0) watch_ms, COALESCE(SUM(errors),0) errors, COALESCE(SUM(fallbacks),0) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d)', $t, $from, $app, $app ), ARRAY_A );
-			if ( is_array( $summary ) && '' === $wpdb->last_error ) {
-				$summary = self::numeric_row( $summary );
-				if ( wp_using_ext_object_cache() ) {
-					wp_cache_set( $summary_key, $summary, 'serial_lite_stats', 30 );
-				} else {
-					set_transient( $summary_key, $summary, 30 );
-				}
-			}
+		foreach ( array( 1 => 'روزانه', 7 => 'هفتگی', 30 => 'ماهانه', 90 => 'سه‌ماهه', 365 => 'سالانه' ) as $n => $label ) {
+			echo '<option value="' . esc_attr( $n ) . '" ' . selected( $days, $n, false ) . '>' . esc_html( $label ) . '</option>';
 		}
-		if ( ! is_array( $summary ) ) {
+		echo '</select> <label>فصل <input type="number" min="0" name="season" value="' . esc_attr( $season ) . '" style="width:80px"></label>';
+		echo ' <label>شناسه قسمت <input type="number" min="0" name="episode" value="' . esc_attr( $episode ) . '" style="width:100px"></label> <button class="button">نمایش</button><p>صفر یعنی همه فصل‌ها یا قسمت‌ها. شناسه قسمت در جدول پایین نمایش داده می‌شود. فیلتر فصل بر اساس اطلاعات فعلی قسمت است.</p></form>';
+		$report = self::report( $from, gmdate( 'Y-m-d' ), $app, $season, $episode, $days );
+		if ( null === $report ) {
 			echo '<p>خطا در خواندن آمار.</p></div>';
-			return;}
-		$summary = self::numeric_row( $summary );
-		echo '<p><strong>' . esc_html( 'دفعات شروع: ' . $summary['attempts'] . ' | پایان: ' . $summary['completed'] . ' | مجموع دقیقه: ' . round( $summary['watch_ms'] / 60000, 1 ) . ' | خطا: ' . $summary['errors'] . ' | لینک جایگزین: ' . $summary['fallbacks'] ) . '</strong></p>';
-		$rows_key = 'sl_stats_rows_' . md5( $from . '|' . $app );
-		$rows     = wp_using_ext_object_cache() ? wp_cache_get( $rows_key, 'serial_lite_stats' ) : get_transient( $rows_key );
-		if ( ! is_array( $rows ) ) {
-			$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT app_id, episode_id, COUNT(*) attempts, SUM(completed) completed, SUM(watch_ms) watch_ms, SUM(errors) errors, SUM(fallbacks) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d) GROUP BY app_id, episode_id ORDER BY attempts DESC, episode_id ASC LIMIT 200', $t, $from, $app, $app ), ARRAY_A );
-			if ( is_array( $rows ) && '' === $wpdb->last_error ) {
-				if ( wp_using_ext_object_cache() ) {
-					wp_cache_set( $rows_key, $rows, 'serial_lite_stats', 30 );
-				} else {
-					set_transient( $rows_key, $rows, 30 );
-				}
-			}
+			return;
 		}
-		$rows = is_array( $rows ) ? $rows : array();
+		$summary = $report['summary'];
+		$rows = $report['rows'];
+		echo '<p><strong>' . esc_html( 'دفعات شروع: ' . $summary['attempts'] . ' | پایان: ' . $summary['completed'] . ' | مجموع دقیقه: ' . round( $summary['watch_ms'] / 60000, 1 ) . ' | خطا: ' . $summary['errors'] . ' | لینک جایگزین: ' . $summary['fallbacks'] ) . '</strong></p>';
+		self::trend( $report['trend'] );
 		echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
 		foreach ( $rows as $r ) {
-			if ( ! is_array( $r ) ) {
-				continue;
-			}
-			$r  = self::numeric_row( $r );
 			$id = $r['episode_id'];
-			echo '<tr><td>' . esc_html( get_the_title( (int) $r['app_id'] ) . ' / ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / ' . Serial_Lite::meta( $id, 'number', 1 ) ) . '</td>';
+			echo '<tr><td>' . esc_html( get_the_title( (int) $r['app_id'] ) . ' / ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / ' . Serial_Lite::meta( $id, 'number', 1 ) . ' (ID: ' . $id . ')' ) . '</td>';
 			foreach ( array( $r['attempts'], $r['completed'], round( $r['watch_ms'] / 60000, 1 ), round( $r['watch_ms'] / 60000 / max( 1, $r['attempts'] ), 1 ), $r['errors'], $r['fallbacks'] ) as $v ) {
 				echo '<td>' . esc_html( $v ) . '</td>';
 			}echo '</tr>';}
@@ -334,5 +385,97 @@ final class Serial_Lite_Stats {
 			'errors'     => $int( 'errors' ),
 			'fallbacks'  => $int( 'fallbacks' ),
 		);
+	}
+
+	/**
+	 * Read a consistent report from archived and live sessions.
+	 *
+	 * @param string $from Start date UTC.
+	 * @param string $to End date UTC.
+	 * @param int $app Application filter.
+	 * @param int $season Current season filter.
+	 * @param int $episode Episode filter.
+	 * @param int $days Report length.
+	 * @return array{summary:array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int},rows:list<array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int}>,trend:array<string,int>}|null
+	 */
+	private static function report( string $from, string $to, int $app, int $season, int $episode, int $days ): ?array {
+		global $wpdb;
+		$key = 'sl_stats_v2_' . md5( implode( '|', array( $from, $to, $app, $season, $episode, $days ) ) );
+		$cached = get_transient( $key );
+		// Read daily episode totals in one statement so archive transfers cannot double count.
+		// Stream by date range and aggregate only the requested filters.
+		$sql = $wpdb->prepare(
+			'SELECT x.day,x.app_id,x.episode_id,SUM(x.attempts) attempts,SUM(x.completed) completed,SUM(x.watch_ms) watch_ms,SUM(x.errors) errors,SUM(x.fallbacks) fallbacks FROM (
+				SELECT day,app_id,episode_id,COUNT(*) attempts,SUM(completed) completed,SUM(watch_ms) watch_ms,SUM(errors) errors,SUM(fallbacks) fallbacks FROM %i WHERE day BETWEEN %s AND %s AND (%d=0 OR app_id=%d) AND (%d=0 OR episode_id=%d) GROUP BY day,app_id,episode_id
+				UNION ALL
+				SELECT day,app_id,episode_id,attempts,completed,watch_ms,errors,fallbacks FROM %i WHERE day BETWEEN %s AND %s AND (%d=0 OR app_id=%d) AND (%d=0 OR episode_id=%d)
+			) x WHERE (%d=0 OR EXISTS (SELECT 1 FROM %i pm WHERE pm.post_id=x.episode_id AND pm.meta_key=%s AND pm.meta_value=%s)) GROUP BY x.day,x.app_id,x.episode_id ORDER BY x.day ASC LIMIT 100001',
+			self::table(), $from, $to, $app, $app, $episode, $episode,
+			self::archive_table(), $from, $to, $app, $app, $episode, $episode,
+			$season, $wpdb->postmeta, '_sl_season', (string) $season
+		);
+		if ( ! is_string( $sql ) ) {
+			return null;
+		}
+		if ( is_array( $cached ) ) {
+			$data = $cached;
+		} else {
+			$data = $wpdb->get_results( $sql, ARRAY_A );
+			if ( '' !== $wpdb->last_error || ! is_array( $data ) || count( $data ) > 100000 ) {
+				return null;
+			}
+			// Cache only modest result sets; no session IDs enter this cache.
+			if ( count( $data ) <= 1000 ) {
+				set_transient( $key, $data, 30 );
+			}
+		}
+		$summary = self::numeric_row( array() );
+		$by_episode = array();
+		$trend = array();
+		$cursor = new DateTimeImmutable( $from, new DateTimeZone( 'UTC' ) );
+		$end = new DateTimeImmutable( $to, new DateTimeZone( 'UTC' ) );
+		while ( $cursor <= $end ) {
+			$trend[ $cursor->format( $days > 90 ? 'Y-m' : 'Y-m-d' ) ] = 0;
+			$cursor = $cursor->modify( '+1 day' );
+		}
+		foreach ( $data as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['day'] ) || ! is_string( $row['day'] ) ) {
+				continue;
+			}
+			$r = self::numeric_row( $row );
+			$id = $r['app_id'] . ':' . $r['episode_id'];
+			if ( ! isset( $by_episode[ $id ] ) ) {
+				$by_episode[ $id ] = self::numeric_row( array( 'app_id' => $r['app_id'], 'episode_id' => $r['episode_id'] ) );
+			}
+			foreach ( array( 'attempts', 'completed', 'watch_ms', 'errors', 'fallbacks' ) as $field ) {
+				$summary[ $field ] += $r[ $field ];
+				$by_episode[ $id ][ $field ] += $r[ $field ];
+			}
+			$bucket = $days > 90 ? substr( $row['day'], 0, 7 ) : $row['day'];
+			if ( isset( $trend[ $bucket ] ) ) {
+				$trend[ $bucket ] += $r['attempts'];
+			}
+		}
+		$rows = array_values( $by_episode );
+		usort( $rows, static function ( array $left, array $right ): int {
+			return $right['attempts'] <=> $left['attempts'];
+		} );
+		return array( 'summary' => $summary, 'rows' => array_slice( $rows, 0, 200 ), 'trend' => $trend );
+	}
+
+	/**
+	 * Render an accessible, dependency-free trend chart.
+	 *
+	 * @param array $trend Playback starts grouped by date.
+	 * @phpstan-param array<string,int> $trend
+	 * @return void
+	 */
+	private static function trend( array $trend ): void {
+		$max = max( 1, ...array_values( $trend ) );
+		echo '<h2>روند شروع تماشا</h2><table class="widefat striped"><thead><tr><th>بازه (UTC)</th><th>نمودار</th><th>دفعات شروع</th></tr></thead><tbody>';
+		foreach ( $trend as $label => $count ) {
+			echo '<tr><td>' . esc_html( $label ) . '</td><td><meter style="width:100%;max-width:400px" min="0" max="' . esc_attr( $max ) . '" value="' . esc_attr( $count ) . '">' . esc_html( $count ) . '</meter></td><td>' . esc_html( $count ) . '</td></tr>';
+		}
+		echo '</tbody></table>';
 	}
 }
