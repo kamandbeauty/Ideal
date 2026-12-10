@@ -13,9 +13,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Catalog, link health monitoring and content administration.
  */
 final class Serial_Lite {
-	const APP  = 'sl_app';
-	const EP   = 'sl_episode';
-	const CRON = 'sl_check_links';
+	const APP           = 'sl_app';
+	const EP            = 'sl_episode';
+	const CRON          = 'sl_check_links';
 	const CONTINUE_CRON = 'sl_check_links_continue';
 	/**
 	 * Register WordPress hooks.
