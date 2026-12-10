@@ -9,7 +9,7 @@ final class WP_MCP_Host_Recovery {
 			return;
 		}
 		$instance = new self();
-		WP_CLI::add_command( 'mcp-recovery status', array( $instance, 'status' ) );
+		WP_CLI::add_command( 'mcp-recovery status', array( $instance, 'status' ), array( 'synopsis' => '[--after-id=<id>] [--limit=<limit>]' ) );
 		WP_CLI::add_command( 'mcp-recovery checkpoint-holds', array( $instance, 'checkpoint_holds' ), array( 'synopsis' => '<post-id>' ) );
 		WP_CLI::add_command( 'mcp-recovery release-checkpoint-hold', array( $instance, 'release_checkpoint_hold' ), array( 'synopsis' => '<post-id> <checkpoint-id> <fingerprint> --confirm-quiesced=<yes> --confirm-reconciled=<yes>' ) );
 		WP_CLI::add_command( 'mcp-recovery reconcile-package', array( $instance, 'reconcile_package' ), array( 'synopsis' => '<journal-id> --confirm-quiesced=<yes>' ) );
@@ -25,16 +25,30 @@ final class WP_MCP_Host_Recovery {
 	}
 	public function status( $args, $assoc ) {
 		global $wpdb;
+		$after = $assoc['after-id'] ?? '0';
+		$limit = $assoc['limit'] ?? '500';
+		if ( ! is_scalar( $after ) || ! preg_match( '/^[0-9]{1,18}$/D', (string) $after ) || ! is_scalar( $limit ) || ! preg_match( '/^[0-9]{1,4}$/D', (string) $limit ) || (int) $limit < 1 || (int) $limit > 2000 ) {
+			WP_CLI::error( 'Invalid lock inventory cursor or limit.' );
+		}
+		$limit = (int) $limit;
 		$prefix = $wpdb->esc_like( 'wp_mcp_' ) . '%';
-		$rows   = $wpdb->get_results( $wpdb->prepare( "SELECT option_name,option_value FROM {$wpdb->options} WHERE option_name LIKE %s AND OCTET_LENGTH(option_value)<=128 AND (option_value LIKE %s OR option_name LIKE %s OR option_name LIKE %s) ORDER BY option_name LIMIT 2000", $prefix, $wpdb->esc_like( 'mcp-lock:' ) . '%', '%' . $wpdb->esc_like( '_lock' ) . '%', $wpdb->esc_like( 'wp_mcp_refund_order_' ) . '%' ), ARRAY_A );
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT option_id,option_name,option_value FROM {$wpdb->options} WHERE option_id>%d AND option_name LIKE %s AND OCTET_LENGTH(option_value)<=128 AND (option_value LIKE %s OR option_name LIKE %s OR option_name LIKE %s) ORDER BY option_id ASC LIMIT %d", (int) $after, $prefix, $wpdb->esc_like( 'mcp-lock:' ) . '%', '%' . $wpdb->esc_like( '_lock' ) . '%', $wpdb->esc_like( 'wp_mcp_refund_order_' ) . '%', $limit + 1 ), ARRAY_A );
 		if ( ! is_array( $rows ) || $wpdb->last_error !== '' ) {
 			WP_CLI::error( 'Lock inventory unavailable.' );
 		}
-		$out = array();foreach ( $rows as $r ) {
+		$more = count( $rows ) > $limit;
+		if ( $more ) {
+			array_pop( $rows );
+		}
+		$next = $more ? (int) end( $rows )['option_id'] : null;
+		$out = array();
+		foreach ( $rows as $r ) {
 			if ( self::eligible( $r['option_name'], $r['option_value'] ) ) {
 				$out[] = array(
 					'key'         => $r['option_name'],
 					'fingerprint' => hash( 'sha256', $r['option_value'] ),
+					'lock_format' => strpos( $r['option_value'], 'mcp-lock:' ) === 0 ? 'owner_token' : 'legacy_numeric',
+					'owner_liveness_verified' => false,
 				);
 			}
 		}
@@ -42,7 +56,12 @@ final class WP_MCP_Host_Recovery {
 			wp_json_encode(
 				array(
 					'locks'           => $out,
-					'scan_limit'      => 2000,
+					'scan_limit'      => $limit,
+					'next_after_id'   => $next,
+					'has_more'        => $more,
+					'consistent_snapshot' => false,
+					'stale_status_verified' => false,
+					'hard_stop_enabled' => defined( 'WP_MCP_EMERGENCY_STOP' ) && WP_MCP_EMERGENCY_STOP === true,
 					'restore_journal' => WP_MCP_Package_Recovery::host_journal(),
 				),
 				JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES
@@ -86,8 +105,12 @@ final class WP_MCP_Host_Recovery {
 		global $wpdb;
 		$key         = $args[0] ?? '';
 		$fingerprint = $args[1] ?? '';
-		$value       = $wpdb->get_var( $wpdb->prepare( "SELECT option_value FROM {$wpdb->options} WHERE option_name=%s", $key ) );
-		if ( ! self::eligible( $key, $value ) || ! is_string( $fingerprint ) || ! hash_equals( hash( 'sha256', $value ), $fingerprint ) ) {
+		if ( ! is_string( $key ) || strlen( $key ) > 191 || ! preg_match( '/^wp_mcp_[a-zA-Z0-9_]+$/D', $key ) || ! is_string( $fingerprint ) || ! preg_match( '/^[a-f0-9]{64}$/D', $fingerprint ) ) {
+			WP_CLI::error( 'Exact lock key and fingerprint required.' );
+		}
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT option_id,option_name,option_value FROM {$wpdb->options} WHERE BINARY option_name=%s", $key ), ARRAY_A );
+		$value = is_array( $row ) ? $row['option_value'] : null;
+		if ( '' !== $wpdb->last_error || ! is_array( $row ) || $row['option_name'] !== $key || ! self::eligible( $key, $value ) || ! hash_equals( hash( 'sha256', $value ), $fingerprint ) ) {
 			WP_CLI::error( 'Lock missing, changed, or not recognized.' );
 		}
 		if ( ( $assoc['confirm-reconciled'] ?? '' ) !== 'yes' ) {
@@ -99,12 +122,19 @@ final class WP_MCP_Host_Recovery {
 		if ( strpos( $key, 'wp_mcp_refund_order_' ) === 0 && ( $assoc['confirm-gateway-reconciled'] ?? '' ) !== 'yes' ) {
 			WP_CLI::error( 'Check the actual payment provider and order; pass --confirm-gateway-reconciled=yes only after reconciliation.' );
 		}
-		$ok = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s", $key, $value ) );
+		// Check the exact database row identity as well as key and owner bytes.
+		// A replacement row must never be treated as the inspected lock.
+		$ok = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_id=%d AND BINARY option_name=%s AND BINARY option_value=%s", (int) $row['option_id'], $key, $value ) );
 		if ( $ok !== 1 ) {
 			WP_CLI::error( 'Lock changed or deletion failed.' );
 		}
 		wp_cache_delete( $key, 'options' );
 		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
+		$remaining = $wpdb->get_var( $wpdb->prepare( "SELECT option_id FROM {$wpdb->options} WHERE BINARY option_name=%s", $key ) );
+		if ( '' !== $wpdb->last_error || null !== $remaining ) {
+			WP_CLI::error( 'Lock deletion readback uncertain or another owner appeared; keep workers stopped.' );
+		}
 		WP_MCP_Admin_Tools::log( 'host_lock_reconciled', true );
 		WP_CLI::success( 'Lock removed. No operation replayed. Inspect queued/proposal state before resuming.' );
 	}
