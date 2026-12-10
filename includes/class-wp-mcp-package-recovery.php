@@ -287,6 +287,7 @@ final class WP_MCP_Package_Recovery {
 		$p     = self::package( $kind, $slug );
 		$root  = self::root();
 		$index = self::index();
+		$before_index = $index;
 		if ( count( $index ) >= 20 ) {
 			throw new Exception( 'Maximum 20 recovery checkpoints; review and remove an older checkpoint.' );
 		}
@@ -296,6 +297,7 @@ final class WP_MCP_Package_Recovery {
 		if ( $z->open( $file, ZipArchive::CREATE | ZipArchive::EXCL ) !== true ) {
 			throw new Exception( 'Cannot create checkpoint archive.' );
 		}
+		$metadata_attempted = false;
 		try {
 			try {
 				$manifest = self::scan( $p['path'], $z );} finally {
@@ -323,16 +325,31 @@ final class WP_MCP_Package_Recovery {
 					'entries'        => $manifest['entries'],
 					'bytes'          => $manifest['bytes'],
 				);
-				if ( ! add_option( 'wp_mcp_package_manifest_' . $id, $manifest['files'], '', false ) ) {
-					throw new Exception( 'Cannot store manifest.' );
+				if ( ! is_string( $r['archive_sha256'] ) || ! preg_match( '/^[a-f0-9]{64}$/D', $r['archive_sha256'] ) ) {
+					throw new Exception( 'Cannot fingerprint checkpoint archive.' );
+				}
+				// Once any metadata write is attempted, preserve the archive even
+				// on uncertain DB outcomes. Host inspection can reconcile orphans.
+				$metadata_attempted = true;
+				$manifest_key = 'wp_mcp_package_manifest_' . $id;
+				if ( ! add_option( $manifest_key, $manifest['files'], '', false ) || WP_MCP_Lock::fresh_option( $manifest_key, null ) !== $manifest['files'] ) {
+					throw new Exception( 'Cannot verify stored manifest; private archive preserved.' );
 				}
 				$index[ $id ] = $r;
-				if ( ! update_option( 'wp_mcp_package_checkpoints', $index, false ) ) {
-					delete_option( 'wp_mcp_package_manifest_' . $id );
-					throw new Exception( 'Cannot store checkpoint index.' );}
+				$stored_index = WP_MCP_Lock::fresh_option( 'wp_mcp_package_checkpoints', null );
+				if ( null === $stored_index && array() === $before_index ) {
+					if ( ! add_option( 'wp_mcp_package_checkpoints', $index, '', false ) || self::index() !== $index ) {
+						throw new Exception( 'Cannot verify initial checkpoint index; private archive preserved.' );
+					}
+				} else {
+					if ( $stored_index !== $before_index ) {
+						throw new Exception( 'Checkpoint index changed; private archive preserved.' );
+					}
+					WP_MCP_Lock::transition( 'wp_mcp_package_checkpoints', $before_index, $index );
+				}
 				return $r;
 		} catch ( Throwable $e ) {
-			if ( is_file( $file ) ) {
+			if ( ! $metadata_attempted && is_file( $file ) && ! is_link( $file ) ) {
 				unlink( $file );
 			}
 			throw $e;}
@@ -614,6 +631,9 @@ final class WP_MCP_Package_Recovery {
 				return;
 			}
 			$undo      = self::save( $r['kind'], $r['slug'] );
+			if ( ! hash_equals( $current['sha256'], $undo['sha256'] ) || ! is_string( $undo['archive_sha256'] ?? null ) ) {
+				throw new Exception( 'Package changed before undo checkpoint; no file swap attempted.' );
+			}
 			$operation = bin2hex( random_bytes( 16 ) );
 			$stage     = $root . '/stage-' . $operation;
 			$old       = $root . '/previous-' . $operation;
@@ -650,17 +670,27 @@ final class WP_MCP_Package_Recovery {
 					'undo_checkpoint' => $undo['checkpoint_id'],
 					'created'         => time(),
 				);
-				if ( ! add_option( self::JOURNAL, $journal, '', false ) || WP_MCP_Lock::fresh_option( self::JOURNAL ) !== $journal ) {
-					throw new Exception( 'Cannot persist restore journal.' );
-				}
+				// Set before the DB call: uncertain commit must retain staging.
 				$journaled = true;
+				if ( ! add_option( self::JOURNAL, $journal, '', false ) || WP_MCP_Lock::fresh_option( self::JOURNAL ) !== $journal ) {
+					throw new Exception( 'Cannot verify restore journal; private staging retained.' );
+				}
+				clearstatcache( true );
+				$fresh_package = self::package( $r['kind'], $r['slug'] );
+				if ( $fresh_package['path'] !== $p['path'] || $fresh_package['active'] || self::scan( $p['path'] )['sha256'] !== $current['sha256'] || self::scan( $stage )['sha256'] !== $r['sha256'] || file_exists( $old ) || is_link( $old ) || WP_MCP_Security_Policy::stopped() ) {
+					throw new Exception( 'Restore preconditions changed; journal and staging retained for host inspection.' );
+				}
 				clearstatcache( true );
 				if ( ! rename( $p['path'], $old ) ) {
 					throw new Exception( 'Cannot move current package.' );
 				}
 				clearstatcache( true );
+				if ( file_exists( $p['path'] ) || is_link( $p['path'] ) || ! is_dir( $old ) || is_link( $old ) || self::scan( $old )['sha256'] !== $current['sha256'] ) {
+					throw new Exception( 'Original move verification failed; preserve journal and private trees.' );
+				}
 				if ( ! rename( $stage, $p['path'] ) ) {
-					if ( ! rename( $old, $p['path'] ) ) {
+					clearstatcache( true );
+					if ( file_exists( $p['path'] ) || is_link( $p['path'] ) || ! rename( $old, $p['path'] ) ) {
 						throw new Exception( 'Restore interrupted; original remains in private recovery storage. Host administrator recovery required.' );
 					}
 					throw new Exception( 'Restore swap failed; original put back.' );
