@@ -231,6 +231,7 @@ public class CustomPlayerFragment extends Fragment {
     @Override
     public void onPause() {
         cancelNextEpisodeCountdown();
+        finishSubtitleDrag(false);
         super.onPause();
         if (mCustomPlayerViewModel != null) mCustomPlayerViewModel.leaveRegionForeground();
     }
@@ -404,6 +405,52 @@ public class CustomPlayerFragment extends Fragment {
         float value = Math.max(0.02f, Math.min(0.65f, settings.getFloat("position", 0.08f) + change));
         settings.edit().putFloat("position", value).apply();
         setSubtitleView();
+    }
+
+    private float subtitleDragFraction;
+    private boolean subtitleDragging;
+
+    private void updateSubtitleDrag(float fraction) {
+        subtitleDragFraction = Math.max(0.02f, Math.min(0.65f, fraction));
+        if (mSimpleExoPlayerView == null || mSimpleExoPlayerView.getSubtitleView() == null) return;
+        mSimpleExoPlayerView.getSubtitleView().setBottomPaddingFraction(subtitleDragFraction);
+        View overlay = view.findViewById(R.id.subtitle_drag_overlay);
+        View preview = view.findViewById(R.id.subtitle_drag_preview);
+        if (overlay.getHeight() > 0) {
+            android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) preview.getLayoutParams();
+            lp.bottomMargin = Math.round(overlay.getHeight() * subtitleDragFraction);
+            preview.setLayoutParams(lp);
+        }
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private void openSubtitleDrag() {
+        View overlay = view.findViewById(R.id.subtitle_drag_overlay);
+        subtitleDragging = true;
+        subtitleDragFraction = subtitleAppearance().getFloat("position", 0.08f);
+        relative_layout_subtitles_dialog.setVisibility(View.GONE);
+        overlay.setVisibility(View.VISIBLE);
+        overlay.post(() -> { if (subtitleDragging && getView() != null) updateSubtitleDrag(subtitleDragFraction); });
+        overlay.setOnTouchListener((v, event) -> {
+            if (!subtitleDragging || v.getHeight() <= 0) return false;
+            int action = event.getActionMasked();
+            if (action == android.view.MotionEvent.ACTION_DOWN || action == android.view.MotionEvent.ACTION_MOVE || action == android.view.MotionEvent.ACTION_UP) {
+                updateSubtitleDrag(1f - event.getY() / v.getHeight());
+                return true;
+            }
+            return action == android.view.MotionEvent.ACTION_CANCEL;
+        });
+    }
+
+    private void finishSubtitleDrag(boolean save) {
+        if (!subtitleDragging || view == null) return;
+        subtitleDragging = false;
+        if (save) subtitleAppearance().edit().putFloat("position", subtitleDragFraction).apply();
+        View overlay = view.findViewById(R.id.subtitle_drag_overlay);
+        overlay.setOnTouchListener(null);
+        overlay.setVisibility(View.GONE);
+        setSubtitleView();
+        if (save) relative_layout_subtitles_dialog.setVisibility(View.VISIBLE);
     }
 
     private void showSubtitleSync() {
@@ -852,6 +899,8 @@ public class CustomPlayerFragment extends Fragment {
                 new String[]{"پیش‌فرض دستگاه", "یکان", "سنس", "ضخیم"}, 0));
         view.findViewById(R.id.subtitle_style).setOnClickListener(v -> setSubtitleAppearanceChoice("style", "سبک زیرنویس",
                 new String[]{"ساده", "دورخط", "سایه", "برجسته"}, 1));
+        view.findViewById(R.id.subtitle_drag).setOnClickListener(v -> openSubtitleDrag());
+        view.findViewById(R.id.subtitle_drag_done).setOnClickListener(v -> finishSubtitleDrag(true));
         view.findViewById(R.id.subtitle_local).setOnClickListener(v -> pickLocalSubtitle());
         view.findViewById(R.id.subtitle_local_name).setOnClickListener(v -> {
             if (localSubtitle == null) return;
