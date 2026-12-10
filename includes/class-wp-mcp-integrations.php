@@ -159,6 +159,11 @@ final class WP_MCP_Integrations {
 				'uri' => array( 'type' => 'string', 'maxLength' => 250, 'pattern' => '^elementor://[a-zA-Z0-9_/-]+$' ),
 			), array( 'uri' ) ), true ),
 			array( 'wp_elementor_mcp_ability_info', 'Inspect a public registered Elementor native ability and its exact input/output schemas. Does not grant execution permission.', self::schema( array( 'name' => $name ), array( 'name' ) ), true ),
+			array( 'wp_request_woodmart_mcp_activation', 'Request browser-reviewed activation of an already-installed WoodMart MCP plugin. Does not install companion plugins, create credentials, or enable arbitrary abilities.', self::schema( array(
+				'plugin' => array( 'type' => 'string', 'maxLength' => 180 ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'acknowledge_external_access' => array( 'type' => 'boolean' ),
+			), array( 'plugin', 'expected_sha256', 'acknowledge_external_access' ) ), false ),
 			array( 'wp_woodmart_mcp_status', 'Discover local WoodMart theme, companion MCP plugins, native block types and registered public WoodMart-named abilities. No remote connection or activation.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -1246,6 +1251,46 @@ final class WP_MCP_Integrations {
 		);
 	}
 
+	/** Only identify installed vendor candidates; plugin headers do not prove provenance. */
+	private static function woodmart_activation_candidates() {
+		require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		$theme = wp_get_theme();
+		$parent = $theme->parent();
+		$active_theme = $parent ? $parent : $theme;
+		$detected = (bool) preg_match( '/woodmart/i', get_template() . ' ' . $active_theme->get( 'Name' ) );
+		$https = 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ) && 'https' === wp_parse_url( site_url(), PHP_URL_SCHEME );
+		$rows = array();
+		foreach ( get_plugins() as $file => $info ) {
+			$name = trim( wp_strip_all_tags( (string) ( $info['Name'] ?? '' ) ) );
+			$author = wp_strip_all_tags( (string) ( $info['Author'] ?? '' ) );
+			if ( 0 !== strcasecmp( $name, 'WoodMart MCP' ) || ! preg_match( '/xtemos/i', $author ) || ! preg_match( '~^[a-zA-Z0-9_-]+/[a-zA-Z0-9_.-]+\.php$~D', $file ) ) {
+				continue;
+			}
+			$row = array( 'plugin' => $file, 'name' => $name, 'author' => sanitize_text_field( $author ), 'version' => sanitize_text_field( $info['Version'] ?? '' ), 'active' => is_plugin_active( $file ), 'theme' => get_template(), 'theme_version' => $active_theme->get( 'Version' ), 'https_configured' => $https, 'single_site' => ! is_multisite(), 'woodmart_detected' => $detected );
+			$row['sha256'] = hash( 'sha256', wp_json_encode( $row ) );
+			$row['activation_supported'] = $detected && $https && ! is_multisite() && current_user_can( 'activate_plugins' ) && ! $row['active'];
+			$rows[] = $row;
+			if ( count( $rows ) >= 10 ) {
+				break;
+			}
+		}
+		return $rows;
+	}
+
+	private static function request_woodmart_activation( $a ) {
+		self::cap();
+		if ( true !== ( $a['acknowledge_external_access'] ?? null ) || ! is_string( $a['plugin'] ?? null ) || ! is_string( $a['expected_sha256'] ?? null ) || ! is_ssl() ) {
+			throw new Exception( 'Explicit activation acknowledgement, HTTPS and exact candidate checksum required.' );
+		}
+		$candidates = self::woodmart_activation_candidates();
+		if ( count( $candidates ) !== 1 || $candidates[0]['plugin'] !== $a['plugin'] || empty( $candidates[0]['activation_supported'] ) || ! hash_equals( $candidates[0]['sha256'], $a['expected_sha256'] ) ) {
+			throw new Exception( 'Unique installed WoodMart MCP candidate required; inspect official WoodMart Plugins page.' );
+		}
+		// Reuse the existing activation approval, package lock, step-up and
+		// installed-plugin readback. Never install vendor ZIPs or create passwords.
+		return WP_MCP_Admin_Tools::dispatch( 'wp_request_plugin_action', array( 'plugin' => $a['plugin'], 'action' => 'activate' ) );
+	}
+
 	private static function woodmart_status( $args ) {
 		$theme = wp_get_theme();
 		$parent = $theme->parent();
@@ -1282,6 +1327,14 @@ final class WP_MCP_Integrations {
 		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
 		return array(
 			'woodmart_detected' => $detected,
+			'activation_candidates' => self::woodmart_activation_candidates(),
+			'activation_tool' => 'wp_request_woodmart_mcp_activation',
+			'activation_review_status_tool' => 'wp_get_approval_status',
+			'vendor_setup_path' => 'WoodMart > Tools > MCP',
+			'vendor_install_path' => 'WoodMart > Plugins',
+			'companion_install_automatic' => false,
+			'credentials_created' => false,
+			'block_queue_requires_native_editor' => true,
 			'theme_version' => $detected ? ( $parent ? $parent->get( 'Version' ) : $theme->get( 'Version' ) ) : null,
 			'candidate_plugins' => $plugins,
 			'native_abilities_available' => function_exists( 'wp_get_abilities' ),
@@ -2554,6 +2607,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_ability_info' === $n ) {
 			return self::elementor_mcp_ability_info( $a );
+		}
+		if ( 'wp_request_woodmart_mcp_activation' === $n ) {
+			return self::request_woodmart_activation( $a );
 		}
 		if ( 'wp_woodmart_mcp_status' === $n ) {
 			return self::woodmart_status( $a );
