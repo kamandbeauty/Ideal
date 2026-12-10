@@ -29,6 +29,10 @@ if len(sys.argv) > 3:
         print("PHPStan global errors (analysis may be incomplete):", stan.get("errors", []))
 print(f"PHPCS/WPCS: errors={errors}, warnings={warnings}, fixable={fixable}")
 print(f"PHPStan: file_errors={file_errors}, global_errors={global_errors}")
+print("WPCS diagnostic details:")
+for name, info in cs["files"].items():
+    for message in info["messages"]:
+        print(f"{name}:{message['line']}:{message['column']} {message['source']} {message['message']}")
 print("WPCS diagnostic counts by rule:")
 for rule, count in counts.most_common():
     print(f"{count} {rule}")

@@ -280,7 +280,7 @@ final class Serial_Lite_Admin_Tools {
 					),
 					true
 				);
-				if ( is_wp_error( $id ) || 0 === $id ) {
+				if ( is_wp_error( $id ) ) {
 					$messages[] = "ردیف $n: ثبت ناموفق.";
 					continue;}
 					++$created;
@@ -292,7 +292,7 @@ final class Serial_Lite_Admin_Tools {
 						),
 						true
 					);
-					if ( is_wp_error( $p ) || 0 === $p ) {
+					if ( is_wp_error( $p ) ) {
 						$messages[] = "ردیف $n: قسمت ثبت شد اما پیش‌نویس ماند.";
 					}
 				}
@@ -315,15 +315,15 @@ final class Serial_Lite_Admin_Tools {
 	 *
 	 * @param string $url url.
 	 * @param string $old old.
-	 * @param string $new new.
+	 * @param string $replacement new.
 	 * @return string
 	 */
-	public static function host_replace( string $url, string $old, string $new ): string {
+	public static function host_replace( string $url, string $old, string $replacement ): string {
 		$p = wp_parse_url( $url );
 		if ( ! is_array( $p ) || strtolower( $p['scheme'] ?? '' ) !== 'https' || strtolower( $p['host'] ?? '' ) !== $old || isset( $p['user'] ) || isset( $p['pass'] ) ) {
 			return $url;
 		}
-		return preg_replace( '~^https://' . preg_quote( $old, '~' ) . '(?=[:/?#]|$)~i', 'https://' . $new, $url, 1 ) ?? $url;
+		return preg_replace( '~^https://' . preg_quote( $old, '~' ) . '(?=[:/?#]|$)~i', 'https://' . $replacement, $url, 1 ) ?? $url;
 	}
 	/**
 	 * Preview or apply an authorized hostname replacement.

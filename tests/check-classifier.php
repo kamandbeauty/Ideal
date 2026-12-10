@@ -16,7 +16,12 @@ define( 'ABSPATH', __DIR__ );
  * @return bool
  */
 function add_action( string $hook_name, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
-	$GLOBALS['sl_test_hooks'][] = array( $hook_name, $callback, $priority, $accepted_args );
+	$hooks = $GLOBALS['sl_test_hooks'] ?? array();
+	if ( ! is_array( $hooks ) ) {
+		$hooks = array();
+	}
+	$hooks[] = array( $hook_name, $callback, $priority, $accepted_args );
+	$GLOBALS['sl_test_hooks'] = $hooks;
 	return true;
 }
 /**

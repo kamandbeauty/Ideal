@@ -111,15 +111,15 @@ final class Serial_Lite {
 	 *
 	 * @param int $id Post ID.
 	 * @param string $key Metadata key.
-	 * @param int|string|array<string, array{status:string,code:int,detail:string,at:int}> $default Fallback value.
+	 * @param int|string|array<string, array{status:string,code:int,detail:string,at:int}> $fallback Fallback value.
 	 * @return int|string|array<string, array{status:string,code:int,detail:string,at:int}>
-	 * @phpstan-return ($default is int ? int : ($default is string ? string : array<string, array{status:string,code:int,detail:string,at:int}>))
+	 * @phpstan-return ($fallback is int ? int : ($fallback is string ? string : array<string, array{status:string,code:int,detail:string,at:int}>))
 	 */
-	public static function meta( int $id, string $key, $default = '' ) {
+	public static function meta( int $id, string $key, $fallback = '' ) {
 		$v = get_post_meta( $id, '_sl_' . $key, true );
-		if ( is_array( $default ) ) {
+		if ( is_array( $fallback ) ) {
 			if ( ! is_array( $v ) ) {
-				return $default;
+				return $fallback;
 			}
 			$out = array();
 			foreach ( $v as $source => $row ) {
@@ -129,10 +129,10 @@ final class Serial_Lite {
 			}
 			return $out;
 		}
-		if ( is_int( $default ) ) {
-			return is_numeric( $v ) ? (int) $v : $default;
+		if ( is_int( $fallback ) ) {
+			return is_numeric( $v ) ? (int) $v : $fallback;
 		}
-		return is_string( $v ) && '' !== $v ? $v : ( is_int( $v ) ? (string) $v : $default );
+		return is_string( $v ) && '' !== $v ? $v : ( is_int( $v ) ? (string) $v : $fallback );
 	}
 	/**
 	 * Return editable field labels.
@@ -486,7 +486,7 @@ final class Serial_Lite {
 				foreach ( self::broken_rows( $id ) as $row ) {
 					$h    = $row['health'];
 					$when = wp_date( 'Y-m-d H:i', $h['at'] ) ?: '—';
-					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( ( $h['code'] ?? 0 ) ?: '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ?? '—' ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
+					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( $h['code'] ? $h['code'] : '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
 			}
 			echo '</tbody></table></div>';}
 		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health&status=bad' ) ) . '">همه لینک‌های خراب</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health' ) ) . '">سلامت لینک‌ها</a></p></div>';
@@ -573,7 +573,10 @@ final class Serial_Lite {
 		}
 		$code    = (int) wp_remote_retrieve_response_code( $r );
 		$header = wp_remote_retrieve_header( $r, 'content-type' );
-		$type = is_string( $header ) ? $header : implode( ', ', $header );
+		$type = is_string( $header ) ? $header : '';
+		if ( is_array( $header ) ) {
+			$type = implode( ', ', array_filter( $header, 'is_string' ) );
+		}
 		$body    = wp_remote_retrieve_body( $r );
 		$status  = self::classify( $code, $type, $body, $url );
 		$details = array(
@@ -733,7 +736,9 @@ final class Serial_Lite {
 				),
 			);
 		}foreach ( get_posts( $args ) as $id ) {
-			delete_post_meta( $id, '_sl_checked' );
+			if ( is_int( $id ) && $id > 0 ) {
+				delete_post_meta( $id, '_sl_checked' );
+			}
 		}wp_safe_redirect( admin_url( 'admin.php?page=sl-health&queued=1' . ( $app ? '&app=' . $app : '' ) ) );
 		exit;}
 	/**
