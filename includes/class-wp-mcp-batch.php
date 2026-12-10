@@ -88,7 +88,7 @@ final class WP_MCP_Batch {
 			);
 			$out[] = array(
 				'wc_queue_price_batch',
-				'Queue regular price updates in store currency with expected previous regular price. Existing sale price is preserved unless invalid, in which case item fails.',
+				'Queue regular price updates for simple products or individual variations in store currency. Optionally set or clear an unscheduled sale price with its exact expected prior value. Scheduled sales are not changed. Each item verifies persisted prices.',
 				self::schema(
 					array(
 						'items' => array(
@@ -106,6 +106,8 @@ final class WP_MCP_Batch {
 										'type'    => 'string',
 										'pattern' => '^[0-9]{1,14}(\.[0-9]{1,6})?$',
 									),
+									'expected_sale_price' => array( 'type' => 'string', 'maxLength' => 24 ),
+									'sale_price' => array( 'type' => 'string', 'pattern' => '^(?:[0-9]{1,14}(\.[0-9]{1,6})?)?$' ),
 								),
 								array( 'id', 'expected_regular_price', 'regular_price' )
 							),
@@ -255,6 +257,14 @@ final class WP_MCP_Batch {
 				WP_MCP_Stock::validate( $item );
 			}
 		}
+		if ( $n === 'wc_queue_price_batch' ) {
+			foreach ( $a['items'] as $item ) {
+				if ( array_key_exists( 'sale_price', $item ) !== array_key_exists( 'expected_sale_price', $item ) ) {
+					throw new WP_MCP_Public_Error( 'Sale price changes require the exact expected previous sale price.' );
+				}
+				self::price_plan( $item );
+			}
+		}
 		$authority = WordPress_MCP_Bridge::delegation();
 		// Non-OAuth credentials cannot be safely revalidated in a cron request.
 		// Require an explicit browser approval in a future independent pathway.
@@ -382,6 +392,33 @@ final class WP_MCP_Batch {
 			}
 		);
 	}
+	/**
+	 * Validate current editable price fields before any write.
+	 * The same preflight runs when enqueueing and under the family lock.
+	 */
+	private static function price_plan( $a ) {
+		$p = wc_get_product( $a['id'] );
+		if ( ! $p instanceof WC_Product || ! in_array( $p->get_type(), array( 'simple', 'variation' ), true ) || ! current_user_can( 'edit_post', $a['id'] ) || ( $p->get_parent_id() && ! current_user_can( 'edit_post', $p->get_parent_id() ) ) ) {
+			throw new WP_MCP_Public_Error( 'Price target or permission unavailable.' );
+		}
+		$old_regular = (string) $p->get_regular_price( 'edit' );
+		$old_sale = (string) $p->get_sale_price( 'edit' );
+		if ( $old_regular !== $a['expected_regular_price'] || ( isset( $a['expected_sale_price'] ) && $old_sale !== $a['expected_sale_price'] ) ) {
+			throw new WP_MCP_Public_Error( 'Price changed; read current price again.' );
+		}
+		$new = wc_format_decimal( $a['regular_price'], wc_get_price_decimals() );
+		$sale = $old_sale;
+		if ( array_key_exists( 'sale_price', $a ) ) {
+			if ( ! array_key_exists( 'expected_sale_price', $a ) || $p->get_date_on_sale_from( 'edit' ) || $p->get_date_on_sale_to( 'edit' ) ) {
+				throw new WP_MCP_Public_Error( 'Scheduled sale changes are not supported by this batch.' );
+			}
+			$sale = '' === $a['sale_price'] ? '' : wc_format_decimal( $a['sale_price'], wc_get_price_decimals() );
+		}
+		if ( '' === $new || ( '' !== $sale && (float) $sale >= (float) $new ) ) {
+			throw new WP_MCP_Public_Error( 'Existing or requested sale must remain below regular price.' );
+		}
+		return array( 'product' => $p, 'regular' => $new, 'sale' => $sale, 'change_sale' => array_key_exists( 'sale_price', $a ) );
+	}
 	private static function process_product( $kind, $a ) {
 		if ( ! function_exists( 'wc_get_product' ) || ! current_user_can( 'edit_products' ) || ! current_user_can( 'edit_post', $a['id'] ) ) {
 			throw new Exception( 'Permission or WooCommerce unavailable.' );
@@ -397,20 +434,28 @@ final class WP_MCP_Batch {
 			return array_merge( array( 'id' => $p->get_id() ), WP_MCP_Stock::adjust( $p, $a ) );
 		}
 		if ( $kind === 'wc_queue_price_batch' ) {
-			if ( (string) $p->get_regular_price( 'edit' ) !== $a['expected_regular_price'] ) {
-				throw new Exception( 'Regular price changed.' );
+			$plan = self::price_plan( $a );
+			$p = $plan['product'];
+			$p->set_regular_price( $plan['regular'] );
+			if ( $plan['change_sale'] ) {
+				$p->set_sale_price( $plan['sale'] );
 			}
-			$new  = wc_format_decimal( $a['regular_price'], wc_get_price_decimals() );
-			$sale = $p->get_sale_price( 'edit' );
-			if ( $sale !== '' && (float) $sale >= (float) $new ) {
-				throw new Exception( 'Existing sale must remain below regular price.' );
+			$p->set_price( $p->is_on_sale( 'edit' ) ? $plan['sale'] : $plan['regular'] );
+			if ( $p->save() !== $p->get_id() ) {
+				throw new WP_MCP_Public_Error( 'Price write outcome uncertain; inspect before retrying.' );
 			}
-			$p->set_regular_price( $new );
-			$p->save();return array(
-				'id'            => $p->get_id(),
-				'regular_price' => $p->get_regular_price(),
-				'price'         => $p->get_price(),
-				'currency'      => get_woocommerce_currency(),
+			clean_post_cache( $p->get_id() );
+			$stored = wc_get_product( $p->get_id() );
+			if ( ! $stored instanceof WC_Product || $stored->get_parent_id() !== $p->get_parent_id() || '' === $stored->get_regular_price( 'edit' ) || wc_format_decimal( $stored->get_regular_price( 'edit' ), wc_get_price_decimals() ) !== $plan['regular'] || ( '' === $plan['sale'] ? '' !== $stored->get_sale_price( 'edit' ) : ( '' === $stored->get_sale_price( 'edit' ) || wc_format_decimal( $stored->get_sale_price( 'edit' ), wc_get_price_decimals() ) !== wc_format_decimal( $plan['sale'], wc_get_price_decimals() ) ) ) ) {
+				throw new WP_MCP_Public_Error( 'Price readback differs; inspect before retrying.' );
+			}
+			return array(
+				'id' => $stored->get_id(),
+				'regular_price' => $stored->get_regular_price( 'edit' ),
+				'sale_price' => $stored->get_sale_price( 'edit' ),
+				'price' => $stored->get_price( 'edit' ),
+				'currency' => get_woocommerce_currency(),
+				'price_fields_verified' => true,
 			);
 		}
 		throw new Exception( 'Unknown batch type.' );
