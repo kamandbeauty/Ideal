@@ -117,6 +117,17 @@ final class WP_MCP_Integrations {
 				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
 			), array( 'input_json', 'expected_sha256' ) ), false ),
 			array( 'wp_elementor_mcp_interactions_schema', 'Read official Elementor V4 interaction schema from the owner-allowlisted resource. Code effects are not supported by the guarded native edit adapter.', self::schema( array() ), true ),
+			array( 'wp_elementor_registered_dynamic_tags', 'List registered Elementor dynamic tag metadata without resolving data or rendering. Exact owner allowlist controls eligibility for future binding.', self::schema( array(
+				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
+				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
+			) ), true ),
+			array( 'wp_elementor_preview_dynamic_binding', 'Inspect compatibility of one registered dynamic tag and exact widget control on an editable draft. No tag resolution, settings changes or binding writes.', self::schema( array(
+				'id' => $tid,
+				'element_id' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,64}$' ),
+				'control' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$' ),
+				'tag' => array( 'type' => 'string', 'pattern' => '^[a-zA-Z0-9_-]{1,120}$' ),
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+			), array( 'id', 'element_id', 'control', 'tag', 'expected_sha256' ) ), true ),
 			array( 'wp_elementor_mcp_dynamic_tags', 'Read native Elementor dynamic tag schema through the exact owner-allowlisted resource URI. Does not resolve tag values or read private data.', self::schema( array() ), true ),
 			array( 'wp_elementor_mcp_default_styles', 'Read native Atomic default styles for a single supported HTML tag on the active kit, with exact CSS checksum. Owner-allowlisted native ability required.', self::schema( array(
 				'tag' => array( 'type' => 'string', 'enum' => array( 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'p', 'a', 'button', 'div', 'section' ) ),
@@ -650,6 +661,8 @@ final class WP_MCP_Integrations {
 			'native_structure_tool' => 'wp_elementor_mcp_get_structure',
 			'pro_template_inventory_tool' => 'wp_elementor_pro_templates',
 			'pro_template_state_tool' => 'wp_elementor_pro_template_state',
+			'registered_dynamic_tags_tool' => 'wp_elementor_registered_dynamic_tags',
+			'dynamic_binding_preview_tool' => 'wp_elementor_preview_dynamic_binding',
 			'pro_display_rules_tool' => 'wp_elementor_pro_display_rules',
 			'pro_display_rules_preview_tool' => 'wp_elementor_pro_preview_display_rules',
 			'registered_widget_inventory_tool' => 'wp_elementor_registered_widgets',
@@ -2086,6 +2099,105 @@ final class WP_MCP_Integrations {
 	}
 
 	/** Read installed Elementor widget metadata without rendering or writing documents. */
+	private static function elementor_dynamic_categories( $values ) {
+		if ( ! is_array( $values ) || count( $values ) > 30 ) {
+			return array();
+		}
+		$out = array();
+		foreach ( $values as $value ) {
+			if ( is_string( $value ) && preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $value ) ) {
+				$out[] = $value;
+			}
+		}
+		return array_values( array_unique( $out ) );
+	}
+
+	private static function elementor_registered_dynamic_tags() {
+		self::cap();
+		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
+			throw new Exception( 'Elementor unavailable.' );
+		}
+		$manager = \Elementor\Plugin::$instance->dynamic_tags ?? null;
+		if ( ! is_object( $manager ) || ! is_callable( array( $manager, 'get_tags' ) ) ) {
+			throw new Exception( 'Installed native dynamic tag registry unavailable.' );
+		}
+		$tags = $manager->get_tags();
+		if ( ! is_array( $tags ) || count( $tags ) > 1000 ) {
+			throw new Exception( 'Unsupported native dynamic tag registry.' );
+		}
+		$allowed = self::config( 'WP_MCP_ALLOWED_ELEMENTOR_DYNAMIC_TAGS', '~^[a-zA-Z0-9_-]{1,120}$~D' );
+		$rows = array();
+		foreach ( $tags as $name => $tag ) {
+			if ( ! is_string( $name ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $name ) || ! is_object( $tag ) || ! is_callable( array( $tag, 'get_name' ) ) || ! is_callable( array( $tag, 'get_categories' ) ) || ! is_callable( array( $tag, 'get_title' ) ) || $tag->get_name() !== $name ) {
+				continue;
+			}
+			$categories = self::elementor_dynamic_categories( $tag->get_categories() );
+			$rows[ $name ] = array( 'name' => $name, 'title' => sanitize_text_field( substr( (string) $tag->get_title(), 0, 200 ) ), 'categories' => $categories, 'owner_allowlisted' => in_array( $name, $allowed, true ), 'provider_provenance_verified' => false );
+		}
+		ksort( $rows, SORT_STRING );
+		return $rows;
+	}
+
+	private static function elementor_dynamic_tag_inventory( $a ) {
+		list( $page, $limit ) = self::registered_widget_page( $a );
+		$rows = self::elementor_registered_dynamic_tags();
+		return self::bounded( array( 'items' => array_values( array_slice( $rows, ( $page - 1 ) * $limit, $limit ) ), 'total' => count( $rows ), 'page' => $page, 'limit' => $limit, 'tag_values_resolved' => false, 'binding_write_supported' => false ) );
+	}
+
+	private static function elementor_preview_dynamic_binding( $a ) {
+		self::cap();
+		$id = $a['id'] ?? null;
+		$element_id = $a['element_id'] ?? null;
+		$key = $a['control'] ?? null;
+		$tag = $a['tag'] ?? null;
+		if ( ! is_int( $id ) || $id < 1 || ! is_string( $element_id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $element_id ) || ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || ! is_string( $tag ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $tag ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Exact draft, element, control, tag and layout checksum required.' );
+		}
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		$p = get_post( $id );
+		$raw = get_post_meta( $id, '_elementor_data', true );
+		if ( ! self::elementor_native_edit_draft_allowed( $p ) || ! is_string( $raw ) || strlen( $raw ) > 1000000 || ! hash_equals( hash( 'sha256', $raw ), $a['expected_sha256'] ) ) {
+			throw new Exception( 'Editable draft with exact persisted layout required.' );
+		}
+		$tree = json_decode( $raw, true, 96 );
+		$matches = array();
+		$visited = 0;
+		self::elementor_target_path( $tree, $element_id, $matches, $visited );
+		if ( count( $matches ) !== 1 ) {
+			throw new Exception( 'Exact persisted target element required.' );
+		}
+		$node = $tree;
+		foreach ( $matches[0] as $part ) {
+			$node = $node[ $part ];
+		}
+		$name = $node['widgetType'] ?? null;
+		$widgets = self::registered_elementor_widgets();
+		$widget = is_string( $name ) ? ( $widgets[ $name ] ?? null ) : null;
+		if ( 'widget' !== ( $node['elType'] ?? null ) || null === self::registered_widget_record( $name, $widget ) || ! is_callable( array( $widget, 'get_controls' ) ) ) {
+			throw new Exception( 'Registered persisted widget required.' );
+		}
+		$controls = $widget->get_controls();
+		$control = is_array( $controls ) ? ( $controls[ $key ] ?? null ) : null;
+		if ( ! self::elementor_safe_widget_control_key( $key, $control ) || ! is_array( $node['settings'] ?? null ) ) {
+			throw new Exception( 'Unsupported registered widget control.' );
+		}
+		$dynamic = $control['dynamic'] ?? array();
+		$categories = is_array( $dynamic ) ? self::elementor_dynamic_categories( $dynamic['categories'] ?? array() ) : array();
+		$rows = self::elementor_registered_dynamic_tags();
+		if ( ! isset( $rows[ $tag ] ) ) {
+			throw new Exception( 'Requested dynamic tag not present in the installed registry.' );
+		}
+		$common = array_values( array_intersect( $categories, $rows[ $tag ]['categories'] ) );
+		$active = is_array( $dynamic ) && true === ( $dynamic['active'] ?? false );
+		clean_post_cache( $id );
+		wp_cache_delete( $id, 'post_meta' );
+		if ( ! self::elementor_native_edit_draft_allowed( get_post( $id ) ) || $raw !== get_post_meta( $id, '_elementor_data', true ) ) {
+			throw new Exception( 'Draft changed during binding preview.' );
+		}
+		return self::bounded( array( 'id' => $id, 'element_id' => $element_id, 'widget' => $name, 'control' => $key, 'tag' => $rows[ $tag ], 'control_categories' => $categories, 'matching_categories' => $common, 'dynamic_active' => $active, 'category_match' => $active && (bool) $common, 'existing_dynamic_binding' => ! empty( $node['settings']['__dynamic__'][ $key ] ), 'existing_global_binding' => ! empty( $node['settings']['__globals__'][ $key ] ), 'document_context_verified' => false, 'tag_settings_validated' => false, 'value_resolved' => false, 'saved' => false, 'binding_write_supported' => false ) );
+	}
+
 	private static function registered_elementor_widgets() {
 		self::cap();
 		if ( ! did_action( 'elementor/loaded' ) || ! class_exists( '\Elementor\Plugin' ) ) {
@@ -2194,7 +2306,7 @@ final class WP_MCP_Integrations {
 				}
 			}
 			$dynamic = $control['dynamic'] ?? null;
-			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'responsive_device' => self::elementor_widget_responsive_device( $key, $controls ), 'static_choices' => $choices, 'repeater_fields' => $repeater_fields, 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
+			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'dynamic_categories' => is_array( $dynamic ) ? self::elementor_dynamic_categories( $dynamic['categories'] ?? array() ) : array(), 'responsive_declared' => ! empty( $control['responsive'] ), 'responsive_device' => self::elementor_widget_responsive_device( $key, $controls ), 'static_choices' => $choices, 'repeater_fields' => $repeater_fields, 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
 		}
 		$encoded = wp_json_encode( $items );
 		if ( ! is_string( $encoded ) ) {
@@ -4114,6 +4226,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_mcp_interactions_schema' === $n ) {
 			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://interactions/schema' ) );
+		}
+		if ( 'wp_elementor_registered_dynamic_tags' === $n ) {
+			return self::elementor_dynamic_tag_inventory( $a );
+		}
+		if ( 'wp_elementor_preview_dynamic_binding' === $n ) {
+			return self::elementor_preview_dynamic_binding( $a );
 		}
 		if ( 'wp_elementor_mcp_dynamic_tags' === $n ) {
 			return self::elementor_resource_dispatch( 'wp_elementor_mcp_read_resource', array( 'uri' => 'elementor://dynamic-tags' ) );
