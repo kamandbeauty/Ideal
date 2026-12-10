@@ -41,6 +41,8 @@ final class WP_MCP_Operation_Review {
 				return WP_MCP_Integrations::review_custom_status( $args, $write );
 			case 'oauth_connection_revoke':
 				return WP_MCP_OAuth::review_connection_revocation( $args, $write );
+			case 'elementor_design_token':
+				return WP_MCP_Integrations::review_elementor_design_token( $args, $write );
 			case 'elementor_native_edit':
 				return WP_MCP_Integrations::review_elementor_native_edit( $args, $write );
 			case 'elementor_mcp_activation':
