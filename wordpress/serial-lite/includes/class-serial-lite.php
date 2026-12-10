@@ -127,7 +127,8 @@ final class Serial_Lite {
 			'show_in_menu'    => 'sl-dashboard',
 			'supports'        => array( 'title' ),
 			'capability_type' => 'post',
-			'map_meta_cap'    => true,
+			// Treat manage_options as a primitive capability for every operation.
+			'map_meta_cap'    => false,
 			'capabilities'    => array_fill_keys( array( 'edit_post', 'read_post', 'delete_post', 'edit_posts', 'edit_others_posts', 'publish_posts', 'read_private_posts', 'delete_posts', 'delete_private_posts', 'delete_published_posts', 'delete_others_posts', 'edit_private_posts', 'edit_published_posts', 'create_posts' ), 'manage_options' ),
 		);
 	}

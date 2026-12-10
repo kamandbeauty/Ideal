@@ -23,6 +23,7 @@ function serial_lite_integration_assert( bool $condition, string $message ): voi
 	}
 }
 
+serial_lite_integration_assert( array( 'manage_options' ) === map_meta_cap( 'manage_options', 0 ), 'Catalog post types altered the global administrator capability.' );
 serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Plugin activation did not install the daily archive schema.' );
 
 /**
