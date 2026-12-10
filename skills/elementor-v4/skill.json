@@ -1,22 +1,38 @@
 {
   "id": "elementor-v4",
   "title": "Elementor V4",
-  "description": "گردش کار تخصصی Elementor V4",
-  "version": "2.0.0",
-  "min_plugin_version": "0.6.1",
+  "description": "گردش کار رسمی Elementor MCP و Atomic V4 با مجوز و تایید مدیر",
+  "version": "2.1.0",
+  "min_plugin_version": "1.0.0-rc.1",
   "requires": [
     "elementor"
   ],
   "required_tools": [
-    "wp_builder_status",
-    "wp_elementor_widget_options"
+    "wp_elementor_mcp_status",
+    "wp_request_elementor_mcp_activation",
+    "wp_elementor_mcp_ability_info",
+    "wp_elementor_mcp_get_structure",
+    "wp_elementor_mcp_list_resources",
+    "wp_elementor_mcp_read_resource",
+    "wp_elementor_mcp_dynamic_tags",
+    "wp_elementor_mcp_interactions_schema",
+    "wp_request_elementor_native_edit",
+    "wp_elementor_mcp_design_tokens",
+    "wp_request_elementor_design_token",
+    "wp_elementor_mcp_components",
+    "wp_request_elementor_component_draft",
+    "wp_elementor_mcp_document_state",
+    "wp_request_elementor_native_undo",
+    "wp_request_elementor_native_publish",
+    "wp_get_operation_review"
   ],
-  "reviewed_on": "2026-12-08",
+  "reviewed_on": "2026-12-10",
   "review_interval_days": 90,
   "references": [
     "https://developers.elementor.com/docs/editor-controls/using-controls",
     "https://developers.elementor.com/docs/data-structure/widget-element",
-    "https://developers.elementor.com/docs/data-structure/responsive-data"
+    "https://developers.elementor.com/docs/data-structure/responsive-data",
+    "https://developer.wordpress.org/apis/abilities-api/"
   ],
-  "mode": "advisory"
+  "mode": "workflow"
 }
