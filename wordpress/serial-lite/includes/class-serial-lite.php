@@ -57,6 +57,7 @@ final class Serial_Lite {
 	 */
 	public static function activate(): void {
 		self::ensure_schedule();
+		Serial_Lite_Stats::install();
 	}
 
 	/**

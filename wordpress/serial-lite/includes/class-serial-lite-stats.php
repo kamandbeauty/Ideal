@@ -45,21 +45,29 @@ final class Serial_Lite_Stats {
 	 * @return void
 	 */
 	public static function boot(): void {
-		add_action( 'admin_init', array( self::class, 'install' ) );
+		add_action( 'admin_init', array( self::class, 'maybe_upgrade' ) );
 		add_action( 'rest_api_init', array( self::class, 'routes' ) );
 		add_action( 'admin_menu', array( self::class, 'menu' ), 20 );
 		add_action( 'admin_post_sl_stats_settings', array( self::class, 'settings' ) );
 		add_action( 'sl_stats_cleanup', array( self::class, 'cleanup' ) );
 	}
 	/**
+	 * Upgrade existing installations from an authorized administration request.
+	 *
+	 * @return void
+	 */
+	public static function maybe_upgrade(): void {
+		if ( current_user_can( 'manage_options' ) ) {
+			self::install();
+		}
+	}
+
+	/**
 	 * Install the statistics schema and cleanup schedule.
 	 *
 	 * @return void
 	 */
 	public static function install(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
 		if ( self::VERSION !== get_option( 'sl_stats_schema' ) ) {
 			/**
 		 * WordPress database connection.

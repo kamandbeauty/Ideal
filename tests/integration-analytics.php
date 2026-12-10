@@ -23,22 +23,7 @@ function serial_lite_integration_assert( bool $condition, string $message ): voi
 	}
 }
 
-$fixture_admin_id = wp_insert_user(
-	array(
-		'user_login' => 'sl_analytics_admin',
-		'user_pass'  => wp_generate_password(),
-		'role'       => 'administrator',
-	)
-);
-if ( is_wp_error( $fixture_admin_id ) || ! $fixture_admin_id ) {
-	throw new RuntimeException( 'Cannot create analytics test administrator.' );
-}
-$analytics_admin = new WP_User( $fixture_admin_id );
-$analytics_admin->add_cap( 'manage_options' );
-wp_set_current_user( $fixture_admin_id );
-serial_lite_integration_assert( current_user_can( 'manage_options' ), 'Analytics test administrator lacks manage_options.' );
-Serial_Lite_Stats::install();
-serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Daily archive schema was not installed.' );
+serial_lite_integration_assert( '2' === get_option( 'sl_stats_schema' ), 'Plugin activation did not install the daily archive schema.' );
 
 /**
  * WordPress test database.
