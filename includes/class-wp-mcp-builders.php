@@ -170,6 +170,12 @@ final class WP_MCP_Builders {
 				true,
 			);
 			$out[] = array(
+				'wp_get_elementor_pro_display_settings',
+				'Inspect stored native display condition paths and popup trigger/timing flags for one authorized template. Read only; does not determine actual frontend assignment.',
+				array( 'type' => 'object', 'additionalProperties' => false, 'properties' => array( 'id' => $id ), 'required' => array( 'id' ) ),
+				true,
+			);
+			$out[] = array(
 				'wp_list_elementor_pro_templates',
 				'List authorized Elementor library templates and registered native types, bounded by page. No template assignment changes.',
 				array(
@@ -511,6 +517,74 @@ final class WP_MCP_Builders {
 			$types[] = array( 'type' => $type, 'registered' => isset( $registered[ $type ] ), 'draft_creation_supported' => isset( $registered[ $type ] ) && is_callable( array( $manager, 'create' ) ) );
 		}
 		return $types;
+	}
+
+	/** Read exact native condition paths; unknown formats are not interpreted. */
+	private static function pro_display_settings( $a ) {
+		$types = array_column( self::pro_types(), null, 'type' );
+		$id = (int) $a['id'];
+		$p = get_post( $id );
+		if ( ! $p instanceof WP_Post || 'elementor_library' !== $p->post_type || ! in_array( $p->post_status, array( 'draft', 'publish' ), true ) || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) ) {
+			throw new Exception( 'Authorized Elementor Pro template required.' );
+		}
+		$doc = \Elementor\Plugin::$instance->documents->get( $id );
+		if ( ! $doc || ! is_callable( array( $doc, 'get_name' ) ) ) {
+			throw new Exception( 'Native template document unavailable.' );
+		}
+		$type = $doc->get_name();
+		if ( ! is_string( $type ) || empty( $types[ $type ]['registered'] ) ) {
+			throw new Exception( 'Unsupported native template type.' );
+		}
+		$meta = array();
+		foreach ( array( '_elementor_conditions', '_elementor_popup_display_settings', '_elementor_popup_settings' ) as $key ) {
+			$meta[ $key ] = get_post_meta( $id, $key, false );
+		}
+		$encoded = wp_json_encode( $meta );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 100000 ) {
+			throw new Exception( 'Native display settings exceed inspection limit.' );
+		}
+		$conditions = array();
+		$unknown = false;
+		$stored = $meta['_elementor_conditions'];
+		if ( count( $stored ) > 1 || ( $stored && ! is_array( $stored[0] ) ) ) {
+			$unknown = true;
+		} elseif ( $stored ) {
+			if ( count( $stored[0] ) > 100 ) {
+				throw new Exception( 'Condition count exceeds inspection limit.' );
+			}
+			foreach ( $stored[0] as $path ) {
+				if ( ! is_string( $path ) || strlen( $path ) > 250 || ! preg_match( '~^(include|exclude)/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){0,7}$~D', $path ) ) {
+					$unknown = true;
+					continue;
+				}
+				$parts = explode( '/', $path );
+				$conditions[] = array( 'path' => $path, 'effect' => $parts[0], 'scope' => $parts[1] );
+			}
+		}
+		$popup = array();
+		if ( 'popup' === $type ) {
+			// Return only explicitly recognized scalar trigger flags and numeric limits.
+			// Do not expose selectors, custom strings, or arbitrary plugin metadata.
+			foreach ( array( '_elementor_popup_display_settings', '_elementor_popup_settings' ) as $key ) {
+				$rows = $meta[ $key ];
+				if ( count( $rows ) !== 1 || ! is_array( $rows[0] ) ) {
+					continue;
+				}
+				foreach ( array( 'triggers', 'timing' ) as $group ) {
+					$values = $rows[0][ $group ] ?? null;
+					if ( ! is_array( $values ) ) {
+						continue;
+					}
+					foreach ( array( 'page_load', 'scrolling', 'scrolling_on_element', 'click', 'inactivity', 'exit_intent', 'page_views', 'sessions', 'times', 'devices', 'logged_in', 'show_on_devices' ) as $flag ) {
+						$val = $values[ $flag ] ?? null;
+						if ( is_bool( $val ) || is_int( $val ) || in_array( $val, array( '', 'yes', 'no', 'true', 'false' ), true ) ) {
+							$popup[ $key ][ $group ][ $flag ] = $val;
+						}
+					}
+				}
+			}
+		}
+		return array( 'id' => $id, 'type' => $type, 'status' => $p->post_status, 'display_sha256' => hash( 'sha256', $encoded ), 'conditions' => $conditions, 'unknown_condition_format' => $unknown, 'recognized_popup_flags' => $popup, 'popup_inspection_complete' => false, 'frontend_assignment_verified' => false, 'write_supported' => false );
 	}
 
 	private static function pro_template_inventory( $a ) {
@@ -977,6 +1051,9 @@ final class WP_MCP_Builders {
 		if ( 'wp_elementor_pro_document_types' === $n ) {
 			$types = self::pro_types();
 			return array( 'elementor_pro_version' => ELEMENTOR_PRO_VERSION, 'types' => $types, 'live_assignment_supported' => false );
+		}
+		if ( 'wp_get_elementor_pro_display_settings' === $n ) {
+			return self::pro_display_settings( $a );
 		}
 		if ( 'wp_list_elementor_pro_templates' === $n ) {
 			return self::pro_template_inventory( $a );
