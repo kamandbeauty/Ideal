@@ -111,7 +111,7 @@ final class Serial_Lite {
 	 *
 	 * @param int $id Post ID.
 	 * @param string $key Metadata key.
-	 * @param int|string|array<string, array<string, int|string>> $default Fallback value.
+	 * @param int|string|array<string, array{status:string,code:int,detail:string,at:int}> $default Fallback value.
 	 * @return int|string|array<string, array{status:string,code:int,detail:string,at:int}>
 	 * @phpstan-return ($default is int ? int : ($default is string ? string : array<string, array{status:string,code:int,detail:string,at:int}>))
 	 */
@@ -137,6 +137,7 @@ final class Serial_Lite {
 	/**
 	 * Return editable field labels.
 	 *
+	 * @param string $type type.
 	 * @return array<string, string>
 	 */
 	public static function fields( string $type ): array {
@@ -180,6 +181,7 @@ final class Serial_Lite {
 	/**
 	 * Render the content editor.
 	 *
+	 * @param WP_Post $post post.
 	 * @return void
 	 */
 	public static function form( WP_Post $post ): void {
@@ -213,6 +215,7 @@ final class Serial_Lite {
 	/**
 	 * Validate an HTTPS URL for server-side requests.
 	 *
+	 * @param string $raw raw.
 	 * @return string
 	 */
 	public static function url( string $raw ): string {
@@ -221,23 +224,29 @@ final class Serial_Lite {
 	/**
 	 * Parse and validate alternate quality URLs.
 	 *
+	 * @param string $raw raw.
 	 * @return array<int, string>
 	 */
 	public static function quality( string $raw ): array {
 		$out = array();
 		foreach ( preg_split( '/\R/', $raw ) ?: array() as $line ) {
 			$p = explode( '|', $line, 2 );
-			if ( count( $p ) === 2 && preg_match( '/^(360|480|720|1080|1440|2160)$/', trim( $p[0] ) ) && ( $u = self::url( $p[1] ) ) ) {
-				$out[ trim( $p[0] ) ] = $u;
+			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160)$/D', trim( $p[0] ) ) ) {
+				$u = self::url( $p[1] );
+				if ( '' !== $u ) {
+					$out[ (int) trim( $p[0] ) ] = $u;
+				}
 			}
 		}return $out;}
 	/**
 	 * Validate and persist authorized editor submissions.
 	 *
+	 * @param int $id id.
+	 * @param WP_Post $post post.
 	 * @return void
 	 */
 	public static function save( int $id, WP_Post $post ): void {
-		if ( ! in_array( $post->post_type, array( self::APP, self::EP ), true ) || ! isset( $_POST['sl_nonce'] ) || ! is_string( $_POST['sl_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['sl_nonce'] ) ), 'sl_save' ) || ! current_user_can( 'manage_options' ) || wp_is_post_revision( $id ) || wp_is_post_autosave( $id ) ) {
+		if ( $id < 1 || ! in_array( $post->post_type, array( self::APP, self::EP ), true ) || ! isset( $_POST['sl_nonce'] ) || ! is_string( $_POST['sl_nonce'] ) || ! wp_verify_nonce( sanitize_text_field( wp_unslash( $_POST['sl_nonce'] ) ), 'sl_save' ) || ! current_user_can( 'manage_options' ) || wp_is_post_revision( $id ) || wp_is_post_autosave( $id ) ) {
 			return;
 		}
 		$old = array( self::meta( $id, 'url' ), self::meta( $id, 'backup' ), self::meta( $id, 'qualities' ) );
@@ -316,6 +325,8 @@ final class Serial_Lite {
 	/**
 	 * Render an episode list column.
 	 *
+	 * @param string $c c.
+	 * @param int $id id.
 	 * @return void
 	 */
 	public static function column( string $c, int $id ): void {
@@ -324,11 +335,12 @@ final class Serial_Lite {
 		}if ( $c === 'sl_url' ) {
 			echo '<code style="overflow-wrap:anywhere">' . esc_html( self::meta( $id, 'url' ) ) . '</code>';
 		}if ( $c === 'sl_status' ) {
-			echo esc_html( self::meta( $id, 'status', 'unchecked' ) ) . ' | ' . esc_html( self::meta( $id, 'backup_status', '—' ) ) . '<br>' . esc_html( self::meta( $id, 'checked' ) ? wp_date( 'Y-m-d H:i', (int) self::meta( $id, 'checked' ) ) : '—' );
+			echo esc_html( self::meta( $id, 'status', 'unchecked' ) ) . ' | ' . esc_html( self::meta( $id, 'backup_status', '—' ) ) . '<br>' . esc_html( self::meta( $id, 'checked' ) ? ( wp_date( 'Y-m-d H:i', self::meta( $id, 'checked', 0 ) ) ?: '—' ) : '—' );
 			echo '<br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a>';}}
 	/**
 	 * Render the read-only status filter.
 	 *
+	 * @param string $type type.
 	 * @return void
 	 */
 	public static function filters( string $type ): void {
@@ -347,6 +359,7 @@ final class Serial_Lite {
 	/**
 	 * Apply the status filter to the main admin query.
 	 *
+	 * @param WP_Query $q q.
 	 * @return void
 	 */
 	public static function filter_query( WP_Query $q ): void {
@@ -395,6 +408,7 @@ final class Serial_Lite {
 	/**
 	 * Count published episodes in a health state.
 	 *
+	 * @param string $status status.
 	 * @return int
 	 */
 	public static function health_count( string $status ): int {
@@ -419,14 +433,13 @@ final class Serial_Lite {
 	/**
 	 * Collect failed URLs for an episode.
 	 *
+	 * @param int $id id.
 	 * @return list<array{key:string,url:string,health:array{status:string,code:int,detail:string,at:int}}>
 	 */
 	public static function broken_rows( int $id ): array {
 		$health = self::meta( $id, 'health', array() );
 		$rows   = array();
-		if ( ! is_array( $health ) ) {
-			return $rows;
-		}foreach ( self::sources( $id ) as $key => $url ) {
+		foreach ( self::sources( $id ) as $key => $url ) {
 			$h = $health[ $key ] ?? array();
 			if ( ( $h['status'] ?? '' ) === 'bad' ) {
 				$rows[] = array(
@@ -439,6 +452,8 @@ final class Serial_Lite {
 	/**
 	 * Render a bounded table of broken links.
 	 *
+	 * @param int $limit limit.
+	 * @param bool $compact compact.
 	 * @return void
 	 */
 	public static function broken_table( int $limit = 10, bool $compact = false ): void {
@@ -463,12 +478,15 @@ final class Serial_Lite {
 		echo '<div dir="rtl"><p><strong style="color:' . ( $count ? '#b32d2e' : '#008a20' ) . '">' . esc_html( $count ? 'قسمت‌های دارای لینک خراب: ' . $count : 'در آخرین بررسی‌ها لینک خرابی ثبت نشده است.' ) . '</strong> | ' . esc_html( 'مشکوک: ' . $suspect . ' | بررسی نشده: ' . $unchecked ) . '</p>';
 		if ( $count ) {
 			echo '<div style="overflow-x:auto"><table class="widefat striped"><thead><tr><th>سریال / قسمت</th><th>لینک خراب و علت</th>' . ( $compact ? '' : '<th>آخرین بررسی</th>' ) . '<th>عملیات</th></tr></thead><tbody>';
-			foreach ( $q->posts as $ep ) {
+			foreach ( $q->posts ?? array() as $ep ) {
+				if ( ! $ep instanceof WP_Post ) {
+					continue;
+				}
 				$id = $ep->ID;
 				foreach ( self::broken_rows( $id ) as $row ) {
 					$h    = $row['health'];
-					$when = isset( $h['at'] ) ? wp_date( 'Y-m-d H:i', (int) $h['at'] ) : '—';
-					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( ( $h['code'] ?? 0 ) ?: '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ?? '—' ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
+					$when = wp_date( 'Y-m-d H:i', $h['at'] ) ?: '—';
+					echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td><strong style="color:#b32d2e">' . esc_html( self::label( $row['key'] ) . ' | ' . ( ( $h['code'] ?? 0 ) ?: '—' ) ) . '</strong><br><span>' . esc_html( $h['detail'] ?? '—' ) . '</span><br><code dir="ltr" style="overflow-wrap:anywhere;white-space:normal">' . esc_html( $row['url'] ) . '</code>' . ( $compact ? '<br>' . esc_html( $when ) : '' ) . '</td>' . ( $compact ? '' : '<td>' . esc_html( $when ) . '</td>' ) . '<td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a><br><a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی مجدد</a></td></tr>';}
 			}
 			echo '</tbody></table></div>';}
 		echo '<p><a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health&status=bad' ) ) . '">همه لینک‌های خراب</a> <a class="button" href="' . esc_url( admin_url( 'admin.php?page=sl-health' ) ) . '">سلامت لینک‌ها</a></p></div>';
@@ -497,6 +515,10 @@ final class Serial_Lite {
 	/**
 	 * Classify a bounded HTTP response.
 	 *
+	 * @param int $code code.
+	 * @param string $type type.
+	 * @param string $body body.
+	 * @param string $url url.
 	 * @return string
 	 */
 	public static function classify( int $code, string $type, string $body, string $url ): string {
@@ -517,6 +539,7 @@ final class Serial_Lite {
 	/**
 	 * Probe a validated media URL.
 	 *
+	 * @param string $url url.
 	 * @return array{status:string,code:int,detail:string,at:int}
 	 */
 	public static function probe( string $url ): array {
@@ -546,10 +569,11 @@ final class Serial_Lite {
 			unset( $args['headers']['Range'] );
 			$r = wp_safe_remote_get( $url, $args );}
 		if ( is_wp_error( $r ) ) {
-			return $result( 'suspect', 0, $r->get_error_code() );
+			return $result( 'suspect', 0, (string) $r->get_error_code() );
 		}
 		$code    = (int) wp_remote_retrieve_response_code( $r );
-		$type    = (string) wp_remote_retrieve_header( $r, 'content-type' );
+		$header = wp_remote_retrieve_header( $r, 'content-type' );
+		$type = is_string( $header ) ? $header : implode( ', ', $header );
 		$body    = wp_remote_retrieve_body( $r );
 		$status  = self::classify( $code, $type, $body, $url );
 		$details = array(
@@ -564,6 +588,7 @@ final class Serial_Lite {
 	/**
 	 * Collect all playback source URLs.
 	 *
+	 * @param int $id id.
 	 * @return array<string, string>
 	 */
 	public static function sources( int $id ): array {
@@ -577,6 +602,7 @@ final class Serial_Lite {
 	/**
 	 * Return a source label.
 	 *
+	 * @param string $key key.
 	 * @return string
 	 */
 	public static function label( string $key ): string {
@@ -584,6 +610,7 @@ final class Serial_Lite {
 	/**
 	 * Return a health status label.
 	 *
+	 * @param string $s s.
 	 * @return string
 	 */
 	public static function status_label( string $s ): string {
@@ -596,6 +623,7 @@ final class Serial_Lite {
 	/**
 	 * Check sources and persist results.
 	 *
+	 * @param int $id id.
 	 * @return void
 	 */
 	public static function check( int $id ): void {
@@ -622,7 +650,7 @@ final class Serial_Lite {
 	 */
 	public static function batch(): void {
 		if ( ! add_option( 'sl_check_lock', time(), '', false ) ) {
-			if ( time() - (int) get_option( 'sl_check_lock' ) > 600 ) {
+			if ( time() - self::option_int( 'sl_check_lock' ) > 600 ) {
 				delete_option( 'sl_check_lock' );
 			}return;
 		}try {
@@ -664,7 +692,7 @@ final class Serial_Lite {
 			wp_die( 'Forbidden', '', array( 'response' => 403 ) );
 		}$id = isset( $_GET['id'] ) && is_string( $_GET['id'] ) ? absint( wp_unslash( $_GET['id'] ) ) : 0;
 		check_admin_referer( 'sl_check_' . $id );
-		if ( get_post_type( $id ) !== self::EP ) {
+		if ( $id < 1 || self::EP !== get_post_type( $id ) ) {
 			wp_die( 'Invalid episode' );
 		}if ( ! add_option( 'sl_check_lock', time(), '', false ) ) {
 			delete_post_meta( $id, '_sl_checked' );
@@ -779,11 +807,14 @@ final class Serial_Lite {
 			);
 		}$q = new WP_Query( $base );
 		echo '<table class="widefat striped"><thead><tr><th>سریال / قسمت</th><th>لینک و نوع</th><th>وضعیت</th><th>HTTP / علت</th><th>آخرین بررسی</th><th>عملیات</th></tr></thead><tbody>';
-		foreach ( $q->posts as $ep ) {
+		foreach ( $q->posts ?? array() as $ep ) {
+				if ( ! $ep instanceof WP_Post ) {
+					continue;
+				}
 			$id     = $ep->ID;
 			$health = self::meta( $id, 'health', array() );
 			foreach ( self::sources( $id ) as $key => $url ) {
-				$h      = is_array( $health ) ? ( $health[ $key ] ?? array() ) : array();
+				$h      = $health[ $key ] ?? array();
 					$st = $h['status'] ?? 'unchecked';
 				if ( $status === 'bad' && $st !== 'bad' ) {
 					continue;
@@ -793,26 +824,27 @@ final class Serial_Lite {
 					'ok'        => '#008a20',
 					'unchecked' => '#646970',
 				)[ $st ] ?? '#646970';
-				echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td>' . esc_html( self::label( $key ) ) . '<br><code dir="ltr" style="overflow-wrap:anywhere">' . esc_html( $url ) . '</code></td><td style="color:' . esc_attr( $color ) . '"><strong>' . esc_html( self::status_label( $st ) ) . '</strong></td><td>' . esc_html( ( $h['code'] ?? 0 ) ?: '—' ) . '<br>' . esc_html( $h['detail'] ?? '—' ) . '</td><td>' . esc_html( isset( $h['at'] ) ? wp_date( 'Y-m-d H:i', $h['at'] ) : '—' ) . '</td><td><a href="' . esc_url( get_edit_post_link( $id ) ) . '">اصلاح لینک</a> | <a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a></td></tr>';}
+				echo '<tr><td>' . esc_html( get_the_title( (int) self::meta( $id, 'app' ) ) . ' / فصل ' . self::meta( $id, 'season', 1 ) . ' / قسمت ' . self::meta( $id, 'number', 1 ) ) . '</td><td>' . esc_html( self::label( $key ) ) . '<br><code dir="ltr" style="overflow-wrap:anywhere">' . esc_html( $url ) . '</code></td><td style="color:' . esc_attr( $color ) . '"><strong>' . esc_html( self::status_label( $st ) ) . '</strong></td><td>' . esc_html( ( $h['code'] ?? 0 ) ?: '—' ) . '<br>' . esc_html( $h['detail'] ?? '—' ) . '</td><td>' . esc_html( isset( $h['at'] ) ? ( wp_date( 'Y-m-d H:i', $h['at'] ) ?: '—' ) : '—' ) . '</td><td><a href="' . esc_url( get_edit_post_link( $id ) ?? '' ) . '">اصلاح لینک</a> | <a href="' . esc_url( wp_nonce_url( admin_url( 'admin-post.php?action=sl_check&id=' . $id ), 'sl_check_' . $id ) ) . '">بررسی الآن</a></td></tr>';}
 		}
 		if ( ! $q->posts ) {
 			echo '<tr><td colspan="6">موردی پیدا نشد.</td></tr>';
 		}echo '</tbody></table>';
 		echo wp_kses_post(
-			paginate_links(
+			( paginate_links(
 				array(
 					'base'    => add_query_arg( 'paged', '%#%' ),
 					'format'  => '',
 					'current' => $page,
 					'total'   => $q->max_num_pages,
 				)
-			)
+			) ?? '' )
 		);
 		echo '</div>';
 	}
 	/**
 	 * Normalize an advertising placement identifier.
 	 *
+	 * @param string $raw raw.
 	 * @return string
 	 */
 	public static function adivery_id( string $raw ): string {
@@ -836,6 +868,7 @@ final class Serial_Lite {
 	/**
 	 * Return the public catalog for a published application.
 	 *
+	 * @param WP_REST_Request $r r.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function api( WP_REST_Request $r ) {
@@ -854,7 +887,7 @@ final class Serial_Lite {
 				'post_status' => 'publish',
 				'numberposts' => -1,
 				'meta_key'    => '_sl_app',
-				'meta_value'  => $id,
+				'meta_value'  => (string) $id,
 			)
 		);
 		foreach ( $episodes as $e ) {
@@ -917,6 +950,7 @@ final class Serial_Lite {
 	/**
 	 * Parse stored quality URLs without network lookups.
 	 *
+	 * @param string $raw raw.
 	 * @return array<int, string>
 	 */
 	public static function quality_no_dns( string $raw ): array {
@@ -927,6 +961,16 @@ final class Serial_Lite {
 				$out[ (int) $p[0] ] = $p[1];
 			}
 		}return $out;}
+	/**
+	 * Read an integer option without assuming the stored type.
+	 *
+	 * @param string $key Option name.
+	 * @return int
+	 */
+	public static function option_int( string $key ): int {
+		$value = get_option( $key, 0 );
+		return is_numeric( $value ) ? (int) $value : 0;
+	}
 }
 require_once __DIR__ . '/includes/stats.php';
 require_once __DIR__ . '/includes/admin-tools.php';

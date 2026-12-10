@@ -5,7 +5,52 @@
  * @package SerialLite
  */
 
-define( 'ABSPATH', __DIR__ );function add_action( ...$a ) {}function add_filter( ...$a ) {}function register_activation_hook( ...$a ) {}function register_deactivation_hook( ...$a ) {}
+define( 'ABSPATH', __DIR__ );
+/**
+ * Register a hook in the test registry.
+ *
+ * @param string $hook_name Hook name.
+ * @param callable $callback Callback.
+ * @param int $priority Hook priority.
+ * @param int $accepted_args Accepted arguments.
+ * @return bool
+ */
+function add_action( string $hook_name, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
+	$GLOBALS['sl_test_hooks'][] = array( $hook_name, $callback, $priority, $accepted_args );
+	return true;
+}
+/**
+ * Register a filter in the test registry.
+ *
+ * @param string $hook_name Hook name.
+ * @param callable $callback Callback.
+ * @param int $priority Hook priority.
+ * @param int $accepted_args Accepted arguments.
+ * @return bool
+ */
+function add_filter( string $hook_name, callable $callback, int $priority = 10, int $accepted_args = 1 ): bool {
+	return add_action( $hook_name, $callback, $priority, $accepted_args );
+}
+/**
+ * Register an activation hook in the test registry.
+ *
+ * @param string $file Plugin file.
+ * @param callable $callback Callback.
+ * @return void
+ */
+function register_activation_hook( string $file, callable $callback ): void {
+	add_action( 'activate_' . basename( $file ), $callback );
+}
+/**
+ * Register a deactivation hook in the test registry.
+ *
+ * @param string $file Plugin file.
+ * @param callable $callback Callback.
+ * @return void
+ */
+function register_deactivation_hook( string $file, callable $callback ): void {
+	add_action( 'deactivate_' . basename( $file ), $callback );
+}
 require __DIR__ . '/../wordpress/serial-lite/serial-lite.php';
 $cases = array( array( 404, 'text/html', '', 'https://example.com/a.mp4', 'bad' ), array( 403, '', '', 'https://example.com/a.mp4', 'bad' ), array( 503, '', '', 'https://example.com/a.mp4', 'suspect' ), array( 206, 'video/mp4', 'xxx', 'https://example.com/a.mp4', 'ok' ), array( 200, 'text/html', '<html>', 'https://example.com/a.mp4', 'bad' ), array( 200, 'application/vnd.apple.mpegurl', '#EXTM3U', 'https://example.com/a.m3u8', 'ok' ), array( 200, 'application/vnd.apple.mpegurl', 'not a playlist', 'https://example.com/a.m3u8', 'bad' ), array( 429, '', '', 'https://example.com/a.mp4', 'suspect' ) );
 foreach ( $cases as $c ) {

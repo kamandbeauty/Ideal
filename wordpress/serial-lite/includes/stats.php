@@ -17,6 +17,7 @@ final class Serial_Lite_Stats {
 	 * @return string
 	 */
 	public static function table(): string {
+		/** @var wpdb $wpdb WordPress database connection. */
 		global $wpdb;
 		return $wpdb->prefix . 'sl_play_sessions';}
 	/**
@@ -41,7 +42,8 @@ final class Serial_Lite_Stats {
 			return;
 		}
 		if ( get_option( 'sl_stats_schema' ) !== self::VERSION ) {
-			global $wpdb;
+			/** @var wpdb $wpdb WordPress database connection. */
+		global $wpdb;
 			$t       = self::table();
 			$charset = $wpdb->get_charset_collate();
 			require_once ABSPATH . 'wp-admin/includes/upgrade.php';
@@ -76,6 +78,7 @@ final class Serial_Lite_Stats {
 	 * @return void
 	 */
 	public static function cleanup(): void {
+		/** @var wpdb $wpdb WordPress database connection. */
 		global $wpdb;
 		$t = self::table();
 		if ( get_option( 'sl_stats_schema' ) === self::VERSION ) {
@@ -99,6 +102,8 @@ final class Serial_Lite_Stats {
 	/**
 	 * Create a REST error response.
 	 *
+	 * @param string $code code.
+	 * @param int $status status.
 	 * @return WP_Error
 	 */
 	public static function error( string $code, int $status ): WP_Error {
@@ -106,13 +111,14 @@ final class Serial_Lite_Stats {
 	/**
 	 * Validate and record a bounded playback report.
 	 *
+	 * @param WP_REST_Request $r r.
 	 * @return WP_REST_Response|WP_Error
 	 */
 	public static function receive( WP_REST_Request $r ) {
 		if ( ! get_option( 'sl_stats_enabled', false ) || get_option( 'sl_stats_schema' ) !== self::VERSION ) {
 			return self::error( 'stats_disabled', 404 );
 		}
-		if ( strlen( $r->get_body() ) > 2048 ) {
+		if ( strlen( $r->get_body() ?? '' ) > 2048 ) {
 			return self::error( 'payload_too_large', 413 );
 		}
 		$j = $r->get_json_params();
@@ -142,7 +148,8 @@ final class Serial_Lite_Stats {
 		if ( ! filter_var( $addr, FILTER_VALIDATE_IP ) ) {
 			$addr = 'unknown';
 		}$bucket = 'sl_stats_rl_' . substr( hash_hmac( 'sha256', $addr . '|' . floor( time() / 60 ), wp_salt( 'nonce' ) ), 0, 32 );
-		$n       = (int) get_transient( $bucket );
+		$previous = get_transient( $bucket );
+		$n = is_numeric( $previous ) ? (int) $previous : 0;
 		if ( $n >= 180 ) {
 			return self::error( 'rate_limited', 429 );
 		}set_transient( $bucket, $n + 1, 90 );
@@ -155,6 +162,7 @@ final class Serial_Lite_Stats {
 		if ( ! $app || $app->post_status !== 'publish' || ! $ep || $ep->post_type !== Serial_Lite::EP || $ep->post_status !== 'publish' || (int) Serial_Lite::meta( $ep->ID, 'app' ) !== (int) $app->ID ) {
 			return self::error( 'episode_not_found', 404 );
 		}
+		/** @var wpdb $wpdb WordPress database connection. */
 		global $wpdb;
 		$t   = self::table();
 		$now = time();
@@ -202,6 +210,7 @@ final class Serial_Lite_Stats {
 		if ( ! current_user_can( 'manage_options' ) ) {
 			return;
 		}
+		/** @var wpdb $wpdb WordPress database connection. */
 		global $wpdb;
 		$t    = self::table();
 		$days = isset( $_GET['days'] ) && is_string( $_GET['days'] ) ? absint( wp_unslash( $_GET['days'] ) ) : 7;
@@ -231,14 +240,19 @@ final class Serial_Lite_Stats {
 			echo '<option value="' . esc_attr( $n ) . '" ' . selected( $days, $n, false ) . '>' . esc_html( $n ) . ' روز</option>';
 		}echo '</select> <button class="button">نمایش</button></form>';
 		$summary = $wpdb->get_row( $wpdb->prepare( 'SELECT COUNT(*) attempts, COALESCE(SUM(completed),0) completed, COALESCE(SUM(watch_ms),0) watch_ms, COALESCE(SUM(errors),0) errors, COALESCE(SUM(fallbacks),0) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d)', $t, $from, $app, $app ), ARRAY_A );
-		if ( ! $summary ) {
+		if ( ! is_array( $summary ) ) {
 			echo '<p>خطا در خواندن آمار.</p></div>';
 			return;}
+		$summary = self::numeric_row( $summary );
 		echo '<p><strong>' . esc_html( 'دفعات شروع: ' . $summary['attempts'] . ' | پایان: ' . $summary['completed'] . ' | مجموع دقیقه: ' . round( $summary['watch_ms'] / 60000, 1 ) . ' | خطا: ' . $summary['errors'] . ' | لینک جایگزین: ' . $summary['fallbacks'] ) . '</strong></p>';
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT app_id, episode_id, COUNT(*) attempts, SUM(completed) completed, SUM(watch_ms) watch_ms, SUM(errors) errors, SUM(fallbacks) fallbacks FROM %i WHERE day >= %s AND (%d = 0 OR app_id = %d) GROUP BY app_id, episode_id ORDER BY attempts DESC, episode_id ASC LIMIT 200', $t, $from, $app, $app ), ARRAY_A );
 		echo '<h2>قسمت‌ها (۲۰۰ نتیجه اول)</h2><table class="widefat striped"><thead><tr><th>سریال / فصل / قسمت</th><th>شروع</th><th>پایان</th><th>دقیقه تماشا</th><th>میانگین دقیقه</th><th>خطا</th><th>جایگزین</th></tr></thead><tbody>';
-		foreach ( (array) $rows as $r ) {
-			$id = (int) $r['episode_id'];
+		foreach ( $rows ?? array() as $r ) {
+			if ( ! is_array( $r ) ) {
+				continue;
+			}
+			$r = self::numeric_row( $r );
+			$id = $r['episode_id'];
 			echo '<tr><td>' . esc_html( get_the_title( (int) $r['app_id'] ) . ' / ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / ' . Serial_Lite::meta( $id, 'number', 1 ) ) . '</td>';
 			foreach ( array( $r['attempts'], $r['completed'], round( $r['watch_ms'] / 60000, 1 ), round( $r['watch_ms'] / 60000 / max( 1, $r['attempts'] ), 1 ), $r['errors'], $r['fallbacks'] ) as $v ) {
 				echo '<td>' . esc_html( $v ) . '</td>';
@@ -246,5 +260,26 @@ final class Serial_Lite_Stats {
 		if ( ! $rows ) {
 			echo '<tr><td colspan="7">هنوز آماری ثبت نشده است.</td></tr>';
 		}echo '</tbody></table></div>';
+	}
+	/**
+	 * Normalize numeric database results before displaying them.
+	 *
+	 * @param array<mixed> $row Aggregate query row.
+	 * @return array{app_id:int,episode_id:int,attempts:int,completed:int,watch_ms:int,errors:int,fallbacks:int}
+	 */
+	private static function numeric_row( array $row ): array {
+		$int = static function ( string $key ) use ( $row ): int {
+			$value = $row[ $key ] ?? 0;
+			return is_numeric( $value ) ? (int) $value : 0;
+		};
+		return array(
+			'app_id' => $int( 'app_id' ),
+			'episode_id' => $int( 'episode_id' ),
+			'attempts' => $int( 'attempts' ),
+			'completed' => $int( 'completed' ),
+			'watch_ms' => $int( 'watch_ms' ),
+			'errors' => $int( 'errors' ),
+			'fallbacks' => $int( 'fallbacks' ),
+		);
 	}
 }

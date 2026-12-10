@@ -10,10 +10,12 @@ define( 'ABSPATH', __DIR__ );
  * Mimic WordPress URL parsing for standalone tests.
  *
  * @param string $u URL.
- * @return array<string, int|string>|false
+ * @param int $component URL component.
+ * @return array<string, int|string>|string|int|false|null
  */
-function wp_parse_url( string $u ) {
-	return parse_url( $u );}
+function wp_parse_url( string $u, int $component = -1 ) {
+	return parse_url( $u, $component );
+}
 require __DIR__ . '/../wordpress/serial-lite/includes/admin-tools.php';
 $cases = array(
 	array( 'https://old.example.com/a.mp4?token=abc#t', 'https://new.example.com/a.mp4?token=abc#t' ),

@@ -34,6 +34,7 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Verify administrator capability and action nonce.
 	 *
+	 * @param string $action action.
 	 * @return void
 	 */
 	public static function guard( string $action ): void {
@@ -43,6 +44,7 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Check that the application exists and can be edited.
 	 *
+	 * @param int $id id.
 	 * @return bool
 	 */
 	public static function app( int $id ): bool {
@@ -51,6 +53,7 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Read a scalar submitted value after the action guard.
 	 *
+	 * @param string $key key.
 	 * @return string
 	 */
 	public static function posted( string $key ): string {
@@ -58,6 +61,8 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Render an application selector.
 	 *
+	 * @param string $name name.
+	 * @param bool $all all.
 	 * @return void
 	 */
 	public static function apps( string $name, bool $all = false ): void {
@@ -118,7 +123,8 @@ final class Serial_Lite_Admin_Tools {
 		wp_nonce_field( 'sl_replace_host' );
 		self::apps( 'app', true );
 		echo '<p><input class="regular-text" dir="ltr" name="old" placeholder="old.example.com" required> ← <input class="regular-text" dir="ltr" name="new" placeholder="new.example.com" required></p><button class="button">پیش‌نمایش تغییرات</button></form>';
-		$preview = get_transient( 'sl_bulk_preview_' . get_current_user_id() );if ( is_array( $preview ) && isset( $preview['token'], $preview['rows'] ) ) {
+		$preview = self::preview( 'sl_bulk_preview_' . get_current_user_id() );
+		if ( null !== $preview ) {
 			echo '<h3>پیش‌نمایش: ' . count( $preview['rows'] ) . ' قسمت</h3><table class="widefat striped"><thead><tr><th>قسمت / فیلد</th><th>قبل</th><th>بعد</th></tr></thead><tbody>';
 			foreach ( $preview['rows'] as $row ) {
 				foreach ( $row['changes'] as $k => $change ) {
@@ -136,9 +142,13 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Clear obsolete link health metadata.
 	 *
+	 * @param int $id id.
 	 * @return void
 	 */
 	public static function invalidate( int $id ): void {
+		if ( $id < 1 ) {
+			return;
+		}
 		foreach ( array( 'status', 'backup_status', 'checked', 'quality_status', 'health', 'any_status' ) as $k ) {
 			delete_post_meta( $id, '_sl_' . $k );
 		}}
@@ -150,7 +160,7 @@ final class Serial_Lite_Admin_Tools {
 	public static function lock(): bool {
 		if ( add_option( 'sl_bulk_lock', time(), '', false ) ) {
 			return true;
-		}if ( time() - (int) get_option( 'sl_bulk_lock' ) > 900 ) {
+		}if ( time() - Serial_Lite::option_int( 'sl_bulk_lock' ) > 900 ) {
 			delete_option( 'sl_bulk_lock' );
 		}return false;}
 	/**
@@ -270,7 +280,7 @@ final class Serial_Lite_Admin_Tools {
 					),
 					true
 				);
-				if ( is_wp_error( $id ) || ! $id ) {
+				if ( is_wp_error( $id ) || 0 === $id ) {
 					$messages[] = "ردیف $n: ثبت ناموفق.";
 					continue;}
 					++$created;
@@ -282,7 +292,7 @@ final class Serial_Lite_Admin_Tools {
 						),
 						true
 					);
-					if ( is_wp_error( $p ) || ! $p ) {
+					if ( is_wp_error( $p ) || 0 === $p ) {
 						$messages[] = "ردیف $n: قسمت ثبت شد اما پیش‌نویس ماند.";
 					}
 				}
@@ -295,6 +305,7 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Validate a domain name.
 	 *
+	 * @param string $s s.
 	 * @return bool
 	 */
 	public static function valid_host( string $s ): bool {
@@ -302,6 +313,9 @@ final class Serial_Lite_Admin_Tools {
 	/**
 	 * Replace only an exact URL hostname.
 	 *
+	 * @param string $url url.
+	 * @param string $old old.
+	 * @param string $new new.
 	 * @return string
 	 */
 	public static function host_replace( string $url, string $old, string $new ): string {
@@ -320,8 +334,8 @@ final class Serial_Lite_Admin_Tools {
 		self::guard( 'sl_replace_host' );
 		$key = 'sl_bulk_preview_' . get_current_user_id();
 		if ( self::posted( 'confirm' ) !== '' ) {
-			$preview = get_transient( $key );
-			if ( ! is_array( $preview ) || ! isset( $preview['token'], $preview['rows'] ) || ! is_string( $preview['token'] ) || ! is_array( $preview['rows'] ) || ! hash_equals( $preview['token'], self::posted( 'confirm' ) ) ) {
+			$preview = self::preview( $key );
+			if ( null === $preview || ! hash_equals( $preview['token'], self::posted( 'confirm' ) ) ) {
 				self::done( array( 'پیش‌نمایش منقضی یا نامعتبر است.' ) );
 			}
 			if ( ! self::lock() ) {
@@ -480,9 +494,9 @@ final class Serial_Lite_Admin_Tools {
 		$lines        = array();
 		foreach ( $ids as $id ) {
 			foreach ( Serial_Lite::broken_rows( $id ) as $r ) {
-				$fingerprints[] = $id . '|' . $r['key'] . '|' . hash( 'sha256', $r['url'] ) . '|' . ( $r['health']['code'] ?? 0 );
+				$fingerprints[] = $id . '|' . $r['key'] . '|' . hash( 'sha256', $r['url'] ) . '|' . $r['health']['code'];
 				if ( count( $lines ) < 50 ) {
-					$lines[] = wp_strip_all_tags( get_the_title( (int) Serial_Lite::meta( $id, 'app' ) ) ) . ' / فصل ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / قسمت ' . Serial_Lite::meta( $id, 'number', 1 ) . ' / ' . Serial_Lite::label( $r['key'] ) . ' / HTTP ' . ( $r['health']['code'] ?? 0 );
+					$lines[] = wp_strip_all_tags( get_the_title( (int) Serial_Lite::meta( $id, 'app' ) ) ) . ' / فصل ' . Serial_Lite::meta( $id, 'season', 1 ) . ' / قسمت ' . Serial_Lite::meta( $id, 'number', 1 ) . ' / ' . Serial_Lite::label( $r['key'] ) . ' / HTTP ' . $r['health']['code'];
 				}
 			}
 		}
@@ -494,11 +508,38 @@ final class Serial_Lite_Admin_Tools {
 			update_option( 'sl_digest_last', $hash, false );
 			return;}
 		$to = get_option( 'admin_email' );
-		if ( ! is_email( $to ) ) {
+		if ( ! is_string( $to ) || ! is_email( $to ) ) {
 			return;
 		}$body = 'تعداد لینک‌های خراب: ' . count( $fingerprints ) . "\n" . implode( "\n", $lines ) . "\n\n" . admin_url( 'admin.php?page=sl-health&status=bad' );
 		if ( wp_mail( $to, 'Serial Lite: گزارش لینک‌های خراب', $body ) ) {
 			update_option( 'sl_digest_last', $hash, false );
 		}
+	}
+	/**
+	 * Validate the server-side replacement preview before rendering or applying it.
+	 *
+	 * @param string $key Transient name.
+	 * @return array{token:string,rows:list<array{id:int,changes:array<string,array{string,string}>}>}|null
+	 */
+	private static function preview( string $key ): ?array {
+		$value = get_transient( $key );
+		if ( ! is_array( $value ) || ! isset( $value['token'], $value['rows'] ) || ! is_string( $value['token'] ) || ! is_array( $value['rows'] ) || count( $value['rows'] ) > self::MAX_ROWS ) {
+			return null;
+		}
+		$rows = array();
+		foreach ( $value['rows'] as $row ) {
+			if ( ! is_array( $row ) || ! isset( $row['id'], $row['changes'] ) || ! is_int( $row['id'] ) || $row['id'] < 1 || ! is_array( $row['changes'] ) ) {
+				return null;
+			}
+			$changes = array();
+			foreach ( $row['changes'] as $field => $pair ) {
+				if ( ! is_string( $field ) || ! in_array( $field, array( 'url', 'backup', 'qualities' ), true ) || ! is_array( $pair ) || ! isset( $pair[0], $pair[1] ) || ! is_string( $pair[0] ) || ! is_string( $pair[1] ) ) {
+					return null;
+				}
+				$changes[ $field ] = array( $pair[0], $pair[1] );
+			}
+			$rows[] = array( 'id' => $row['id'], 'changes' => $changes );
+		}
+		return array( 'token' => $value['token'], 'rows' => $rows );
 	}
 }
