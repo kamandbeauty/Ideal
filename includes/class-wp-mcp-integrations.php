@@ -1543,6 +1543,8 @@ final class WP_MCP_Integrations {
 			if ( array_diff( array_keys( $input ), $keys ) ) {
 				throw new Exception( 'Only append composition inputs are supported.' );
 			}
+			self::elementor_validate_component_xml( $xml );
+			self::elementor_validate_atomic_style_fields( $input );
 			$input['mode'] = 'append';
 		} else {
 			if ( array_diff( array_keys( $input ), array( 'operations' ) ) || ! is_array( $input['operations'] ?? null ) || count( $input['operations'] ) !== 1 || ! is_array( $input['operations'][0] ?? null ) ) {
@@ -1554,6 +1556,10 @@ final class WP_MCP_Integrations {
 			}
 			if ( array_diff( array_keys( $op ), array( 'action', 'element_id', 'settings', 'editor_settings', 'style', 'style_apply_mode', 'classes', 'new_parent_id', 'index', 'interactions' ) ) ) {
 				throw new Exception( 'Unsupported native operation field.' );
+			}
+			self::elementor_validate_atomic_style_fields( $op );
+			if ( ( array_key_exists( 'style', $op ) || array_key_exists( 'classes', $op ) || array_key_exists( 'style_apply_mode', $op ) ) && 'update' !== $op['action'] ) {
+				throw new Exception( 'Atomic style fields require an update operation.' );
 			}
 			if ( array_key_exists( 'interactions', $op ) ) {
 				if ( 'update' !== $op['action'] ) {
@@ -1629,6 +1635,17 @@ final class WP_MCP_Integrations {
 			if ( ! $fresh_ability || ! in_array( $name, self::write_abilities(), true ) || true !== ( $fresh_meta['show_in_rest'] ?? false ) || false !== ( $fresh_meta['annotations']['readonly'] ?? null ) || $fresh_ability->get_input_schema() !== $schema ) {
 				throw new Exception( 'Native edit registration changed during checkpoint creation.' );
 			}
+			if ( 'elementor/build-composition' === $name ) {
+				self::elementor_validate_atomic_style_fields( $input );
+				foreach ( $input['interactions'] ?? array() as $items ) {
+					self::validate_elementor_interactions( $items );
+				}
+			} else {
+				self::elementor_validate_atomic_style_fields( $input['operations'][0] );
+				if ( isset( $input['operations'][0]['interactions'] ) ) {
+					self::validate_elementor_interactions( $input['operations'][0]['interactions'] );
+				}
+			}
 			if ( 'elementor/manage-elements' === $name && self::elementor_widget_expected_tree( $raw, $input['operations'][0] ) !== $expected_tree ) {
 				throw new Exception( 'Widget control registry changed before execution.' );
 			}
@@ -1668,7 +1685,7 @@ final class WP_MCP_Integrations {
 			if ( null !== $expected_tree && json_decode( $after, true, 96 ) !== $expected_tree ) {
 				throw new Exception( 'Persisted widget tree differs from the requested settings-only edit; inspect the recovery checkpoint before retrying.' );
 			}
-			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree || null !== $widget_name, 'append_readback_verified' => 'elementor/build-composition' === $name, 'pro_template_activation_metadata_unchanged' => null !== $template, 'created_element_ids' => 'elementor/build-composition' === $name ? $result['root_element_ids'] : array(), 'media_bytes_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
+			return array( 'id' => $id, 'ability' => $name, 'checkpoint_id' => $checkpoint['checkpoint_id'], 'persisted_layout_sha256' => hash( 'sha256', $after ), 'widget_settings_readback_verified' => null !== $expected_tree || null !== $widget_name, 'append_readback_verified' => 'elementor/build-composition' === $name, 'pro_template_activation_metadata_unchanged' => null !== $template, 'created_element_ids' => 'elementor/build-composition' === $name ? $result['root_element_ids'] : array(), 'media_bytes_verified' => false, 'atomic_style_readback_verified' => false, 'interaction_render_verified' => false, 'native_success' => true, 'undo_revision_id' => is_int( $result['undo_revision_id'] ?? null ) ? $result['undo_revision_id'] : null, 'layout_changed' => $after !== $raw, 'visual_verified' => false, 'readback_required' => true );
 		} finally {
 			if ( $write ) {
 				WP_MCP_Lock::release( $lock );
@@ -1774,6 +1791,7 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Bounded single-root component XML and plain title required.' );
 		}
 		$node_count = self::elementor_validate_component_xml( $xml );
+		self::elementor_validate_atomic_style_fields( $input );
 		$input['action'] = 'create';
 		$input['publish_status'] = 'draft';
 		$schema = $ability->get_input_schema();
@@ -2079,6 +2097,44 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Allow bounded style data; reject executable CSS, external resource functions and arbitrary selectors. */
+	private static function elementor_validate_atomic_style( $value, $depth = 0, &$count = 0 ) {
+		if ( ++$count > 1500 || $depth > 10 ) {
+			throw new Exception( 'Atomic style structure exceeds limits.' );
+		}
+		if ( is_array( $value ) ) {
+			if ( count( $value ) > 100 ) {
+				throw new Exception( 'Atomic style collection exceeds limit.' );
+			}
+			foreach ( $value as $key => $child ) {
+				if ( is_string( $key ) && ! preg_match( '/^[a-zA-Z0-9_-]{1,120}$/D', $key ) ) {
+					throw new Exception( 'Unsupported Atomic style field.' );
+				}
+				self::elementor_validate_atomic_style( $child, $depth + 1, $count );
+			}
+			return;
+		}
+		if ( is_string( $value ) ) {
+			if ( strlen( $value ) > 4000 || preg_match( '~[<>{}\\\\\x00-\x08\x0b\x0c\x0e-\x1f\x7f]|@|/\*|(?:url|image-set|expression|element)\s*\(|(?:javascript|vbscript|data)\s*:~i', $value ) ) {
+				throw new Exception( 'Unsafe Atomic style value.' );
+			}
+			return;
+		}
+		if ( is_bool( $value ) || null === $value || ( ( is_int( $value ) || is_float( $value ) ) && is_finite( (float) $value ) && abs( $value ) <= 1000000 ) ) {
+			return;
+		}
+		throw new Exception( 'Unsupported Atomic style value type.' );
+	}
+
+	private static function elementor_validate_atomic_style_fields( $input ) {
+		foreach ( array( 'style', 'classes' ) as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$count = 0;
+				self::elementor_validate_atomic_style( $input[ $key ], 0, $count );
+			}
+		}
+	}
+
 	/** Conservative native motion presets, without custom effects, code or looping. */
 	private static function validate_elementor_interactions( $items ) {
 		if ( ! is_array( $items ) || count( $items ) > 5 || array_values( $items ) !== $items ) {
@@ -2106,6 +2162,9 @@ final class WP_MCP_Integrations {
 				if ( ! is_array( $timing ) || array_diff( array_keys( $timing ), array( 'duration', 'delay' ) ) ) {
 					throw new Exception( 'Unsupported animation timing fields.' );
 				}
+				if ( isset( $timing['duration'], $timing['delay'] ) && is_string( $timing['duration'] ) && is_string( $timing['delay'] ) && (int) $timing['duration'] + (int) $timing['delay'] > 5000 ) {
+					throw new Exception( 'Combined animation timing exceeds limit.' );
+				}
 				foreach ( $timing as $time ) {
 					if ( ! is_string( $time ) || ! preg_match( '/^(?:0|[1-9][0-9]{0,3})ms$/D', $time ) || (int) $time > 3000 ) {
 						throw new Exception( 'Animation times must be bounded millisecond strings.' );
@@ -2123,10 +2182,19 @@ final class WP_MCP_Integrations {
 				if ( ! is_array( $bp ) || array_diff( array_keys( $bp ), array( 'excluded' ) ) || ! is_array( $bp['excluded'] ?? null ) || count( $bp['excluded'] ) > 8 ) {
 					throw new Exception( 'Invalid interaction breakpoint exclusions.' );
 				}
+				if ( array_values( $bp['excluded'] ) !== $bp['excluded'] ) {
+					throw new Exception( 'Interaction breakpoint exclusions must be a list.' );
+				}
+				$active = array_merge( array( 'desktop' ), array_column( self::elementor_breakpoints()['breakpoints'], 'name' ) );
+				$excluded = array();
 				foreach ( $bp['excluded'] as $device ) {
-					if ( ! in_array( $device, array( 'desktop', 'mobile', 'tablet', 'mobile_extra', 'tablet_extra', 'laptop', 'widescreen' ), true ) ) {
-						throw new Exception( 'Unknown interaction breakpoint.' );
+					if ( ! is_string( $device ) || ! in_array( $device, $active, true ) || isset( $excluded[ $device ] ) ) {
+						throw new Exception( 'Unknown, inactive or duplicate interaction breakpoint.' );
 					}
+					$excluded[ $device ] = true;
+				}
+				if ( ! array_diff( $active, array_keys( $excluded ) ) ) {
+					throw new Exception( 'Interaction is excluded on every active device.' );
 				}
 			}
 		}
