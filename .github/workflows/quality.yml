@@ -43,7 +43,7 @@ jobs:
           fi
           set +e
           if test "$QA_TOOL" = phpstan; then
-            "$QA_DIR/vendor/bin/phpstan" analyse --configuration=qa/phpstan.neon --error-format=json --no-progress --memory-limit=512M >quality-reports/phpstan.json 2>quality-reports/phpstan.stderr
+            "$QA_DIR/vendor/bin/phpstan" analyse --configuration=qa/phpstan.neon --error-format=json --no-progress --memory-limit=2G >quality-reports/phpstan.json 2>quality-reports/phpstan.stderr
             tool_status=$?
           else
             "$QA_DIR/vendor/bin/phpcs" wordpress-mcp.php includes --standard=WordPress --extensions=php --report=json --report-file=quality-reports/phpcs.json >quality-reports/phpcs.stdout 2>quality-reports/phpcs.stderr
