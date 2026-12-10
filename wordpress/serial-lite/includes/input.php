@@ -42,14 +42,14 @@ function serial_lite_parse_csv( string $csv, int $limit ): ?array {
 	if ( $limit < 1 || null === serial_lite_validate_payload( $csv ) ) {
 		return null;
 	}
-	$csv = preg_replace( '/^\xEF\xBB\xBF/', '', $csv ) ?? $csv;
-	$rows = array();
-	$row = array();
-	$field = '';
-	$quoted = false;
+	$csv         = preg_replace( '/^\xEF\xBB\xBF/', '', $csv ) ?? $csv;
+	$rows        = array();
+	$row         = array();
+	$field       = '';
+	$quoted      = false;
 	$after_quote = false;
 	$header_seen = false;
-	$length = strlen( $csv );
+	$length      = strlen( $csv );
 	for ( $i = 0; $i < $length; ++$i ) {
 		$char = $csv[ $i ];
 		if ( $quoted ) {
@@ -58,7 +58,7 @@ function serial_lite_parse_csv( string $csv, int $limit ): ?array {
 					$field .= '"';
 					++$i;
 				} else {
-					$quoted = false;
+					$quoted      = false;
 					$after_quote = true;
 				}
 			} else {
@@ -70,13 +70,13 @@ function serial_lite_parse_csv( string $csv, int $limit ): ?array {
 			if ( $after_quote || '' !== trim( $field ) ) {
 				return null;
 			}
-			$field = '';
+			$field  = '';
 			$quoted = true;
 			continue;
 		}
 		if ( ',' === $char || "\r" === $char || "\n" === $char ) {
-			$row[] = $field;
-			$field = '';
+			$row[]       = $field;
+			$field       = '';
 			$after_quote = false;
 			if ( ',' === $char ) {
 				continue;
@@ -115,14 +115,17 @@ function serial_lite_parse_csv( string $csv, int $limit ): ?array {
  * @phpstan-param list<list<string>> $rows
  * @param array $row Parsed record.
  * @phpstan-param list<string> $row
- * @param bool               $header_seen Whether the optional header was consumed.
- * @param int                $limit Maximum data records.
+ * @param bool  $header_seen Whether the optional header was consumed.
+ * @param int   $limit Maximum data records.
  * @return bool
  */
 function serial_lite_append_csv_row( array &$rows, array $row, bool &$header_seen, int $limit ): bool {
-	if ( ! array_filter( $row, static function ( string $value ): bool {
-		return '' !== trim( $value );
-	} ) ) {
+	if ( ! array_filter(
+		$row,
+		static function ( string $value ): bool {
+			return '' !== trim( $value );
+		}
+	) ) {
 		return true;
 	}
 	if ( ! $header_seen && ! $rows && 'season' === strtolower( trim( $row[0] ?? '' ) ) ) {

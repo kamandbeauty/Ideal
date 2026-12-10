@@ -208,7 +208,7 @@ final class Serial_Lite_Admin_Tools {
 		try {
 			foreach ( $rows as $i => $row ) {
 				$row = array_pad( $row, 6, '' );
-				$n       = $i + 1;
+				$n   = $i + 1;
 				if ( 6 !== count( $row ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[0] ) ) || ! preg_match( '/^[1-9][0-9]{0,5}$/D', trim( $row[1] ) ) ) {
 					$messages[] = "ردیف $n: شماره فصل یا قسمت نامعتبر.";
 					continue;}
