@@ -101,6 +101,10 @@ final class WP_MCP_Integrations {
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 			) ), true ),
+			array( 'wp_request_elementor_mcp_activation', 'Stage explicit administrator-reviewed activation of the installed official Elementor MCP exposure switch. HTTPS single-site only. No account or password creation. Separate browser approval required.', self::schema( array(
+				'expected_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'acknowledge_external_access' => array( 'type' => 'boolean' ),
+			), array( 'expected_sha256', 'acknowledge_external_access' ) ), false ),
 			array( 'wp_elementor_mcp_status', 'Discover native Elementor MCP abilities for V3/V4, design systems and resources, including exact REST exposure and owner approval state. No activation or remote proxy calls.', self::schema( array(
 				'page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 1000 ),
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
@@ -370,6 +374,94 @@ final class WP_MCP_Integrations {
 		);
 	}
 
+	/** Read the vendor's switch rather than inferring enablement from ability count. */
+	private static function elementor_activation_state() {
+		$module = '\Elementor\Modules\Mcp\Module';
+		$controller = '\Elementor\MCP\Composer\Admin\McpSettingsController';
+		$page = '\Elementor\MCP\Composer\Admin\Page';
+		$available = defined( 'ELEMENTOR_VERSION' ) && did_action( 'elementor/loaded' ) && class_exists( $module ) && class_exists( $controller ) && is_callable( array( $module, 'is_active' ) ) && is_callable( array( $controller, 'is_enabled' ) );
+		$enabled = $available ? (bool) call_user_func( array( $controller, 'is_enabled' ) ) : null;
+		$ready = $available && (bool) call_user_func( array( $module, 'is_active' ) );
+		$option = get_option( 'elementor_mcp_enabled', false );
+		$known = in_array( $option, array( false, true, '', '0', '1', 0, 1 ), true );
+		$version = defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null;
+		$https = 'https' === wp_parse_url( home_url(), PHP_URL_SCHEME ) && 'https' === wp_parse_url( site_url(), PHP_URL_SCHEME );
+		$native_url = null;
+		if ( $available && class_exists( $page ) && is_callable( array( $page, 'instance' ) ) ) {
+			$admin = call_user_func( array( $page, 'instance' ) );
+			if ( is_object( $admin ) && is_callable( array( $admin, 'get_slug' ) ) ) {
+				$slug = $admin->get_slug();
+				if ( is_string( $slug ) && preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $slug ) ) {
+					$native_url = admin_url( 'admin.php?page=' . $slug );
+				}
+			}
+		}
+		$state = array(
+			'vendor_switch_available' => (bool) $available,
+			'enabled' => $enabled,
+			'dependencies_ready' => (bool) $ready,
+			'elementor_version' => $version,
+			'https_configured' => $https,
+			'single_site' => ! is_multisite(),
+			'known_option_format' => $known,
+			'option_agrees_with_vendor' => $known && $available && (bool) $option === $enabled,
+		);
+		$state['sha256'] = hash( 'sha256', wp_json_encode( array( $state, $option ) ) );
+		$state['activation_supported'] = $ready && $https && ! is_multisite() && $state['option_agrees_with_vendor'] && is_string( $version ) && version_compare( $version, '4.3.0', '>=' ) && version_compare( $version, '5.0.0', '<' );
+		$state['native_settings_url'] = $native_url;
+		$state['browser_approval_required'] = true;
+		$state['connection_created'] = false;
+		return $state;
+	}
+
+	/** Narrow switch adapter, verified against the installed vendor reader. */
+	public static function review_elementor_mcp_activation( $a, $write ) {
+		self::cap();
+		if ( true !== ( $a['acknowledge_external_access'] ?? null ) || ! is_string( $a['expected_sha256'] ?? null ) ) {
+			throw new Exception( 'Explicit acknowledgement of external MCP exposure and expected state required.' );
+		}
+		$key = 'wp_mcp_elementor_activation_lock';
+		if ( $write && ! WP_MCP_Lock::acquire( $key ) ) {
+			throw new Exception( 'Elementor MCP activation busy.' );
+		}
+		try {
+			$state = self::elementor_activation_state();
+			if ( ! $state['activation_supported'] || ! hash_equals( $state['sha256'], $a['expected_sha256'] ) ) {
+				throw new Exception( 'Elementor activation prerequisites or state changed. Use the vendor settings screen.' );
+			}
+			if ( ! $write ) {
+				return;
+			}
+			if ( ! is_ssl() ) {
+				throw new Exception( 'Administrator approval must use HTTPS.' );
+			}
+			if ( ! $state['enabled'] ) {
+				// Elementor 4.x reads this setting on initialization. Do not
+				// manually register its abilities or change adapter filters.
+				$old = get_option( 'elementor_mcp_enabled', false );
+				update_option( 'elementor_mcp_enabled', true );
+				$after = self::elementor_activation_state();
+				if ( true !== $after['enabled'] || ! $after['option_agrees_with_vendor'] ) {
+					// Only undo our known switch value; never overwrite a different
+					// concurrent value from the vendor settings screen.
+					if ( in_array( get_option( 'elementor_mcp_enabled', false ), array( true, '1', 1 ), true ) ) {
+						if ( false === $old ) {
+							delete_option( 'elementor_mcp_enabled' );
+						} else {
+							update_option( 'elementor_mcp_enabled', $old );
+						}
+					}
+					throw new Exception( 'Vendor did not confirm the switch; inspect native settings before retrying.' );
+				}
+			}
+			return array( 'enabled' => true, 'vendor_switch_verified' => true, 'fresh_request_required' => true, 'endpoint_verified' => false, 'connection_created' => false, 'owner_allowlists_unchanged' => true );
+		} finally {
+			if ( $write ) {
+				WP_MCP_Lock::release( $key );
+			}
+		}
+	}
+
 	private static function elementor_mcp_status( $args ) {
 		$loaded = defined( 'ELEMENTOR_VERSION' ) && did_action( 'elementor/loaded' ) && class_exists( '\Elementor\Plugin' );
 		$rows = array();
@@ -400,6 +492,7 @@ final class WP_MCP_Integrations {
 		$limit = max( 1, min( 50, (int) ( $args['limit'] ?? 20 ) ) );
 		return array(
 			'elementor_loaded' => (bool) $loaded,
+			'activation' => self::elementor_activation_state(),
 			'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null,
 			'elementor_pro_version' => defined( 'ELEMENTOR_PRO_VERSION' ) ? ELEMENTOR_PRO_VERSION : null,
 			'native_abilities_available' => function_exists( 'wp_get_abilities' ),
@@ -1716,6 +1809,9 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_discover_rest_routes' === $n ) {
 			return self::discover_rest_routes( $a );
+		}
+		if ( 'wp_request_elementor_mcp_activation' === $n ) {
+			return WP_MCP_Operation_Review::stage( 'elementor_mcp_activation', $a );
 		}
 		if ( 'wp_elementor_mcp_status' === $n ) {
 			return self::elementor_mcp_status( $a );
