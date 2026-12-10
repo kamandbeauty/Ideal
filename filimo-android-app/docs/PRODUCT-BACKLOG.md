@@ -13,7 +13,7 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [x] Local search history with deletion and Persian voice search via installed recognizer (new code, QA pending)
 - [ ] Search normalization, advanced filters, pagination, ranking and server-backed suggestions
 - [x] Cancellable next-episode autoplay countdown and persistent preference (implementation, QA pending)
-- [ ] Skip intro/recap with server-supplied markers
+- [x] Skip intro/recap with validated WordPress marker metadata and explicit legacy ID mapping (implementation; CI and device QA pending)
 - [x] Audio track selection on current ExoPlayer engine (implementation, QA pending)
 - [ ] Media3 migration, adaptive HLS/DASH and full subtitle/device QA
 - [x] Vertical subtitle drag adjustment and saved position (source implementation, device QA pending)
@@ -52,7 +52,8 @@ Owner decision: do not implement music, short-video/reels feed, news/blog, famil
 - [x] Debug assembly, unit tests and lint passed for autoplay and audio track changes, run 48019949164
 - [x] WordPress smoke integration CI passed: 48023721367
 - [x] Android build passed with startup-only VPN detection: 48046286128
-- [ ] Native client migration and new resume/import/drag/export CI verification
+- [x] Resume/import/drag/export Android CI passed: 48632665096
+- [ ] Native client migration and new marker CI verification
 - [ ] Physical device and emulator smoke tests (minimum and modern Android)
 - [ ] Configure own HTTPS API; never use another operator's service credentials
 - [ ] Remove inherited push/analytics identifiers; verify privacy settings
