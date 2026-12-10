@@ -129,7 +129,7 @@ final class WP_MCP_File_Transfer {
 	private static function external_dns( $url ) {
 		$host = wp_parse_url( $url, PHP_URL_HOST );
 		$v4   = @gethostbynamel( $host );
-		if ( ! is_array( $v4 ) || ! $v4 ) {
+		if ( ! is_array( $v4 ) || ! $v4 || count( $v4 ) > 64 ) {
 			throw new Exception( 'Public image hostname could not be resolved.' );
 		}
 		foreach ( $v4 as $ip ) {
@@ -138,7 +138,7 @@ final class WP_MCP_File_Transfer {
 			}
 		}
 		$v6 = @dns_get_record( $host, DNS_AAAA );
-		if ( $v6 === false ) {
+		if ( ! is_array( $v6 ) || count( $v6 ) > 64 ) {
 			throw new Exception( 'Image hostname DNS verification failed.' );
 		}
 		foreach ( $v6 as $record ) {
@@ -258,9 +258,16 @@ final class WP_MCP_File_Transfer {
 			}
 			$file = dirname( $file ) . DIRECTORY_SEPARATOR . $original;
 		}
+		clearstatcache( true );
 		$path = realpath( $file );
 		$prefix = rtrim( $root, '/\\' ) . DIRECTORY_SEPARATOR;
 		if ( false === $path || 0 !== strpos( $path, $prefix ) || ! is_file( $path ) || ! is_readable( $path ) ) {
+			return $report;
+		}
+		// Verify the canonical path and opened inode, not only its reported size.
+		$before = @lstat( $path );
+		if ( ! is_array( $before ) || ( $before['mode'] & 0170000 ) !== 0100000 || is_link( $file ) || realpath( $file ) !== $path ) {
+			$report['reason'] = 'local_original_path_changed';
 			return $report;
 		}
 		$handle = @fopen( $path, 'rb' );
@@ -269,14 +276,16 @@ final class WP_MCP_File_Transfer {
 		}
 		try {
 			$stat = fstat( $handle );
-			if ( ! is_array( $stat ) || ( $stat['mode'] & 0170000 ) !== 0100000 || $stat['size'] < 1 || $stat['size'] > 32 * 1024 * 1024 ) {
+			if ( ! is_array( $stat ) || ( $stat['mode'] & 0170000 ) !== 0100000 || $stat['dev'] !== $before['dev'] || $stat['ino'] !== $before['ino'] || $stat['size'] < 1 || $stat['size'] > 32 * 1024 * 1024 ) {
 				$report['reason'] = 'local_original_size_out_of_range';
 				return $report;
 			}
 			$hash = hash_init( 'sha256' );
 			$read = hash_update_stream( $hash, $handle, $stat['size'] + 1 );
 			$after = fstat( $handle );
-			if ( $read !== $stat['size'] || ! is_array( $after ) || $after['size'] !== $stat['size'] || $after['mtime'] !== $stat['mtime'] || $after['ctime'] !== $stat['ctime'] ) {
+			clearstatcache( true );
+			$current = @lstat( $path );
+			if ( $read !== $stat['size'] || ! is_array( $after ) || ! is_array( $current ) || ( $current['mode'] & 0170000 ) !== 0100000 || $after['dev'] !== $stat['dev'] || $after['ino'] !== $stat['ino'] || $current['dev'] !== $stat['dev'] || $current['ino'] !== $stat['ino'] || $after['size'] !== $stat['size'] || $current['size'] !== $stat['size'] || $after['mtime'] !== $stat['mtime'] || $after['ctime'] !== $stat['ctime'] || $current['mtime'] !== $stat['mtime'] || $current['ctime'] !== $stat['ctime'] || is_link( $file ) || realpath( $file ) !== $path ) {
 				$report['reason'] = 'local_original_changed_during_read';
 				return $report;
 			}
@@ -448,17 +457,27 @@ final class WP_MCP_File_Transfer {
 					} finally {
 						fclose( $fh );
 					}
-					$received += strlen( $chunk );
+					clearstatcache( true, $file );
+					$next_size = $received + strlen( $chunk );
+					$written = is_file( $file ) && ! is_link( $file ) && filesize( $file ) === $next_size ? file_get_contents( $file, false, null, $received, strlen( $chunk ) ) : false;
+					if ( ! is_string( $written ) || ! hash_equals( $chunk, $written ) ) {
+						throw new Exception( 'Upload chunk readback failed; inspect stored bytes before retrying.' );
+					}
+					$received = $next_size;
 				} else {
 					throw new Exception( 'Upload offset mismatch; read status before retrying.' );
 				}
 			} elseif ( 'wp_finish_media_upload' === $name ) {
-				$digest = $received === $state['bytes'] ? hash_file( 'sha256', $file ) : false;
+				$digest = $received === $state['bytes'] && ! is_link( $file ) ? hash_file( 'sha256', $file ) : false;
 				if ( ! is_string( $digest ) || ! hash_equals( $state['sha256'], $digest ) ) {
 					throw new Exception( 'Upload incomplete or SHA-256 mismatch.' );
 				}
 				$state['status'] = 'committing';
 				WP_MCP_Temp::save_state( $file, $state );
+				clearstatcache( true, $file );
+				if ( ! is_file( $file ) || is_link( $file ) || filesize( $file ) !== $received || hash_file( 'sha256', $file ) !== $digest ) {
+					throw new Exception( 'Upload payload changed after commit preparation; manual review required.' );
+				}
 				$result = self::store_document( $file, $received, $digest, $state, 'chunked_document_bytes' );
 				$state['status'] = 'complete';
 				$state['result'] = $result;
