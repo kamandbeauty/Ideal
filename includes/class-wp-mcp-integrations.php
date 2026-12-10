@@ -884,6 +884,51 @@ final class WP_MCP_Integrations {
 		}
 	}
 
+	/** Validate native URL controls without fetching a URL or accepting raw attributes. */
+	private static function elementor_validate_widget_link( $value ) {
+		if ( ! is_array( $value ) || array_diff( array_keys( $value ), array( 'url', 'is_external', 'nofollow' ) ) || ! is_string( $value['url'] ?? null ) || strlen( $value['url'] ) > 2048 ) {
+			throw new Exception( 'Only a bounded native link control is supported.' );
+		}
+		foreach ( array( 'is_external', 'nofollow' ) as $flag ) {
+			if ( isset( $value[ $flag ] ) && ! in_array( $value[ $flag ], array( '', 'on', false, true ), true ) ) {
+				throw new Exception( 'Invalid link flag.' );
+			}
+		}
+		$url = $value['url'];
+		if ( '' === $url ) {
+			return;
+		}
+		if ( preg_match( '/[\x00-\x20\x7f<>"\x27\\\\]/', $url ) || preg_match( '/%(?:0[0-9a-f]|1[0-9a-f]|7f|5c)/i', $url ) ) {
+			throw new Exception( 'Unsafe link characters.' );
+		}
+		if ( preg_match( '~^/(?!/)~D', $url ) || preg_match( '/^#[a-zA-Z0-9_-]{1,120}$/D', $url ) ) {
+			return;
+		}
+		$parts = wp_parse_url( $url );
+		if ( ! is_array( $parts ) || ! in_array( $parts['scheme'] ?? null, array( 'http', 'https' ), true ) || empty( $parts['host'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || esc_url_raw( $url, array( 'http', 'https' ) ) !== $url ) {
+			throw new Exception( 'Only explicit HTTP(S), site-relative paths or simple anchors are supported.' );
+		}
+	}
+
+	/** Identify a registered responsive variant, not an arbitrary suffixed setting. */
+	private static function elementor_widget_responsive_device( $key, $controls ) {
+		if ( ! is_string( $key ) || ! isset( $controls[ $key ] ) ) {
+			return null;
+		}
+		$devices = array( 'desktop', 'widescreen', 'laptop', 'tablet_extra', 'tablet', 'mobile_extra', 'mobile' );
+		foreach ( $devices as $device ) {
+			$suffix = '_' . $device;
+			if ( substr( $key, -strlen( $suffix ) ) !== $suffix ) {
+				continue;
+			}
+			$base = substr( $key, 0, -strlen( $suffix ) );
+			if ( is_array( $controls[ $base ] ?? null ) && ( ! empty( $controls[ $base ]['responsive'] ) || ! empty( $controls[ $key ]['responsive'] ) ) && ( $controls[ $base ]['type'] ?? null ) === ( $controls[ $key ]['type'] ?? null ) ) {
+				return $device;
+			}
+		}
+		return null;
+	}
+
 	/** For settings-only V3 widget updates, verify registry controls and the complete expected tree. */
 	private static function elementor_widget_expected_tree( $raw, $op ) {
 		$tree = json_decode( $raw, true, 96 );
@@ -915,18 +960,30 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'Widget control registry unavailable.' );
 		}
 		$woo_rules = self::elementor_woo_reference_map( $name );
+		$active_devices = null;
 		foreach ( $op['settings'] as $key => $value ) {
 			$control = is_string( $key ) ? ( $controls[ $key ] ?? null ) : null;
-			if ( ! is_array( $control ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential|(?:^|_)(?:html|css|script|shortcode|query|callback|url)(?:_|$)/i', $key ) ) {
+			if ( ! is_array( $control ) || ! preg_match( '/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,149}$/D', $key ) || preg_match( '/password|passwd|secret|token|api[_-]?key|authorization|credential|(?:^|_)(?:html|css|script|shortcode|query|callback)(?:_|$)/i', $key ) || ( preg_match( '/(?:^|_)url(?:_|$)/i', $key ) && 'url' !== ( $control['type'] ?? null ) ) ) {
 				throw new Exception( 'Unknown or unsupported registered widget control.' );
 			}
 			$type = $control['type'] ?? null;
+			$device = self::elementor_widget_responsive_device( $key, $controls );
+			if ( null !== $device && 'desktop' !== $device ) {
+				if ( null === $active_devices ) {
+					$active_devices = array_column( self::elementor_breakpoints()['breakpoints'], 'name' );
+				}
+				if ( ! in_array( $device, $active_devices, true ) ) {
+					throw new Exception( 'Responsive control targets an inactive breakpoint.' );
+				}
+			}
 			if ( isset( $woo_rules[ $key ] ) ) {
 				self::elementor_validate_woo_reference( $value, $control, $woo_rules[ $key ] );
 			} elseif ( 'text' === $type || 'textarea' === $type ) {
 				if ( ! is_string( $value ) || strlen( $value ) > 2000 || sanitize_textarea_field( $value ) !== $value || preg_match( '/[<>\[\]]/', $value ) ) {
 					throw new Exception( 'Only bounded plain text widget controls are supported.' );
 				}
+			} elseif ( 'url' === $type ) {
+				self::elementor_validate_widget_link( $value );
 			} elseif ( 'media' === $type ) {
 				self::elementor_validate_widget_media( $value );
 			} elseif ( 'gallery' === $type ) {
@@ -1751,9 +1808,21 @@ final class WP_MCP_Integrations {
 			if ( ! is_string( $type ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,80}$/D', $type ) ) {
 				continue;
 			}
-			// Do not expose defaults, values, callbacks, selectors, option data or conditions.
+			// Expose only bounded static choice metadata, never defaults, callbacks or selectors.
+			$choices = array();
+			$options = $control['options'] ?? null;
+			if ( in_array( $type, array( 'select', 'select2', 'choose' ), true ) && is_array( $options ) && count( $options ) <= 100 && ! isset( $woo_rules[ $key ] ) ) {
+				foreach ( $options as $option => $label ) {
+					if ( is_array( $label ) ) {
+						$label = $label['title'] ?? null;
+					}
+					if ( is_string( $label ) && preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', (string) $option ) ) {
+						$choices[] = array( 'value' => (string) $option, 'label' => sanitize_text_field( substr( $label, 0, 200 ) ) );
+					}
+				}
+			}
 			$dynamic = $control['dynamic'] ?? null;
-			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
+			$items[] = array( 'id' => $key, 'type' => $type, 'label' => sanitize_text_field( is_string( $control['label'] ?? null ) ? $control['label'] : '' ), 'dynamic_supported' => is_array( $dynamic ) && true === ( $dynamic['active'] ?? false ), 'responsive_declared' => ! empty( $control['responsive'] ), 'responsive_device' => self::elementor_widget_responsive_device( $key, $controls ), 'static_choices' => $choices, 'conditional_visibility' => isset( $control['condition'] ) || isset( $control['conditions'] ), 'woo_reference_rule' => $woo_rules[ $key ] ?? null, 'woo_reference_rule_matches_type' => isset( $woo_rules[ $key ] ) && $woo_rules[ $key ]['control_type'] === $type && $woo_rules[ $key ]['multiple'] === ! empty( $control['multiple'] ) );
 		}
 		$encoded = wp_json_encode( $items );
 		if ( ! is_string( $encoded ) ) {
