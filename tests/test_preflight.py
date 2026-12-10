@@ -89,5 +89,83 @@ class PreflightTests(unittest.TestCase):
                     with self.assertRaises(m.CheckError):
                         m.exchange(opener, self.endpoint, "POST", {"jsonrpc": "2.0"}, **kwargs)
 
+    def test_modern_read_only_and_negative_routing(self):
+        def fake(opener, url, method, body, token, **kwargs):
+            self.assertEqual(url, self.endpoint)
+            self.assertEqual(method, "POST")
+            self.assertEqual(kwargs["protocol"], m.MODERN)
+            self.assertEqual(body["params"]["_meta"], {
+                m.META_PREFIX + "protocolVersion": m.MODERN,
+                m.META_PREFIX + "clientCapabilities": {},
+            })
+            if body["id"] == "wrong-header":
+                self.assertEqual(kwargs["mcp_method"], "tools/list")
+                self.assertEqual(kwargs["status"], 400)
+                return {"jsonrpc": "2.0", "id": body["id"], "error": {"code": -32020}}
+            self.assertEqual(kwargs["mcp_method"], body["method"])
+            result = {"resultType": "complete", "_meta": {
+                m.META_PREFIX + "serverInfo": {"name": "fixture", "version": "1"},
+            }}
+            if body["method"] == "server/discover":
+                result.update(supportedVersions=[m.MODERN], capabilities={})
+            elif body["method"] == "tools/list":
+                result["tools"] = [{"name": "wp_site_info"}]
+            elif body["method"] == "prompts/list":
+                result["prompts"] = []
+            elif body["method"] == "resources/list":
+                result["resources"] = []
+            elif body["method"] == "tools/call":
+                self.assertEqual(kwargs["mcp_name"], "wp_site_info")
+                self.assertEqual(token, "x" * 43)
+                result["isError"] = False
+            if body["method"] != "tools/call":
+                self.assertIsNone(token)
+                self.assertIsNone(kwargs["mcp_name"])
+            return {"jsonrpc": "2.0", "id": body["id"], "result": result}
+        with patch.object(m, "exchange", side_effect=fake) as exchange:
+            m.check_modern(None, self.endpoint, "x" * 43)
+        self.assertEqual(exchange.call_count, 7)
+
+    def test_modern_rejects_bad_envelopes(self):
+        identity = {m.META_PREFIX + "serverInfo": {"name": "fixture", "version": "1"}}
+        for payload in [
+            {"jsonrpc": "2.0", "id": True, "result": {"resultType": "complete", "_meta": identity}},
+            {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "pending", "_meta": identity}},
+            {"jsonrpc": "2.0", "id": 1, "result": {"resultType": "complete", "_meta": {}}},
+            {"jsonrpc": "2.0", "id": 1, "result": {}, "error": {"code": -32020}},
+        ]:
+            with self.subTest(payload=payload), patch.object(m, "exchange", return_value=payload):
+                with self.assertRaises(m.CheckError):
+                    m.modern_rpc(None, self.endpoint, "ping", {}, 1)
+        with patch.object(m, "exchange", return_value={"jsonrpc": "2.0", "id": 1, "error": {"code": -32602}}):
+            with self.assertRaises(m.CheckError):
+                m.modern_rpc(None, self.endpoint, "ping", {}, 1, status=400, error_code=-32020)
+
+    def test_expected_http_error_is_bounded_json(self):
+        for status, media, payload, expected, accepted in [
+            (400, "application/json", b'{"error":{"code":-32020}}', 400, True),
+            (400, "text/html", b"<html>", 400, False),
+            (401, "application/json", b"{}", 400, False),
+            (400, "application/json", b"{}", 200, False),
+            (400, "application/json", b"x" * (m.LIMIT + 1), 400, False),
+        ]:
+            headers = Message()
+            headers["Content-Type"] = media
+            opener = Mock()
+            opener.open.side_effect = m.urllib.error.HTTPError(
+                self.endpoint, status, "fixture", headers, BytesIO(payload))
+            with self.subTest(status=status, media=media, expected=expected):
+                kwargs = {"status": expected, "protocol": m.MODERN,
+                          "mcp_method": "ping", "mcp_name": "example"}
+                if accepted:
+                    result = m.exchange(opener, self.endpoint, "POST", {"jsonrpc": "2.0"}, **kwargs)
+                    self.assertEqual(result["error"]["code"], -32020)
+                    request = opener.open.call_args.args[0]
+                    self.assertEqual(request.get_header("Mcp-method"), "ping")
+                    self.assertEqual(request.get_header("Mcp-name"), "example")
+                else:
+                    with self.assertRaises(m.CheckError):
+                        m.exchange(opener, self.endpoint, "POST", {"jsonrpc": "2.0"}, **kwargs)
+
 if __name__ == "__main__":
     unittest.main()
