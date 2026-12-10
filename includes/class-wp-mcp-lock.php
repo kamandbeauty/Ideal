@@ -37,6 +37,7 @@ final class WP_MCP_Lock {
 	private static function clear_cache( $key ) {
 		wp_cache_delete( $key, 'options' );
 		wp_cache_delete( 'notoptions', 'options' );
+		wp_cache_delete( 'alloptions', 'options' );
 	}
 
 	/**
@@ -198,11 +199,20 @@ final class WP_MCP_Lock {
 		// INSERT IGNORE with the unique option_name index returns 1 only for
 		// a new row; never overwrites an existing owner, including legacy locks.
 		$result = $wpdb->query( $wpdb->prepare( "INSERT IGNORE INTO {$wpdb->options} (option_name,option_value,autoload) VALUES (%s,%s,'no')", $key, $owner ) );
-		if ( 1 !== $result ) {
+		if ( 1 !== $result || '' !== $wpdb->last_error ) {
+			return false;
+		}
+		self::clear_cache( $key );
+		// Never begin a write unless the freshly inserted owner is observable.
+		// On uncertain DB read, retain the durable row for host reconciliation.
+		try {
+			if ( self::fresh_option( $key, null ) !== $owner ) {
+				return false;
+			}
+		} catch ( Throwable $e ) {
 			return false;
 		}
 		self::$owners[ $key ] = $owner;
-		self::clear_cache( $key );
 		return true;
 	}
 
@@ -218,11 +228,19 @@ final class WP_MCP_Lock {
 			return false;
 		}
 		$owner  = self::$owners[ $key ];
-		$result = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE option_name=%s AND BINARY option_value=%s", $key, $owner ) );
+		$result = $wpdb->query( $wpdb->prepare( "DELETE FROM {$wpdb->options} WHERE BINARY option_name=%s AND BINARY option_value=%s", $key, $owner ) );
 		if ( false !== $result ) {
 			unset( self::$owners[ $key ] );
 		}
 		self::clear_cache( $key );
-		return 1 === $result;
+		if ( 1 !== $result || '' !== $wpdb->last_error ) {
+			return false;
+		}
+		// A new owner may already have acquired the mutex. Do not remove it.
+		try {
+			return self::fresh_option( $key, null ) !== $owner;
+		} catch ( Throwable $e ) {
+			return false;
+		}
 	}
 }
