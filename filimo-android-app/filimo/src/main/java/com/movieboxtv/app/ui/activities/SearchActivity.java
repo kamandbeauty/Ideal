@@ -53,6 +53,7 @@ public class SearchActivity extends AppCompatActivity {
     private static final int MENU_VOICE = 4084;
     private static final int MENU_HISTORY = 4085;
     private String query;
+    private Call<Data> activeSearch;
     private android.content.SharedPreferences searchHistory;
     private String searchHistoryKey;
     private SwipeRefreshLayout swipe_refresh_layout_list_search_search;
@@ -88,7 +89,7 @@ public class SearchActivity extends AppCompatActivity {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_search);
         query = getIntent().getStringExtra("query");
-        query = query == null ? "" : query.trim();
+        query = SearchQuery.clean(query);
         searchHistory = getSharedPreferences("vod_search_history_v1", MODE_PRIVATE);
         String account = new PrefManager(this).getString("ID_USER");
         searchHistoryKey = account == null || account.trim().isEmpty() ? "guest" : "account_" + account;
@@ -101,19 +102,25 @@ public class SearchActivity extends AppCompatActivity {
         initView();
         initAction();
         if (!query.isEmpty()) loadPosters();
-        else showSearchDialog();
+        else {
+            linear_layout_load_search_activity.setVisibility(View.GONE);
+            showSearchDialog();
+        }
         showAdsBanner();
     }
 
     private void initView() {
 
         tabletSize = getResources().getBoolean(R.bool.isTablet);
-        if (!prefManager.getString("ADMIN_NATIVE_TYPE").equals("FALSE")){
-            native_ads_enabled=true;
-            if (tabletSize) {
-                lines_beetween_ads=6*Integer.parseInt(prefManager.getString("ADMIN_NATIVE_LINES"));
-            }else{
-                lines_beetween_ads=3*Integer.parseInt(prefManager.getString("ADMIN_NATIVE_LINES"));
+        String adType = prefManager.getString("ADMIN_NATIVE_TYPE");
+        native_ads_enabled = "FACEBOOK".equals(adType) || "ADMOB".equals(adType) || "BOTH".equals(adType);
+        if (native_ads_enabled) {
+            try {
+                int lines = Integer.parseInt(prefManager.getString("ADMIN_NATIVE_LINES"));
+                if (lines < 1 || lines > 100) native_ads_enabled = false;
+                else lines_beetween_ads = (tabletSize ? 6 : 3) * lines;
+            } catch (NumberFormatException e) {
+                native_ads_enabled = false;
             }
         }
         if (checkSUBSCRIBED()) {
@@ -137,19 +144,42 @@ public class SearchActivity extends AppCompatActivity {
 
         recycler_view_activity_search.setHasFixedSize(true);
         recycler_view_activity_search.setAdapter(adapter);
+        final int columns = tabletSize ? 6 : 3;
+        gridLayoutManager = new GridLayoutManager(this, columns);
+        gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
+            @Override public int getSpanSize(int position) {
+                return adapter.getItemViewType(position) == 1 ? 1 : columns;
+            }
+        });
+        recycler_view_activity_search.setLayoutManager(gridLayoutManager);
     }
 
 
 
     private void loadPosters() {
-        swipe_refresh_layout_list_search_search.setRefreshing(false);
+        if (query.isEmpty()) {
+            swipe_refresh_layout_list_search_search.setRefreshing(false);
+            linear_layout_load_search_activity.setVisibility(View.GONE);
+            return;
+        }
+        if (activeSearch != null) activeSearch.cancel();
+        posterArrayList.clear();
+        channelArrayList.clear();
+        item = 0;
+        type_ads = 0;
+        adapter.notifyDataSetChanged();
+        linear_layout_layout_error.setVisibility(View.GONE);
+        image_view_empty_list.setVisibility(View.GONE);
+        linear_layout_load_search_activity.setVisibility(View.VISIBLE);
         Retrofit retrofit = apiClient.getClient();
         apiRest service = retrofit.create(apiRest.class);
         Call<Data> call = service.searchData(query);
+        activeSearch = call;
         call.enqueue(new Callback<Data>() {
             @Override
             public void onResponse(Call<Data> call, final Response<Data> response) {
-                if (isFinishing() || isDestroyed()) return;
+                if (call != activeSearch || isFinishing() || isDestroyed()) return;
+                activeSearch = null;
                 if (response.isSuccessful() && response.body() != null){
 
                     if (response.body().getChannels() !=null){
@@ -158,75 +188,8 @@ public class SearchActivity extends AppCompatActivity {
                         }
                     }
 
-                    if (channelArrayList.size()>0){
+                    if (!channelArrayList.isEmpty()) {
                         posterArrayList.add(new Poster().setTypeView(3));
-                        if (native_ads_enabled){
-                            Log.v("MYADS","ENABLED");
-                            if (tabletSize) {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),6,RecyclerView.VERTICAL,false);
-                                Log.v("MYADS","tabletSize");
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ((position ) % (lines_beetween_ads + 1 ) == 0 || position == 0) ? 6 : 1;
-                                    }
-                                });
-                            } else {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),3,RecyclerView.VERTICAL,false);
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ((position ) % (lines_beetween_ads + 1 ) == 0 || position == 0) ? 3 : 1;
-                                    }
-                                });
-                            }
-                        }else {
-                            if (tabletSize) {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),6,RecyclerView.VERTICAL,false);
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ( position == 0) ? 6 : 1;
-                                    }
-                                });
-                            } else {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),3,RecyclerView.VERTICAL,false);
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ( position == 0) ? 3 : 1;
-                                    }
-                                });
-                            }
-                        }
-                    }else{
-                        if (native_ads_enabled){
-                            Log.v("MYADS","ENABLED");
-                            if (tabletSize) {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),6,RecyclerView.VERTICAL,false);
-                                Log.v("MYADS","tabletSize");
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ((position  + 1) % (lines_beetween_ads  + 1  ) == 0 && position!=0) ? 6 : 1;
-                                    }
-                                });
-                            } else {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),3,RecyclerView.VERTICAL,false);
-                                gridLayoutManager.setSpanSizeLookup(new GridLayoutManager.SpanSizeLookup() {
-                                    @Override
-                                    public int getSpanSize(int position) {
-                                        return ((position  + 1) % (lines_beetween_ads + 1 ) == 0  && position!=0)  ? 3 : 1;
-                                    }
-                                });
-                            }
-                        }else {
-                            if (tabletSize) {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),6,RecyclerView.VERTICAL,false);
-                            } else {
-                                gridLayoutManager=  new GridLayoutManager(getApplicationContext(),3,RecyclerView.VERTICAL,false);
-                            }
-                        }
                     }
 
                     if (response.body().getPosters() !=null){
@@ -270,13 +233,13 @@ public class SearchActivity extends AppCompatActivity {
                 }
                 swipe_refresh_layout_list_search_search.setRefreshing(false);
                 linear_layout_load_search_activity.setVisibility(View.GONE);
-                recycler_view_activity_search.setLayoutManager(gridLayoutManager);
                 adapter.notifyDataSetChanged();
             }
 
             @Override
             public void onFailure(Call<Data> call, Throwable t) {
-                if (isFinishing() || isDestroyed()) return;
+                if (call != activeSearch || isFinishing() || isDestroyed()) return;
+                activeSearch = null;
                 swipe_refresh_layout_list_search_search.setRefreshing(false);
                 linear_layout_layout_error.setVisibility(View.VISIBLE);
                 recycler_view_activity_search.setVisibility(View.GONE);
@@ -286,6 +249,14 @@ public class SearchActivity extends AppCompatActivity {
 
             }
         });
+    }
+
+    @Override
+    protected void onDestroy() {
+        Call<Data> request = activeSearch;
+        activeSearch = null;
+        if (request != null) request.cancel();
+        super.onDestroy();
     }
 
     private void initAction() {
@@ -330,7 +301,7 @@ public class SearchActivity extends AppCompatActivity {
     private void rememberQuery(String term) {
         java.util.ArrayList<String> items = recentSearches();
         for (int i = items.size() - 1; i >= 0; i--) {
-            if (items.get(i).equalsIgnoreCase(term)) items.remove(i);
+            if (SearchQuery.key(items.get(i)).equals(SearchQuery.key(term))) items.remove(i);
         }
         items.add(0, term);
         org.json.JSONArray result = new org.json.JSONArray();
@@ -339,7 +310,7 @@ public class SearchActivity extends AppCompatActivity {
     }
 
     private void submitSearch(String term) {
-        term = term == null ? "" : term.trim();
+        term = SearchQuery.clean(term);
         if (term.isEmpty()) return;
         android.content.Intent intent = new android.content.Intent(this, SearchActivity.class);
         intent.putExtra("query", term);
