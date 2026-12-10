@@ -62,6 +62,6 @@ public class Config {
     public static String SLIDER_CHANGE_TIME = "4000";
 
     // از اینجا دریافت کنید : https://console.developers.google.com/apis/credentials
-    public static final String Youtube_Key = "AIzaSyAephi0fVTEBXgphX7Z_WVSW8iPusDibtg";
+    public static final String Youtube_Key = "";
 
 }
