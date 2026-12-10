@@ -136,6 +136,12 @@ final class WP_MCP_Integrations {
 				'limit' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50 ),
 				'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish', 'all' ) ),
 			) ), true ),
+			array( 'wp_elementor_pro_display_rules', 'Inspect stored Pro template draft condition paths and safe popup trigger/rule metadata. No changes or frontend evaluation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
+			array( 'wp_elementor_pro_preview_display_rules', 'Preview replacing a draft template condition list, validate a limited set of condition paths and report potential conflicts with published templates. Does not save, approve or activate.', self::schema( array(
+				'id' => $tid,
+				'expected_template_sha256' => array( 'type' => 'string', 'pattern' => '^[a-f0-9]{64}$' ),
+				'conditions' => array( 'type' => 'array', 'maxItems' => 20, 'uniqueItems' => true, 'items' => array( 'type' => 'string', 'maxLength' => 150 ) ),
+			), array( 'id', 'expected_template_sha256', 'conditions' ) ), true ),
 			array( 'wp_elementor_pro_template_state', 'Read native draft template layout and activation metadata checksums for safe reviewed native content edits. No condition values, publication or activation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_elementor_mcp_document_state', 'Inspect an editable Elementor draft page, full recovery-state checksum and recent native MCP undo points. No public preview token or mutation.', self::schema( array( 'id' => $tid ), array( 'id' ) ), true ),
 			array( 'wp_request_elementor_native_publish', 'Request publication of one persisted Elementor draft page with exact recovery-state checksum and separate administrator approval. No autosave promotion or theme template activation.', self::schema( array(
@@ -644,6 +650,8 @@ final class WP_MCP_Integrations {
 			'native_structure_tool' => 'wp_elementor_mcp_get_structure',
 			'pro_template_inventory_tool' => 'wp_elementor_pro_templates',
 			'pro_template_state_tool' => 'wp_elementor_pro_template_state',
+			'pro_display_rules_tool' => 'wp_elementor_pro_display_rules',
+			'pro_display_rules_preview_tool' => 'wp_elementor_pro_preview_display_rules',
 			'registered_widget_inventory_tool' => 'wp_elementor_registered_widgets',
 			'registered_widget_controls_tool' => 'wp_elementor_registered_widget_controls',
 			'resource_uri_allowlist' => self::elementor_resource_uris(),
@@ -718,6 +726,9 @@ final class WP_MCP_Integrations {
 	}
 
 	private static function elementor_pro_template_state( $id ) {
+		if ( ! is_int( $id ) || $id < 1 ) {
+			throw new Exception( 'Exact positive template ID required.' );
+		}
 		$manager = self::elementor_pro_manager();
 		clean_post_cache( $id );
 		wp_cache_delete( $id, 'post_meta' );
@@ -742,6 +753,148 @@ final class WP_MCP_Integrations {
 		$state = array( 'id' => $id, 'type' => $type, 'status' => 'draft', 'title' => $p->post_title, 'activation_sha256' => hash( 'sha256', $encoded ), 'elementor_version' => defined( 'ELEMENTOR_VERSION' ) ? ELEMENTOR_VERSION : null, 'elementor_pro_version' => ELEMENTOR_PRO_VERSION );
 		$state['template_sha256'] = hash( 'sha256', wp_json_encode( $state ) );
 		return self::bounded( $state + array( 'persisted_layout_sha256' => hash( 'sha256', $raw ), 'autosave_present' => (bool) wp_get_post_autosave( $id ), 'assignment_write_supported' => false, 'frontend_verified' => false ) );
+	}
+
+	/** Stored condition paths are inspection data, not a native evaluation result. */
+	private static function elementor_pro_condition_paths( $id ) {
+		$rows = get_post_meta( $id, '_elementor_conditions', false );
+		if ( ! is_array( $rows ) || count( $rows ) > 1 || ( $rows && ( ! is_array( $rows[0] ) || array_values( $rows[0] ) !== $rows[0] || count( $rows[0] ) > 100 ) ) ) {
+			throw new Exception( 'Unsupported stored native condition format.' );
+		}
+		$paths = $rows ? $rows[0] : array();
+		foreach ( $paths as $path ) {
+			if ( ! is_string( $path ) || strlen( $path ) > 150 || ! preg_match( '~^(?:include|exclude)/[a-zA-Z0-9_-]+(?:/[a-zA-Z0-9_-]+){0,3}$~D', $path ) ) {
+				throw new Exception( 'Stored condition contains unsupported path data; inspect native editor.' );
+			}
+		}
+		return $paths;
+	}
+
+	private static function elementor_pro_popup_rule_summary( $id ) {
+		$rows = get_post_meta( $id, '_elementor_popup_display_settings', false );
+		if ( ! is_array( $rows ) || count( $rows ) > 1 || ( $rows && ! is_array( $rows[0] ) ) ) {
+			throw new Exception( 'Unsupported stored popup display settings.' );
+		}
+		$data = $rows ? $rows[0] : array();
+		$encoded = wp_json_encode( $data );
+		if ( ! is_string( $encoded ) || strlen( $encoded ) > 100000 ) {
+			throw new Exception( 'Popup settings exceed inspection limit.' );
+		}
+		$groups = array();
+		foreach ( array( 'triggers', 'timing' ) as $group ) {
+			$fields = $data[ $group ] ?? array();
+			if ( ! is_array( $fields ) || count( $fields ) > 100 ) {
+				throw new Exception( 'Unsupported popup rule group.' );
+			}
+			$items = array();
+			foreach ( $fields as $key => $value ) {
+				if ( ! is_string( $key ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,100}$/D', $key ) || preg_match( '/password|secret|token|credential|api[_-]?key|authorization/i', $key ) ) {
+					continue;
+				}
+				$item = array( 'key' => $key, 'value_type' => gettype( $value ) );
+				if ( is_bool( $value ) || ( is_int( $value ) && abs( $value ) <= 1000000 ) || ( is_string( $value ) && in_array( $value, array( '', 'yes', 'no', 'on', 'off' ), true ) ) ) {
+					$item['stored_value'] = $value;
+				}
+				$items[] = $item;
+			}
+			$groups[ $group ] = $items;
+		}
+		return array( 'groups' => $groups, 'stored_sha256' => hash( 'sha256', $encoded ), 'raw_values_included' => false, 'native_runtime_evaluated' => false );
+	}
+
+	private static function elementor_pro_display_rules( $id ) {
+		$state = self::elementor_pro_template_state( $id );
+		$paths = self::elementor_pro_condition_paths( $id );
+		$popup = 'popup' === $state['type'] ? self::elementor_pro_popup_rule_summary( $id ) : null;
+		if ( self::elementor_pro_template_state( $id ) !== $state ) {
+			throw new Exception( 'Template changed during display rule inspection.' );
+		}
+		return self::bounded( array( 'id' => $id, 'type' => $state['type'], 'template_sha256' => $state['template_sha256'], 'conditions' => $paths, 'popup_rules' => $popup, 'assignment_write_supported' => false, 'frontend_verified' => false ) );
+	}
+
+	/** Conservative preview of common condition paths; no vendor cache writes. */
+	private static function elementor_pro_preview_display_rules( $a ) {
+		$id = $a['id'] ?? null;
+		$before = self::elementor_pro_display_rules( $id );
+		if ( ! is_string( $a['expected_template_sha256'] ?? null ) || ! hash_equals( $before['template_sha256'], $a['expected_template_sha256'] ) ) {
+			throw new Exception( 'Template display state changed; inspect it again.' );
+		}
+		$paths = $a['conditions'] ?? null;
+		if ( ! is_array( $paths ) || array_values( $paths ) !== $paths || count( $paths ) > 20 ) {
+			throw new Exception( 'A bounded replacement condition list is required.' );
+		}
+		$seen = array();
+		$include = array();
+		foreach ( $paths as $path ) {
+			if ( ! is_string( $path ) || ! preg_match( '~^(include|exclude)/(general|singular|singular/front_page|singular/post|singular/page|singular/product|archive)$~D', $path, $parts ) || isset( $seen[ $path ] ) ) {
+				throw new Exception( 'Only unique common condition paths can be previewed; use native editor for advanced rules.' );
+			}
+			$opposite = ( 'include' === $parts[1] ? 'exclude/' : 'include/' ) . $parts[2];
+			if ( isset( $seen[ $opposite ] ) || ( 'exclude' === $parts[1] && 'general' === $parts[2] ) ) {
+				throw new Exception( 'Contradictory or entirely excluded condition list.' );
+			}
+			$seen[ $path ] = true;
+			if ( 'include' === $parts[1] ) {
+				$include[] = $parts[2];
+			}
+			if ( 'singular/product' === $parts[2] && ! post_type_exists( 'product' ) ) {
+				throw new Exception( 'Product display requires a registered product post type.' );
+			}
+		}
+		if ( $paths && ! $include ) {
+			throw new Exception( 'At least one include condition is required for a nonempty preview.' );
+		}
+		$manager = self::elementor_pro_manager();
+		$registered = $manager->get_document_types();
+		if ( ! is_array( $registered ) ) {
+			throw new Exception( 'Native Pro document types unavailable.' );
+		}
+		$query = new WP_Query( array( 'post_type' => 'elementor_library', 'post_status' => 'publish', 'posts_per_page' => 101, 'orderby' => 'ID', 'order' => 'ASC', 'no_found_rows' => true, 'cache_results' => false ) );
+		$candidates = array();
+		$unknown = count( $query->posts ) > 100;
+		foreach ( array_slice( $query->posts, 0, 100 ) as $post ) {
+			if ( ! $post instanceof WP_Post || '' !== $post->post_password || ! current_user_can( 'edit_post', $post->ID ) ) {
+				$unknown = true;
+				continue;
+			}
+			$type = self::elementor_pro_template_type( $manager, (int) $post->ID, $registered );
+			if ( null === $type ) {
+				$unknown = true;
+				continue;
+			}
+			// Different template families may still overlap; only exact types are compared here.
+			if ( $type !== $before['type'] || ! $include ) {
+				continue;
+			}
+			try {
+				$existing = self::elementor_pro_condition_paths( (int) $post->ID );
+			} catch ( Exception $e ) {
+				$unknown = true;
+				continue;
+			}
+			$overlap = false;
+			foreach ( $existing as $rule ) {
+				if ( 0 !== strpos( $rule, 'include/' ) ) {
+					continue;
+				}
+				$other = substr( $rule, 8 );
+				foreach ( $include as $scope ) {
+					if ( 'general' === $scope || 'general' === $other || $scope === $other || 0 === strpos( $scope, $other . '/' ) || 0 === strpos( $other, $scope . '/' ) ) {
+						$overlap = true;
+					}
+				}
+				if ( ! in_array( $other, array( 'general', 'singular', 'singular/front_page', 'singular/post', 'singular/page', 'singular/product', 'archive' ), true ) ) {
+					$unknown = true;
+				}
+			}
+			if ( $overlap ) {
+				$candidates[] = array( 'id' => (int) $post->ID, 'type' => $type, 'potential_overlap' => true );
+			}
+		}
+		if ( self::elementor_pro_display_rules( $id ) !== $before ) {
+			throw new Exception( 'Target display rules changed during preview.' );
+		}
+		return self::bounded( array( 'id' => $id, 'type' => $before['type'], 'template_sha256' => $before['template_sha256'], 'before' => $before['conditions'], 'proposed' => $paths, 'added' => array_values( array_diff( $paths, $before['conditions'] ) ), 'removed' => array_values( array_diff( $before['conditions'], $paths ) ), 'potential_conflicts' => $candidates, 'inventory_may_be_incomplete' => $unknown, 'native_conflict_check_performed' => false, 'cross_type_and_exclusion_logic_evaluated' => false, 'saved' => false, 'approval_created' => false, 'activation_supported' => false ) );
 	}
 
 	private static function elementor_native_edit_draft_allowed( $p ) {
@@ -3979,6 +4132,12 @@ final class WP_MCP_Integrations {
 		}
 		if ( 'wp_elementor_pro_templates' === $n ) {
 			return self::elementor_pro_templates( $a );
+		}
+		if ( 'wp_elementor_pro_display_rules' === $n ) {
+			return self::elementor_pro_display_rules( $a['id'] );
+		}
+		if ( 'wp_elementor_pro_preview_display_rules' === $n ) {
+			return self::elementor_pro_preview_display_rules( $a );
 		}
 		if ( 'wp_elementor_pro_template_state' === $n ) {
 			return self::elementor_pro_template_state( $a['id'] );
