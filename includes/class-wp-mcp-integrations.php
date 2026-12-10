@@ -1408,6 +1408,25 @@ final class WP_MCP_Integrations {
 		return array( 'items' => $rows, 'page' => $page, 'limit' => $limit, 'total_pages' => (int) $query->max_num_pages, 'assignment_inventory_verified' => false );
 	}
 
+	// Query the database rather than a cached title search. A native dashboard
+	// writer is not bound by the MCP lock, so this is not a uniqueness constraint.
+	private static function woodmart_title_ids( $post_type, $title ) {
+		global $wpdb;
+		if ( ! in_array( $post_type, array( 'cms_block', 'woodmart_layout' ), true ) ) {
+			throw new Exception( 'Unsupported native draft post type.' );
+		}
+		$sql = $wpdb->prepare( "SELECT ID FROM {$wpdb->posts} WHERE post_type = %s AND post_title = %s ORDER BY ID ASC LIMIT 2", $post_type, $title );
+		$ids = $wpdb->get_col( $sql );
+		if ( ! is_array( $ids ) || '' !== $wpdb->last_error ) {
+			throw new Exception( 'Native draft title lookup failed.' );
+		}
+		return array_map( 'intval', $ids );
+	}
+
+	private static function woodmart_create_result_ok( $result ) {
+		return is_array( $result ) && false !== ( $result['success'] ?? null ) && empty( $result['error'] ) && empty( $result['errors'] ) && empty( $result['warnings'] );
+	}
+
 	public static function review_woodmart_html_block( $a, $write ) {
 		$pt = self::woodmart_html_requirements();
 		$title = $a['title'] ?? null;
@@ -1421,22 +1440,29 @@ final class WP_MCP_Integrations {
 			throw new Exception( 'HTML Block creation busy.' );
 		}
 		try {
-			$existing = new WP_Query( array( 'post_type' => 'cms_block', 'post_status' => array( 'draft', 'publish', 'pending', 'private', 'future', 'trash' ), 'title' => $title, 'posts_per_page' => 1, 'fields' => 'ids', 'no_found_rows' => true ) );
-			if ( $existing->posts ) {
+			if ( self::woodmart_title_ids( 'cms_block', $title ) ) {
 				throw new Exception( 'HTML Block title already exists.' );
 			}
 			if ( ! $write ) {
 				return;
 			}
+			$pt = self::woodmart_html_requirements();
+			if ( ! current_user_can( $pt->cap->create_posts ) ) {
+				throw new Exception( 'Native HTML Block creation permission changed.' );
+			}
+			$ability = self::woodmart_layout_writer( 'woodmart/create-content', $input );
+			if ( self::woodmart_title_ids( 'cms_block', $title ) ) {
+				throw new Exception( 'HTML Block title appeared before creation.' );
+			}
 			$result = $ability->execute( $input );
 			$id = is_array( $result ) ? ( $result['id'] ?? null ) : null;
-			if ( ! is_int( $id ) || $id < 1 || 'cms_block' !== ( $result['post_type'] ?? null ) || 'draft' !== ( $result['post_status'] ?? null ) ) {
+			if ( ! self::woodmart_create_result_ok( $result ) || ! is_int( $id ) || $id < 1 || 'cms_block' !== ( $result['post_type'] ?? null ) || 'draft' !== ( $result['post_status'] ?? null ) ) {
 				throw new Exception( 'Native HTML Block creation uncertain; inspect library before retrying.' );
 			}
 			clean_post_cache( $id );
 			$p = get_post( $id );
-			if ( ! $p instanceof WP_Post || 'cms_block' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || '' !== $p->post_content || ! current_user_can( 'edit_post', $id ) ) {
-				throw new Exception( 'Native HTML Block readback differs; inspect draft.' );
+			if ( ! $p instanceof WP_Post || 'cms_block' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || '' !== $p->post_content || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || self::woodmart_title_ids( 'cms_block', $title ) !== array( $id ) ) {
+				throw new Exception( 'Native HTML Block readback differs or title is duplicated; inspect draft.' );
 			}
 			return array( 'id' => $id, 'status' => 'draft', 'content_sha256' => hash( 'sha256', $p->post_content ), 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=edit' ), 'draft_verified' => true, 'assigned' => false, 'visual_verified' => false );
 		} finally {
@@ -1576,17 +1602,31 @@ final class WP_MCP_Integrations {
 					}
 					$input['predefined_name'] = $a['predefined_name'];
 				}
-				$existing = new WP_Query( array( 'post_type' => 'woodmart_layout', 'post_status' => array( 'publish', 'draft', 'pending', 'private', 'future', 'trash' ), 'title' => $title, 'posts_per_page' => 1, 'fields' => 'ids', 'no_found_rows' => true ) );
-				if ( $existing->posts ) {
+				if ( self::woodmart_title_ids( 'woodmart_layout', $title ) ) {
 					throw new Exception( 'Layout title already exists.' );
 				}
 				$ability = self::woodmart_layout_writer( 'woodmart/create-layout', $input );
 				if ( ! $write ) {
 					return;
 				}
+				if ( function_exists( 'wp_cache_flush_runtime' ) ) {
+					wp_cache_flush_runtime();
+				}
+				$pt = self::woodmart_layout_requirements();
+				if ( ! current_user_can( $pt->cap->create_posts ) ) {
+					throw new Exception( 'Native layout creation permission changed.' );
+				}
+				$current_inventory = self::woodmart_layout_inventory( array( 'kind' => 'types' ) );
+				if ( ! hash_equals( $inventory['inventory_sha256'], $current_inventory['inventory_sha256'] ) ) {
+					throw new Exception( 'Native layout type inventory changed before creation.' );
+				}
+				$ability = self::woodmart_layout_writer( 'woodmart/create-layout', $input );
+				if ( self::woodmart_title_ids( 'woodmart_layout', $title ) ) {
+					throw new Exception( 'Layout title appeared before creation.' );
+				}
 				$result = $ability->execute( $input );
 				$id = is_array( $result ) ? ( $result['id'] ?? $result['layout_id'] ?? $result['target_id'] ?? null ) : null;
-				if ( ! is_int( $id ) || $id < 1 || ! is_array( $result ) || false === ( $result['success'] ?? null ) || ! empty( $result['warnings'] ) ) {
+				if ( ! is_int( $id ) || $id < 1 || ! self::woodmart_create_result_ok( $result ) ) {
 					throw new Exception( 'Native layout creation uncertain; inspect library before retrying.' );
 				}
 				foreach ( array( 'id', 'layout_id', 'target_id' ) as $key ) {
@@ -1596,8 +1636,8 @@ final class WP_MCP_Integrations {
 				}
 				clean_post_cache( $id );
 				$p = get_post( $id );
-				if ( ! $p instanceof WP_Post || 'woodmart_layout' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || ! current_user_can( 'edit_post', $id ) ) {
-					throw new Exception( 'Created layout draft readback differs; inspect library.' );
+				if ( ! $p instanceof WP_Post || 'woodmart_layout' !== $p->post_type || 'draft' !== $p->post_status || $title !== $p->post_title || '' !== $p->post_password || ! current_user_can( 'edit_post', $id ) || self::woodmart_title_ids( 'woodmart_layout', $title ) !== array( $id ) ) {
+					throw new Exception( 'Created layout draft readback differs or title is duplicated; inspect library.' );
 				}
 				return array( 'id' => $id, 'status' => 'draft', 'draft_verified' => true, 'assignment_verified' => false, 'layout_type_verified' => false, 'edit_url' => admin_url( 'post.php?post=' . $id . '&action=edit' ), 'visual_verified' => false );
 			}
