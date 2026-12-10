@@ -1412,12 +1412,45 @@ final class WP_MCP_Integrations {
 		return array_merge( $matches[0], array( 'elements' ) );
 	}
 
+	/** Validate the entire persisted element tree in one bounded traversal. */
+	private static function elementor_tree_ids( $nodes, &$seen, $depth = 0 ) {
+		if ( ! is_array( $nodes ) || array_values( $nodes ) !== $nodes || $depth > 40 ) {
+			throw new Exception( 'Unsupported Elementor element tree.' );
+		}
+		foreach ( $nodes as $node ) {
+			$id = is_array( $node ) ? ( $node['id'] ?? null ) : null;
+			if ( ! is_string( $id ) || ! preg_match( '/^[a-zA-Z0-9_-]{1,64}$/D', $id ) || isset( $seen[ $id ] ) || count( $seen ) >= 10000 ) {
+				throw new Exception( 'Invalid, duplicate or excessive Elementor element IDs.' );
+			}
+			$seen[ $id ] = true;
+			if ( array_key_exists( 'elements', $node ) ) {
+				self::elementor_tree_ids( $node['elements'], $seen, $depth + 1 );
+			}
+		}
+	}
+
+	/** Revalidate the selected native widget and every proposed control. */
+	private static function elementor_validate_append_widget( $widget_name, $widget_settings ) {
+		$widgets = self::registered_elementor_widgets();
+		if ( null === self::registered_widget_record( $widget_name, $widgets[ $widget_name ] ?? null ) ) {
+			throw new Exception( 'Requested widget is not registered.' );
+		}
+		if ( $widget_settings ) {
+			$test_tree = array( array( 'id' => 'mcp-test', 'elType' => 'widget', 'widgetType' => $widget_name, 'settings' => array(), 'elements' => array() ) );
+			self::elementor_widget_expected_tree( wp_json_encode( $test_tree ), array( 'action' => 'update', 'element_id' => 'mcp-test', 'settings' => $widget_settings ) );
+		}
+	}
+
 	private static function elementor_append_readback( $raw, $after, $parent, $ids, $widget = null, $settings = array() ) {
 		$before = json_decode( $raw, true, 96 );
 		$actual = json_decode( $after, true, 96 );
 		if ( ! is_array( $before ) || array_values( $before ) !== $before || ! is_array( $actual ) || array_values( $actual ) !== $actual || ! is_array( $ids ) || array_values( $ids ) !== $ids || ! $ids || count( $ids ) > 100 ) {
 			throw new Exception( 'Unsupported append readback.' );
 		}
+		$before_ids = array();
+		$actual_ids = array();
+		self::elementor_tree_ids( $before, $before_ids );
+		self::elementor_tree_ids( $actual, $actual_ids );
 		$path = self::elementor_append_parent_path( $before, $parent );
 		if ( self::elementor_append_parent_path( $actual, $parent ) !== $path ) {
 			throw new Exception( 'Append parent moved unexpectedly.' );
@@ -1438,11 +1471,8 @@ final class WP_MCP_Integrations {
 				throw new Exception( 'Native appended element IDs differ from persisted IDs.' );
 			}
 			$seen[ $id ] = true;
-			$matches = array();
-			$visited = 0;
-			self::elementor_target_path( $actual, $id, $matches, $visited );
-			if ( count( $matches ) !== 1 ) {
-				throw new Exception( 'Appended element ID is ambiguous.' );
+			if ( isset( $before_ids[ $id ] ) || ! isset( $actual_ids[ $id ] ) ) {
+				throw new Exception( 'Appended element ID is not a new unique ID.' );
 			}
 		}
 		if ( null !== $widget ) {
@@ -1510,14 +1540,7 @@ final class WP_MCP_Integrations {
 			if ( array_diff( array_keys( $input ), array( 'widget', 'parent_id', 'settings' ) ) || ! is_string( $widget_name ) || ! preg_match( '/^[a-zA-Z][a-zA-Z0-9_-]{0,119}$/D', $widget_name ) || ! is_string( $parent ) || 'document' === $parent || ! is_array( $widget_settings ) ) {
 				throw new Exception( 'Exact registered widget, existing parent and settings object required.' );
 			}
-			$widgets = self::registered_elementor_widgets();
-			if ( null === self::registered_widget_record( $widget_name, $widgets[ $widget_name ] ?? null ) ) {
-				throw new Exception( 'Requested widget is not registered.' );
-			}
-			if ( $widget_settings ) {
-				$test_tree = array( array( 'id' => 'mcp-test', 'elType' => 'widget', 'widgetType' => $widget_name, 'settings' => array(), 'elements' => array() ) );
-				self::elementor_widget_expected_tree( wp_json_encode( $test_tree ), array( 'action' => 'update', 'element_id' => 'mcp-test', 'settings' => $widget_settings ) );
-			}
+			self::elementor_validate_append_widget( $widget_name, $widget_settings );
 			$input = array( 'xml_structure' => '<' . $widget_name . ' configuration-id="mcp-new-widget"></' . $widget_name . '>', 'parent_id' => $parent );
 			if ( $widget_settings ) {
 				$input['element_config'] = array( 'mcp-new-widget' => $widget_settings );
@@ -1602,6 +1625,8 @@ final class WP_MCP_Integrations {
 				if ( ! is_array( $tree ) || array_values( $tree ) !== $tree ) {
 					throw new Exception( 'Valid persisted Elementor tree required.' );
 				}
+				$tree_ids = array();
+				self::elementor_tree_ids( $tree, $tree_ids );
 				self::elementor_append_parent_path( $tree, $input['parent_id'] ?? 'document' );
 				$dry_input = $input + array( 'dry_run' => true );
 				if ( ! isset( $schema['properties']['dry_run'] ) || is_wp_error( rest_validate_value_from_schema( $dry_input, $schema, 'input' ) ) ) {
@@ -1654,6 +1679,9 @@ final class WP_MCP_Integrations {
 				if ( ! is_array( $dry_input ) || true !== ( $dry_input['dry_run'] ?? null ) ) {
 					throw new Exception( 'Validated native dry run input is unavailable.' );
 				}
+				if ( null !== $widget_name ) {
+					self::elementor_validate_append_widget( $widget_name, $widget_settings );
+				}
 				$dry = $fresh_ability->execute( $dry_input );
 				clean_post_cache( $id );
 				wp_cache_delete( $id, 'post_meta' );
@@ -1664,7 +1692,15 @@ final class WP_MCP_Integrations {
 			if ( null !== $template && self::elementor_pro_template_state( $id ) !== $template ) {
 				throw new Exception( 'Pro template activation state changed before execution.' );
 			}
-			$result = $fresh_ability->execute( $input );
+			if ( null !== $widget_name ) {
+				self::elementor_validate_append_widget( $widget_name, $widget_settings );
+			}
+			$final_ability = wp_get_ability( $name );
+			$final_meta = $final_ability ? $final_ability->get_meta() : array();
+			if ( WP_MCP_Security_Policy::stopped() || ! self::elementor_native_edit_draft_allowed( get_post( $id ) ) || ! $final_ability || ! in_array( $name, self::write_abilities(), true ) || true !== ( $final_meta['show_in_rest'] ?? false ) || false !== ( $final_meta['annotations']['readonly'] ?? null ) || $final_ability->get_input_schema() !== $schema || $raw !== get_post_meta( $id, '_elementor_data', true ) || wp_get_post_autosave( $id ) || wp_check_post_lock( $id ) ) {
+				throw new Exception( 'Native edit preconditions changed before execution.' );
+			}
+			$result = $final_ability->execute( $input );
 			clean_post_cache( $id );
 			wp_cache_delete( $id, 'post_meta' );
 			$after = get_post_meta( $id, '_elementor_data', true );
