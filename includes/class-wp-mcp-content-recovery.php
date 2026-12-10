@@ -74,7 +74,8 @@ final class WP_MCP_Content_Recovery {
 		return null;}
 	private static function post( $id ) {
 		$p = get_post( $id );
-		if ( ! $p || ! in_array( $p->post_type, array( 'post', 'page' ), true ) || ! current_user_can( 'edit_post', $id ) || $p->post_password !== '' || ! in_array( $p->post_status, array( 'draft', 'pending', 'private', 'publish', 'future', 'trash' ), true ) ) {
+		$is_pro_draft = $p && 'elementor_library' === $p->post_type && class_exists( 'WP_MCP_Elementor_Editor' ) && WP_MCP_Elementor_Editor::is_editable_pro_draft( $p );
+		if ( ! $p || ( ! in_array( $p->post_type, array( 'post', 'page' ), true ) && ! $is_pro_draft ) || ! current_user_can( 'edit_post', $id ) || $p->post_password !== '' || ! in_array( $p->post_status, array( 'draft', 'pending', 'private', 'publish', 'future', 'trash' ), true ) ) {
 			throw new Exception( 'Editable supported post/page required; password-protected content is excluded.' );
 		}
 		return $p;
@@ -89,6 +90,15 @@ final class WP_MCP_Content_Recovery {
 		foreach ( array( '_thumbnail_id', '_wp_page_template', '_elementor_data', '_elementor_page_settings', '_elementor_edit_mode', '_elementor_template_type' ) as $key ) {
 			if ( metadata_exists( 'post', $id, $key ) ) {
 				$meta[ $key ] = get_post_meta( $id, $key, true );
+			}
+		}
+		if ( 'elementor_library' === $p->post_type ) {
+			// Snapshot native activation metadata for comparison only, not for writing.
+			foreach ( array( '_elementor_conditions', '_elementor_popup_display_settings', '_elementor_popup_settings' ) as $key ) {
+				$meta[ $key ] = get_post_meta( $id, $key, false );
+			}
+			if ( empty( $meta['_elementor_data'] ) ) {
+				throw new Exception( 'Native Pro template layout required.' );
 			}
 		}
 		$unsupported = get_post_meta( $id, '_bricks_page_content_2', true ) || get_post_meta( $id, '_et_pb_use_builder', true ) === 'on' || has_shortcode( $p->post_content, 'vc_row' ) || has_shortcode( $p->post_content, 'et_pb_section' ) || strpos( $p->post_content, '<!-- wp:divi/' ) !== false;
@@ -340,6 +350,16 @@ final class WP_MCP_Content_Recovery {
 			throw new Exception( 'Builder/type migration requires manual recovery.' );
 		}
 			$status = $target['fields']['post_status'];
+		if ( 'elementor_library' === $target['type'] ) {
+			if ( 'draft' !== $status || 'elementor' !== $target['builder'] ) {
+				throw new Exception( 'Only Pro draft layout checkpoints can be restored.' );
+			}
+			foreach ( array( '_elementor_conditions', '_elementor_popup_display_settings', '_elementor_popup_settings' ) as $key ) {
+				if ( ( $target['meta'][ $key ] ?? null ) !== ( $current['meta'][ $key ] ?? null ) ) {
+					throw new Exception( 'Changed activation settings require native editor review.' );
+				}
+			}
+		}
 		if ( $status === 'future' || $status === 'trash' ) {
 			throw new Exception( 'Restoring future or trashed checkpoints requires native scheduling/trash review.' );
 		}
