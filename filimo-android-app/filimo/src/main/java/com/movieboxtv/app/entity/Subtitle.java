@@ -25,6 +25,16 @@ public class Subtitle implements Parcelable {
     private Boolean selected = false;
 
 
+    private Subtitle() {}
+
+    public static Subtitle local(String url, String type) {
+        Subtitle subtitle = new Subtitle();
+        subtitle.setUrl(url);
+        subtitle.setType(type);
+        subtitle.setLanguage("und");
+        return subtitle;
+    }
+
     protected Subtitle(Parcel in) {
         if (in.readByte() == 0) {
             id = null;
