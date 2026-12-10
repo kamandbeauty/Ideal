@@ -7,6 +7,8 @@ The user-supplied Filmack feature list is a functional benchmark, not a source-c
 - [ ] Full visual redesign, accessibility, responsive layouts and device QA
 - [x] Existing content rating field and display in movie/series detail (verify with backend)
 - [x] Local per-account resume, playback speed, adaptive quality ceiling (automated baseline build passed)
+- [x] Resume/start-over prompt before first playback (source implementation, CI/device QA pending)
+- [x] Local SRT/VTT/ASS/SSA import via Android document picker, max 5 MiB, temporary private cache (source implementation, CI/device QA pending)
 - [x] Next episode button and navigation through existing access checks (new code, QA pending)
 - [x] Local search history with deletion and Persian voice search via installed recognizer (new code, QA pending)
 - [ ] Search normalization, advanced filters, pagination, ranking and server-backed suggestions
@@ -46,7 +48,9 @@ Owner decision: do not implement music, short-video/reels feed, news/blog, famil
 - [x] Debug assembly and automated tests/lint passed for commit f927cc25aef0b406b4268445dc77efe37d052702, run 48016315294
 - [x] Debug assembly, unit tests and lint passed for search and next-episode implementation, run 48019052055
 - [x] Debug assembly, unit tests and lint passed for autoplay and audio track changes, run 48019949164
-- [ ] WordPress smoke integration CI verification; native client migration
+- [x] WordPress smoke integration CI passed: 48023721367
+- [x] Android build passed with startup-only VPN detection: 48046286128
+- [ ] Native client migration and new resume/import CI verification
 - [ ] Physical device and emulator smoke tests (minimum and modern Android)
 - [ ] Configure own HTTPS API; never use another operator's service credentials
 - [ ] Remove inherited push/analytics identifiers; verify privacy settings
