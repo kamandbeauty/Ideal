@@ -356,35 +356,20 @@ public final class PlayerActivity extends Activity {
    selection.select("auto");
    return;
   }
-  new AlertDialog.Builder(activity)
-      .setTitle("کیفیت پخش · " + Catalog.label(episode))
-      .setItems(qualityLabels(keys), (dialog, position) -> selection.select(keys.get(position)))
-      .setNegativeButton("انصراف", null)
-      .show();
- }
-
- private static String[] qualityLabels(List<String> keys) {
-  String[] labels = new String[keys.size()];
-  for (int i = 0; i < labels.length; i++) {
-   String key = keys.get(i);
-   labels[i] = "auto".equals(key) ? "خودکار / اصلی" : qualityLabel(key);
-  }
-  return labels;
+  QualityDialog.show(activity, episode, keys, null, selection);
  }
 
  void quality() {
-  List<String> keys = availableQualities(episodes.get(index));
+  JSONObject episode = episodes.get(index);
+  List<String> keys = availableQualities(episode);
   keys.add(0, "auto");
-  new AlertDialog.Builder(this).setTitle("کیفیت")
-      .setSingleChoiceItems(qualityLabels(keys), keys.indexOf(selectedQuality), (dialog, position) -> {
-       dialog.dismiss();
-       if (player == null) return;
-       long playbackPosition = player.getCurrentPosition();
-       selectedQuality = keys.get(position);
-       sources();
-       prepare(playbackPosition);
-      })
-      .setNegativeButton("بستن", null).show();
+  QualityDialog.show(this, episode, keys, selectedQuality, quality -> {
+   if (player == null) return;
+   long playbackPosition = player.getCurrentPosition();
+   selectedQuality = quality;
+   sources();
+   prepare(playbackPosition);
+  });
  }
  void tracks(int type,String heading){if(player==null)return;ArrayList<TrackSelectionOverride> overrides=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();labels.add(type==C.TRACK_TYPE_TEXT?"خاموش":"خودکار");overrides.add(null);for(Tracks.Group g:player.getCurrentTracks().getGroups()){if(g.getType()!=type)continue;for(int i=0;i<g.length;i++){if(!g.isTrackSupported(i))continue;Format f=g.getTrackFormat(i);labels.add(f.label!=null?f.label:f.language!=null?f.language:heading+" "+(labels.size()));overrides.add(new TrackSelectionOverride(g.getMediaTrackGroup(),i));}}new AlertDialog.Builder(this).setTitle(heading).setItems(labels.toArray(new String[0]),(d,n)->{if(player==null)return;TrackSelectionParameters.Builder b=player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(type).setTrackTypeDisabled(type,n==0&&type==C.TRACK_TYPE_TEXT);if(n>0)b.addOverride(overrides.get(n));player.setTrackSelectionParameters(b.build());}).show();}
  void speed(){float[] values={.5f,.75f,1f,1.25f,1.5f,2f};String[] labels={"0.5x","0.75x","1x","1.25x","1.5x","2x"};new AlertDialog.Builder(this).setTitle("سرعت پخش").setItems(labels,(d,n)->{speed=values[n];if(player!=null)player.setPlaybackSpeed(speed);}).show();}
