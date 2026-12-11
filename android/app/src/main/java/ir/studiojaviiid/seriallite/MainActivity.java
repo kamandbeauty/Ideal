@@ -148,8 +148,32 @@ public final class MainActivity extends Activity {
   if (view != null && view.getParent() instanceof ViewGroup parent) parent.removeView(view);
  }
  void renderRows(){if(rows==null||data==null||Catalog.blocked(data))return;rows.removeAllViews();int count=0;for(JSONObject e:Catalog.episodes(data)){if(e.optInt("season",1)!=season)continue;count++;long id=e.optLong("id");LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(12),dp(13),dp(12),dp(13));r.setBackground(SerialUi.control(this,SerialUi.PANEL,18));r.setFocusable(true);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);rows.addView(r,rp);
-   TextView play=text("▶",23);play.setGravity(Gravity.CENTER);play.setTextColor(0xffffffff);play.setBackground(SerialUi.panel(this,accent,15));LinearLayout.LayoutParams playParams=new LinearLayout.LayoutParams(dp(48),dp(48));playParams.setMarginEnd(dp(12));r.addView(play,playParams);String url=e.optString("image");if(Catalog.https(url)){ImageView im=new ImageView(this);im.setVisibility(View.GONE);im.setScaleType(ImageView.ScaleType.CENTER_CROP);r.addView(im,new LinearLayout.LayoutParams(dp(86),dp(52)));image(url,im);}
+   String thumbnailUrl = e.optString("image");
+   r.addView(episodeThumbnail(thumbnailUrl), thumbnailParams(thumbnailUrl));
    LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.addView(text(Catalog.label(e),17));TextView sub=text(Catalog.done(this,id)?"تماشا شده ✓":Catalog.pos(this,id)>0?"ادامه تماشا":"تماشای آنلاین",12);sub.setTextColor(SerialUi.MUTED);sub.setPadding(0,dp(5),0,0);info.addView(sub);r.addView(info,new LinearLayout.LayoutParams(0,-2,1));r.setOnClickListener(v->startActivity(new Intent(this,PlayerActivity.class).putExtra("id",id).putExtra("freshAds",freshCatalog)));}
   if(count==0)rows.addView(text("هنوز قسمتی منتشر نشده است.",16));}
+ private LinearLayout.LayoutParams thumbnailParams(String url) {
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+    dp(Catalog.https(url) ? 96 : 48), dp(Catalog.https(url) ? 54 : 48));
+  params.setMarginEnd(dp(12));
+  return params;
+ }
+
+ private FrameLayout episodeThumbnail(String url) {
+  FrameLayout thumbnail = new FrameLayout(this);
+  thumbnail.setBackground(SerialUi.panel(this, accent, 15));
+  thumbnail.setClipToOutline(true);
+  if (Catalog.https(url)) {
+   ImageView picture = new ImageView(this);
+   picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
+   thumbnail.addView(picture, new FrameLayout.LayoutParams(-1, -1));
+   image(url, picture);
+  }
+  TextView play = text("▶", 18);
+  play.setGravity(Gravity.CENTER);
+  play.setBackground(SerialUi.panel(this, 0x990d0b16, 20));
+  thumbnail.addView(play, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+  return thumbnail;
+ }
  void image(String url,ImageView target){images.execute(()->{try{HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();h.setInstanceFollowRedirects(false);h.setConnectTimeout(5000);h.setReadTimeout(5000);try{if(h.getResponseCode()!=200)return;ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=h.getInputStream()){byte[] a=new byte[4096];int n;while((n=in.read(a))!=-1){if(b.size()+n>1024*1024)return;b.write(a,0,n);}}byte[] bytes=b.toByteArray();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(o.outWidth<=0||o.outHeight<=0)return;int sample=1;while(o.outWidth/sample>800||o.outHeight/sample>800)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(bitmap!=null)runOnUiThread(()->{if(!isDestroyed()){target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);}});}finally{h.disconnect();}}catch(Exception ignored){}});}
 }
