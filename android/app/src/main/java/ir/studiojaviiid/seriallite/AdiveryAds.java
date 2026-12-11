@@ -13,7 +13,7 @@ import org.json.JSONObject;
 final class AdiveryAds {
  interface Result { void finish(boolean rewarded); }
  private static String configured="";
- private static String preparedReward="",preparedMid="";
+ private static String preparedReward="",preparedMid="",preparedPre="";
  private final Activity host;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private final JSONObject config;
@@ -34,7 +34,8 @@ final class AdiveryAds {
    String app=c.optString("app_id");
    if(configured.isEmpty()){Adivery.setLoggingEnabled(false);Adivery.configure(a.getApplication(),app);configured=app;}
    if(!configured.equals(app))return;
-   String r=c.optString("reward_id"),m=c.optString("mid_id");
+   String r=c.optString("reward_id"),m=c.optString("mid_id"),p=c.optString("pre_id");
+   if(c.optBoolean("pre_enabled")&&valid(p)&&!p.equals(r)&&!p.equals(m)&&!p.equals(c.optString("banner_id"))&&!p.equals(preparedPre)){Adivery.prepareInterstitialAd(a,p);preparedPre=p;}
    if(c.optBoolean("reward_enabled")&&valid(r)&&!r.equals(preparedReward)){Adivery.prepareRewardedAd(a,r);preparedReward=r;}
    if(c.optBoolean("mid_enabled")&&valid(m)&&!m.equals(r)&&!m.equals(preparedMid)){Adivery.prepareInterstitialAd(a,m);preparedMid=m;}
   }catch(RuntimeException|LinkageError ignored){}
@@ -43,7 +44,7 @@ final class AdiveryAds {
   if (!allowed(activity, config) || !config.optBoolean("banner_enabled")) return null;
   String placement = config.optString("banner_id");
   if (!valid(placement) || placement.equals(config.optString("reward_id"))
-      || placement.equals(config.optString("mid_id"))) return null;
+      || placement.equals(config.optString("mid_id")) || placement.equals(config.optString("pre_id"))) return null;
   if (!configured.equals(config.optString("app_id"))) return null;
   try {
    AdiveryBannerAdView view = new AdiveryBannerAdView(activity);
@@ -59,11 +60,27 @@ final class AdiveryAds {
   if(closed||!allowed(host,config)||!configured.equals(config.optString("app_id"))||!config.optBoolean(reward?"reward_enabled":"mid_enabled")||!valid(id(reward))||(!reward&&id(false).equals(id(true))))return false;
   try{return Adivery.isLoaded(id(reward));}catch(RuntimeException|LinkageError ignored){return false;}
  }
+ private String preId() {
+  return config == null ? "" : config.optString("pre_id");
+ }
+ boolean preReady() {
+  if (closed || !allowed(host, config) || !configured.equals(config.optString("app_id"))
+      || !config.optBoolean("pre_enabled") || !valid(preId()) || preId().equals(id(true))
+      || preId().equals(id(false)) || preId().equals(config.optString("banner_id"))) return false;
+  try { return Adivery.isLoaded(preId()); }
+  catch (RuntimeException | LinkageError ignored) { return false; }
+ }
+ boolean showPre(Result done) {
+  return preReady() && showPlacement(preId(), done);
+ }
  int midpoint(){return config==null?50:Math.max(25,Math.min(75,config.optInt("mid_percent",50)));}
  boolean showing(){return !pending.isEmpty();}
  boolean show(boolean reward,Result done){
-  if(showing()||!ready(reward)||host.isFinishing()||host.isDestroyed()||!host.hasWindowFocus())return false;
-  pending=id(reward);callback=done;
+  return ready(reward) && showPlacement(id(reward), done);
+ }
+ private boolean showPlacement(String placement, Result done) {
+  if(showing()||host.isFinishing()||host.isDestroyed()||!host.hasWindowFocus())return false;
+  pending=placement;callback=done;
   try{Adivery.addPlacementListener(pending,listener);ui.postDelayed(timeout,120000);Adivery.showAd(pending);return true;}
   catch(RuntimeException|LinkageError ignored){detach();callback=null;return false;}
  }

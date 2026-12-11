@@ -283,7 +283,7 @@ public final class PlayerActivity extends Activity {
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
- void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&ads.ready(true);if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
+ void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&(ads.preReady()||ads.ready(true));if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
  void sources(){JSONObject e=episodes.get(index);urls.clear();JSONObject q=e.optJSONObject("qualities");String u=q!=null&&!selectedQuality.equals("auto")?q.optString(selectedQuality):e.optString("url");add(u);add(e.optString("url"));add(e.optString("backup"));sourceIndex=0;}
  void add(String s){if(Catalog.https(s)&&!urls.contains(s))urls.add(s);}
  void prepare(long pos){if(player==null||urls.isEmpty())return;String url=urls.get(sourceIndex);MediaItem.Builder item=new MediaItem.Builder().setUri(url);if(Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().endsWith(".m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -307,6 +307,10 @@ public final class PlayerActivity extends Activity {
  }
  void offerReward(){
   if(offered||!adPause||player==null||isFinishing()||!foreground||!hasWindowFocus())return;offered=true;
+  if(ads!=null && ads.preReady()) {
+   if(!ads.showPre(this::finishAd))finishAd(false);
+   return;
+  }
   if(ads==null||!ads.ready(true)||!ads.ready(false)){finishAd(false);return;}
   adDialog=new AlertDialog.Builder(this).setTitle("تبلیغ جایزه‌دار").setMessage("با تماشای کامل تبلیغ، این قسمت بدون تبلیغ میان‌پخش خواهد بود. یا مستقیماً تماشا کنید.")
    .setPositiveButton("تماشای تبلیغ", (d,n)->{adDialog=null;handler.post(()->showAdWhenFocused(true));})
