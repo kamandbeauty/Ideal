@@ -44,13 +44,13 @@ foreach ( array( 'localhost', '127.0.0.1', 'https://example.com', 'example.com/p
 echo "13 bulk host tests passed\n";
 
 require __DIR__ . '/../wordpress/serial-lite/includes/class-serial-lite.php';
-$quality_input = "480|https://example.com/480.mp4\n720|https://example.com/720.mp4\n1080|https://example.com/1080.mp4\n1080HQ|https://example.com/hq.mp4\nBluRay|https://example.com/bluray.mp4\nunknown|https://example.com/unknown.mp4\n2160|http://example.com/invalid.mp4";
+$quality_input    = "480|https://example.com/480.mp4\n720|https://example.com/720.mp4\n1080|https://example.com/1080.mp4\n1080HQ|https://example.com/hq.mp4\nBluRay|https://example.com/bluray.mp4\nunknown|https://example.com/unknown.mp4\n2160|http://example.com/invalid.mp4";
 $quality_expected = array(
-	480        => 'https://example.com/480.mp4',
-	720        => 'https://example.com/720.mp4',
-	1080       => 'https://example.com/1080.mp4',
-	'1080hq'   => 'https://example.com/hq.mp4',
-	'bluray'   => 'https://example.com/bluray.mp4',
+	480      => 'https://example.com/480.mp4',
+	720      => 'https://example.com/720.mp4',
+	1080     => 'https://example.com/1080.mp4',
+	'1080hq' => 'https://example.com/hq.mp4',
+	'bluray' => 'https://example.com/bluray.mp4',
 );
 if ( Serial_Lite::quality_no_dns( $quality_input ) !== $quality_expected || '1080p HQ' !== Serial_Lite::label( 'q1080hq' ) || 'BluRay' !== Serial_Lite::label( 'qbluray' ) || '720p' !== Serial_Lite::label( 'q720' ) ) {
 	echo "Extended quality regression failed\n";
