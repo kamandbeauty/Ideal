@@ -51,7 +51,16 @@ public final class MainActivity extends Activity {
   rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);if(data==null){root.addView(text("برای دریافت قسمت‌ها به اینترنت متصل شوید.",16));return;}
   if(Catalog.blocked(data)){root.addView(text(data.optBoolean("maintenance")?"برنامه موقتاً در حال تعمیر است.":"نسخه جدید برنامه را نصب کنید.",18));String u=data.optString("update_url");if(Catalog.https(u))root.addView(button("به‌روزرسانی",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));}catch(Exception ignored){}}));return;}
   String poster=data.optString("poster");if(Catalog.https(poster)){ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);im.setVisibility(View.GONE);root.addView(im,new LinearLayout.LayoutParams(-1,dp(140)));image(poster,im);}
-  String desc=data.optString("description");if(!desc.isEmpty()){TextView d=text(desc,14);d.setMaxLines(3);d.setTextColor(0xffc7c1c6);d.setPadding(dp(4), 0, dp(4), dp(12));root.addView(d);}
+  TextView warning = text("لطفاً برای استفاده از برنامه فیلتر شکن را خاموش کنید", 17);
+  warning.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+  warning.setTextColor(0xff211309);
+  warning.setGravity(Gravity.CENTER);
+  warning.setLineSpacing(dp(3), 1f);
+  warning.setPadding(dp(16), dp(12), dp(16), dp(12));
+  warning.setBackground(bg(EPISODE_ACCENT));
+  LinearLayout.LayoutParams warningParams = new LinearLayout.LayoutParams(-1, -2);
+  warningParams.bottomMargin = dp(16);
+  root.addView(warning, warningParams);
   promotion();
   catalogScroll = new ScrollView(this);
   catalogScroll.addView(rows);
@@ -133,8 +142,6 @@ public final class MainActivity extends Activity {
    expandedSeason = bySeason.keySet().iterator().next();
    seasonsInitialized = true;
   }
-  int availableWidth = getResources().getConfiguration().screenWidthDp - 32;
-  int columns = Math.max(1, Math.min(5, (availableWidth + 8) / 136));
   for (Map.Entry<Integer, List<JSONObject>> season : bySeason.entrySet()) {
    int number = season.getKey();
    boolean expanded = Objects.equals(expandedSeason, number);
@@ -147,24 +154,15 @@ public final class MainActivity extends Activity {
    heading.setTextColor(expanded ? Color.BLACK : Color.WHITE);
    heading.setBackground(bg(expanded ? EPISODE_ACCENT : 0xff252527));
    LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, dp(48));
-   headingParams.bottomMargin = dp(8);
+   headingParams.bottomMargin = dp(expanded ? 16 : 10);
    rows.addView(heading, headingParams);
    if (!expanded) continue;
    List<JSONObject> episodes = season.getValue();
    Collections.sort(episodes, (left, right) -> Integer.compare(right.optInt("number"), left.optInt("number")));
-   for (int first = 0; first < episodes.size(); first += columns) {
-    LinearLayout row = new LinearLayout(this);
-    row.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-    rowParams.bottomMargin = dp(8);
-    rows.addView(row, rowParams);
-    for (int column = 0; column < columns; column++) {
-     int index = first + column;
-     View card = index < episodes.size() ? episodeCard(episodes.get(index)) : new Space(this);
-     LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, -2, 1);
-     if (column > 0) cardParams.setMarginStart(dp(8));
-     row.addView(card, cardParams);
-    }
+   for (JSONObject episode : episodes) {
+    LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+    cardParams.bottomMargin = dp(14);
+    rows.addView(episodeCard(episode), cardParams);
    }
   }
   rows.post(this::loadVisiblePosters);
