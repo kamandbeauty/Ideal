@@ -307,9 +307,9 @@ final class Serial_Lite {
 			}
 			if ( in_array( $k, array( 'poster', 'splash_image', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
 				$v = self::url( $v );
-			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_banner_enabled', ''adivery_pre_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
+			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_banner_enabled', 'adivery_pre_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
 				$v = max( in_array( $k, array( 'season', 'number' ), true ) ? 1 : 0, absint( $v ) );
-			} elseif ( in_array( $k, array( 'adivery_app_id', 'adivery_banner_id', ''adivery_pre_id', 'adivery_mid_id', 'adivery_vast_pre_id', 'adivery_vast_mid_id' ), true ) ) {
+			} elseif ( in_array( $k, array( 'adivery_app_id', 'adivery_banner_id', 'adivery_pre_id', 'adivery_mid_id', 'adivery_vast_pre_id', 'adivery_vast_mid_id' ), true ) ) {
 				$v = self::adivery_id( $v );
 			} elseif ( 'accent' === $k ) {
 				$color = sanitize_hex_color( $v );
