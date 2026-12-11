@@ -6,7 +6,7 @@ on:
     inputs:
       app_id:
         description: Android application ID
-        default: ir.studiojaviiid.seriallite
+        default: com.ladybug.studiojavid
         type: string
       app_name:
         description: Series app display name
@@ -59,7 +59,7 @@ jobs:
       - name: Compile and lint
         working-directory: android
         env:
-          APP_ID: ${{ inputs.app_id || 'ir.studiojaviiid.seriallite' }}
+          APP_ID: ${{ inputs.app_id || 'com.ladybug.studiojavid' }}
           APP_NAME: ${{ inputs.app_name || 'سریال لایت' }}
           API_URL: ${{ inputs.api_url || 'https://javiiid.ir/wp-json/serial-lite/v1/apps/serial-lite-test' }}
           VERSION_CODE: ${{ inputs.version_code || '3' }}
