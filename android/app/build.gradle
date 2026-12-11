@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 def setting = { key, fallback -> providers.gradleProperty(key).getOrElse(fallback) }
-def serialId = setting('serialApplicationId','ir.studiojaviiid.seriallite')
+def serialId = setting('serialApplicationId','com.ladybug.studiojavid')
 def serialApi = setting('serialApi','https://example.com/wp-json/serial-lite/v1/apps/demo')
 def serialName = setting('serialName','سریال لایت')
 def releaseSigning = [
