@@ -12,14 +12,17 @@ public final class MainActivity extends Activity {
  private static final int EPISODE_ACCENT = 0xfff18712;
  private final Map<ImageView, String> pendingPosters = new LinkedHashMap<>();
  private ScrollView catalogScroll;
+ private Dialog splash;
+ private boolean splashRequested;
+ private long splashDeadline;
  int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);return t;}
  GradientDrawable bg(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(14));return d;}
  Button button(String s,Runnable run){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->run.run());return b;}
- @Override public void onCreate(Bundle b){super.onCreate(b);try{data=Catalog.cached(this);Catalog.validate(data);}catch(Exception e){data=null;}render();load();}
+ @Override public void onCreate(Bundle b){super.onCreate(b);splashDeadline=b==null?SystemClock.elapsedRealtime()+2500:0;try{data=Catalog.cached(this);Catalog.validate(data);}catch(Exception e){data=null;}render();maybeSplash();load();}
  @Override protected void onResume(){super.onResume();if(data!=null)renderRows();}
- @Override protected void onDestroy(){clearBanners();io.shutdownNow();images.shutdownNow();super.onDestroy();}
- void load(){if(loading)return;loading=true;status.setVisibility(View.VISIBLE);status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setVisibility(View.GONE);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;clearBanners();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
+ @Override protected void onDestroy(){if(splash!=null)splash.dismiss();clearBanners();io.shutdownNow();images.shutdownNow();super.onDestroy();}
+ void load(){if(loading)return;loading=true;status.setVisibility(View.VISIBLE);status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();maybeSplash();status.setVisibility(View.GONE);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;clearBanners();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
  void render(){clearBanners();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(0xff0c0c0e);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
   LinearLayout header = new LinearLayout(this);
   header.setGravity(Gravity.CENTER_VERTICAL);
@@ -62,6 +65,20 @@ public final class MainActivity extends Activity {
   LinearLayout.LayoutParams warningParams = new LinearLayout.LayoutParams(-1, -2);
   warningParams.bottomMargin = dp(16);
   root.addView(warning, warningParams);
+  String description = data.optString("description").trim();
+  if (!description.isEmpty()) {
+   TextView summary = text(description, 15);
+   summary.setTextColor(0xfff4e7e0);
+   summary.setLineSpacing(dp(4), 1f);
+   summary.setPadding(dp(16), dp(12), dp(16), dp(12));
+   GradientDrawable summaryBackground = new GradientDrawable(
+       GradientDrawable.Orientation.RIGHT_LEFT, new int[]{0xff392221, 0xff171822});
+   summaryBackground.setCornerRadius(dp(14));
+   summary.setBackground(summaryBackground);
+   LinearLayout.LayoutParams summaryParams = new LinearLayout.LayoutParams(-1, -2);
+   summaryParams.bottomMargin = dp(16);
+   root.addView(summary, summaryParams);
+  }
   if (freshCatalog) AdiveryAds.preload(this, data.optJSONObject("adivery"));
   catalogScroll = new ScrollView(this);
   catalogScroll.addView(rows);
@@ -267,5 +284,71 @@ public final class MainActivity extends Activity {
    }
   }
  }
- void image(String url,ImageView target){images.execute(()->{try{HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();h.setInstanceFollowRedirects(false);h.setConnectTimeout(5000);h.setReadTimeout(5000);try{if(h.getResponseCode()!=200)return;ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=h.getInputStream()){byte[] a=new byte[4096];int n;while((n=in.read(a))!=-1){if(b.size()+n>1024*1024)return;b.write(a,0,n);}}byte[] bytes=b.toByteArray();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(o.outWidth<=0||o.outHeight<=0)return;int sample=1;while(o.outWidth/sample>800||o.outHeight/sample>800)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(bitmap!=null)runOnUiThread(()->{if(!isDestroyed()){target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);}});}finally{h.disconnect();}}catch(Exception ignored){}});}
+ private void maybeSplash() {
+  if (splashRequested || data == null || Catalog.blocked(data)
+      || SystemClock.elapsedRealtime() >= splashDeadline) return;
+  String url = data.optString("splash_image");
+  if (!Catalog.https(url)) return;
+  splashRequested = true;
+  ImageView artwork = new ImageView(this);
+  artwork.setScaleType(ImageView.ScaleType.FIT_CENTER);
+  artwork.setBackgroundColor(0xff0c0c0e);
+  image(url, artwork, () -> {
+   if (isFinishing() || !hasWindowFocus() || SystemClock.elapsedRealtime() >= splashDeadline) return;
+   Dialog overlay = new Dialog(this, android.R.style.Theme_Material_NoActionBar_Fullscreen);
+   overlay.setContentView(artwork);
+   overlay.setOnDismissListener(ignored -> { if (splash == overlay) splash = null; });
+   splash = overlay;
+   overlay.show();
+   artwork.postDelayed(() -> { if (overlay.isShowing()) overlay.dismiss(); }, 1000);
+  });
+ }
+
+ void image(String url, ImageView target) {
+  image(url, target, null);
+ }
+
+ private void image(String url, ImageView target, Runnable onLoaded) {
+  images.execute(() -> {
+   try {
+    HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
+    connection.setInstanceFollowRedirects(false);
+    connection.setConnectTimeout(5000);
+    connection.setReadTimeout(5000);
+    try {
+     if (connection.getResponseCode() != 200) return;
+     ByteArrayOutputStream output = new ByteArrayOutputStream();
+     try (InputStream source = connection.getInputStream()) {
+      byte[] chunk = new byte[4096];
+      int count;
+      while ((count = source.read(chunk)) != -1) {
+       if (output.size() + count > 1024 * 1024) return;
+       output.write(chunk, 0, count);
+      }
+     }
+     byte[] bytes = output.toByteArray();
+     BitmapFactory.Options options = new BitmapFactory.Options();
+     options.inJustDecodeBounds = true;
+     BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+     if (options.outWidth <= 0 || options.outHeight <= 0) return;
+     int sample = 1;
+     int maxSide = onLoaded == null ? 800 : 1440;
+     while (options.outWidth / sample > maxSide || options.outHeight / sample > maxSide) sample *= 2;
+     options.inJustDecodeBounds = false;
+     options.inSampleSize = sample;
+     Bitmap bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.length, options);
+     if (bitmap == null) return;
+     runOnUiThread(() -> {
+      if (isDestroyed()) return;
+      target.setImageBitmap(bitmap);
+      target.setVisibility(View.VISIBLE);
+      if (onLoaded != null) onLoaded.run();
+     });
+    } finally {
+     connection.disconnect();
+    }
+   } catch (IOException ignored) {
+   }
+  });
+ }
 }

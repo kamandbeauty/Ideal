@@ -183,6 +183,7 @@ final class Serial_Lite {
 	public static function fields( string $type ): array {
 		return self::APP === $type ? array(
 			'poster'                 => 'لینک پوستر',
+			'splash_image'           => 'لینک تصویر اسپلش (اختیاری، HTTPS)',
 			'description'            => 'توضیحات سریال',
 			'accent'                 => 'رنگ اصلی (HEX)',
 			'min_version'            => 'حداقل نسخه اپ (عدد)',
@@ -302,7 +303,7 @@ final class Serial_Lite {
 			if ( null === $v ) {
 				continue;
 			}
-			if ( in_array( $k, array( 'poster', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
+			if ( in_array( $k, array( 'poster', 'splash_image', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
 				$v = self::url( $v );
 			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_banner_enabled', 'adivery_reward_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
 				$v = max( in_array( $k, array( 'season', 'number' ), true ) ? 1 : 0, absint( $v ) );
@@ -1030,6 +1031,7 @@ final class Serial_Lite {
 			'stats_enabled' => (bool) get_option( 'sl_stats_enabled', false ),
 			'title'         => $a->post_title,
 			'poster'        => self::meta( $id, 'poster' ),
+			'splash_image'  => self::meta( $id, 'splash_image' ),
 			'description'   => self::meta( $id, 'description' ),
 			'accent'        => self::meta( $id, 'accent', '#7957E8' ),
 			'min_version'   => (int) self::meta( $id, 'min_version', 0 ),
