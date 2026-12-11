@@ -60,10 +60,10 @@ jobs:
         working-directory: android
         env:
           APP_ID: ${{ inputs.app_id || 'ir.studiojaviiid.seriallite' }}
-          APP_NAME: ${{ inputs.app_name || 'سریال' }}
-          API_URL: ${{ inputs.api_url || 'https://example.com/wp-json/serial-lite/v1/apps/demo' }}
-          VERSION_CODE: ${{ inputs.version_code || '1' }}
-          VERSION_NAME: ${{ inputs.version_name || '0.2.0' }}
+          APP_NAME: ${{ inputs.app_name || 'Serial Lite آزمایشی' }}
+          API_URL: ${{ inputs.api_url || 'https://javiiid.ir/wp-json/serial-lite/v1/apps/serial-lite-test' }}
+          VERSION_CODE: ${{ inputs.version_code || '2' }}
+          VERSION_NAME: ${{ inputs.version_name || '0.2.1' }}
         run: |
           gradle --no-daemon "-PserialApplicationId=$APP_ID" "-PserialName=$APP_NAME" "-PserialApi=$API_URL" "-PserialVersionCode=$VERSION_CODE" "-PserialVersionName=$VERSION_NAME" :app:assembleDebug :app:lintDebug :app:assembleRelease :app:bundleRelease
       - uses: actions/upload-artifact@v4
