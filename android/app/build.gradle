@@ -35,6 +35,8 @@ android {
   resValue 'string', 'app_name', serialName.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace("'", "\\'").replace('"','\\"')
  }
  buildFeatures { buildConfig true }
+ // The IMA dependency includes Glide NotificationTarget, which the app never calls.
+ lint { disable 'NotificationPermission' }
  if (signedRelease) {
   signingConfigs {
    release {
