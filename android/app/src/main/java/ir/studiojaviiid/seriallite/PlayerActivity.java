@@ -23,6 +23,7 @@ public final class PlayerActivity extends Activity {
  private LinearLayout controls,bar;
  private TextView title,clock,message;
  private Button play,lock,intro;
+ private boolean playIconPaused;
  private static final int PLAYER_ACCENT = 0xffffa43a;
  private SeekBar seek;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -45,7 +46,11 @@ public final class PlayerActivity extends Activity {
    lastTick=now;lastPosition=pos;
    if(!dragging){seek.setProgress(dur>0?(int)Math.min(1000,pos*1000/dur):0);seek.setSecondaryProgress(dur>0?(int)Math.min(1000,player.getBufferedPosition()*1000/dur):0);}
    clock.setText(getString(R.string.playback_clock, format(pos), format(dur)));
-   play.setText(player.isPlaying()?"Ⅱ":"▶");play.setContentDescription(player.isPlaying()?"مکث":"پخش");
+   if (playIconPaused != player.isPlaying()) {
+    playIconPaused = player.isPlaying();
+    setControlIcon(play, playIconPaused ? "pause" : "play", 0xff24170c, 28);
+    play.setContentDescription(playIconPaused ? "مکث" : "پخش");
+   }
    JSONObject e=episodes.get(index);long start=e.optLong("intro_start")*1000,end=e.optLong("intro_end")*1000;
    intro.setVisibility(!locked&&visible&&end>start&&pos>=start&&pos<end?View.VISIBLE:View.GONE);
    if(watchMs>=15000){persist();sendStats(false);}
@@ -85,6 +90,107 @@ public final class PlayerActivity extends Activity {
       android.content.res.ColorStateList.valueOf(0x44ffffff), surface(color, radius), null);
  }
 
+ private LinearLayout.LayoutParams controlSize(int size) {
+  return new LinearLayout.LayoutParams(dp(size), dp(size));
+ }
+
+ private Button iconControl(String icon, String label, Runnable action) {
+  Button control = button("", action);
+  control.setPadding(0, 0, 0, 0);
+  control.setContentDescription(label);
+  control.setBackground(playerButtonBackground(0x9e26232a, 28));
+  setControlIcon(control, icon, 0xffffffff, 22);
+  return control;
+ }
+
+ private void setControlIcon(Button button, String icon, int color, int size) {
+  android.graphics.drawable.Drawable graphic = new android.graphics.drawable.Drawable() {
+   private final android.graphics.Paint ink = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+   @Override public void draw(android.graphics.Canvas canvas) {
+    canvas.save();
+    canvas.translate(getBounds().left, getBounds().top);
+    canvas.scale(getBounds().width() / 24f, getBounds().height() / 24f);
+    ink.setColor(color);
+    ink.setStyle(android.graphics.Paint.Style.STROKE);
+    ink.setStrokeWidth(1.7f);
+    ink.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+    ink.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+    switch (icon) {
+     case "back":
+      canvas.drawLine(18, 12, 6, 12, ink);
+      canvas.drawLine(12, 6, 6, 12, ink);
+      canvas.drawLine(6, 12, 12, 18, ink);
+      break;
+     case "menu":
+      ink.setStyle(android.graphics.Paint.Style.FILL);
+      for (int x = 5; x <= 19; x += 7) canvas.drawCircle(x, 12, 1.7f, ink);
+      break;
+     case "play":
+      android.graphics.Path triangle = new android.graphics.Path();
+      triangle.moveTo(8, 4);
+      triangle.lineTo(20, 12);
+      triangle.lineTo(8, 20);
+      triangle.close();
+      ink.setStyle(android.graphics.Paint.Style.FILL);
+      canvas.drawPath(triangle, ink);
+      break;
+     case "pause":
+      ink.setStyle(android.graphics.Paint.Style.FILL);
+      canvas.drawRoundRect(6, 5, 10, 19, 1, 1, ink);
+      canvas.drawRoundRect(14, 5, 18, 19, 1, 1, ink);
+      break;
+     case "rewind":
+     case "forward":
+      canvas.save();
+      if ("forward".equals(icon)) canvas.scale(-1, 1, 12, 12);
+      canvas.drawArc(4, 4, 20, 20, -135, 305, false, ink);
+      canvas.drawLine(5, 6, 5, 2, ink);
+      canvas.drawLine(5, 6, 9, 6, ink);
+      canvas.restore();
+      ink.setStyle(android.graphics.Paint.Style.FILL);
+      ink.setTextSize(8);
+      ink.setTextAlign(android.graphics.Paint.Align.CENTER);
+      canvas.drawText("10", 12, 15, ink);
+      break;
+     case "episodes":
+      for (int y = 6; y <= 18; y += 6) {
+       canvas.drawCircle(5, y, 0.6f, ink);
+       canvas.drawLine(9, y, 20, y, ink);
+      }
+      break;
+     case "captions":
+      canvas.drawRoundRect(3, 5, 21, 19, 2, 2, ink);
+      canvas.drawLine(6, 12, 11, 12, ink);
+      canvas.drawLine(14, 12, 18, 12, ink);
+      canvas.drawLine(6, 15, 18, 15, ink);
+      break;
+     case "fit":
+      canvas.drawRect(3, 6, 21, 18, ink);
+      canvas.drawRect(7, 9, 17, 15, ink);
+      break;
+     case "lock":
+     case "unlock":
+      canvas.drawRoundRect(5, 10, 19, 20, 2, 2, ink);
+      if ("lock".equals(icon)) canvas.drawArc(8, 3, 16, 13, 180, 180, false, ink);
+      else canvas.drawArc(11, 3, 19, 13, 180, 180, false, ink);
+      canvas.drawCircle(12, 15, 0.7f, ink);
+      break;
+    }
+    canvas.restore();
+   }
+   @Override public void setAlpha(int alpha) {}
+   @Override public void setColorFilter(android.graphics.ColorFilter filter) {}
+   @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+  };
+  graphic.setBounds(0, 0, dp(size), dp(size));
+  int buttonHeight = "play".equals(icon) || "pause".equals(icon) ? 72 :
+      ("rewind".equals(icon) || "forward".equals(icon) ? 54 : 48);
+  int padding = dp((buttonHeight - size) / 2f);
+  button.setPadding(0, padding, 0, padding);
+  button.setCompoundDrawables(null, graphic, null, null);
+ }
+
  private void playbackNotice(String label, boolean retry) {
   message.setText(label);
   message.setClickable(retry);
@@ -108,17 +214,70 @@ public final class PlayerActivity extends Activity {
   video.setOnTouchListener((v,e)->{if(e.getActionMasked()==MotionEvent.ACTION_DOWN){downX=e.getX();downY=e.getY();startVolume=audio==null?0:audio.getStreamVolume(AudioManager.STREAM_MUSIC);startBrightness=getWindow().getAttributes().screenBrightness;if(startBrightness<0)startBrightness=.5f;}
    if(e.getActionMasked()==MotionEvent.ACTION_MOVE&&!locked&&Math.abs(e.getY()-downY)>dp(25)&&Math.abs(e.getY()-downY)>Math.abs(e.getX()-downX)*1.5f){float delta=(downY-e.getY())/Math.max(1,root.getHeight());if(downX<root.getWidth()/2f){float brightness=Math.max(.02f,Math.min(1,startBrightness+delta));WindowManager.LayoutParams p=getWindow().getAttributes();p.screenBrightness=brightness;getWindow().setAttributes(p);}else if(audio!=null){int max=audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC);audio.setStreamVolume(AudioManager.STREAM_MUSIC,Math.max(0,Math.min(max,startVolume+Math.round(delta*max))),0);}return true;}
    return gestures.onTouchEvent(e);});
-  controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);controls.setPadding(dp(16),dp(10),dp(16),dp(10));root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
-  LinearLayout top=line();top.setBackground(surface(0xe01a171f, 20));top.setPadding(dp(6), dp(3), dp(6), dp(3));Button back=button("‹",this::finish);back.setContentDescription("بازگشت");top.addView(back, new LinearLayout.LayoutParams(dp(48), dp(48)));title=text("",16);title.setMaxLines(2);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(8),0,dp(8),0);top.addView(title,new LinearLayout.LayoutParams(0,dp(42),1));top.addView(button("تنظیمات",this::settings));controls.addView(top);
-  Space gap=new Space(this);controls.addView(gap,new LinearLayout.LayoutParams(1,0,1));
-  LinearLayout middle=line();middle.setGravity(Gravity.CENTER);middle.addView(button("قبلی",()->{if(index>0)open(index-1);}));Button rewind=button("۱۰−",()->jump(-10000));rewind.setContentDescription("۱۰ ثانیه عقب");middle.addView(rewind);play=button("▶",()->{if(player!=null&&!adPause){if(player.isPlaying())player.pause();else player.play();}});play.setTextSize(28);play.setTextColor(0xff211509);play.setBackground(playerButtonBackground(PLAYER_ACCENT, 34));LinearLayout.LayoutParams playSize=new LinearLayout.LayoutParams(dp(64),dp(64));playSize.setMargins(dp(10),0,dp(10),0);middle.addView(play,playSize);Button forward=button("۱۰+",()->jump(10000));forward.setContentDescription("۱۰ ثانیه جلو");middle.addView(forward);middle.addView(button("بعدی",()->{if(index+1<episodes.size())open(index+1);}));controls.addView(middle);
+  controls=new LinearLayout(this);controls.setOrientation(LinearLayout.VERTICAL);controls.setPadding(dp(16),dp(10),dp(16),dp(10));
+  controls.setBackground(new android.graphics.drawable.GradientDrawable(
+      android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM,
+      new int[]{0xdb09080e, 0x0009080e, 0x0009080e, 0xeb09080e}));
+  root.addView(controls,new FrameLayout.LayoutParams(-1,-1));
+  LinearLayout top = line();
+  top.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  top.addView(iconControl("back", "بازگشت", this::finish), controlSize(48));
+  title = text("", 16);
+  title.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+  title.setTextDirection(View.TEXT_DIRECTION_RTL);
+  title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+  title.setMaxLines(2);
+  title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+  title.setPadding(dp(12), 0, dp(12), 0);
+  top.addView(title, new LinearLayout.LayoutParams(0, dp(48), 1));
+  top.addView(iconControl("menu", "تنظیمات پخش", this::settings), controlSize(48));
+  controls.addView(top);
+
+  controls.addView(new Space(this), new LinearLayout.LayoutParams(1, 0, 1));
+  LinearLayout middle = line();
+  middle.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+  middle.setGravity(Gravity.CENTER);
+  middle.addView(iconControl("rewind", "۱۰ ثانیه عقب", () -> jump(-10000)), controlSize(54));
+  play = iconControl("play", "پخش", () -> {
+   if (player == null || adPause) return;
+   if (player.isPlaying()) player.pause();
+   else player.play();
+  });
+  setControlIcon(play, "play", 0xff24170c, 28);
+  play.setBackground(playerButtonBackground(PLAYER_ACCENT, 40));
+  LinearLayout.LayoutParams playSize = controlSize(72);
+  playSize.setMargins(dp(20), 0, dp(20), 0);
+  middle.addView(play, playSize);
+  middle.addView(iconControl("forward", "۱۰ ثانیه جلو", () -> jump(10000)), controlSize(54));
+  controls.addView(middle);
   controls.addView(new Space(this),new LinearLayout.LayoutParams(1,0,1));
   intro=button("رد کردن تیتراژ",()->{if(player!=null)player.seekTo(episodes.get(index).optLong("intro_end")*1000);});intro.setVisibility(View.GONE);controls.addView(intro);
-  bar=line();bar.setBackground(surface(0xe01a171f, 16));bar.setPadding(dp(12),0,dp(6),0);clock=text("00:00",12);bar.addView(clock);seek=new SeekBar(this);seek.setMax(1000);seek.setContentDescription("زمان پخش");seek.setProgressTintList(android.content.res.ColorStateList.valueOf(PLAYER_ACCENT));seek.setThumbTintList(android.content.res.ColorStateList.valueOf(PLAYER_ACCENT));bar.addView(seek,new LinearLayout.LayoutParams(0,dp(36),1));controls.addView(bar);
+  bar=line();bar.setBackground(surface(0xe01a171f, 16));bar.setPadding(dp(12),0,dp(6),0);clock=text("00:00",12);clock.setTypeface(android.graphics.Typeface.MONOSPACE);bar.addView(clock);seek=new SeekBar(this);seek.setMax(1000);seek.setContentDescription("زمان پخش");seek.setProgressTintList(android.content.res.ColorStateList.valueOf(PLAYER_ACCENT));seek.setThumbTintList(android.content.res.ColorStateList.valueOf(PLAYER_ACCENT));bar.addView(seek,new LinearLayout.LayoutParams(0,dp(36),1));controls.addView(bar);
   seek.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener(){public void onStartTrackingTouch(SeekBar s){dragging=true;handler.removeCallbacks(hide);}public void onProgressChanged(SeekBar s,int p,boolean from){if(from&&player!=null&&player.getDuration()>0)clock.setText(getString(R.string.playback_clock, format(player.getDuration()*p/1000), format(player.getDuration())));}public void onStopTrackingTouch(SeekBar s){if(player!=null&&player.getDuration()>0)player.seekTo(player.getDuration()*s.getProgress()/1000);dragging=false;scheduleHide();}});
-  HorizontalScrollView scroll=new HorizontalScrollView(this);scroll.setHorizontalScrollBarEnabled(false);LinearLayout tools=line();tools.setPadding(0,dp(6),0,0);tools.addView(button("قسمت‌ها",this::chooseEpisode));tools.addView(button("کیفیت",this::quality));tools.addView(button("زیرنویس",()->tracks(C.TRACK_TYPE_TEXT,"زیرنویس")));tools.addView(button("صدا",()->tracks(C.TRACK_TYPE_AUDIO,"زبان صدا")));tools.addView(button("سرعت",this::speed));tools.addView(button("اندازه تصویر",this::resize));for(int i=1;i<tools.getChildCount();i++){LinearLayout.LayoutParams item=(LinearLayout.LayoutParams)tools.getChildAt(i).getLayoutParams();item.leftMargin=dp(6);}scroll.addView(tools);controls.addView(scroll);
-  lock=button("قفل",()->{locked=!locked;lock.setText(locked?"باز کردن قفل":"قفل");show(true);});FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(dp(90),dp(44),Gravity.CENTER_VERTICAL|Gravity.END);lp.rightMargin=dp(16);root.addView(lock,lp);
-  message=text("",14);message.setPadding(dp(18),dp(12),dp(18),dp(12));message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);message.setVisibility(View.GONE);FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);mp.topMargin=dp(68);root.addView(message,mp);message.setOnClickListener(v->{if(player!=null){sourceIndex=0;prepare(resumeMs);}});message.setClickable(false);
+  LinearLayout shortcuts = line();
+  shortcuts.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+  shortcuts.setPaddingRelative(0, 0, dp(54), 0);
+  shortcuts.addView(iconControl("episodes", "فهرست قسمت‌ها", this::chooseEpisode), controlSize(48));
+  shortcuts.addView(iconControl("captions", "زیرنویس", () -> tracks(C.TRACK_TYPE_TEXT, "زیرنویس")), controlSize(48));
+  shortcuts.addView(iconControl("fit", "اندازه تصویر", this::resize), controlSize(48));
+  shortcuts.addView(new Space(this), new LinearLayout.LayoutParams(0, 1, 1));
+  if (episodes.size() > 1) {
+   shortcuts.addView(button("قسمت قبل", () -> { if (index > 0) open(index - 1); }));
+   shortcuts.addView(button("قسمت بعد", () -> { if (index + 1 < episodes.size()) open(index + 1); }));
+  }
+  controls.addView(shortcuts);
+
+  lock = iconControl("lock", "قفل کنترل‌ها", () -> {
+   locked = !locked;
+   setControlIcon(lock, locked ? "unlock" : "lock", 0xffffffff, 22);
+   lock.setContentDescription(locked ? "باز کردن قفل کنترل‌ها" : "قفل کنترل‌ها");
+   show(true);
+  });
+  FrameLayout.LayoutParams lockPosition = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.BOTTOM | Gravity.LEFT);
+  lockPosition.leftMargin = dp(16);
+  lockPosition.bottomMargin = dp(10);
+  root.addView(lock, lockPosition);
+  message=text("",14);message.setPadding(dp(18),dp(12),dp(18),dp(12));message.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);message.setVisibility(View.GONE);FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.CENTER_HORIZONTAL);mp.topMargin=dp(66);root.addView(message,mp);message.setOnClickListener(v->{if(player!=null){sourceIndex=0;prepare(resumeMs);}});message.setClickable(false);
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
