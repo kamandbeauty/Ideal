@@ -147,23 +147,61 @@ public final class MainActivity extends Activity {
   banner = null;
   if (view != null && view.getParent() instanceof ViewGroup parent) parent.removeView(view);
  }
- void renderRows(){if(rows==null||data==null||Catalog.blocked(data))return;rows.removeAllViews();int count=0;for(JSONObject e:Catalog.episodes(data)){if(e.optInt("season",1)!=season)continue;count++;long id=e.optLong("id");LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(12),dp(13),dp(12),dp(13));r.setBackground(SerialUi.control(this,SerialUi.PANEL,18));r.setFocusable(true);LinearLayout.LayoutParams rp=new LinearLayout.LayoutParams(-1,-2);rp.bottomMargin=dp(8);rows.addView(r,rp);
-   String thumbnailUrl = e.optString("image");
-   r.addView(episodeThumbnail(thumbnailUrl), thumbnailParams(thumbnailUrl));
-   LinearLayout info=new LinearLayout(this);info.setOrientation(LinearLayout.VERTICAL);info.addView(text(Catalog.label(e),17));TextView sub=text(Catalog.done(this,id)?"تماشا شده ✓":Catalog.pos(this,id)>0?"ادامه تماشا":"تماشای آنلاین",12);sub.setTextColor(SerialUi.MUTED);sub.setPadding(0,dp(5),0,0);info.addView(sub);r.addView(info,new LinearLayout.LayoutParams(0,-2,1));r.setOnClickListener(v->startActivity(new Intent(this,PlayerActivity.class).putExtra("id",id).putExtra("freshAds",freshCatalog)));}
-  if(count==0)rows.addView(text("هنوز قسمتی منتشر نشده است.",16));}
- private LinearLayout.LayoutParams thumbnailParams(String url) {
-  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
-    dp(Catalog.https(url) ? 96 : 48), dp(Catalog.https(url) ? 54 : 48));
-  params.setMarginEnd(dp(12));
-  return params;
+ void renderRows() {
+  if (rows == null || data == null || Catalog.blocked(data)) return;
+  rows.removeAllViews();
+  for (JSONObject episode : Catalog.episodes(data)) {
+   if (episode.optInt("season", 1) != season) continue;
+   long id = episode.optLong("id");
+   String imageUrl = episode.optString("image");
+   boolean hasImage = Catalog.https(imageUrl);
+
+   LinearLayout card = new LinearLayout(this);
+   card.setOrientation(hasImage ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
+   card.setGravity(Gravity.CENTER_VERTICAL);
+   card.setPadding(dp(12), dp(12), dp(12), dp(12));
+   card.setBackground(SerialUi.control(this, SerialUi.PANEL, 18));
+   card.setFocusable(true);
+   LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
+   cardParams.bottomMargin = dp(8);
+   rows.addView(card, cardParams);
+
+   LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(
+     hasImage ? -1 : dp(48), hasImage ? -2 : dp(48));
+   if (hasImage) imageParams.bottomMargin = dp(12);
+   else imageParams.setMarginEnd(dp(12));
+   card.addView(episodeThumbnail(imageUrl, hasImage), imageParams);
+
+   LinearLayout info = new LinearLayout(this);
+   info.setOrientation(LinearLayout.VERTICAL);
+   info.addView(text(Catalog.label(episode), 17));
+   TextView status = text(Catalog.done(this, id) ? "تماشا شده ✓"
+     : Catalog.pos(this, id) > 0 ? "ادامه تماشا" : "تماشای آنلاین", 12);
+   status.setTextColor(SerialUi.MUTED);
+   status.setPadding(0, dp(5), 0, 0);
+   info.addView(status);
+   info.setLayoutParams(hasImage ? new LinearLayout.LayoutParams(-1, -2)
+     : new LinearLayout.LayoutParams(0, -2, 1));
+   card.addView(info);
+   card.setOnClickListener(v -> startActivity(new Intent(this, PlayerActivity.class)
+     .putExtra("id", id).putExtra("freshAds", freshCatalog)));
+  }
+  if (rows.getChildCount() == 0) rows.addView(text("هنوز قسمتی منتشر نشده است.", 16));
  }
 
- private FrameLayout episodeThumbnail(String url) {
-  FrameLayout thumbnail = new FrameLayout(this);
+ private FrameLayout episodeThumbnail(String url, boolean hasImage) {
+  FrameLayout thumbnail = new FrameLayout(this) {
+   @Override protected void onMeasure(int widthSpec, int heightSpec) {
+    if (hasImage && View.MeasureSpec.getMode(widthSpec) == View.MeasureSpec.EXACTLY) {
+     int height = Math.round(View.MeasureSpec.getSize(widthSpec) * 9f / 16);
+     heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
+    }
+    super.onMeasure(widthSpec, heightSpec);
+   }
+  };
   thumbnail.setBackground(SerialUi.panel(this, accent, 15));
   thumbnail.setClipToOutline(true);
-  if (Catalog.https(url)) {
+  if (hasImage) {
    ImageView picture = new ImageView(this);
    picture.setScaleType(ImageView.ScaleType.CENTER_CROP);
    thumbnail.addView(picture, new FrameLayout.LayoutParams(-1, -1));
@@ -172,7 +210,7 @@ public final class MainActivity extends Activity {
   TextView play = text("▶", 18);
   play.setGravity(Gravity.CENTER);
   play.setBackground(SerialUi.panel(this, 0x990d0b16, 20));
-  thumbnail.addView(play, new FrameLayout.LayoutParams(dp(32), dp(32), Gravity.CENTER));
+  thumbnail.addView(play, new FrameLayout.LayoutParams(dp(hasImage ? 48 : 32), dp(hasImage ? 48 : 32), Gravity.CENTER));
   return thumbnail;
  }
  void image(String url,ImageView target){images.execute(()->{try{HttpURLConnection h=(HttpURLConnection)new URL(url).openConnection();h.setInstanceFollowRedirects(false);h.setConnectTimeout(5000);h.setReadTimeout(5000);try{if(h.getResponseCode()!=200)return;ByteArrayOutputStream b=new ByteArrayOutputStream();try(InputStream in=h.getInputStream()){byte[] a=new byte[4096];int n;while((n=in.read(a))!=-1){if(b.size()+n>1024*1024)return;b.write(a,0,n);}}byte[] bytes=b.toByteArray();BitmapFactory.Options o=new BitmapFactory.Options();o.inJustDecodeBounds=true;BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(o.outWidth<=0||o.outHeight<=0)return;int sample=1;while(o.outWidth/sample>800||o.outHeight/sample>800)sample*=2;o.inJustDecodeBounds=false;o.inSampleSize=sample;Bitmap bitmap=BitmapFactory.decodeByteArray(bytes,0,bytes.length,o);if(bitmap!=null)runOnUiThread(()->{if(!isDestroyed()){target.setImageBitmap(bitmap);target.setVisibility(View.VISIBLE);}});}finally{h.disconnect();}}catch(Exception ignored){}});}
