@@ -207,7 +207,7 @@ final class Serial_Lite {
 			'backup'      => 'لینک جایگزین',
 			'image'       => 'تصویر اختیاری',
 			'subtitle'    => 'زیرنویس خارجی VTT/SRT',
-			'qualities'   => 'کیفیت‌های دیگر: هر خط 720|https://...',
+			'qualities'   => 'کیفیت‌های دیگر: هر خط 720|https://... یا 1080hq|https://... یا bluray|https://...',
 			'intro_start' => 'شروع تیتراژ (ثانیه)',
 			'intro_end'   => 'پایان تیتراژ (ثانیه)',
 		);}
@@ -267,17 +267,17 @@ final class Serial_Lite {
 	 * Parse and validate alternate quality URLs.
 	 *
 	 * @param string $raw raw.
-	 * @return array<int, string>
+	 * @return array<int|string, string>
 	 */
 	public static function quality( string $raw ): array {
 		$out   = array();
 		$lines = preg_split( '/\R/', $raw );
 		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
-			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160)$/D', trim( $p[0] ) ) ) {
+			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160|1080hq|bluray)$/D', strtolower( trim( $p[0] ) ) ) ) {
 				$u = self::url( $p[1] );
 				if ( '' !== $u ) {
-					$out[ (int) trim( $p[0] ) ] = $u;
+					$out[ strtolower( trim( $p[0] ) ) ] = $u;
 				}
 			}
 		}return $out;}
@@ -316,7 +316,7 @@ final class Serial_Lite {
 				$v = implode(
 					"\n",
 					array_map(
-						function ( int $k, string $u ): string {
+						function ( $k, string $u ): string {
 							return $k . '|' . $u;
 						},
 						array_keys( $q ),
@@ -670,7 +670,14 @@ final class Serial_Lite {
 	 * @return string
 	 */
 	public static function label( string $key ): string {
-		return 'main' === $key ? 'اصلی' : ( 'backup' === $key ? 'جایگزین' : substr( $key, 1 ) . 'p' );}
+		if ( 'q1080hq' === $key ) {
+			return '1080p HQ';
+		}
+		if ( 'qbluray' === $key ) {
+			return 'BluRay';
+		}
+		return 'main' === $key ? 'اصلی' : ( 'backup' === $key ? 'جایگزین' : substr( $key, 1 ) . 'p' );
+	}
 	/**
 	 * Return a health status label.
 	 *
@@ -1043,15 +1050,15 @@ final class Serial_Lite {
 	 * Parse stored quality URLs without network lookups.
 	 *
 	 * @param string $raw raw.
-	 * @return array<int, string>
+	 * @return array<int|string, string>
 	 */
 	public static function quality_no_dns( string $raw ): array {
 		$out   = array();
 		$lines = preg_split( '/\R/', $raw );
 		foreach ( false === $lines ? array() : $lines as $line ) {
 			$p = explode( '|', $line, 2 );
-			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160)$/D', $p[0] ) && 'https' === wp_parse_url( $p[1], PHP_URL_SCHEME ) && filter_var( $p[1], FILTER_VALIDATE_URL ) ) {
-				$out[ (int) $p[0] ] = $p[1];
+			if ( 2 === count( $p ) && preg_match( '/^(360|480|720|1080|1440|2160|1080hq|bluray)$/D', strtolower( trim( $p[0] ) ) ) && 'https' === wp_parse_url( $p[1], PHP_URL_SCHEME ) && filter_var( $p[1], FILTER_VALIDATE_URL ) ) {
+				$out[ strtolower( trim( $p[0] ) ) ] = $p[1];
 			}
 		}return $out;}
 	/**
