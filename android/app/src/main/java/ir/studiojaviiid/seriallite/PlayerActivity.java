@@ -18,6 +18,9 @@ import java.util.*;
 @androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class PlayerActivity extends Activity {
  private ExoPlayer player;
+ private androidx.media3.exoplayer.ima.ImaAdsLoader vastLoader;
+ private String pendingVast = "";
+ private int vastSequence;
  private PlayerView video;
  private FrameLayout root;
  private LinearLayout controls,bar;
@@ -40,10 +43,23 @@ public final class PlayerActivity extends Activity {
  private final Runnable tick=new Runnable(){public void run(){
   if(!active)return;
   if(player!=null&&index>=0){
-   long pos=Math.max(0,player.getCurrentPosition()),dur=player.getDuration(),now=SystemClock.elapsedRealtime();
-   if(player.isPlaying()&&lastTick>0&&lastPosition>=0&&pos>lastPosition&&pos-lastPosition<5000){long delta=Math.min(2000,now-lastTick);watchMs+=delta;playedForAds+=delta;}
-   if(player.isPlaying()&&!adPause&&!midDone&&!adFree&&ads!=null&&dur>=600000&&playedForAds>=120000&&pos>=dur*ads.midpoint()/100&&pos<dur*9/10)midroll();
+   long pos=Math.max(0,player.getContentPosition()),dur=player.getContentDuration(),now=SystemClock.elapsedRealtime();
+   if(player.isPlaying()&&!player.isPlayingAd()&&lastTick>0&&lastPosition>=0&&pos>lastPosition&&pos-lastPosition<5000){long delta=Math.min(2000,now-lastTick);watchMs+=delta;playedForAds+=delta;}
+   if(player.isPlaying()&&!player.isPlayingAd()&&!adPause&&!midDone&&!adFree&&ads!=null
+       &&dur>0&&pos>=dur*ads.midpoint()/100&&pos<dur*9/10) {
+    if(vastLoader!=null&&playedForAds>0) {
+     String midVast=ads.vastUrl(true);
+     if(!midVast.isEmpty()) {
+      midDone=true;
+      pendingVast=midVast;
+      lastTick=0;
+      prepare(pos);
+     }
+    }
+    if(!midDone&&dur>=600000&&playedForAds>=120000)midroll();
+   }
    lastTick=now;lastPosition=pos;
+   seek.setEnabled(!player.isPlayingAd());
    if(!dragging){seek.setProgress(dur>0?(int)Math.min(1000,pos*1000/dur):0);seek.setSecondaryProgress(dur>0?(int)Math.min(1000,player.getBufferedPosition()*1000/dur):0);}
    clock.setText(getString(R.string.playback_clock, format(pos), format(dur)));
    if (playIconPaused != player.isPlaying()) {
@@ -67,15 +83,39 @@ public final class PlayerActivity extends Activity {
   selectedQuality = availableQualities(episodes.get(index)).contains(requestedQuality) ? requestedQuality : "auto";
   build();resumeMs=b==null?Catalog.pos(this,episodes.get(index).optLong("id")):b.getLong("position",0);
  }
- @Override protected void onStart(){super.onStart();if(index<0)return;active=true;if(player!=null){handler.post(tick);return;}player=new ExoPlayer.Builder(this).build();video.setPlayer(player);player.addListener(new Player.Listener(){
+ @Override protected void onStart(){super.onStart();if(index<0)return;active=true;if(player!=null){handler.post(tick);return;}player=buildPlayer();video.setPlayer(player);player.addListener(new Player.Listener(){
   @Override public void onPlaybackStateChanged(int state){if(player==null)return;if(state==Player.STATE_ENDED){completed=true;persist();sendStats(true);if(index+1<episodes.size())openEpisode(index+1, selectedQuality);else{show(true);playbackNotice("پایان سریال", false);}}else if(state==Player.STATE_READY){message.setVisibility(View.GONE);scheduleHide();}else if(state==Player.STATE_BUFFERING){playbackNotice("در حال دریافت ویدیو…", false);}}
-  @Override public void onPlayerError(PlaybackException error){if(player==null)return;resumeMs=Math.max(0,player.getCurrentPosition());stats.error();if(sourceIndex+1<urls.size()){sourceIndex++;stats.fallback();prepare(resumeMs);}else{playbackNotice("لطفاً vpn خود را خاموش کنید\nبرای تلاش دوباره لمس کنید", true);show(true);}}
+  @Override public void onPlayerError(PlaybackException error){if(player==null)return;resumeMs=Math.max(0,player.getContentPosition());stats.error();if(sourceIndex+1<urls.size()){sourceIndex++;stats.fallback();prepare(resumeMs);}else{playbackNotice("لطفاً vpn خود را خاموش کنید\nبرای تلاش دوباره لمس کنید", true);show(true);}}
  });if(stats==null)stats=new PlaybackStats(this);startEpisode(resumeMs);handler.post(tick);}
- @Override protected void onStop(){active=false;handler.removeCallbacksAndMessages(null);if(player!=null&&adPause){player.pause();persist();sendStats(false);super.onStop();return;}if(player!=null){resumeMs=player.getCurrentPosition();persist();sendStats(false);video.setPlayer(null);player.release();player=null;}super.onStop();}
- @Override protected void onDestroy(){if(adDialog!=null)adDialog.dismiss();if(ads!=null)ads.close();if(player!=null){video.setPlayer(null);player.release();player=null;}if(stats!=null)stats.close();super.onDestroy();}
+ private ExoPlayer buildPlayer() {
+  ExoPlayer.Builder builder = new ExoPlayer.Builder(this);
+  if (ads == null || !ads.hasVast()) return builder.build();
+  vastLoader = new androidx.media3.exoplayer.ima.ImaAdsLoader.Builder(this)
+      .setPlayAdBeforeStartPosition(true).setVastLoadTimeoutMs(5000).setMediaLoadTimeoutMs(5000).build();
+  androidx.media3.exoplayer.source.DefaultMediaSourceFactory factory =
+      new androidx.media3.exoplayer.source.DefaultMediaSourceFactory(this);
+  factory.setLocalAdInsertionComponents(config -> vastLoader, video);
+  ExoPlayer result = builder.setMediaSourceFactory(factory).build();
+  vastLoader.setPlayer(result);
+  return result;
+ }
+
+ private void releasePlayer() {
+  video.setPlayer(null);
+  if (vastLoader != null) vastLoader.setPlayer(null);
+  player.release();
+  player = null;
+  if (vastLoader != null) {
+   vastLoader.release();
+   vastLoader = null;
+  }
+ }
+
+ @Override protected void onStop(){active=false;handler.removeCallbacksAndMessages(null);if(player!=null&&adPause){player.pause();persist();sendStats(false);super.onStop();return;}if(player!=null){resumeMs=player.getContentPosition();persist();sendStats(false);releasePlayer();}super.onStop();}
+ @Override protected void onDestroy(){if(adDialog!=null)adDialog.dismiss();if(ads!=null)ads.close();if(player!=null){releasePlayer();}if(stats!=null)stats.close();super.onDestroy();}
  @Override protected void onResume(){super.onResume();foreground=true;resumeAfterAd();}
  @Override protected void onPause(){foreground=false;if(player!=null&&adPause)player.pause();super.onPause();}
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("episode",index);out.putString("quality",selectedQuality);out.putLong("position",player!=null?player.getCurrentPosition():resumeMs);}
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("episode",index);out.putString("quality",selectedQuality);out.putLong("position",player!=null?player.getContentPosition():resumeMs);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
  @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();resumeAfterAd();if(!offered&&player!=null)offerReward();}}
  TextView text(String s,int size){TextView v=new TextView(this);v.setTextColor(0xffffffff);v.setTextSize(size);v.setText(s);v.setGravity(Gravity.CENTER);return v;}
@@ -283,19 +323,24 @@ public final class PlayerActivity extends Activity {
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
- void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&(ads.preReady()||ads.ready(true));if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
+ void startEpisode(long pos){offered=pos>0;pendingVast=pos==0&&vastLoader!=null?ads.vastUrl(false):"";adFree=false;midDone=false;playedForAds=0;adPause=!offered&&pendingVast.isEmpty()&&ads!=null&&(ads.preReady()||ads.ready(true));if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
  void sources(){JSONObject e=episodes.get(index);urls.clear();JSONObject q=e.optJSONObject("qualities");String u=q!=null&&!selectedQuality.equals("auto")?q.optString(selectedQuality):e.optString("url");add(u);add(e.optString("url"));add(e.optString("backup"));sourceIndex=0;}
  void add(String s){if(Catalog.https(s)&&!urls.contains(s))urls.add(s);}
  void prepare(long pos){if(player==null||urls.isEmpty())return;String url=urls.get(sourceIndex);MediaItem.Builder item=new MediaItem.Builder().setUri(url);if(Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().endsWith(".m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);
   String sub=episodes.get(index).optString("subtitle");if(Catalog.https(sub)){String path=Uri.parse(sub).getPath();String mime=path!=null&&path.toLowerCase(Locale.ROOT).endsWith(".srt")?MimeTypes.APPLICATION_SUBRIP:MimeTypes.TEXT_VTT;item.setSubtitleConfigurations(Collections.singletonList(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub)).setMimeType(mime).setLanguage("fa").build()));}
+  if (!pendingVast.isEmpty()) {
+   item.setAdsConfiguration(new MediaItem.AdsConfiguration.Builder(Uri.parse(pendingVast))
+       .setAdsId(++vastSequence).build());
+   pendingVast = "";
+  }
   player.setMediaItem(item.build(),Math.max(0,pos));player.setPlaybackSpeed(speed);player.prepare();if(!adPause)player.play();else player.pause();scheduleHide();}
  void open(int i) {
-  if (player == null || adPause || i < 0 || i >= episodes.size()) return;
+  if (player == null || player.isPlayingAd() || adPause || i < 0 || i >= episodes.size()) return;
   chooseInitialQuality(this, episodes.get(i), quality -> openEpisode(i, quality));
  }
 
  void openEpisode(int i, String quality) {
-  if (player == null || adPause || i < 0 || i >= episodes.size()) return;
+  if (player == null || player.isPlayingAd() || adPause || i < 0 || i >= episodes.size()) return;
   persist();
   sendStats(completed);
   index = i;
@@ -328,9 +373,9 @@ public final class PlayerActivity extends Activity {
  }
  void finishAd(boolean earned){if(earned)adFree=true;adPause=false;continueAfterAd=true;resumeAfterAd();}
  void resumeAfterAd(){if(continueAfterAd&&foreground&&hasWindowFocus()&&player!=null){continueAfterAd=false;player.play();scheduleHide();}}
- void persist(){if(player!=null&&index>=0)Catalog.save(this,episodes.get(index).optLong("id"),completed?0:player.getCurrentPosition(),completed);}
+ void persist(){if(player!=null&&index>=0)Catalog.save(this,episodes.get(index).optLong("id"),completed?0:player.getContentPosition(),completed);}
  void sendStats(boolean end){if(stats!=null&&index>=0){stats.report(watchMs,end);watchMs=0;}}
- void jump(long delta){if(player==null)return;long dur=player.getDuration(),p=Math.max(0,player.getCurrentPosition()+delta);player.seekTo(dur>0?Math.min(dur,p):p);}
+ void jump(long delta){if(player==null||player.isPlayingAd())return;long dur=player.getDuration(),p=Math.max(0,player.getCurrentPosition()+delta);player.seekTo(dur>0?Math.min(dur,p):p);}
  void chooseEpisode(){String[] a=new String[episodes.size()];for(int i=0;i<a.length;i++){JSONObject e=episodes.get(i);a[i]="فصل "+e.optInt("season",1)+" - "+Catalog.label(e);}new AlertDialog.Builder(this).setTitle("قسمت‌ها").setSingleChoiceItems(a,index,(d,n)->{d.dismiss();open(n);}).setNegativeButton("بستن",null).show();}
  static int qualityRank(String key){switch(key){case "1080hq":return 1081;case "bluray":return 10000;default:try{return Integer.parseInt(key);}catch(NumberFormatException e){return Integer.MAX_VALUE;}}}
  static String qualityLabel(String key){switch(key){case "1080hq":return "1080p HQ";case "bluray":return "BluRay";default:return key.matches("[0-9]+")?key+"p":key;}}

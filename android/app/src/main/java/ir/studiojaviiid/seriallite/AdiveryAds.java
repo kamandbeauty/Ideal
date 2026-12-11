@@ -60,6 +60,22 @@ final class AdiveryAds {
   if(closed||!allowed(host,config)||!configured.equals(config.optString("app_id"))||!config.optBoolean(reward?"reward_enabled":"mid_enabled")||!valid(id(reward))||(!reward&&id(false).equals(id(true))))return false;
   try{return Adivery.isLoaded(id(reward));}catch(RuntimeException|LinkageError ignored){return false;}
  }
+ boolean hasVast() {
+  return allowed(host, config) && configured.equals(config.optString("app_id"))
+      && (valid(config.optString("vast_pre_id")) || valid(config.optString("vast_mid_id")));
+ }
+ String vastUrl(boolean mid) {
+  if (!hasVast()) return "";
+  String placement = config.optString(mid ? "vast_mid_id" : "vast_pre_id");
+  if (!valid(placement)) return "";
+  try {
+   String url = Adivery.getVastUrl(placement);
+   return Catalog.https(url) ? url : "";
+  } catch (RuntimeException | LinkageError ignored) {
+   return "";
+  }
+ }
+
  private String preId() {
   return config == null ? "" : config.optString("pre_id");
  }
