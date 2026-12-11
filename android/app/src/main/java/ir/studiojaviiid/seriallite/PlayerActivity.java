@@ -63,17 +63,19 @@ public final class PlayerActivity extends Activity {
   try{JSONObject c=Catalog.cached(this);if(Catalog.blocked(c)){finish();return;}episodes=Catalog.episodes(c);ads=new AdiveryAds(this,getIntent().getBooleanExtra("freshAds",false)?c.optJSONObject("adivery"):null);}catch(Exception e){finish();return;}
   long id=getIntent().getLongExtra("id",-1);for(int i=0;i<episodes.size();i++)if(episodes.get(i).optLong("id")==id){index=i;break;}
   if(index<0){finish();return;}if(b!=null){int saved=b.getInt("episode",index);if(saved>=0&&saved<episodes.size())index=saved;}
+  String requestedQuality = b == null ? getIntent().getStringExtra("quality") : b.getString("quality");
+  selectedQuality = availableQualities(episodes.get(index)).contains(requestedQuality) ? requestedQuality : "auto";
   build();resumeMs=b==null?Catalog.pos(this,episodes.get(index).optLong("id")):b.getLong("position",0);
  }
  @Override protected void onStart(){super.onStart();if(index<0)return;active=true;if(player!=null){handler.post(tick);return;}player=new ExoPlayer.Builder(this).build();video.setPlayer(player);player.addListener(new Player.Listener(){
-  @Override public void onPlaybackStateChanged(int state){if(player==null)return;if(state==Player.STATE_ENDED){completed=true;persist();sendStats(true);if(index+1<episodes.size())open(index+1);else{show(true);playbackNotice("پایان سریال", false);}}else if(state==Player.STATE_READY){message.setVisibility(View.GONE);scheduleHide();}else if(state==Player.STATE_BUFFERING){playbackNotice("در حال دریافت ویدیو…", false);}}
+  @Override public void onPlaybackStateChanged(int state){if(player==null)return;if(state==Player.STATE_ENDED){completed=true;persist();sendStats(true);if(index+1<episodes.size())openEpisode(index+1, selectedQuality);else{show(true);playbackNotice("پایان سریال", false);}}else if(state==Player.STATE_READY){message.setVisibility(View.GONE);scheduleHide();}else if(state==Player.STATE_BUFFERING){playbackNotice("در حال دریافت ویدیو…", false);}}
   @Override public void onPlayerError(PlaybackException error){if(player==null)return;resumeMs=Math.max(0,player.getCurrentPosition());stats.error();if(sourceIndex+1<urls.size()){sourceIndex++;stats.fallback();prepare(resumeMs);}else{playbackNotice("لطفاً vpn خود را خاموش کنید\nبرای تلاش دوباره لمس کنید", true);show(true);}}
  });if(stats==null)stats=new PlaybackStats(this);startEpisode(resumeMs);handler.post(tick);}
  @Override protected void onStop(){active=false;handler.removeCallbacksAndMessages(null);if(player!=null&&adPause){player.pause();persist();sendStats(false);super.onStop();return;}if(player!=null){resumeMs=player.getCurrentPosition();persist();sendStats(false);video.setPlayer(null);player.release();player=null;}super.onStop();}
  @Override protected void onDestroy(){if(adDialog!=null)adDialog.dismiss();if(ads!=null)ads.close();if(player!=null){video.setPlayer(null);player.release();player=null;}if(stats!=null)stats.close();super.onDestroy();}
  @Override protected void onResume(){super.onResume();foreground=true;resumeAfterAd();}
  @Override protected void onPause(){foreground=false;if(player!=null&&adPause)player.pause();super.onPause();}
- @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("episode",index);out.putLong("position",player!=null?player.getCurrentPosition():resumeMs);}
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("episode",index);out.putString("quality",selectedQuality);out.putLong("position",player!=null?player.getCurrentPosition():resumeMs);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
  @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();resumeAfterAd();if(!offered&&player!=null)offerReward();}}
  TextView text(String s,int size){TextView v=new TextView(this);v.setTextColor(0xffffffff);v.setTextSize(size);v.setText(s);v.setGravity(Gravity.CENTER);return v;}
@@ -281,13 +283,28 @@ public final class PlayerActivity extends Activity {
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
- void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&ads.ready(true);if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));selectedQuality="auto";sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
+ void startEpisode(long pos){offered=pos>0;adFree=false;midDone=false;playedForAds=0;adPause=!offered&&ads!=null&&ads.ready(true);if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
  void sources(){JSONObject e=episodes.get(index);urls.clear();JSONObject q=e.optJSONObject("qualities");String u=q!=null&&!selectedQuality.equals("auto")?q.optString(selectedQuality):e.optString("url");add(u);add(e.optString("url"));add(e.optString("backup"));sourceIndex=0;}
  void add(String s){if(Catalog.https(s)&&!urls.contains(s))urls.add(s);}
  void prepare(long pos){if(player==null||urls.isEmpty())return;String url=urls.get(sourceIndex);MediaItem.Builder item=new MediaItem.Builder().setUri(url);if(Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().endsWith(".m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);
   String sub=episodes.get(index).optString("subtitle");if(Catalog.https(sub)){String path=Uri.parse(sub).getPath();String mime=path!=null&&path.toLowerCase(Locale.ROOT).endsWith(".srt")?MimeTypes.APPLICATION_SUBRIP:MimeTypes.TEXT_VTT;item.setSubtitleConfigurations(Collections.singletonList(new MediaItem.SubtitleConfiguration.Builder(Uri.parse(sub)).setMimeType(mime).setLanguage("fa").build()));}
   player.setMediaItem(item.build(),Math.max(0,pos));player.setPlaybackSpeed(speed);player.prepare();if(!adPause)player.play();else player.pause();scheduleHide();}
- void open(int i){if(player==null||adPause||i<0||i>=episodes.size())return;persist();sendStats(completed);index=i;resumeMs=Catalog.pos(this,episodes.get(i).optLong("id"));startEpisode(resumeMs);show(true);}
+ void open(int i) {
+  if (player == null || adPause || i < 0 || i >= episodes.size()) return;
+  chooseInitialQuality(this, episodes.get(i), quality -> openEpisode(i, quality));
+ }
+
+ void openEpisode(int i, String quality) {
+  if (player == null || adPause || i < 0 || i >= episodes.size()) return;
+  persist();
+  sendStats(completed);
+  index = i;
+  JSONObject episode = episodes.get(i);
+  selectedQuality = availableQualities(episode).contains(quality) ? quality : "auto";
+  resumeMs = Catalog.pos(this, episode.optLong("id"));
+  startEpisode(resumeMs);
+  show(true);
+ }
  void offerReward(){
   if(offered||!adPause||player==null||isFinishing()||!foreground||!hasWindowFocus())return;offered=true;
   if(ads==null||!ads.ready(true)||!ads.ready(false)){finishAd(false);return;}
@@ -313,7 +330,62 @@ public final class PlayerActivity extends Activity {
  void chooseEpisode(){String[] a=new String[episodes.size()];for(int i=0;i<a.length;i++){JSONObject e=episodes.get(i);a[i]="فصل "+e.optInt("season",1)+" - "+Catalog.label(e);}new AlertDialog.Builder(this).setTitle("قسمت‌ها").setSingleChoiceItems(a,index,(d,n)->{d.dismiss();open(n);}).setNegativeButton("بستن",null).show();}
  static int qualityRank(String key){switch(key){case "1080hq":return 1081;case "bluray":return 10000;default:try{return Integer.parseInt(key);}catch(NumberFormatException e){return Integer.MAX_VALUE;}}}
  static String qualityLabel(String key){switch(key){case "1080hq":return "1080p HQ";case "bluray":return "BluRay";default:return key.matches("[0-9]+")?key+"p":key;}}
- void quality(){JSONObject q=episodes.get(index).optJSONObject("qualities");ArrayList<String> keys=new ArrayList<>();keys.add("auto");if(q!=null){ArrayList<String> extra=new ArrayList<>();Iterator<String> it=q.keys();while(it.hasNext()){String k=it.next();if(Catalog.https(q.optString(k)))extra.add(k);}Collections.sort(extra,(a,b)->{int order=Integer.compare(qualityRank(a),qualityRank(b));return order!=0?order:a.compareTo(b);});keys.addAll(extra);}String[] labels=new String[keys.size()];for(int i=0;i<labels.length;i++)labels[i]=i==0?"خودکار / اصلی":qualityLabel(keys.get(i));new AlertDialog.Builder(this).setTitle("کیفیت").setSingleChoiceItems(labels,keys.indexOf(selectedQuality),(d,n)->{d.dismiss();if(player==null)return;long p=player.getCurrentPosition();selectedQuality=keys.get(n);sources();prepare(p);}).setNegativeButton("بستن",null).show();}
+ private static List<String> availableQualities(JSONObject episode) {
+  List<String> keys = new ArrayList<>();
+  JSONObject qualities = episode.optJSONObject("qualities");
+  if (qualities == null) return keys;
+  Iterator<String> iterator = qualities.keys();
+  while (iterator.hasNext()) {
+   String key = iterator.next();
+   if (!"auto".equals(key) && Catalog.https(qualities.optString(key))) keys.add(key);
+  }
+  Collections.sort(keys, (left, right) -> {
+   int order = Integer.compare(qualityRank(left), qualityRank(right));
+   return order != 0 ? order : left.compareTo(right);
+  });
+  return keys;
+ }
+
+ interface QualitySelection {
+  void select(String quality);
+ }
+
+ static void chooseInitialQuality(Activity activity, JSONObject episode, QualitySelection selection) {
+  List<String> keys = availableQualities(episode);
+  if (keys.isEmpty()) {
+   selection.select("auto");
+   return;
+  }
+  new AlertDialog.Builder(activity)
+      .setTitle("کیفیت پخش · " + Catalog.label(episode))
+      .setItems(qualityLabels(keys), (dialog, position) -> selection.select(keys.get(position)))
+      .setNegativeButton("انصراف", null)
+      .show();
+ }
+
+ private static String[] qualityLabels(List<String> keys) {
+  String[] labels = new String[keys.size()];
+  for (int i = 0; i < labels.length; i++) {
+   String key = keys.get(i);
+   labels[i] = "auto".equals(key) ? "خودکار / اصلی" : qualityLabel(key);
+  }
+  return labels;
+ }
+
+ void quality() {
+  List<String> keys = availableQualities(episodes.get(index));
+  keys.add(0, "auto");
+  new AlertDialog.Builder(this).setTitle("کیفیت")
+      .setSingleChoiceItems(qualityLabels(keys), keys.indexOf(selectedQuality), (dialog, position) -> {
+       dialog.dismiss();
+       if (player == null) return;
+       long playbackPosition = player.getCurrentPosition();
+       selectedQuality = keys.get(position);
+       sources();
+       prepare(playbackPosition);
+      })
+      .setNegativeButton("بستن", null).show();
+ }
  void tracks(int type,String heading){if(player==null)return;ArrayList<TrackSelectionOverride> overrides=new ArrayList<>();ArrayList<String> labels=new ArrayList<>();labels.add(type==C.TRACK_TYPE_TEXT?"خاموش":"خودکار");overrides.add(null);for(Tracks.Group g:player.getCurrentTracks().getGroups()){if(g.getType()!=type)continue;for(int i=0;i<g.length;i++){if(!g.isTrackSupported(i))continue;Format f=g.getTrackFormat(i);labels.add(f.label!=null?f.label:f.language!=null?f.language:heading+" "+(labels.size()));overrides.add(new TrackSelectionOverride(g.getMediaTrackGroup(),i));}}new AlertDialog.Builder(this).setTitle(heading).setItems(labels.toArray(new String[0]),(d,n)->{if(player==null)return;TrackSelectionParameters.Builder b=player.getTrackSelectionParameters().buildUpon().clearOverridesOfType(type).setTrackTypeDisabled(type,n==0&&type==C.TRACK_TYPE_TEXT);if(n>0)b.addOverride(overrides.get(n));player.setTrackSelectionParameters(b.build());}).show();}
  void speed(){float[] values={.5f,.75f,1f,1.25f,1.5f,2f};String[] labels={"0.5x","0.75x","1x","1.25x","1.5x","2x"};new AlertDialog.Builder(this).setTitle("سرعت پخش").setItems(labels,(d,n)->{speed=values[n];if(player!=null)player.setPlaybackSpeed(speed);}).show();}
  void resize(){int[] modes={AspectRatioFrameLayout.RESIZE_MODE_FIT,AspectRatioFrameLayout.RESIZE_MODE_ZOOM,AspectRatioFrameLayout.RESIZE_MODE_FILL};ratio=(ratio+1)%modes.length;video.setResizeMode(modes[ratio]);}

@@ -202,8 +202,11 @@ public final class MainActivity extends Activity {
   }
   boolean watched = Catalog.done(this, id);
   String action = watched ? "تماشای دوباره" : Catalog.pos(this, id) > 0 ? "ادامه تماشا" : "تماشا";
-  Button watch = button(action, () -> startActivity(new Intent(this, PlayerActivity.class)
-      .putExtra("id", id).putExtra("freshAds", freshCatalog)));
+  Button watch = button(action, () -> PlayerActivity.chooseInitialQuality(this, episode, quality ->
+      startActivity(new Intent(this, PlayerActivity.class)
+          .putExtra("id", id)
+          .putExtra("freshAds", freshCatalog)
+          .putExtra("quality", quality))));
   watch.setContentDescription(action + "، قسمت " + number);
   watch.setTextColor(Color.BLACK);
   watch.setBackground(bg(EPISODE_ACCENT));
