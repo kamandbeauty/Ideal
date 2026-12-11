@@ -4,18 +4,30 @@ import com.adivery.sdk.AdiveryAdListener;
 import com.adivery.sdk.AdiveryBannerAdView;
 import org.json.*;import java.util.*;import java.util.concurrent.*;import java.net.*;import java.io.*;
 
+@androidx.annotation.OptIn(markerClass = androidx.media3.common.util.UnstableApi.class)
 public final class MainActivity extends Activity {
  private AdiveryBannerAdView banner;
- private final ExecutorService io=Executors.newSingleThreadExecutor();private final ExecutorService images=Executors.newFixedThreadPool(2);private JSONObject data;private LinearLayout root,rows;private TextView status, vpnNotice;private int season=1;private boolean loading, freshCatalog;private int accent=0xffa78bfa;
+ private final ExecutorService io=Executors.newSingleThreadExecutor();private final ExecutorService images=Executors.newFixedThreadPool(2);private JSONObject data;private LinearLayout root,rows;private TextView status, vpnNotice;private int season=1;
+ private static final int HOME_ACCENT = 0xffff9200;
+ private static final int HOME_SURFACE = 0xff222222;
+ private ScrollView page;
+ private androidx.media3.ui.PlayerView playerView;
+ private androidx.media3.exoplayer.ExoPlayer inlinePlayer;
+ private TextView playbackError, inlineStart;
+ private JSONObject selectedEpisode;
+ private long selectedId;
+ private boolean usingBackup;
+private boolean loading, freshCatalog;private int accent=0xffa78bfa;
  int dp(float x){return (int)(x*getResources().getDisplayMetrics().density+.5f);}
  TextView text(String s,int size){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(Color.WHITE);t.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);t.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);return t;}
  GradientDrawable bg(int c){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(14));return d;}
  Button button(String s,Runnable run){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setMinWidth(0);b.setMinimumWidth(0);b.setBackground(SerialUi.control(this,SerialUi.PANEL,14));b.setOnClickListener(v->run.run());return b;}
  @Override public void onCreate(Bundle b){super.onCreate(b);try{data=Catalog.cached(this);Catalog.validate(data);}catch(Exception e){data=null;}render();load();}
  @Override protected void onResume(){super.onResume();updateVpnNotice();if(data!=null)renderRows();}
+ @Override protected void onStop(){releaseInlinePlayer();super.onStop();}
  @Override protected void onDestroy(){removeBanner();io.shutdownNow();images.shutdownNow();super.onDestroy();}
  void load(){if(loading)return;loading=true;status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setText("اطلاعات به‌روز است");});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;removeBanner();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
- void render(){removeBanner();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(SerialUi.BACKGROUND);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
+ void render(){releaseInlinePlayer();removeBanner();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(0xff000000);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
   LinearLayout header = new LinearLayout(this);
   header.setGravity(Gravity.CENTER_VERTICAL);
   TextView heading = text("سریال لایت", 19);
@@ -33,6 +45,7 @@ public final class MainActivity extends Activity {
   updateVpnNotice();
 
   ScrollView scroll = new ScrollView(this);
+  page = scroll;
   scroll.setFillViewport(true);
   scroll.setVerticalScrollBarEnabled(false);
   LinearLayout content = new LinearLayout(this);
@@ -44,10 +57,10 @@ public final class MainActivity extends Activity {
   hero.setOrientation(LinearLayout.VERTICAL);
   hero.setPadding(dp(18), dp(18), dp(18), dp(18));
   GradientDrawable gradient = new GradientDrawable(GradientDrawable.Orientation.TR_BL,
-    new int[] {0xff402861, 0xff241936, 0xff171425});
+    new int[] {0xff272727, 0xff181818, 0xff121212});
   gradient.setCornerRadius(dp(22));
   hero.setBackground(gradient);
-  addSection(content, hero, -2, 12);
+
   if (data != null) {
    String poster = data.optString("poster");
    if (Catalog.https(poster)) {
@@ -73,6 +86,10 @@ public final class MainActivity extends Activity {
   status.setTextColor(SerialUi.LAVENDER);
   addSection(hero, status, -2, 10);
 
+  boolean available = data != null && !Catalog.blocked(data);
+  if (available) addInlinePlayer(content);
+  else addSection(content, hero, -2, 12);
+
   rows = new LinearLayout(this);
   rows.setOrientation(LinearLayout.VERTICAL);
   if (data == null) return;
@@ -85,12 +102,128 @@ public final class MainActivity extends Activity {
   }
   try { accent = Color.parseColor(data.optString("accent")); }
   catch (IllegalArgumentException ignored) { accent = SerialUi.LAVENDER; }
-  TextView episodesHeading = text("قسمت‌ها", 20);
-  episodesHeading.setTypeface(null, android.graphics.Typeface.BOLD);
-  addSection(content, episodesHeading, -2, 20);
-  promotion();TreeSet<Integer> seasons=new TreeSet<>();for(JSONObject e:Catalog.episodes(data))seasons.add(e.optInt("season",1));if(!seasons.contains(season)&&!seasons.isEmpty())season=seasons.first();List<Integer> ids=new ArrayList<>(seasons);List<String> labels=new ArrayList<>();for(int n:ids)labels.add("فصل "+n);if(!ids.isEmpty()){Spinner s=new Spinner(this);s.setAdapter(new ArrayAdapter<>(this,android.R.layout.simple_spinner_dropdown_item,labels));s.setSelection(ids.indexOf(season));s.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener(){public void onNothingSelected(android.widget.AdapterView<?> a){}public void onItemSelected(android.widget.AdapterView<?> a,View v,int i,long l){season=ids.get(i);renderRows();}});LinearLayout selector = new LinearLayout(this);selector.setBackground(SerialUi.panel(this,SerialUi.PANEL,14));selector.setPadding(dp(12),0,dp(12),0);selector.addView(s,new LinearLayout.LayoutParams(-1,-1));addSection(content,selector,dp(48),8);}
-  addSection(content, rows, -2, 12);
+  promotion();
+  addSection(content, rows, -2, 10);
   renderRows();
+  addSection(content, hero, -2, 16);
+ }
+
+ private void addInlinePlayer(LinearLayout content) {
+  FrameLayout stage = new FrameLayout(this) {
+   @Override protected void onMeasure(int widthSpec, int heightSpec) {
+    int height = Math.round(View.MeasureSpec.getSize(widthSpec) * 9f / 16);
+    super.onMeasure(widthSpec, View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+   }
+  };
+  stage.setBackgroundColor(0xff000000);
+  playerView = new androidx.media3.ui.PlayerView(this);
+  playerView.setLayoutDirection(View.LAYOUT_DIRECTION_LTR);
+  playerView.setShowBuffering(androidx.media3.ui.PlayerView.SHOW_BUFFERING_WHEN_PLAYING);
+  playerView.setControllerShowTimeoutMs(3000);
+  playerView.setShowRewindButton(true);
+  playerView.setShowFastForwardButton(true);
+  playerView.setFullscreenButtonClickListener(fullscreen -> openFullscreen());
+  stage.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
+
+  TextView start = text("▶", 30);
+  inlineStart = start;
+  start.setGravity(Gravity.CENTER);
+  start.setTextColor(0xff15100a);
+  start.setBackground(SerialUi.control(this, HOME_ACCENT, 32));
+  start.setContentDescription("پخش قسمت انتخاب‌شده");
+  stage.addView(start, new FrameLayout.LayoutParams(dp(60), dp(60), Gravity.CENTER));
+  start.setOnClickListener(v -> {
+   JSONObject episode = selectedEpisode;
+   if (episode == null) {
+    List<JSONObject> episodes = Catalog.episodes(data);
+    if (episodes.isEmpty()) return;
+    episode = episodes.get(0);
+   }
+   playInline(episode);
+  });
+  playbackError = text("", 13);
+  playbackError.setGravity(Gravity.CENTER);
+  playbackError.setPadding(dp(8), dp(8), dp(8), dp(8));
+  playbackError.setBackground(SerialUi.control(this, 0xee392918, 12));
+  playbackError.setVisibility(View.GONE);
+  stage.addView(playbackError, new FrameLayout.LayoutParams(-1, -2, Gravity.TOP));
+  playbackError.setOnClickListener(v -> {
+   if (selectedEpisode != null) playInline(selectedEpisode);
+  });
+  addSection(content, stage, -2, 6);
+ }
+
+ private void playInline(JSONObject episode) {
+  releaseInlinePlayer();
+  selectedEpisode = episode;
+  selectedId = episode.optLong("id");
+  JSONObject adConfig = data.optJSONObject("adivery");
+  if (data.optBoolean("stats_enabled") || (adConfig != null && adConfig.optBoolean("enabled"))) {
+   openFullscreen();
+   return;
+  }
+  String url = episode.optString("url");
+  String backup = episode.optString("backup");
+  usingBackup = !Catalog.https(url);
+  if (usingBackup) url = backup;
+  if (!Catalog.https(url)) return;
+  playbackError.setVisibility(View.GONE);
+  inlinePlayer = new androidx.media3.exoplayer.ExoPlayer.Builder(this)
+    .setSeekBackIncrementMs(10000).setSeekForwardIncrementMs(10000).build();
+  playerView.setPlayer(inlinePlayer);
+  inlineStart.setVisibility(View.GONE);
+  inlinePlayer.addListener(new androidx.media3.common.Player.Listener() {
+   @Override public void onPlayerError(androidx.media3.common.PlaybackException error) {
+    if (!usingBackup && Catalog.https(backup) && !backup.equals(episode.optString("url"))) {
+     usingBackup = true;
+     prepareInline(backup, inlinePlayer.getCurrentPosition());
+     return;
+    }
+    String detail = SerialUi.vpnActive(MainActivity.this) || error.getCause()
+      instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException response
+      && (response.responseCode == 403 || response.responseCode == 451)
+      ? getString(R.string.vpn_warning) : "پخش ویدیو ممکن نیست.";
+    playbackError.setText(detail + "\n" + getString(R.string.playback_retry));
+    playbackError.setVisibility(View.VISIBLE);
+   }
+  });
+  prepareInline(url, Catalog.pos(this, selectedId));
+  page.smoothScrollTo(0, 0);
+ }
+
+ private void prepareInline(String url, long position) {
+  androidx.media3.common.MediaItem.Builder item = new androidx.media3.common.MediaItem.Builder().setUri(url);
+  String path = Uri.parse(url).getPath();
+  if (path != null && path.endsWith(".m3u8")) item.setMimeType(androidx.media3.common.MimeTypes.APPLICATION_M3U8);
+  String subtitle = selectedEpisode.optString("subtitle");
+  if (Catalog.https(subtitle)) {
+   String subtitlePath = Uri.parse(subtitle).getPath();
+   String mime = subtitlePath != null && subtitlePath.endsWith(".srt")
+     ? androidx.media3.common.MimeTypes.APPLICATION_SUBRIP : androidx.media3.common.MimeTypes.TEXT_VTT;
+   item.setSubtitleConfigurations(java.util.Collections.singletonList(
+     new androidx.media3.common.MediaItem.SubtitleConfiguration.Builder(Uri.parse(subtitle)).setMimeType(mime).build()));
+  }
+  inlinePlayer.setMediaItem(item.build(), position);
+  inlinePlayer.prepare();
+  inlinePlayer.play();
+ }
+
+ private void releaseInlinePlayer() {
+  if (inlinePlayer == null) return;
+  boolean ended = inlinePlayer.getPlaybackState() == androidx.media3.common.Player.STATE_ENDED;
+  Catalog.save(this, selectedId, ended ? 0 : inlinePlayer.getCurrentPosition(), ended);
+  androidx.media3.exoplayer.ExoPlayer oldPlayer = inlinePlayer;
+  inlinePlayer = null;
+  playerView.setPlayer(null);
+  inlineStart.setVisibility(View.VISIBLE);
+  oldPlayer.release();
+ }
+
+ private void openFullscreen() {
+  if (selectedEpisode == null) return;
+  releaseInlinePlayer();
+  startActivity(new Intent(this, PlayerActivity.class)
+    .putExtra("id", selectedId).putExtra("freshAds", freshCatalog));
  }
 
  private void updateVpnNotice() {
@@ -150,55 +283,64 @@ public final class MainActivity extends Activity {
  void renderRows() {
   if (rows == null || data == null || Catalog.blocked(data)) return;
   rows.removeAllViews();
+  TreeMap<Integer, List<JSONObject>> seasons = new TreeMap<>();
   for (JSONObject episode : Catalog.episodes(data)) {
-   if (episode.optInt("season", 1) != season) continue;
-   long id = episode.optLong("id");
-   String imageUrl = episode.optString("image");
-   boolean hasImage = Catalog.https(imageUrl);
-
-   LinearLayout card = new LinearLayout(this);
-   card.setOrientation(hasImage ? LinearLayout.VERTICAL : LinearLayout.HORIZONTAL);
-   card.setGravity(Gravity.CENTER_VERTICAL);
-   card.setPadding(dp(12), dp(12), dp(12), dp(12));
-   card.setBackground(SerialUi.control(this, SerialUi.PANEL, 18));
-   card.setFocusable(true);
-   LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-   cardParams.bottomMargin = dp(8);
-   rows.addView(card, cardParams);
-
-   LinearLayout.LayoutParams imageParams = new LinearLayout.LayoutParams(
-     hasImage ? -1 : dp(48), hasImage ? -2 : dp(48));
-   if (hasImage) imageParams.bottomMargin = dp(12);
-   else imageParams.setMarginEnd(dp(12));
-   card.addView(episodeThumbnail(imageUrl, hasImage), imageParams);
-
-   LinearLayout info = new LinearLayout(this);
-   info.setOrientation(LinearLayout.VERTICAL);
-   info.addView(text(Catalog.label(episode), 17));
-   TextView status = text(Catalog.done(this, id) ? "تماشا شده ✓"
-     : Catalog.pos(this, id) > 0 ? "ادامه تماشا" : "تماشای آنلاین", 12);
-   status.setTextColor(SerialUi.MUTED);
-   status.setPadding(0, dp(5), 0, 0);
-   info.addView(status);
-   info.setLayoutParams(hasImage ? new LinearLayout.LayoutParams(-1, -2)
-     : new LinearLayout.LayoutParams(0, -2, 1));
-   card.addView(info);
-   card.setOnClickListener(v -> startActivity(new Intent(this, PlayerActivity.class)
-     .putExtra("id", id).putExtra("freshAds", freshCatalog)));
+   int number = episode.optInt("season", 1);
+   if (!seasons.containsKey(number)) seasons.put(number, new ArrayList<>());
+   seasons.get(number).add(episode);
   }
-  if (rows.getChildCount() == 0) rows.addView(text("هنوز قسمتی منتشر نشده است.", 16));
+  if (seasons.isEmpty()) {
+   rows.addView(text("هنوز قسمتی منتشر نشده است.", 16));
+   return;
+  }
+  if (season != 0 && !seasons.containsKey(season)) season = seasons.firstKey();
+  for (Map.Entry<Integer, List<JSONObject>> entry : seasons.entrySet()) {
+   int number = entry.getKey();
+   boolean expanded = number == season;
+   Button heading = button("فصل " + number + (expanded ? "     −" : "     +"), () -> {
+    season = number == season ? 0 : number;
+    renderRows();
+   });
+   heading.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+   heading.setPadding(dp(14), 0, dp(14), 0);
+   heading.setTextColor(expanded ? 0xff16100a : Color.WHITE);
+   heading.setBackground(SerialUi.control(this, expanded ? HOME_ACCENT : HOME_SURFACE, 9));
+   addSection(rows, heading, dp(48), 7);
+   if (!expanded) continue;
+   HorizontalScrollView scroller = new HorizontalScrollView(this);
+   scroller.setHorizontalScrollBarEnabled(false);
+   scroller.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+   LinearLayout cards = new LinearLayout(this);
+   cards.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+   scroller.addView(cards);
+   for (JSONObject episode : entry.getValue()) {
+    LinearLayout card = new LinearLayout(this);
+    card.setOrientation(LinearLayout.VERTICAL);
+    card.setPadding(dp(7), dp(7), dp(7), dp(7));
+    card.setBackground(SerialUi.panel(this, HOME_SURFACE, 10));
+    LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(dp(138), -1);
+    cardParams.setMarginEnd(dp(8));
+    cards.addView(card, cardParams);
+    String imageUrl = episode.optString("image");
+    FrameLayout cover = episodeThumbnail(imageUrl, Catalog.https(imageUrl));
+    cover.setContentDescription(Catalog.label(episode));
+    cover.setOnClickListener(v -> playInline(episode));
+    card.addView(cover, new LinearLayout.LayoutParams(-1, dp(171)));
+    TextView title = text(Catalog.label(episode), 13);
+    title.setMaxLines(2);
+    title.setMinLines(2);
+    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    addSection(card, title, -2, 6);
+    Button watch = button("تماشا", () -> playInline(episode));
+    watch.setBackground(SerialUi.control(this, 0xffac493f, 8));
+    addSection(card, watch, dp(44), 4);
+   }
+   addSection(rows, scroller, -2, 8);
+  }
  }
 
  private FrameLayout episodeThumbnail(String url, boolean hasImage) {
-  FrameLayout thumbnail = new FrameLayout(this) {
-   @Override protected void onMeasure(int widthSpec, int heightSpec) {
-    if (hasImage && View.MeasureSpec.getMode(widthSpec) == View.MeasureSpec.EXACTLY) {
-     int height = Math.round(View.MeasureSpec.getSize(widthSpec) * 9f / 16);
-     heightSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
-    }
-    super.onMeasure(widthSpec, heightSpec);
-   }
-  };
+  FrameLayout thumbnail = new FrameLayout(this);
   thumbnail.setBackground(SerialUi.panel(this, accent, 15));
   thumbnail.setClipToOutline(true);
   if (hasImage) {
