@@ -2,7 +2,20 @@ plugins { id 'com.android.application' }
 def setting = { key, fallback -> providers.gradleProperty(key).getOrElse(fallback) }
 def serialId = setting('serialApplicationId','ir.studiojaviiid.seriallite')
 def serialApi = setting('serialApi','https://example.com/wp-json/serial-lite/v1/apps/demo')
-def serialName = setting('serialName','سریال')
+def serialName = setting('serialName','سریال لایت')
+def releaseSigning = [
+ storeFile: providers.environmentVariable('SERIAL_LITE_KEYSTORE').orNull,
+ storePassword: providers.environmentVariable('SERIAL_LITE_STORE_PASSWORD').orNull,
+ keyAlias: providers.environmentVariable('SERIAL_LITE_KEY_ALIAS').orNull,
+ keyPassword: providers.environmentVariable('SERIAL_LITE_KEY_PASSWORD').orNull
+]
+def signedRelease = releaseSigning.values().every { it }
+if (!signedRelease && releaseSigning.values().any { it }) {
+ throw new GradleException('Serial Lite release signing configuration is incomplete')
+}
+if (signedRelease && !file(releaseSigning.storeFile).isFile()) {
+ throw new GradleException('Serial Lite release keystore file was not found')
+}
 def serialVersion = setting('serialVersionCode','1')
 if (!(serialId ==~ /[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+/)) throw new GradleException('Invalid application ID')
 def uri = new URI(serialApi)
@@ -22,7 +35,24 @@ android {
   resValue 'string', 'app_name', serialName.replace('&','&amp;').replace('<','&lt;').replace('>','&gt;').replace("'", "\\'").replace('"','\\"')
  }
  buildFeatures { buildConfig true }
- buildTypes { release { minifyEnabled true; shrinkResources true; proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro' } }
+ if (signedRelease) {
+  signingConfigs {
+   release {
+    storeFile file(releaseSigning.storeFile)
+    storePassword releaseSigning.storePassword
+    keyAlias releaseSigning.keyAlias
+    keyPassword releaseSigning.keyPassword
+   }
+  }
+ }
+ buildTypes {
+  release {
+   if (signedRelease) signingConfig signingConfigs.release
+   minifyEnabled true
+   shrinkResources true
+   proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+  }
+ }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
