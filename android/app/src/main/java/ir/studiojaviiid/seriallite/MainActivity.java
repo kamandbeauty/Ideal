@@ -18,13 +18,40 @@ public final class MainActivity extends Activity {
  @Override public void onCreate(Bundle b){super.onCreate(b);try{data=Catalog.cached(this);Catalog.validate(data);}catch(Exception e){data=null;}render();load();}
  @Override protected void onResume(){super.onResume();if(data!=null)renderRows();}
  @Override protected void onDestroy(){removeBanner();io.shutdownNow();images.shutdownNow();super.onDestroy();}
- void load(){if(loading)return;loading=true;status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setText("اطلاعات به‌روز است");});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;removeBanner();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
+ void load(){if(loading)return;loading=true;status.setVisibility(View.VISIBLE);status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setVisibility(View.GONE);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;removeBanner();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
  void render(){removeBanner();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(0xff0c0c0e);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
-  LinearLayout header=new LinearLayout(this);header.setGravity(Gravity.CENTER_VERTICAL);TextView title=text(data==null?getString(ir.studiojaviiid.seriallite.R.string.app_name):data.optString("title"),24);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));header.addView(button("↻",this::load));header.addView(button("⋮",this::menu));root.addView(header);status=text("",12);status.setTextColor(0xffb5b8c5);root.addView(status);
+  LinearLayout header = new LinearLayout(this);
+  header.setGravity(Gravity.CENTER_VERTICAL);
+  header.setPadding(dp(12), dp(12), dp(8), dp(12));
+  GradientDrawable headerBackground = new GradientDrawable(
+      GradientDrawable.Orientation.RIGHT_LEFT, new int[]{0xff392221, 0xff171822});
+  headerBackground.setCornerRadius(dp(20));
+  header.setBackground(headerBackground);
+  ImageView brand = new ImageView(this);
+  brand.setImageResource(R.mipmap.ic_launcher_serial_lite);
+  brand.setBackground(bg(0xff392221));
+  brand.setClipToOutline(true);
+  brand.setScaleType(ImageView.ScaleType.CENTER_CROP);
+  brand.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+  header.addView(brand, new LinearLayout.LayoutParams(dp(46), dp(46)));
+  TextView title = text(data == null ? getString(R.string.app_name) : data.optString("title"), 22);
+  title.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+  title.setPaddingRelative(dp(10), 0, dp(4), 0);
+  header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
+  header.addView(headerAction("↻", "به‌روزرسانی قسمت‌ها", this::load), headerActionParams());
+  header.addView(headerAction("⋮", "گزینه‌های سریال لایت", this::menu), headerActionParams());
+  LinearLayout.LayoutParams headerParams = new LinearLayout.LayoutParams(-1, -2);
+  headerParams.bottomMargin = dp(12);
+  root.addView(header, headerParams);
+  status = text("", 12);
+  status.setTextColor(0xffe6c6ab);
+  status.setVisibility(View.GONE);
+  status.setPadding(dp(4), 0, dp(4), dp(8));
+  root.addView(status);
   rows=new LinearLayout(this);rows.setOrientation(LinearLayout.VERTICAL);if(data==null){root.addView(text("برای دریافت قسمت‌ها به اینترنت متصل شوید.",16));return;}
   if(Catalog.blocked(data)){root.addView(text(data.optBoolean("maintenance")?"برنامه موقتاً در حال تعمیر است.":"نسخه جدید برنامه را نصب کنید.",18));String u=data.optString("update_url");if(Catalog.https(u))root.addView(button("به‌روزرسانی",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(u)));}catch(Exception ignored){}}));return;}
   String poster=data.optString("poster");if(Catalog.https(poster)){ImageView im=new ImageView(this);im.setScaleType(ImageView.ScaleType.CENTER_CROP);im.setVisibility(View.GONE);root.addView(im,new LinearLayout.LayoutParams(-1,dp(140)));image(poster,im);}
-  String desc=data.optString("description");if(!desc.isEmpty()){TextView d=text(desc,14);d.setMaxLines(3);root.addView(d);}
+  String desc=data.optString("description");if(!desc.isEmpty()){TextView d=text(desc,14);d.setMaxLines(3);d.setTextColor(0xffc7c1c6);d.setPadding(dp(4), 0, dp(4), dp(12));root.addView(d);}
   promotion();
   catalogScroll = new ScrollView(this);
   catalogScroll.addView(rows);
@@ -32,6 +59,23 @@ public final class MainActivity extends Activity {
   catalogScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> loadVisiblePosters());
   renderRows();
  }
+ private LinearLayout.LayoutParams headerActionParams() {
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(48), dp(48));
+  params.setMarginStart(dp(6));
+  return params;
+ }
+
+ private Button headerAction(String icon, String label, Runnable action) {
+  Button control = button(icon, action);
+  control.setTextSize(21);
+  control.setTextColor(Color.WHITE);
+  control.setPadding(0, 0, 0, 0);
+  control.setContentDescription(label);
+  control.setBackground(new android.graphics.drawable.RippleDrawable(
+      android.content.res.ColorStateList.valueOf(0x33ffffff), bg(0xff332d38), null));
+  return control;
+ }
+
  void external(String url){if(!Catalog.https(url))return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){Toast.makeText(this,"برنامه مناسب برای باز کردن لینک نصب نیست.",Toast.LENGTH_SHORT).show();}}
  void menu(){if(data==null)return;String market=data.optString("market_url");ArrayList<String> labels=new ArrayList<>();labels.add("اشتراک‌گذاری");if(Catalog.https(market))labels.add("امتیازدهی در بازار");labels.add("تنظیمات تبلیغات");labels.add("به‌روزرسانی اطلاعات");new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,n)->{String choice=labels.get(n);if(choice.equals("اشتراک‌گذاری")){if(!Catalog.https(market)){Toast.makeText(this,"لینک انتشار هنوز ثبت نشده است.",Toast.LENGTH_SHORT).show();return;}Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,data.optString("title")+"\n"+market);startActivity(Intent.createChooser(send,"اشتراک‌گذاری"));}else if(choice.equals("امتیازدهی در بازار"))external(market);else if(choice.equals("تنظیمات تبلیغات")){new AlertDialog.Builder(this).setTitle("تبلیغات ادیوری").setMessage("بنر، تبلیغ جایزه‌دار اختیاری پیش از قسمت و تبلیغ میان‌پخش ممکن است با پردازش اطلاعات دستگاه و اتصال همراه باشد. فعال‌سازی فقط برای کاربران بزرگسال مجاز است. بدون موافقت هم می‌توانید تماشا کنید.").setPositiveButton("موافقم و بزرگسال هستم",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",true).apply();render();}).setNegativeButton("غیرفعال",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",false).apply();render();}).show();}else load();}).show();}
  void promotion() {
@@ -136,12 +180,14 @@ public final class MainActivity extends Activity {
   card.setClipToOutline(true);
 
   ImageView poster = new ImageView(this);
-  poster.setBackgroundColor(0xff39393e);
+  poster.setBackgroundColor(0xff30242d);
+  poster.setImageResource(R.mipmap.ic_launcher_serial_lite);
   poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
   poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
   card.addView(poster, new LinearLayout.LayoutParams(-1, dp(190)));
   String url = episode.optString("image");
-  if (!Catalog.https(url)) url = data.optString("poster");
+  String mainPoster = data.optString("poster");
+  if (!Catalog.https(url)) url = mainPoster;
   if (Catalog.https(url)) pendingPosters.put(poster, url);
 
   TextView label = text("قسمت " + number, 16);
