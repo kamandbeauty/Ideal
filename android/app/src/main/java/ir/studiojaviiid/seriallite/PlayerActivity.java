@@ -39,13 +39,13 @@ public final class PlayerActivity extends Activity {
  private float speed=1f,downX,downY,startBrightness;
  private int startVolume;
  private AudioManager audio;
- private PlaybackStats stats; private AdiveryAds ads; private boolean offered,adFree,midDone,adPause,foreground,continueAfterAd; private long playedForAds; private AlertDialog adDialog;
+ private PlaybackStats stats; private AdiveryAds ads; private boolean prePending,midDone,adPause,foreground,continueAfterAd; private long playedForAds;
  private final Runnable tick=new Runnable(){public void run(){
   if(!active)return;
   if(player!=null&&index>=0){
    long pos=Math.max(0,player.getContentPosition()),dur=player.getContentDuration(),now=SystemClock.elapsedRealtime();
    if(player.isPlaying()&&!player.isPlayingAd()&&lastTick>0&&lastPosition>=0&&pos>lastPosition&&pos-lastPosition<5000){long delta=Math.min(2000,now-lastTick);watchMs+=delta;playedForAds+=delta;}
-   if(player.isPlaying()&&!player.isPlayingAd()&&!adPause&&!midDone&&!adFree&&ads!=null
+   if(player.isPlaying()&&!player.isPlayingAd()&&!adPause&&!midDone&&ads!=null
        &&dur>0&&pos>=dur*ads.midpoint()/100&&pos<dur*9/10) {
     if(vastLoader!=null&&playedForAds>0) {
      String midVast=ads.vastUrl(true);
@@ -112,12 +112,12 @@ public final class PlayerActivity extends Activity {
  }
 
  @Override protected void onStop(){active=false;handler.removeCallbacksAndMessages(null);if(player!=null&&adPause){player.pause();persist();sendStats(false);super.onStop();return;}if(player!=null){resumeMs=player.getContentPosition();persist();sendStats(false);releasePlayer();}super.onStop();}
- @Override protected void onDestroy(){if(adDialog!=null)adDialog.dismiss();if(ads!=null)ads.close();if(player!=null){releasePlayer();}if(stats!=null)stats.close();super.onDestroy();}
+ @Override protected void onDestroy(){if(ads!=null)ads.close();if(player!=null){releasePlayer();}if(stats!=null)stats.close();super.onDestroy();}
  @Override protected void onResume(){super.onResume();foreground=true;resumeAfterAd();}
  @Override protected void onPause(){foreground=false;if(player!=null&&adPause)player.pause();super.onPause();}
  @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putInt("episode",index);out.putString("quality",selectedQuality);out.putLong("position",player!=null?player.getContentPosition():resumeMs);}
  void immersive(){getWindow().getDecorView().setSystemUiVisibility(5894|View.SYSTEM_UI_FLAG_LAYOUT_STABLE|View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN|View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);}
- @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();resumeAfterAd();if(!offered&&player!=null)offerReward();}}
+ @Override public void onWindowFocusChanged(boolean f){super.onWindowFocusChanged(f);if(f){immersive();resumeAfterAd();if(prePending&&player!=null)offerPre();}}
  TextView text(String s,int size){TextView v=new TextView(this);v.setTextColor(0xffffffff);v.setTextSize(size);v.setText(s);v.setGravity(Gravity.CENTER);return v;}
  Button button(String s,Runnable r){Button b=new Button(this);b.setText(s);b.setTextColor(0xffffffff);b.setAllCaps(false);b.setTextSize(13);b.setMinWidth(0);b.setMinimumWidth(0);b.setPadding(dp(12),0,dp(12),0);b.setMinHeight(dp(48));b.setMinimumHeight(dp(48));b.setBackground(playerButtonBackground(0xd52b2631, 24));b.setOnClickListener(v->{r.run();scheduleHide();});return b;}
  private android.graphics.drawable.GradientDrawable surface(int color, int radius) {
@@ -323,7 +323,7 @@ public final class PlayerActivity extends Activity {
  }
  void show(boolean v){visible=v;controls.setVisibility(v&&!locked?View.VISIBLE:View.GONE);lock.setVisibility(v||locked?View.VISIBLE:View.GONE);if(v)scheduleHide();}
  void scheduleHide(){handler.removeCallbacks(hide);if(!locked&&visible)handler.postDelayed(hide,3500);}
- void startEpisode(long pos){offered=pos>0;pendingVast=pos==0&&vastLoader!=null?ads.vastUrl(false):"";adFree=false;midDone=false;playedForAds=0;adPause=!offered&&pendingVast.isEmpty()&&ads!=null&&(ads.preReady()||ads.ready(true));if(!adPause)offered=true;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(adPause&&hasWindowFocus())offerReward();}
+ void startEpisode(long pos){pendingVast=pos==0&&vastLoader!=null?ads.vastUrl(false):"";prePending=pos==0&&pendingVast.isEmpty()&&ads!=null&&ads.preReady();midDone=false;playedForAds=0;adPause=prePending;completed=false;watchMs=0;lastPosition=-1;lastTick=0;JSONObject e=episodes.get(index);stats.begin(e.optLong("id"));title.setText(getString(R.string.playback_title, e.optInt("season",1), Catalog.label(e)));sources();prepare(pos);if(prePending&&hasWindowFocus())offerPre();}
  void sources(){JSONObject e=episodes.get(index);urls.clear();JSONObject q=e.optJSONObject("qualities");String u=q!=null&&!selectedQuality.equals("auto")?q.optString(selectedQuality):e.optString("url");add(u);add(e.optString("url"));add(e.optString("backup"));sourceIndex=0;}
  void add(String s){if(Catalog.https(s)&&!urls.contains(s))urls.add(s);}
  void prepare(long pos){if(player==null||urls.isEmpty())return;String url=urls.get(sourceIndex);MediaItem.Builder item=new MediaItem.Builder().setUri(url);if(Uri.parse(url).getPath()!=null&&Uri.parse(url).getPath().endsWith(".m3u8"))item.setMimeType(MimeTypes.APPLICATION_M3U8);
@@ -350,28 +350,29 @@ public final class PlayerActivity extends Activity {
   startEpisode(resumeMs);
   show(true);
  }
- void offerReward(){
-  if(offered||!adPause||player==null||isFinishing()||!foreground||!hasWindowFocus())return;offered=true;
-  if(ads!=null && ads.preReady()) {
-   if(!ads.showPre(this::finishAd))finishAd(false);
-   return;
-  }
-  if(ads==null||!ads.ready(true)||!ads.ready(false)){finishAd(false);return;}
-  adDialog=new AlertDialog.Builder(this).setTitle("تبلیغ جایزه‌دار").setMessage("با تماشای کامل تبلیغ، این قسمت بدون تبلیغ میان‌پخش خواهد بود. یا مستقیماً تماشا کنید.")
-   .setPositiveButton("تماشای تبلیغ", (d,n)->{adDialog=null;handler.post(()->showAdWhenFocused(true));})
-   .setNegativeButton("شروع پخش",(d,n)->{adDialog=null;finishAd(false);})
-   .setOnCancelListener(d->{adDialog=null;finishAd(false);}).create();adDialog.show();
+ void offerPre(){
+  if(!prePending||!adPause||player==null||isFinishing()||!foreground||!hasWindowFocus())return;
+  prePending=false;
+  if(ads==null||!ads.showPre(this::finishAd))finishAd();
  }
  void midroll(){
-  if(midDone||adPause||ads==null)return;midDone=true;if(!ads.ready(false)||!foreground||!hasWindowFocus())return;
-  adPause=true;player.pause();persist();showAdWhenFocused(false);
+  if(midDone||adPause||ads==null)return;
+  midDone=true;
+  if(!ads.midReady()||!foreground||!hasWindowFocus())return;
+  adPause=true;
+  player.pause();
+  persist();
+  showAdWhenFocused();
  }
- void showAdWhenFocused(boolean reward){
-  if(isFinishing()||isDestroyed()){return;}
-  if(!foreground||!hasWindowFocus()){handler.postDelayed(()->{if(adPause&&!isFinishing()&&!isDestroyed()){if(foreground&&hasWindowFocus())showAdWhenFocused(reward);else finishAd(false);}},300);return;}
-  if(ads==null||!ads.show(reward,this::finishAd))finishAd(false);
+ void showAdWhenFocused(){
+  if(isFinishing()||isDestroyed())return;
+  if(!foreground||!hasWindowFocus()){
+   handler.postDelayed(()->{if(adPause&&!prePending&&!isFinishing()&&!isDestroyed()){if(foreground&&hasWindowFocus())showAdWhenFocused();else finishAd();}},300);
+   return;
+  }
+  if(ads==null||!ads.showMid(this::finishAd))finishAd();
  }
- void finishAd(boolean earned){if(earned)adFree=true;adPause=false;continueAfterAd=true;resumeAfterAd();}
+ void finishAd(){adPause=false;continueAfterAd=true;resumeAfterAd();}
  void resumeAfterAd(){if(continueAfterAd&&foreground&&hasWindowFocus()&&player!=null){continueAfterAd=false;player.play();scheduleHide();}}
  void persist(){if(player!=null&&index>=0)Catalog.save(this,episodes.get(index).optLong("id"),completed?0:player.getContentPosition(),completed);}
  void sendStats(boolean end){if(stats!=null&&index>=0){stats.report(watchMs,end);watchMs=0;}}
