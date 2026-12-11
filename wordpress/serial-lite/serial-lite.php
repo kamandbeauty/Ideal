@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Serial Lite | مدیریت اپ سریالی
  * Description: پنل مرکزی سریال‌های تک‌عنوانی با لینک خارجی و پایش سلامت.
- * Version: 0.8.3
+ * Version: 0.8.4
  * Requires at least: 6.2
  * Requires PHP: 7.4
  *
