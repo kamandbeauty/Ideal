@@ -1,6 +1,8 @@
 # Serial Lite
 
-Independent single-series Android app and central WordPress plugin.
+Reusable Android player for single-title apps with a shared WordPress catalog plugin.
+
+The default build is **دخترکفشدوزکی و گربه سیاه: بیداری – دوبله فارسی** (`com.ladybug.studiojavid`). For another film or series, add a separate catalog in the WordPress plugin, then build with that catalog URL, a unique application ID and its display name. The existing app keeps its application ID and catalog URL for compatible updates. Use the Android launcher resources for each title’s artwork.
 
 - `wordpress/serial-lite/`: v0.8.0, external video URLs, optional episode images, REST API, broken-link dashboard and scheduled checks, bounded CSV import, preview-confirmed hostname replacement, opt-in daily broken-link digest, opt-in anonymous playback statistics restricted to WordPress administrators.
 - `android/`: native Android catalog, cached API, Media3 landscape player, resume, source fallback, track selection, gesture controls and optional anonymous telemetry.
@@ -8,7 +10,7 @@ Independent single-series Android app and central WordPress plugin.
 
 Configure the published app slug and HTTPS API URL, package and display name using Gradle properties `serialApi`, `serialApplicationId`, `serialName`. The default URL is a placeholder. No video files or credentials are included.
 
-Use JDK 17, Android SDK 35 and Gradle 8.9: `cd android && gradle :app:assembleDebug :app:lintDebug`. CI produces a debug APK and unsigned release outputs if successful. Production signing is not configured.
+Use JDK 17, Android SDK 35 and Gradle 8.9: `cd android && gradle :app:assembleDebug :app:lintDebug`. CI produces a debug APK and unsigned release outputs if successful. For a signed local release, use the existing private keystore with the `SERIAL_LITE_KEYSTORE`, `SERIAL_LITE_STORE_PASSWORD`, `SERIAL_LITE_KEY_ALIAS` and `SERIAL_LITE_KEY_PASSWORD` environment variables. Keep the keystore and passwords outside the Git checkout.
 
 Statistics are off by default. When enabled in WordPress, reports count playback attempts, approximate reported watch time, completed playback events and errors. The public endpoint accepts writes only and is not an authoritative analytics source. Configure abuse protection and disclose telemetry appropriately before release. Session rows expire after 90 days. No account or device ID is sent. Network/server logs may still contain IP addresses.
 

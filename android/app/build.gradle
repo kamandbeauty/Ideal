@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 def setting = { key, fallback -> providers.gradleProperty(key).getOrElse(fallback) }
 def serialId = setting('serialApplicationId','com.ladybug.studiojavid')
 def serialApi = setting('serialApi','https://example.com/wp-json/serial-lite/v1/apps/demo')
-def serialName = setting('serialName','سریال لایت')
+def serialName = setting('serialName','دخترکفشدوزکی و گربه سیاه: بیداری – دوبله فارسی')
 def releaseSigning = [
  storeFile: providers.environmentVariable('SERIAL_LITE_KEYSTORE').orNull,
  storePassword: providers.environmentVariable('SERIAL_LITE_STORE_PASSWORD').orNull,
