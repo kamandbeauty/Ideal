@@ -10,7 +10,7 @@ on:
         type: string
       app_name:
         description: Series app display name
-        default: Serial Lite آزمایشی
+        default: سریال لایت
         type: string
       api_url:
         description: HTTPS catalog endpoint (public, no secrets)
@@ -18,11 +18,11 @@ on:
         type: string
       version_code:
         description: Increasing Android version code
-        default: '2'
+        default: '3'
         type: string
       version_name:
         description: Display version
-        default: '0.2.1'
+        default: '1.0.0'
         type: string
 permissions:
   contents: read
@@ -60,10 +60,10 @@ jobs:
         working-directory: android
         env:
           APP_ID: ${{ inputs.app_id || 'ir.studiojaviiid.seriallite' }}
-          APP_NAME: ${{ inputs.app_name || 'Serial Lite آزمایشی' }}
+          APP_NAME: ${{ inputs.app_name || 'سریال لایت' }}
           API_URL: ${{ inputs.api_url || 'https://javiiid.ir/wp-json/serial-lite/v1/apps/serial-lite-test' }}
-          VERSION_CODE: ${{ inputs.version_code || '2' }}
-          VERSION_NAME: ${{ inputs.version_name || '0.2.1' }}
+          VERSION_CODE: ${{ inputs.version_code || '3' }}
+          VERSION_NAME: ${{ inputs.version_name || '1.0.0' }}
         run: |
           gradle --no-daemon "-PserialApplicationId=$APP_ID" "-PserialName=$APP_NAME" "-PserialApi=$API_URL" "-PserialVersionCode=$VERSION_CODE" "-PserialVersionName=$VERSION_NAME" :app:assembleDebug :app:lintDebug :app:assembleRelease :app:bundleRelease
       - uses: actions/upload-artifact@v4
