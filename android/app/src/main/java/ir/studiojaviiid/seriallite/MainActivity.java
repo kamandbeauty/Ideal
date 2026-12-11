@@ -5,7 +5,8 @@ import com.adivery.sdk.AdiveryBannerAdView;
 import org.json.*;import java.util.*;import java.util.concurrent.*;import java.net.*;import java.io.*;
 
 public final class MainActivity extends Activity {
- private AdiveryBannerAdView banner;
+ private final Set<FrameLayout> bannerSlots = new LinkedHashSet<>();
+ private final Set<FrameLayout> pendingBanners = new LinkedHashSet<>();
  private final ExecutorService io=Executors.newSingleThreadExecutor();private final ExecutorService images=Executors.newFixedThreadPool(2);private JSONObject data;private LinearLayout root,rows;private TextView status;private Integer expandedSeason;
  private boolean seasonsInitialized, loading, freshCatalog;
  private static final int EPISODE_ACCENT = 0xfff18712;
@@ -17,9 +18,9 @@ public final class MainActivity extends Activity {
  Button button(String s,Runnable run){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->run.run());return b;}
  @Override public void onCreate(Bundle b){super.onCreate(b);try{data=Catalog.cached(this);Catalog.validate(data);}catch(Exception e){data=null;}render();load();}
  @Override protected void onResume(){super.onResume();if(data!=null)renderRows();}
- @Override protected void onDestroy(){removeBanner();io.shutdownNow();images.shutdownNow();super.onDestroy();}
- void load(){if(loading)return;loading=true;status.setVisibility(View.VISIBLE);status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setVisibility(View.GONE);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;removeBanner();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
- void render(){removeBanner();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(0xff0c0c0e);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
+ @Override protected void onDestroy(){clearBanners();io.shutdownNow();images.shutdownNow();super.onDestroy();}
+ void load(){if(loading)return;loading=true;status.setVisibility(View.VISIBLE);status.setText("در حال دریافت اطلاعات…");io.execute(()->{try{JSONObject result=Catalog.fetch(this);runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=true;data=result;render();status.setVisibility(View.GONE);});}catch(Exception e){runOnUiThread(()->{if(isDestroyed())return;loading=false;freshCatalog=false;clearBanners();status.setText(data==null?"اتصال برقرار نشد؛ دوباره تلاش کنید":"ارتباط برقرار نشد؛ اطلاعات ذخیره‌شده نمایش داده می‌شود");});}});}
+ void render(){clearBanners();root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);root.setPadding(dp(16),dp(14),dp(16),dp(12));root.setBackgroundColor(0xff0c0c0e);root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(14)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});setContentView(root);
   LinearLayout header = new LinearLayout(this);
   header.setGravity(Gravity.CENTER_VERTICAL);
   header.setPadding(dp(12), dp(12), dp(8), dp(12));
@@ -61,11 +62,11 @@ public final class MainActivity extends Activity {
   LinearLayout.LayoutParams warningParams = new LinearLayout.LayoutParams(-1, -2);
   warningParams.bottomMargin = dp(16);
   root.addView(warning, warningParams);
-  promotion();
+  if (freshCatalog) AdiveryAds.preload(this, data.optJSONObject("adivery"));
   catalogScroll = new ScrollView(this);
   catalogScroll.addView(rows);
   root.addView(catalogScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-  catalogScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> loadVisiblePosters());
+  catalogScroll.setOnScrollChangeListener((view, x, y, oldX, oldY) -> loadVisibleContent());
   renderRows();
  }
  private LinearLayout.LayoutParams headerActionParams() {
@@ -87,41 +88,76 @@ public final class MainActivity extends Activity {
 
  void external(String url){if(!Catalog.https(url))return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){Toast.makeText(this,"برنامه مناسب برای باز کردن لینک نصب نیست.",Toast.LENGTH_SHORT).show();}}
  void menu(){if(data==null)return;String market=data.optString("market_url");ArrayList<String> labels=new ArrayList<>();labels.add("اشتراک‌گذاری");if(Catalog.https(market))labels.add("امتیازدهی در بازار");labels.add("تنظیمات تبلیغات");labels.add("به‌روزرسانی اطلاعات");new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,n)->{String choice=labels.get(n);if(choice.equals("اشتراک‌گذاری")){if(!Catalog.https(market)){Toast.makeText(this,"لینک انتشار هنوز ثبت نشده است.",Toast.LENGTH_SHORT).show();return;}Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,data.optString("title")+"\n"+market);startActivity(Intent.createChooser(send,"اشتراک‌گذاری"));}else if(choice.equals("امتیازدهی در بازار"))external(market);else if(choice.equals("تنظیمات تبلیغات")){new AlertDialog.Builder(this).setTitle("تبلیغات ادیوری").setMessage("بنر، تبلیغ جایزه‌دار اختیاری پیش از قسمت و تبلیغ میان‌پخش ممکن است با پردازش اطلاعات دستگاه و اتصال همراه باشد. فعال‌سازی فقط برای کاربران بزرگسال مجاز است. بدون موافقت هم می‌توانید تماشا کنید.").setPositiveButton("موافقم و بزرگسال هستم",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",true).apply();render();}).setNegativeButton("غیرفعال",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",false).apply();render();}).show();}else load();}).show();}
- void promotion() {
-  if (!freshCatalog || !Catalog.prefs(this).getBoolean("ad_consent", false)) return;
+ private void addBannerSlot() {
   JSONObject config = data.optJSONObject("adivery");
-  AdiveryAds.preload(this, config);
-  AdiveryBannerAdView view = AdiveryAds.createBanner(this, config);
-  if (view == null) return;
-  banner = view;
-  view.setVisibility(View.GONE);
-  root.addView(view, new LinearLayout.LayoutParams(-1, -2));
-  try {
-   view.setBannerAdListener(new AdiveryAdListener() {
-    @Override public void onAdLoaded() {
-     runOnUiThread(() -> {
-      if (banner == view && !isDestroyed() && freshCatalog) view.setVisibility(View.VISIBLE);
-     });
-    }
-    @Override public void onError(String reason) {
-     runOnUiThread(() -> {
-      if (banner == view) view.setVisibility(View.GONE);
-     });
-    }
-   });
-   view.loadAd(config.optString("banner_id"));
-  } catch (RuntimeException | LinkageError unavailable) {
-   removeBanner();
+  if (!freshCatalog || config == null || !config.optBoolean("enabled")
+      || !config.optBoolean("adult_only") || !config.optBoolean("banner_enabled")
+      || config.optString("banner_id").isEmpty()
+      || !Catalog.prefs(this).getBoolean("ad_consent", false)) return;
+
+  FrameLayout slot = new FrameLayout(this);
+  slot.setMinimumHeight(dp(50));
+  LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+  params.bottomMargin = dp(14);
+  rows.addView(slot, params);
+  bannerSlots.add(slot);
+  pendingBanners.add(slot);
+ }
+
+ private void clearBanners() {
+  for (FrameLayout slot : bannerSlots) {
+   slot.removeAllViews();
+   slot.setVisibility(View.GONE);
+  }
+  bannerSlots.clear();
+  pendingBanners.clear();
+ }
+
+ private void loadVisibleContent() {
+  loadVisiblePosters();
+  if (isDestroyed() || !freshCatalog) return;
+  android.graphics.Rect visible = new android.graphics.Rect();
+  Iterator<FrameLayout> iterator = pendingBanners.iterator();
+  while (iterator.hasNext()) {
+   FrameLayout slot = iterator.next();
+   if (!slot.getLocalVisibleRect(visible)) continue;
+   iterator.remove();
+   loadBanner(slot);
   }
  }
 
- private void removeBanner() {
-  AdiveryBannerAdView view = banner;
-  banner = null;
-  if (view != null && view.getParent() instanceof ViewGroup parent) parent.removeView(view);
+ private void loadBanner(FrameLayout slot) {
+  JSONObject config = data.optJSONObject("adivery");
+  AdiveryBannerAdView banner = AdiveryAds.createBanner(this, config);
+  if (banner == null) {
+   slot.setVisibility(View.GONE);
+   return;
+  }
+  slot.addView(banner, new FrameLayout.LayoutParams(-2, -2, Gravity.CENTER));
+  try {
+   banner.setBannerAdListener(new AdiveryAdListener() {
+    @Override public void onAdLoaded() {
+     runOnUiThread(() -> {
+      if (bannerSlots.contains(slot) && freshCatalog && !isDestroyed()) slot.setVisibility(View.VISIBLE);
+     });
+    }
+
+    @Override public void onError(String reason) {
+     runOnUiThread(() -> {
+      if (bannerSlots.contains(slot)) slot.setVisibility(View.GONE);
+     });
+    }
+   });
+   banner.loadAd(config.optString("banner_id"));
+  } catch (RuntimeException | LinkageError unavailable) {
+   slot.removeAllViews();
+   slot.setVisibility(View.GONE);
+  }
  }
+
  void renderRows() {
   if (rows == null || data == null || Catalog.blocked(data)) return;
+  clearBanners();
   rows.removeAllViews();
   pendingPosters.clear();
   Map<Integer, List<JSONObject>> bySeason = new TreeMap<>();
@@ -159,13 +195,14 @@ public final class MainActivity extends Activity {
    if (!expanded) continue;
    List<JSONObject> episodes = season.getValue();
    Collections.sort(episodes, (left, right) -> Integer.compare(right.optInt("number"), left.optInt("number")));
-   for (JSONObject episode : episodes) {
+   for (int i = 0; i < episodes.size(); i++) {
     LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
     cardParams.bottomMargin = dp(14);
-    rows.addView(episodeCard(episode), cardParams);
+    rows.addView(episodeCard(episodes.get(i)), cardParams);
+    if ((i + 1) % 2 == 0 || i + 1 == episodes.size()) addBannerSlot();
    }
   }
-  rows.post(this::loadVisiblePosters);
+  rows.post(this::loadVisibleContent);
  }
 
  private View episodeCard(JSONObject episode) {
