@@ -10,19 +10,19 @@ on:
         type: string
       app_name:
         description: Series app display name
-        default: سریال
+        default: Serial Lite آزمایشی
         type: string
       api_url:
         description: HTTPS catalog endpoint (public, no secrets)
-        default: https://example.com/wp-json/serial-lite/v1/apps/demo
+        default: https://javiiid.ir/wp-json/serial-lite/v1/apps/serial-lite-test
         type: string
       version_code:
         description: Increasing Android version code
-        default: '1'
+        default: '2'
         type: string
       version_name:
         description: Display version
-        default: '0.2.0'
+        default: '0.2.1'
         type: string
 permissions:
   contents: read
