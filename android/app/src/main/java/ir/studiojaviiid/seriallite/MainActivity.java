@@ -104,13 +104,28 @@ public final class MainActivity extends Activity {
  }
 
  void external(String url){if(!Catalog.https(url))return;try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse(url)));}catch(ActivityNotFoundException e){Toast.makeText(this,"برنامه مناسب برای باز کردن لینک نصب نیست.",Toast.LENGTH_SHORT).show();}}
- void menu(){if(data==null)return;String market=data.optString("market_url");ArrayList<String> labels=new ArrayList<>();labels.add("اشتراک‌گذاری");if(Catalog.https(market))labels.add("امتیازدهی در بازار");labels.add("تنظیمات تبلیغات");labels.add("به‌روزرسانی اطلاعات");new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,n)->{String choice=labels.get(n);if(choice.equals("اشتراک‌گذاری")){if(!Catalog.https(market)){Toast.makeText(this,"لینک انتشار هنوز ثبت نشده است.",Toast.LENGTH_SHORT).show();return;}Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,data.optString("title")+"\n"+market);startActivity(Intent.createChooser(send,"اشتراک‌گذاری"));}else if(choice.equals("امتیازدهی در بازار"))external(market);else if(choice.equals("تنظیمات تبلیغات")){new AlertDialog.Builder(this).setTitle("تبلیغات ادیوری").setMessage("بنر، تبلیغ جایزه‌دار اختیاری پیش از قسمت و تبلیغ میان‌پخش ممکن است با پردازش اطلاعات دستگاه و اتصال همراه باشد. فعال‌سازی فقط برای کاربران بزرگسال مجاز است. بدون موافقت هم می‌توانید تماشا کنید.").setPositiveButton("موافقم و بزرگسال هستم",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",true).apply();render();}).setNegativeButton("غیرفعال",(x,y)->{Catalog.prefs(this).edit().putBoolean("ad_consent",false).apply();render();}).show();}else load();}).show();}
+ void menu(){
+  if(data==null)return;
+  String market=data.optString("market_url");
+  ArrayList<String> labels=new ArrayList<>();
+  labels.add("اشتراک‌گذاری");
+  if(Catalog.https(market))labels.add("امتیازدهی در بازار");
+  labels.add("به‌روزرسانی اطلاعات");
+  new AlertDialog.Builder(this).setItems(labels.toArray(new String[0]),(d,n)->{
+   String choice=labels.get(n);
+   if(choice.equals("اشتراک‌گذاری")){
+    if(!Catalog.https(market)){Toast.makeText(this,"لینک انتشار هنوز ثبت نشده است.",Toast.LENGTH_SHORT).show();return;}
+    Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,data.optString("title")+"\n"+market);
+    startActivity(Intent.createChooser(send,"اشتراک‌گذاری"));
+   }else if(choice.equals("امتیازدهی در بازار"))external(market);else load();
+  }).show();
+ }
  private void addBannerSlot() {
   JSONObject config = data.optJSONObject("adivery");
   if (!freshCatalog || config == null || !config.optBoolean("enabled")
       || !config.optBoolean("adult_only") || !config.optBoolean("banner_enabled")
       || config.optString("banner_id").isEmpty()
-      || !Catalog.prefs(this).getBoolean("ad_consent", false)) return;
+      ) return;
 
   FrameLayout slot = new FrameLayout(this);
   slot.setMinimumHeight(dp(50));
@@ -212,11 +227,23 @@ public final class MainActivity extends Activity {
    if (!expanded) continue;
    List<JSONObject> episodes = season.getValue();
    Collections.sort(episodes, (left, right) -> Integer.compare(right.optInt("number"), left.optInt("number")));
-   for (int i = 0; i < episodes.size(); i++) {
-    LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(-1, -2);
-    cardParams.bottomMargin = dp(14);
-    rows.addView(episodeCard(episodes.get(i)), cardParams);
-    if ((i + 1) % 2 == 0 || i + 1 == episodes.size()) addBannerSlot();
+   int totalRows = (episodes.size() + 2) / 3;
+   for (int start = 0, rowIndex = 0; start < episodes.size(); start += 3, rowIndex++) {
+    LinearLayout episodeRow = new LinearLayout(this);
+    episodeRow.setOrientation(LinearLayout.HORIZONTAL);
+    episodeRow.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+    episodeRow.setGravity(Gravity.TOP);
+    LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+    rowParams.bottomMargin = dp(12);
+    rows.addView(episodeRow, rowParams);
+    int end = Math.min(start + 3, episodes.size());
+    for (int i = start; i < end; i++) {
+     View card = episodeCard(episodes.get(i));
+     LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, -2, 1f);
+     if (i > start) cardParams.setMarginStart(dp(6));
+     episodeRow.addView(card, cardParams);
+    }
+    if ((rowIndex + 1) % 2 == 0 || totalRows == 1) addBannerSlot();
    }
   }
   rows.post(this::loadVisibleContent);
@@ -236,20 +263,21 @@ public final class MainActivity extends Activity {
   poster.setImageResource(R.mipmap.ic_launcher_serial_lite);
   poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
   poster.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-  card.addView(poster, new LinearLayout.LayoutParams(-1, dp(190)));
+  card.addView(poster, new LinearLayout.LayoutParams(-1, dp(140)));
   String url = episode.optString("image");
   String mainPoster = data.optString("poster");
   if (!Catalog.https(url)) url = mainPoster;
   if (Catalog.https(url)) pendingPosters.put(poster, url);
 
-  TextView label = text("قسمت " + number, 16);
-  label.setPadding(dp(8), dp(6), dp(8), 0);
+  TextView label = text("قسمت " + number, 13);
+  label.setPadding(dp(4), dp(5), dp(4), 0);
   card.addView(label);
   if (!title.isEmpty()) {
-   TextView subtitle = text(title, 13);
+   TextView subtitle = text(title, 10);
    subtitle.setMaxLines(2);
+   subtitle.setMinHeight(dp(30));
    subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-   subtitle.setPadding(dp(8), 0, dp(8), 0);
+   subtitle.setPadding(dp(4), 0, dp(4), 0);
    card.addView(subtitle);
   }
   boolean watched = Catalog.done(this, id);
@@ -261,9 +289,13 @@ public final class MainActivity extends Activity {
           .putExtra("quality", quality))));
   watch.setContentDescription(action + "، قسمت " + number);
   watch.setTextColor(Color.BLACK);
+  watch.setTextSize(11);
+  watch.setMinWidth(0);
+  watch.setMinimumWidth(0);
+  watch.setPadding(dp(2), 0, dp(2), 0);
   watch.setBackground(bg(EPISODE_ACCENT));
-  LinearLayout.LayoutParams watchParams = new LinearLayout.LayoutParams(-1, dp(48));
-  watchParams.setMargins(dp(8), dp(8), dp(8), dp(8));
+  LinearLayout.LayoutParams watchParams = new LinearLayout.LayoutParams(-1, dp(40));
+  watchParams.setMargins(dp(4), dp(6), dp(4), dp(5));
   card.addView(watch, watchParams);
   return card;
  }
