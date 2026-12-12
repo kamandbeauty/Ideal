@@ -11,6 +11,7 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 ### 01 · P0 · Workspace and migration
 
 - [ ] R01. Fix the reproduced stdClass array access in ideal_member_workspace (ideal-core.php lines 75–78). Test empty history, first invoice, payment and settlement with PHP 8 and WordPress. Confirm manager reload succeeds and settlement details stay private.
+  - Code fixed in `a76f5b4`. PHP 8 fixture loaded an invoice through the manager workspace and all 82 UI tests passed. WordPress staging and payment/settlement fixtures remain pending.
 - [ ] R02. Map legacy React features and data to the active WordPress entry. Record gaps, migrate missing records with stable IDs, reconcile totals and verify no runtime Supabase dependency. Require A1 backup before any upgrade.
 
 ### 02 · P0 · Identity and permissions
