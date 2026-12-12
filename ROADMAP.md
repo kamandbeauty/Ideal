@@ -23,6 +23,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 0.11.0 source progress — manual membership activation and renewal, recorded terms and status in the building manager app. Online purchase and enforced expiry remain open.
 
+0.12.0 source progress — optional server-side read-only policy for paid buildings without active membership. Free and unpriced tiers are exempt. Default off. Live verification and online purchase remain open.
+
 - [ ] B1. Confirm pricing, periods, trial, expiry behavior and provider. Add configurable plans, purchase, renewal and receipts. Enforce entitlement on the server including direct building creation. Test expired, cancelled and duplicate orders. Keep resident access consistent with the agreed policy.
 - [ ] B2. Central dashboard lists users, assignments, active buildings, subscriptions and service revenue. Verify totals against confirmed orders. Provide authorized backup, restore and action history. Keep app users out of the WordPress dashboard.
 

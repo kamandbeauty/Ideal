@@ -20,4 +20,9 @@ try { ideal_validate_plans($plans); throw new Exception('overlap'); }
 catch (InvalidArgumentException $expected) {}
 if (ideal_membership_dates(500,2,100)!==['starts_at'=>500,'ends_at'=>173300]) throw new Exception('active renewal');
 if (ideal_membership_dates(50,1,100)!==['starts_at'=>100,'ends_at'=>86500]) throw new Exception('expired renewal');
+$settings=['require_membership'=>true];
+foreach ([[7000,100,true],[7000,101,false],[7000,0,true],[0,0,false],[null,0,false]] as [$rate,$end,$expected]) {
+    if (ideal_membership_read_only($settings,['rate'=>$rate],$end,100)!==$expected) throw new Exception('membership gate');
+}
+if (ideal_membership_read_only([],['rate'=>7000],0,100)) throw new Exception('gate is opt-in');
 echo "PASS plans and SMS\n";

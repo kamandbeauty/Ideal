@@ -43,6 +43,7 @@ const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" dat
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
+const readOnly=()=>!guest&&!config.central&&current()?.plan?.read_only===true;
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
@@ -135,6 +136,7 @@ function render(target=''){
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
+ if(readOnly())html+='<p role="status">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
  if(b?.plan&&page==='home'&&canManage()&&!guest){
   const plan=b.plan;
   const price=value=>value==null?'تعیین نشده':money(value);
@@ -178,7 +180,10 @@ async function save(e){
   const b=current();
   if(e.type!=='import'){
    e.id=requestId;
-   if(e.type!=='building_create')e.building=b.id;
+   if(e.type!=='building_create'){
+    if(readOnly())throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
+    e.building=b.id;
+   }
    if(e.amount!==undefined){
     e.amount=Number(digits(e.amount));
     if(!Number.isSafeInteger(e.amount)||e.amount<=0||e.amount>1e12)throw Error('مبلغ نامعتبر است');

@@ -46,7 +46,7 @@ function ideal_validate_plans($form) {
         $previous=$min;
     }
     if (count($tiers)!==5) throw new InvalidArgumentException('پنج ردیف لازم است.');
-    $result=compact('tiers','period');
+    $result=compact('tiers','period')+['require_membership'=>($form['require_membership']??'')==='1'];
     foreach (['otp','reminder'] as $type) {
         $result[$type]=ideal_plan_number($form[$type]??'');
         if ($result[$type]===0) throw new InvalidArgumentException('نرخ پیامک باید مثبت باشد یا خالی بماند.');
@@ -105,12 +105,18 @@ function ideal_membership_record($form) {
     } finally { $wpdb->query('ROLLBACK'); }
 }
 
+function ideal_membership_read_only($settings,$quote,$end,$now) {
+    return !empty($settings['require_membership']) && $quote['rate']!==null
+        && $quote['rate']>0 && $end<=$now;
+}
+
 function ideal_plan_summary($building) {
     $settings=get_option('ideal_plans',ideal_default_plans());
     $quote=ideal_quote($settings,count($building['units']));
     $end=$building['membership_end']??0;
     return $quote+[
         'ends_at'=>$end,
+        'read_only'=>ideal_membership_read_only($settings,$quote,$end,time()),
         'status'=>$quote['rate']===0?'free':($end>time()?'active':($end?'expired':'pending')),
         'balance'=>$building['sms_balance']??0,'otp'=>$settings['otp'],'reminder'=>$settings['reminder']
     ];
@@ -234,6 +240,7 @@ function ideal_plans_page() {
         <td><input aria-label="نرخ واحد" inputmode="numeric" placeholder="تعیین نشده" <?php echo $readonly; ?> name="<?php echo esc_attr($prefix); ?>[rate]" value="<?php echo esc_attr($tier['rate']??''); ?>"></td></tr>
     <?php } ?>
     </tbody></table></div>
+    <p><label><input type="checkbox" name="require_membership" value="1" <?php checked(!empty($settings['require_membership'])); ?>> ساختمان‌های دارای تعرفهٔ قطعی و بدون عضویت فعال فقط خواندنی باشند</label></p>
     <h2>تعرفه ملی‌پیامک</h2>
     <p>نرخ نهایی هر قطعه را به تومان از قرارداد یا صورتحساب ملی‌پیامک وارد کنید. برای نرخ نامشخص فیلد را خالی بگذارید. ورود از طریق بله فعلاً رایگان است و از اعتبار پیامک کسر نمی‌شود.</p>
     <?php foreach (['otp','reminder'] as $kind) { ?>
