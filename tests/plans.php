@@ -1,6 +1,7 @@
 <?php
 define('ABSPATH',__DIR__);
 define('DAY_IN_SECONDS',86400);
+function get_option($name,$default) { return $default; }
 function add_action(...$args) {}
 function sanitize_text_field($text) { return trim($text); }
 require dirname(__DIR__).'/wordpress/ideal-core/plans.php';
@@ -25,4 +26,12 @@ foreach ([[7000,100,true],[7000,101,false],[7000,0,true],[0,0,false],[null,0,fal
     if (ideal_membership_read_only($settings,['rate'=>$rate],$end,100)!==$expected) throw new Exception('membership gate');
 }
 if (ideal_membership_read_only([],['rate'=>7000],0,100)) throw new Exception('gate is opt-in');
+$report=ideal_membership_report([
+    ['units'=>[],'sms_balance'=>500,'membership_log'=>[
+        ['paid'=>900,'recorded_at'=>9],['paid'=>100,'recorded_at'=>10],['paid'=>200,'recorded_at'=>19],['paid'=>800,'recorded_at'=>20]
+    ]],
+    ['units'=>array_fill(0,5,[])],
+    ['units'=>array_fill(0,101,[]),'membership_end'=>time()+100]
+],10,20);
+if ($report['revenue']!==300 || $report['payments']!==2 || $report['free']!==1 || $report['unpriced']!==1 || $report['active']!==1) throw new Exception('membership report');
 echo "PASS plans and SMS\n";

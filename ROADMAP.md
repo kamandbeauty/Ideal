@@ -26,6 +26,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 0.12.0 source progress — optional server-side read-only policy for paid buildings without active membership. Free and unpriced tiers are exempt. Default off. Live verification and online purchase remain open.
 
 - [ ] B1. Confirm pricing, periods, trial, expiry behavior and provider. Add configurable plans, purchase, renewal and receipts. Enforce entitlement on the server including direct building creation. Test expired, cancelled and duplicate orders. Keep resident access consistent with the agreed policy.
+0.13.0 source progress — central membership counts, expiration by building and date-filtered totals from manual membership records. Gateway reconciliation, account listings, backup and live verification remain open.
+
 - [ ] B2. Central dashboard lists users, assignments, active buildings, subscriptions and service revenue. Verify totals against confirmed orders. Provide authorized backup, restore and action history. Keep app users out of the WordPress dashboard.
 
 ## 3. Accounting and documents

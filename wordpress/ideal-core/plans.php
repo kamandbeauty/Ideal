@@ -184,6 +184,29 @@ function ideal_provider_quote($form) {
     }
 }
 
+function ideal_membership_report($buildings,$from,$until) {
+    $result=['payments'=>0,'revenue'=>0,'free'=>0,'active'=>0,'expired'=>0,'pending'=>0,'unpriced'=>0];
+    foreach ($buildings as $building) {
+        if (!is_array($building) || !isset($building['units'])) continue;
+        $plan=ideal_plan_summary($building);
+        $status=$plan['rate']===null && $plan['status']==='pending'?'unpriced':$plan['status'];
+        $result[$status]++;
+        foreach ($building['membership_log']??[] as $record) {
+            $at=$record['recorded_at']??0;
+            if ($at<$from || $at>=$until || !isset($record['paid'])) continue;
+            $result['payments']++;
+            $result['revenue']+=(int)$record['paid'];
+        }
+    }
+    return $result;
+}
+
+function ideal_report_day($input,$fallback) {
+    if (!is_string($input) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$input)) return $fallback;
+    $parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$input,$fallback->getTimezone());
+    return $parsed && $parsed->format('Y-m-d')===$input?$parsed:$fallback;
+}
+
 function ideal_plans_page() {
     global $wpdb;
     if (!current_user_can('manage_options')) return;
@@ -258,13 +281,36 @@ function ideal_plans_page() {
     <label>mtnCount <input type="number" min="0" name="mtn" value="0"></label>
     <?php submit_button('استعلام هزینه','secondary'); ?>
     </form></details>
+    <h2>گزارش عضویت و مبالغ ثبت‌شده</h2>
+    <?php
+    $today=new DateTimeImmutable('today',new DateTimeZone('Asia/Tehran'));
+    $from=ideal_report_day($_GET['from']??null,$today->modify('first day of this month'));
+    $to=ideal_report_day($_GET['to']??null,$today);
+    $report=ideal_membership_report($buildings,$from->getTimestamp(),$to->modify('+1 day')->getTimestamp());
+    $statuses=['free'=>'رایگان','active'=>'فعال','expired'=>'منقضی','pending'=>'در انتظار ثبت','unpriced'=>'بدون تعرفه'];
+    ?>
+    <form method="get">
+        <input type="hidden" name="page" value="ideal-plans">
+        <label>از تاریخ میلادی <input type="date" name="from" value="<?php echo esc_attr($from->format('Y-m-d')); ?>"></label>
+        <label>تا تاریخ میلادی <input type="date" name="to" value="<?php echo esc_attr($to->format('Y-m-d')); ?>"></label>
+        <?php submit_button('نمایش گزارش','secondary','filter',false); ?>
+    </form>
+    <?php if ($to<$from) { ?><p role="alert">تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.</p><?php } else { ?>
+    <p>مبلغ ثبت‌شده در بازه <?php echo esc_html(ideal_price_label($report['revenue'])); ?> · تعداد اسناد <?php echo (int)$report['payments']; ?></p>
+    <?php } ?>
+    <p>وضعیت فعلی ساختمان‌ها</p>
+    <ul><?php foreach ($statuses as $key=>$label) { ?>
+        <li><?php echo esc_html($label); ?> · <?php echo (int)$report[$key]; ?></li>
+    <?php } ?></ul>
     <h2>برآورد دوره جاری</h2>
-    <table class="widefat striped"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
+    <table class="widefat striped"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>وضعیت</th><th>پایان اعتبار</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
     <?php foreach ($buildings as $building) {
         $quote=ideal_plan_summary($building);
         ?>
         <tr><td><?php echo esc_html($building['name']); ?></td><td><?php echo $quote['units']; ?></td>
-        <td><?php echo esc_html($quote['name']); ?></td><td><?php echo esc_html(ideal_price_label($quote['total'])); ?></td>
+        <td><?php echo esc_html($quote['name']); ?></td>
+        <td><?php echo esc_html($statuses[$quote['rate']===null && $quote['status']==='pending'?'unpriced':$quote['status']]); ?></td>
+        <td><?php echo $quote['ends_at'] && $quote['status']!=='free'?esc_html(wp_date('Y/m/d H:i',$quote['ends_at'])):'—'; ?></td><td><?php echo esc_html(ideal_price_label($quote['total'])); ?></td>
         <td><?php echo esc_html(ideal_price_label($quote['balance'])); ?></td></tr>
     <?php } ?>
     </tbody></table>
