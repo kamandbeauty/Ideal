@@ -1,0 +1,11 @@
+#ideal-app{max-width:900px;margin:24px auto;color:#153a30;line-height:2;font:15px/2 Tahoma,sans-serif}
+#ideal-app header,#ideal-app nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+#ideal-app header{justify-content:space-between;font-size:20px}
+#ideal-app button,#ideal-app summary{cursor:pointer;min-height:44px}
+#ideal-app button{border:0;border-radius:12px;background:#066449;color:white;font:inherit;padding:8px 14px;margin:3px}
+#ideal-app nav button{background:#e2f5ee;color:#124c3a}
+#ideal-app details,#ideal-app form{padding:16px;margin:10px 0;border-radius:14px;background:white;border:1px solid #d5e6df;overflow-wrap:anywhere}
+#ideal-app summary{font-weight:bold;line-height:2.5}
+#ideal-app label{display:block;margin-bottom:12px}
+#ideal-app input,#ideal-app select{display:block;width:100%;max-width:100%;min-height:44px;border-radius:9px;padding:4px 12px}
+#ideal-app [hidden]{display:none}

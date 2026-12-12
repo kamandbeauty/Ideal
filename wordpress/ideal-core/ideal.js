@@ -1,0 +1,127 @@
+(()=>{
+'use strict';
+const root=document.querySelector('#ideal-app');
+if(!root)return;
+const fmt=n=>n.toLocaleString('fa-IR');
+const money=n=>fmt(n)+' تومان';
+const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
+const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
+const names={home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
+function sample(){
+ return ['آفتاب','باران'].map((name,k)=>{
+  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,people:[]}));
+  const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
+  events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
+  return {id:String(k),name:'مجتمع '+name,units,events};
+ });
+}
+async function api(body){
+ const res=await fetch(idealConfig.url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'X-WP-Nonce':idealConfig.nonce,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const data=await res.json();
+ if(!res.ok)throw Error(data.message||'خطای ارتباط');
+ return data;
+}
+const current=()=>buildings[index];
+const payments=id=>current().events.filter(e=>e.type==='payment'&&e.target===id);
+const total=rows=>rows.reduce((s,e)=>s+e.amount,0);
+const left=e=>e.amount-total(payments(e.id));
+const unit=id=>'واحد '+esc(current().units.find(u=>u.id===id)?.number);
+const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'">'+esc(label)+'</button>';
+const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
+const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
+function card(e){
+ const due=left(e);
+ return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
+ '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due?button('payment','ثبت دریافت',e.id):''));
+}
+function form(b,invoices,target){
+ const pay=page==='payment',due=invoices.filter(e=>left(e)>0);
+ if(pay&&!due.length)return '<p>فاکتور باز وجود ندارد.</p>'+button('invoice','صدور شارژ');
+ const options=b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('');
+ const fields=[
+ ['invoice','repair'].includes(page)?'<label>واحد<select name="unit">'+options+'</select></label>':'',
+ page==='invoice'?'<label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>':'',
+ pay?'<label>فاکتور<select name="target">'+due.map(e=>'<option value="'+esc(e.id)+'" '+(target===e.id?'selected':'')+'>'+unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · شماره '+fmt(e.number)+' · مانده '+money(left(e))+'</option>').join('')+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
+ page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label>':'',
+ pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option><option value="cash">نقدی</option></select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
+ ];
+ return '<form>'+fields.join('')+'<button>'+names[page]+'</button></form>';
+}
+function render(target=''){
+ requestId=crypto.randomUUID();
+ const b=current();
+ let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
+ if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
+ if(!b)html+='<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی');
+ else{
+  const invoices=b.events.filter(e=>e.type==='invoice');
+  const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
+  html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
+  html+='<nav>'+Object.entries(names).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+names[page]+'</h2>';
+  if(page==='home')html+=button('ledger','مانده صندوق · '+money(cash))+button('list','مطالبات · '+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  else if(page==='list')html+=invoices.slice().reverse().map(card).join('')||'هنوز صورتحساب ندارید.';
+  else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع',u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join(''))).join('');
+  else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
+  else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),date(e.at)+(b.events.some(x=>x.type==='done'&&x.target===e.id)?' · انجام شد':button('done','تکمیل درخواست',e.id)))).join('')||'درخواستی ثبت نشده است.';
+  else html+=form(b,invoices,target);
+ }
+ root.innerHTML=html+'<p role="alert"></p>';
+ root.querySelector('form input')?.focus();
+}
+function error(e){root.querySelector('[role=alert]').textContent=e.message}
+async function load(){
+ busy=true;
+ root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
+ try{buildings=guest?sample():await api();index=0;page='home';render()}
+ catch(e){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}
+ finally{busy=false}
+}
+async function save(e){
+ if(busy)return;
+ busy=true;
+ try{
+  const b=current();
+  if(e.type!=='import'){
+   e.id=requestId;e.building=b.id;
+   if(e.amount!==undefined){
+    e.amount=Number(digits(e.amount));
+    if(!Number.isSafeInteger(e.amount)||e.amount<=0||e.amount>1e12)throw Error('مبلغ نامعتبر است');
+   }
+   if(e.title!==undefined&&!e.title.trim())throw Error('عنوان را وارد کنید');
+   if(e.type==='payment'){
+    if(e.amount>left(b.events.find(x=>x.id===e.target)))throw Error('مبلغ بیشتر از مانده است');
+    e.reference=e.method==='bank'?digits(e.reference.trim()):'';
+    if(e.method==='bank'&&!e.reference)throw Error('رهگیری لازم است');
+    if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
+   }
+  }
+  if(guest)b.events.push({...e,number:b.events.length+1,at:new Date().toISOString()});
+  else{
+   await api(e);
+   try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===b?.id))}
+   catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
+  }
+  page=({invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  render();
+  root.querySelector('[role=alert]').textContent=guest?'ثبت موقت انجام شد':'ثبت شد';
+ }catch(err){error(err)}finally{busy=false}
+}
+root.addEventListener('submit',ev=>{ev.preventDefault();if(!busy)save({...Object.fromEntries(new FormData(ev.target)),type:page})});
+root.addEventListener('change',ev=>{
+ const el=ev.target;
+ if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}
+ if(el.name==='method'){const ref=el.form.elements.reference;ref.required=el.value==='bank';ref.disabled=!ref.required;ref.parentElement.hidden=ref.disabled}
+});
+root.addEventListener('click',ev=>{
+ const btn=ev.target.closest('[data-page]');
+ if(!btn||busy)return;
+ const {page:next,target}=btn.dataset;
+ if(next==='switch'){guest=!guest;buildings=[];return load()}
+ if(next==='retry')return load();
+ if(next==='import'||next==='done')return save({type:next,target});
+ page=next;render(target);
+});
+load();
+})();
