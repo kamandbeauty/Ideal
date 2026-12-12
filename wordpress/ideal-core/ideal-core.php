@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.4.0
+ * Version: 0.5.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -41,8 +41,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.4.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.4.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.5.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.5.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -58,10 +58,13 @@ function ideal_member_workspace($user) {
         $snapshot=json_decode($row->snapshot,true);
         $roles=$snapshot['members'][(string)$user]??[];
         if ('app:'.($snapshot['app_manager']??'')===$user) {
-            unset($snapshot['members'],$snapshot['app_manager']);
+            unset($snapshot['members'],$snapshot['app_manager'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
             $snapshot['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $snapshot['events']=array_values(array_filter($snapshot['events'],static function($entry){return $entry['type']!=='settlement';}));
+            foreach ($snapshot['events'] as &$entry) unset($entry['settlement_iban']);
+            unset($entry);
             $items[]=$snapshot;
             continue;
         }
@@ -84,7 +87,7 @@ function ideal_member_workspace($user) {
         $visible=[];
         foreach ($history as $entry) {
             if (isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))) {
-                unset($entry['actor']);
+                unset($entry['actor'],$entry['settlement_iban']);
                 $visible[]=$entry;
             }
         }
@@ -138,6 +141,16 @@ function ideal_workspace($request){
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
             $building=json_decode($snapshot,true);
             if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
+            if (($p['type']??'')==='settlement_account') {
+                if (!$admin) return ideal_fail('دسترسی ندارید',403);
+                $iban=$p['iban']??'';
+                if (!ideal_valid_iban($iban)) return ideal_fail('شماره شبای معتبر وارد کنید');
+                $building['settlement_iban']=$iban;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره حساب ناموفق بود',500);
+                return ['saved'=>true];
+            }
+            if (in_array($p['type']??'',['collected_payment','settlement'],true) && !$admin) return ideal_fail('دسترسی ندارید',403);
             if (($p['type']??'')==='manager') {
                 if (!$admin) return ideal_fail('دسترسی ندارید',403);
                 $phone=ideal_phone($p['member']??null);
@@ -180,8 +193,36 @@ function ideal_workspace($request){
     } finally { $wpdb->query('ROLLBACK'); }
 }
 
+function ideal_valid_iban($iban) {
+    if (!is_string($iban) || !preg_match('/^IR[0-9]{24}$/D',$iban)) return false;
+    $digits=substr($iban,4).'1827'.substr($iban,2,2);
+    $remainder=0;
+    foreach (str_split($digits) as $digit) $remainder=($remainder*10+(int)$digit)%97;
+    return $remainder===1;
+}
+
 function ideal_entry($p,$building,$history,$actor=null){
     $type=$p['type']??'';
+    if ($type==='settlement') {
+        $target=$p['target']??'';
+        $reference=sanitize_text_field($p['reference']??'');
+        if (!$reference) return ideal_fail('رهگیری واریز لازم است');
+        $payment=null;
+        foreach ($history as $row) {
+            if ($row['id']===$target && $row['type']==='payment' && !empty($row['settlement_iban'])) $payment=$row;
+            if ($row['type']==='settlement' && $row['target']===$target) return ideal_fail('این دریافت قبلاً تسویه شده است',409);
+        }
+        if (!$payment) return ideal_fail('دریافت قابل تسویه یافت نشد',404);
+        return ['id'=>$p['id'],'type'=>'settlement','target'=>$target,'reference'=>$reference,
+            'amount'=>$payment['amount'],'settlement_iban'=>$payment['settlement_iban'],
+            'number'=>count($history)+1,'at'=>gmdate('c'),'actor'=>$actor];
+    }
+    $collected=$type==='collected_payment';
+    if ($collected) {
+        if (!ideal_valid_iban($building['settlement_iban']??'')) return ideal_fail('ابتدا شبای مقصد را ثبت کنید');
+        if (($p['method']??'')!=='bank') return ideal_fail('وصول به حساب اپ نیازمند رهگیری بانکی است');
+        $type='payment';
+    }
     $value=$p['amount']??null;
     $label=sanitize_text_field($p['title']??'');
     if (!in_array($type,['invoice','payment','expense','repair','done'],true)) return ideal_fail('نوع سند نامعتبر');
@@ -221,6 +262,7 @@ function ideal_entry($p,$building,$history,$actor=null){
             $entry['reference']=$method==='bank'?$reference:'';
         }
     }
+    if($collected) $entry['settlement_iban']=$building['settlement_iban'];
     if(in_array($type,['invoice','payment','expense'],true)) $entry['amount']=$value;
     return $entry;
 }
@@ -263,10 +305,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.4.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.5.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.4.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.5.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);
