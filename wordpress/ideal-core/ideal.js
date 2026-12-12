@@ -10,8 +10,8 @@ function landing(){
  const fields=otpDetails
   ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
   : '<label>شماره موبایل<input name="phone" type="tel" autocomplete="tel" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
- const login=config.requestCode?'<form id="ideal-otp">'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به apartano.ir</a>';
- root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'apartano.ir')+'</h1>'+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
+ const login=config.requestCode?'<form id="ideal-otp">'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
+ root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'آپارتانو')+'</h1>'+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
