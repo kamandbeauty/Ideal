@@ -181,6 +181,7 @@ function render(target=''){
   else if(page==='settlements'&&central())html+=settlements(b);
   else if(page==='settlement_account'&&central())html+='<form><label>شماره شبا<input name="iban" required value="'+esc(b.settlement_iban||'')+'"></label><button>ثبت شبا</button></form>';
   else if(page==='settlement'&&central())html+='<form><input name="target" type="hidden" value="'+esc(target)+'"><label>کد رهگیری واریز انجام‌شده<input required name="reference" maxlength="100"></label><button>ثبت واریز</button></form>';
+  else if(page==='manager_access'&&central())html+='<form>'+accountFields()+'<label>عملیات<select name="grant"><option value="yes">افزودن مدیر</option><option value="no">لغو دسترسی</option></select></label><button>ذخیره دسترسی مدیر</button></form>';
   else if(page==='manager' &&config.central)html+='<form>'+accountFields()+'<button>تعیین مدیر</button></form>';
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
@@ -201,7 +202,7 @@ function render(target=''){
   if(b.floors?.length)html+=button('unit_save','افزودن واحد')+(!readOnly()?button('units_bulk','ورود گروهی واحدها'):'');
  }
  if(b&&page==='units'&&canManage()&&!guest)html+=button('membership','مدیریت دسترسی واحد');
- if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان');
+ if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
  root.innerHTML=html+'<p role="alert"></p>';
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
@@ -248,9 +249,9 @@ async function save(e){
   }
   if(!canManage()&&!['building_create','poll_vote'].includes(e.type))throw Error('این عملیات فقط در دسترس مدیر است');
   if(e.type==='poll_vote')e.choice=Number(e.choice);
-  if(e.type==='membership'||e.type==='manager')e.member=digits(e.member.trim());
+  if(e.type==='membership'||e.type==='manager'||e.type==='manager_access')e.member=digits(e.member.trim());
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
-  if(e.type==='membership')e.grant=e.grant==='yes';
+  if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
    if(guest)throw Error('این عملیات فقط در ساختمان واقعی در دسترس است');
    const lines=e.rows.trim().split(/\r?\n/).filter(line=>line.trim());
@@ -272,7 +273,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
