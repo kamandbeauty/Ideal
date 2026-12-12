@@ -18,7 +18,7 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+const names={polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
@@ -115,12 +115,29 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
   }
   else if(page==='home')html+=(canManage()?button('ledger','مانده صندوق · '+money(cash)):'')+button('list',(canManage()?'مطالبات · ':'مانده صورتحساب‌های من · ')+''+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  else if(page==='polls'){
+   if(guest)html+='<p>نظرخواهی در ساختمان واقعی در دسترس است.</p>';
+   if(canManage()&&!guest&&!readOnly())html+='<form><input type="hidden" name="kind" value="poll_create"><label>سؤال<input name="title" maxlength="160" required></label><label>گزینه‌ها، هر گزینه یک خط<textarea name="body" maxlength="1200" required></textarea></label><button>ایجاد نظرخواهی</button></form>';
+   for(const poll of b.polls||[]){
+    let content=poll.closed?'<ul>'+poll.options.map((choice,i)=>'<li>'+esc(choice)+' · '+fmt(poll.counts[i])+' رأی</li>').join('')+'</ul>':'<p>رأی‌گیری باز است.</p>';
+    if(!poll.closed&&!guest&&poll.eligible.length){
+     content+='<form><input type="hidden" name="kind" value="poll_vote"><input type="hidden" name="target" value="'+esc(poll.id)+'">'+
+      '<label>واحد<select name="unit">'+poll.eligible.map(id=>'<option value="'+esc(id)+'">'+unit(id)+'</option>').join('')+'</select></label>'+
+      '<label>گزینه<select name="choice">'+poll.options.map((choice,i)=>'<option value="'+i+'">'+esc(choice)+'</option>').join('')+'</select></label><button>ثبت رأی</button></form>';
+    }
+    if(!poll.closed&&!guest&&canManage()&&!readOnly()){
+     content+='<form><input type="hidden" name="kind" value="poll_publish"><input type="hidden" name="target" value="'+esc(poll.id)+'"><button>بستن رأی‌گیری و انتشار نتیجه</button></form>';
+    }
+    html+=row(esc(poll.title),content);
+   }
+   if(!guest&&!b.polls?.length)html+='<p>نظرخواهی ثبت نشده است.</p>';
+  }
   else if(page==='community'){
    if(canManage()&&!readOnly())html+='<form><label>نوع<select name="kind"><option value="announcement">اعلان</option><option value="rule">قانون</option></select></label><label>عنوان<input name="title" maxlength="160" required></label><label>متن<textarea name="body" maxlength="3000" rows="4" required></textarea></label><button>انتشار در این ساختمان</button></form>';
    for(const [kind,label] of [['announcement','اعلان‌ها'],['rule','قوانین']]){
@@ -195,7 +212,7 @@ async function save(e){
   if(e.type!=='import'){
    e.id=requestId;
    if(e.type!=='building_create'){
-    if(readOnly())throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
+    if(readOnly()&&e.type!=='poll_vote')throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
     e.building=b.id;
    }
    if(e.amount!==undefined){
@@ -210,7 +227,8 @@ async function save(e){
     if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
    }
   }
-  if(!canManage()&&e.type!=='building_create')throw Error('این عملیات فقط در دسترس مدیر است');
+  if(!canManage()&&!['building_create','poll_vote'].includes(e.type))throw Error('این عملیات فقط در دسترس مدیر است');
+  if(e.type==='poll_vote')e.choice=Number(e.choice);
   if(e.type==='membership'||e.type==='manager')e.member=digits(e.member.trim());
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(e.type==='membership')e.grant=e.grant==='yes';
@@ -235,7 +253,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({units_bulk:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
@@ -249,7 +267,7 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
  const data=Object.fromEntries(new FormData(ev.target));
- if(ev.target.id!=='ideal-otp'){save({...data,type:page==='community'?data.kind:page});return}
+ if(ev.target.id!=='ideal-otp'){save({...data,type:['community','polls'].includes(page)?data.kind:page});return}
  busy=true;
  try{
   if(otpDetails){

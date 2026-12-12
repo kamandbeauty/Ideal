@@ -21,3 +21,13 @@ $entry=ideal_community_entry(['id'=>'a','type'=>'rule','title'=>'قانون','bo
 if ($entry['body']!=='متن' || $entry['actor']!==42) throw new Exception('community record');
 if (!ideal_community_entry(['type'=>'announcement','title'=>'عنوان','body'=>[]],42) instanceof RuntimeException) throw new Exception('invalid body');
 echo "PASS community and bulk units\n";
+
+$polls=ideal_poll_update([],['type'=>'poll_create','id'=>'p','title'=>'رنگ','body'=>"آبی\nسبز"],true,[]);
+$polls=ideal_poll_update($polls,['type'=>'poll_vote','target'=>'p','unit'=>'u1','choice'=>0],false,['u1'=>['owner']]);
+$view=ideal_poll_views($polls,['u1'=>['resident'],'u2'=>['resident']])[0];
+if (isset($view['votes']) || isset($view['counts']) || $view['eligible']!==['u2']) throw new Exception('hidden ballots');
+if (!ideal_poll_update($polls,['type'=>'poll_vote','target'=>'p','unit'=>'u1','choice'=>1],false,['u1'=>['resident']]) instanceof RuntimeException) throw new Exception('duplicate vote');
+if (!ideal_poll_update($polls,['type'=>'poll_publish','target'=>'p'],false,[]) instanceof RuntimeException) throw new Exception('publish permission');
+$closed=ideal_poll_update($polls,['type'=>'poll_publish','target'=>'p'],true,[]);
+if (ideal_poll_views($closed)[0]['counts']!==[1,0]) throw new Exception('poll counts');
+echo "PASS anonymous poll\n";

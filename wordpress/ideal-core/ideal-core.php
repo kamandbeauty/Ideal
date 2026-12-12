@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.14.0
+ * Version: 0.15.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -43,13 +43,22 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.14.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.14.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.15.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.15.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
 function ideal_fail($message,$status=400){
     return new WP_Error('ideal_error',$message,['status'=>$status]);
+}
+
+function ideal_active_roles($building,$user) {
+    $roles=$building['members'][$user]??[];
+    foreach ($roles as $unit=>$unitRoles) {
+        $roles[$unit]=array_values(array_diff($unitRoles,array_keys($building['invites'][$user][$unit]??[])));
+        if (!$roles[$unit]) unset($roles[$unit]);
+    }
+    return $roles;
 }
 
 function ideal_member_workspace($user) {
@@ -58,7 +67,7 @@ function ideal_member_workspace($user) {
     $items=[];
     foreach ($wpdb->get_results("SELECT id,snapshot FROM $buildings") as $row) {
         $snapshot=json_decode($row->snapshot,true);
-        $roles=$snapshot['members'][(string)$user]??[];
+        $roles=ideal_active_roles($snapshot,$user);
         if ('app:'.($snapshot['app_manager']??'')===$user) {
             unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
@@ -69,13 +78,9 @@ function ideal_member_workspace($user) {
             unset($entry);
             $snapshot['plan']=ideal_plan_summary($snapshot);
             unset($snapshot['sms_log'],$snapshot['membership_log'],$snapshot['membership_end']);
+            $snapshot['polls']=ideal_poll_views($snapshot['polls']??[],$roles);
             $items[]=$snapshot;
             continue;
-        }
-        foreach ($roles as $unitId=>$unitRoles) {
-            $pending=array_keys($snapshot['invites'][$user][$unitId]??[]);
-            $roles[$unitId]=array_values(array_diff($unitRoles,$pending));
-            if (!$roles[$unitId]) unset($roles[$unitId]);
         }
         if (!$roles) continue;
         $units=array_values(array_filter($snapshot['units'],static function($unit) use ($roles){
@@ -100,7 +105,7 @@ function ideal_member_workspace($user) {
                 $visible[]=$entry;
             }
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -122,6 +127,7 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
             $building['plan']=ideal_plan_summary($building);
             unset($building['sms_log'],$building['membership_log'],$building['membership_end']);
+            $building['polls']=ideal_poll_views($building['polls']??[]);
             $items[]=$building;
         }
         if ($wpdb->last_error) return ideal_fail('خواندن ساختمان‌ها ناموفق بود',500);
@@ -161,6 +167,20 @@ function ideal_workspace($request){
             $snapshot=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $buildings WHERE id=%s FOR UPDATE",$id));
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
             $building=json_decode($snapshot,true);
+            if (in_array($p['type']??'',['poll_create','poll_vote','poll_publish'],true)) {
+                $canManage=$admin || ($building['app_manager']??'')===$user;
+                $roles=$admin?[]:ideal_active_roles($building,'app:'.$user);
+                if (!$canManage && !$roles) return ideal_fail('دسترسی ندارید',403);
+                if (!$admin && $canManage && $p['type']!=='poll_vote' && ideal_plan_summary($building)['read_only']) {
+                    return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
+                }
+                $polls=ideal_poll_update($building['polls']??[],$p,$canManage,$roles);
+                if (is_wp_error($polls)) return $polls;
+                $building['polls']=$polls;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])!==1
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت نظرخواهی ناموفق بود',500);
+                return ['saved'=>true];
+            }
             if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
@@ -380,10 +400,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.14.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.15.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.14.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.15.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);

@@ -75,3 +75,50 @@ function ideal_bulk_units($building,$floor,$rows) {
     }
     return $units;
 }
+
+function ideal_poll_views($polls,$roles=[]) {
+    $result=[];
+    foreach ($polls as $poll) {
+        $votes=$poll['votes']??[];
+        $view=array_intersect_key($poll,array_flip(['id','title','options','closed']));
+        $view['eligible']=array_values(array_diff(array_keys($roles),array_keys($votes)));
+        if ($poll['closed']) {
+            $view['counts']=array_fill(0,count($poll['options']),0);
+            foreach ($votes as $choice) $view['counts'][$choice]++;
+        }
+        $result[]=$view;
+    }
+    return $result;
+}
+
+function ideal_poll_update($polls,$p,$canManage,$roles) {
+    $type=$p['type'];
+    if ($type==='poll_create') {
+        if (!$canManage) return ideal_fail('فقط مدیر می‌تواند نظرخواهی ایجاد کند.',403);
+        if (isset($polls[$p['id']])) return ideal_fail('نظرخواهی قبلاً ثبت شده است.',409);
+        $title=sanitize_text_field($p['title']??'');
+        $raw=$p['body']??null;
+        if (!$title || !is_string($raw) || strlen($raw)>2400) return ideal_fail('عنوان و گزینه‌ها را بررسی کنید.');
+        $options=array_values(array_unique(array_filter(array_map('sanitize_text_field',preg_split('/\R/',$raw)),static function($option){
+            return $option!=='';
+        })));
+        if (count($options)<2 || count($options)>10) return ideal_fail('۲ تا ۱۰ گزینهٔ متفاوت وارد کنید.');
+        $polls[$p['id']]=['id'=>$p['id'],'title'=>$title,'options'=>$options,'votes'=>[],'closed'=>false];
+        return $polls;
+    }
+    $id=$p['target']??'';
+    $poll=$polls[$id]??null;
+    if (!$poll || $poll['closed']) return ideal_fail('نظرخواهی باز پیدا نشد.',409);
+    if ($type==='poll_publish') {
+        if (!$canManage) return ideal_fail('فقط مدیر می‌تواند نتیجه را منتشر کند.',403);
+        $polls[$id]['closed']=true;
+        return $polls;
+    }
+    $unit=$p['unit']??'';
+    $choice=$p['choice']??null;
+    if (empty($roles[$unit])) return ideal_fail('برای این واحد حق رأی ندارید.',403);
+    if (array_key_exists($unit,$poll['votes'])) return ideal_fail('رأی این واحد قبلاً ثبت شده است.',409);
+    if (!is_int($choice) || !isset($poll['options'][$choice])) return ideal_fail('گزینه معتبر نیست.');
+    $polls[$id]['votes'][$unit]=$choice;
+    return $polls;
+}

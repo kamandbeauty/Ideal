@@ -43,6 +43,8 @@ Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active 
 
 0.14.0 source progress — building-scoped announcements and rules, central role directory, and transactional bulk unit entry from Excel clipboard. PHP and UI checks locally verified. Deployment and end-to-end live checks remain open.
 
+0.15.0 source progress — one vote per assigned unit, confidential ballots in app responses, and aggregate results after manager publication. Live deployment and end-to-end testing remain open.
+
 - [ ] D1. Restore general news, building news, rules, chat and anonymous polls. One vote per unit, only its own choice visible, totals released after manager approval. Verify API privacy.
 - [ ] D2. Enable resident repair requests, details, status and recurring services. Add shared-space reservations with conflict checks and cancellation. Bill paid bookings to the building. For approved parking and storage rentals, post matched prorated debit and credit once, without a cash movement.
 - [ ] D3. Restore announcements, push, due reminders and opt-in balance messages. Verify delivery scope and deduplication. Home shows name, Persian date, role-appropriate activity and protected attachments.
