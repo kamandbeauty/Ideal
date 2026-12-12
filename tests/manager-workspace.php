@@ -18,10 +18,21 @@ $wpdb = new class() {
 	public $last_error = '';
 	public $events = array();
 
+	public $additional = array( 'co-manager' );
+
 	public function get_results( $query ) {
 		return array( (object) array(
 			'id' => 'building-1',
-			'snapshot' => '{"app_manager":"manager","units":[],"settlement_iban":"private"}',
+			'snapshot' => json_encode( array(
+				'id' => 'building-1',
+				'app_manager' => 'manager',
+				'additional_managers' => $this->additional,
+				'units' => array(),
+				'settlement_iban' => 'private',
+			) ),
+		), (object) array(
+			'id' => 'building-2',
+			'snapshot' => '{"id":"building-2","app_manager":"other","units":[]}',
 		) );
 	}
 
@@ -52,3 +63,17 @@ foreach ( array(
 }
 
 echo "PASS manager workspace history and settlement privacy\n";
+
+$workspace = ideal_member_workspace( 'app:co-manager' );
+if ( count( $workspace ) !== 1 || $workspace[0]['id'] !== 'building-1'
+	|| empty( $workspace[0]['canManage'] ) || isset( $workspace[0]['additional_managers'] ) ) {
+	throw new RuntimeException( 'Co-manager scope or privacy regression.' );
+}
+
+$wpdb->additional = array();
+if ( ideal_member_workspace( 'app:co-manager' ) !== array()
+	|| count( ideal_member_workspace( 'app:manager' ) ) !== 1 ) {
+	throw new RuntimeException( 'Revocation did not preserve the primary manager only.' );
+}
+
+echo "PASS co-manager scope, privacy and revocation\n";
