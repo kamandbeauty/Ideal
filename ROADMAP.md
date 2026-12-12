@@ -21,6 +21,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 0.10.0 source progress — editable per-unit bands, membership quotes, separate manual SMS credits and debits, optional provider estimate, free Bale login. PHP boundary tests in tests/plans.php. Pending deployment, live provider verification, three rates, billing period, payment and automatic reconciliation.
 
+0.11.0 source progress — manual membership activation and renewal, recorded terms and status in the building manager app. Online purchase and enforced expiry remain open.
+
 - [ ] B1. Confirm pricing, periods, trial, expiry behavior and provider. Add configurable plans, purchase, renewal and receipts. Enforce entitlement on the server including direct building creation. Test expired, cancelled and duplicate orders. Keep resident access consistent with the agreed policy.
 - [ ] B2. Central dashboard lists users, assignments, active buildings, subscriptions and service revenue. Verify totals against confirmed orders. Provide authorized backup, restore and action history. Keep app users out of the WordPress dashboard.
 

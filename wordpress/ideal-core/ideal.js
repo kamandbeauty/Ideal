@@ -138,8 +138,10 @@ function render(target=''){
  if(b?.plan&&page==='home'&&canManage()&&!guest){
   const plan=b.plan;
   const price=value=>value==null?'تعیین نشده':money(value);
+  const membershipStatus={free:'رایگان',active:'فعال',expired:'منقضی',pending:'در انتظار ثبت'}[plan.status];
+  const expiry=plan.ends_at&&plan.status!=='free'?'<p>پایان اعتبار '+date(plan.ends_at*1000)+'</p>':'';
   html+=row('عضویت · '+esc(plan.name)+' · '+fmt(plan.units)+' واحد',
-   '<p>نرخ هر واحد '+price(plan.rate)+'</p><p>جمع هر '+esc(plan.period)+' '+price(plan.total)+'</p>'+
+   '<p>وضعیت '+esc(membershipStatus)+'</p>'+expiry+'<p>نرخ هر واحد '+price(plan.rate)+'</p><p>جمع هر '+esc(plan.period)+' '+price(plan.total)+'</p>'+
    '<p>اعتبار پیامک '+money(plan.balance)+'</p><p>ورود با بله رایگان است.</p><p>هر قطعه پیامک ورود '+price(plan.otp)+' · یادآوری '+price(plan.reminder)+'</p>');
  }
  if(b&&page==='units'&&canManage()&&!guest){

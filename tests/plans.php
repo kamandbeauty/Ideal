@@ -1,5 +1,6 @@
 <?php
 define('ABSPATH',__DIR__);
+define('DAY_IN_SECONDS',86400);
 function add_action(...$args) {}
 function sanitize_text_field($text) { return trim($text); }
 require dirname(__DIR__).'/wordpress/ideal-core/plans.php';
@@ -17,4 +18,6 @@ if (ideal_sms_cost($plans,'otp',2)!==240 || ideal_sms_cost($plans,'reminder',3)!
 $plans['tiers'][2]['min']=5;
 try { ideal_validate_plans($plans); throw new Exception('overlap'); }
 catch (InvalidArgumentException $expected) {}
+if (ideal_membership_dates(500,2,100)!==['starts_at'=>500,'ends_at'=>173300]) throw new Exception('active renewal');
+if (ideal_membership_dates(50,1,100)!==['starts_at'=>100,'ends_at'=>86500]) throw new Exception('expired renewal');
 echo "PASS plans and SMS\n";

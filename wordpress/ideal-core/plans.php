@@ -70,9 +70,48 @@ function ideal_sms_cost($settings,$kind,$parts) {
     return $settings[$kind]*$parts;
 }
 
+function ideal_membership_dates($previousEnd,$days,$now) {
+    $start=max($previousEnd,$now);
+    return ['starts_at'=>$start,'ends_at'=>$start+$days*DAY_IN_SECONDS];
+}
+
+function ideal_membership_record($form) {
+    global $wpdb;
+    [$table]=ideal_tables();
+    $id=$form['building']??'';
+    $reference=sanitize_text_field($form['reference']??'');
+    $days=ideal_plan_number($form['days']??'',366);
+    $paid=ideal_plan_number($form['paid']??'');
+    if (!is_string($id) || !wp_is_uuid($id) || !$days || $paid===null || $reference==='') {
+        throw new InvalidArgumentException('ساختمان، مدت، مبلغ و شناسه سند را بررسی کنید.');
+    }
+    if ($wpdb->query('START TRANSACTION')===false) throw new RuntimeException('شروع تراکنش ناموفق بود.');
+    try {
+        $raw=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$id));
+        $data=json_decode($raw??'',true);
+        if (!$data) throw new InvalidArgumentException('ساختمان پیدا نشد.');
+        $key=hash('sha256',$reference);
+        if (isset($data['membership_log'][$key])) throw new InvalidArgumentException('این سند قبلاً برای ساختمان ثبت شده است.');
+        $quote=ideal_quote(get_option('ideal_plans',ideal_default_plans()),count($data['units']));
+        if (!$quote['rate']) throw new InvalidArgumentException('ساختمان رایگان است یا تعرفهٔ پلن تعیین نشده است.');
+        $dates=ideal_membership_dates($data['membership_end']??0,$days,time());
+        $data['membership_end']=$dates['ends_at'];
+        $data['membership_log'][$key]=compact('reference','paid','days','quote')+$dates+[
+            'actor'=>get_current_user_id(),'recorded_at'=>time()
+        ];
+        if ($wpdb->update($table,['snapshot'=>wp_json_encode($data)],['id'=>$id])!==1 || $wpdb->query('COMMIT')===false) {
+            throw new RuntimeException('ثبت عضویت ناموفق بود.');
+        }
+    } finally { $wpdb->query('ROLLBACK'); }
+}
+
 function ideal_plan_summary($building) {
     $settings=get_option('ideal_plans',ideal_default_plans());
-    return ideal_quote($settings,count($building['units']))+[
+    $quote=ideal_quote($settings,count($building['units']));
+    $end=$building['membership_end']??0;
+    return $quote+[
+        'ends_at'=>$end,
+        'status'=>$quote['rate']===0?'free':($end>time()?'active':($end?'expired':'pending')),
         'balance'=>$building['sms_balance']??0,'otp'=>$settings['otp'],'reminder'=>$settings['reminder']
     ];
 }
@@ -155,6 +194,9 @@ function ideal_plans_page() {
                 $notice='نرخ‌ها ذخیره شدند.';
             } elseif ($form['ideal_action']==='quote') {
                 $notice=ideal_provider_quote($form);
+            } elseif ($form['ideal_action']==='membership') {
+                ideal_membership_record($form);
+                $notice='عضویت ثبت شد.';
             } elseif ($form['ideal_action']==='sms') {
                 ideal_sms_record($form);
                 $notice='گردش پیامک ثبت شد.';
@@ -219,6 +261,31 @@ function ideal_plans_page() {
         <td><?php echo esc_html(ideal_price_label($quote['balance'])); ?></td></tr>
     <?php } ?>
     </tbody></table>
+    <h2>ثبت و تمدید دستی عضویت</h2>
+    <p>تمدید عضویت فعال از پایان اعتبار فعلی محاسبه می‌شود.</p>
+    <form method="post">
+    <?php wp_nonce_field('ideal_plans'); ?>
+    <input type="hidden" name="ideal_action" value="membership">
+    <label>ساختمان <select name="building" required><option value="">انتخاب کنید</option>
+    <?php foreach ($buildings as $id=>$building) { ?>
+        <option value="<?php echo esc_attr($id); ?>"><?php echo esc_html($building['name'].' · '.substr($id,0,8)); ?></option>
+    <?php } ?></select></label>
+    <label>مدت اعتبار به روز <input required name="days" type="number" min="1" max="366"></label>
+    <label>مبلغ ثبت‌شده به تومان <input required name="paid" inputmode="numeric"></label>
+    <label>شناسه یکتای سند <input required name="reference" maxlength="100"></label>
+    <?php submit_button('ثبت عضویت','secondary'); ?>
+    </form>
+    <?php foreach ($buildings as $building) {
+        if (empty($building['membership_log'])) continue;
+        echo '<details><summary>'.esc_html($building['name'].' · پایان اعتبار '.wp_date('Y/m/d H:i',$building['membership_end'])).'</summary>';
+        foreach (array_reverse($building['membership_log']) as $row) {
+            echo '<p>'.esc_html(implode(' · ',[
+                $row['reference'],$row['quote']['name'],$row['days'].' روز',ideal_price_label($row['paid']),
+                'پایان '.wp_date('Y/m/d H:i',$row['ends_at'])
+            ])).'</p>';
+        }
+        echo '</details>';
+    } ?>
     <h2>ثبت دستی شارژ و مصرف</h2>
     <form method="post">
     <?php wp_nonce_field('ideal_plans'); ?>
