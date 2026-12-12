@@ -1,6 +1,6 @@
 <?php
 /**
- * Plugin Name: apartano.ir | مدیریت ساختمان
+ * Plugin Name: آپارتانو | مدیریت آپارتمان
  * Version: 0.16.1
  * Requires PHP: 8.0
  */
@@ -407,7 +407,7 @@ add_action('template_redirect',static function(){
     status_header(200);
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#076649"><title>apartano.ir</title>
+    <meta name="theme-color" content="#076649"><title>آپارتانو | مدیریت آپارتمان</title>
     <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.16.1'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
