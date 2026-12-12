@@ -1,12 +1,13 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.13.0
+ * Version: 0.14.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
 require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/plans.php';
+require_once __DIR__.'/community.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -42,8 +43,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.13.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.13.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.14.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.14.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -94,7 +95,7 @@ function ideal_member_workspace($user) {
         }
         $visible=[];
         foreach ($history as $entry) {
-            if (isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))) {
+            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))) {
                 unset($entry['actor'],$entry['settlement_iban']);
                 $visible[]=$entry;
             }
@@ -163,6 +164,14 @@ function ideal_workspace($request){
             if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
+            }
+            if (($p['type']??'')==='units_bulk') {
+                $units=ideal_bulk_units($building,$p['floor']??null,$p['rows']??null);
+                if (is_wp_error($units)) return $units;
+                $building['units']=$units;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])!==1
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت گروهی ناموفق بود',500);
+                return ['saved'=>true];
             }
             if (in_array($p['type']??'',['floor_save','unit_save'],true)) {
                 $name=trim(sanitize_text_field($p['title']??''));
@@ -265,6 +274,9 @@ function ideal_valid_iban($iban) {
 }
 
 function ideal_entry($p,$building,$history,$actor=null){
+    if (in_array($p['type']??'',['announcement','rule'],true)) {
+        return ideal_community_entry($p,$actor??get_current_user_id());
+    }
     $type=$p['type']??'';
     if ($type==='settlement') {
         $target=$p['target']??'';
@@ -368,10 +380,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.13.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.14.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.13.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.14.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);

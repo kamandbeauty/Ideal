@@ -18,7 +18,7 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+const names={community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
@@ -115,13 +115,27 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
   }
   else if(page==='home')html+=(canManage()?button('ledger','مانده صندوق · '+money(cash)):'')+button('list',(canManage()?'مطالبات · ':'مانده صورتحساب‌های من · ')+''+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  else if(page==='community'){
+   if(canManage()&&!readOnly())html+='<form><label>نوع<select name="kind"><option value="announcement">اعلان</option><option value="rule">قانون</option></select></label><label>عنوان<input name="title" maxlength="160" required></label><label>متن<textarea name="body" maxlength="3000" rows="4" required></textarea></label><button>انتشار در این ساختمان</button></form>';
+   for(const [kind,label] of [['announcement','اعلان‌ها'],['rule','قوانین']]){
+    html+='<h3>'+label+'</h3>';
+    html+=b.events.filter(event=>event.type===kind).slice().reverse().map(event=>row(
+     esc(event.title),'<p>'+esc(event.body).replace(/\n/g,'<br>')+'</p><time>'+date(event.at)+'</time>'
+    )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
+   }
+  }
   else if(page==='list')html+=invoices.slice().reverse().map(card).join('')||'هنوز صورتحساب ندارید.';
+  else if(page==='units_bulk'&&canManage()&&!guest&&!readOnly()){
+   html+='<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+    '<label>شماره واحد و متراژ<textarea name="rows" required maxlength="6000" rows="8"></textarea></label>'+
+    '<p>دو ستون شماره واحد و متراژ را بدون سرتیتر از Excel کپی کنید. حداکثر ۱۰۰ ردیف.</p><button>ثبت گروهی</button></form>';
+  }
   else if(['floor_save','unit_save'].includes(page)&&canManage()&&!guest){
    const entries=page==='floor_save'?b.floors:b.units;
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
@@ -149,7 +163,7 @@ function render(target=''){
  if(b&&page==='units'&&canManage()&&!guest){
   html+='<h3>طبقات</h3>'+(b.floors||[]).map(f=>row(esc(f.name),button('floor_save','ویرایش طبقه',f.id))).join('');
   html+=button('floor_save','افزودن طبقه');
-  if(b.floors?.length)html+=button('unit_save','افزودن واحد');
+  if(b.floors?.length)html+=button('unit_save','افزودن واحد')+(!readOnly()?button('units_bulk','ورود گروهی واحدها'):'');
  }
  if(b&&page==='units'&&canManage()&&!guest)html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان');
@@ -200,6 +214,16 @@ async function save(e){
   if(e.type==='membership'||e.type==='manager')e.member=digits(e.member.trim());
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(e.type==='membership')e.grant=e.grant==='yes';
+  if(e.type==='units_bulk'){
+   if(guest)throw Error('این عملیات فقط در ساختمان واقعی در دسترس است');
+   const lines=e.rows.trim().split(/\r?\n/).filter(line=>line.trim());
+   if(lines.length>100)throw Error('حداکثر ۱۰۰ واحد در هر نوبت');
+   e.rows=lines.map(line=>{
+    const columns=line.split(/\t|[,،;]/).map(value=>digits(value.trim()));
+    if(columns.length!==2||!/^\d+$/.test(columns[0])||!/^\d+$/.test(columns[1]))throw Error('هر ردیف باید شماره واحد و متراژ داشته باشد');
+    return {number:columns[0],area:Number(columns[1])};
+   });
+  }
   if(e.type==='unit_save')e.area=Number(digits(e.area));
   if(guest&&['building_create','floor_save','unit_save'].includes(e.type))throw Error('این عملیات در حالت مهمان در دسترس نیست');
   if(guest){delete e.password;delete e.name;delete e.member}
@@ -211,7 +235,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({units_bulk:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
@@ -225,7 +249,7 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
  const data=Object.fromEntries(new FormData(ev.target));
- if(ev.target.id!=='ideal-otp'){save({...data,type:page});return}
+ if(ev.target.id!=='ideal-otp'){save({...data,type:page==='community'?data.kind:page});return}
  busy=true;
  try{
   if(otpDetails){
