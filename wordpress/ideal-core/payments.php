@@ -1,0 +1,169 @@
+<?php
+defined('ABSPATH') || exit;
+
+function ideal_gateway_pin($purpose) {
+    $key=$purpose==='charge'?'IDEAL_AQAYEPARDAKHT_CHARGE_PIN':'IDEAL_AQAYEPARDAKHT_PIN';
+    return defined($key)?(string)constant($key):'';
+}
+
+function ideal_gateway_call($method,$fields) {
+    $response=wp_remote_post('https://panel.aqayepardakht.ir/api/v2/'.$method,[
+        'timeout'=>12,'redirection'=>0,
+        'headers'=>['Content-Type'=>'application/json','Accept'=>'application/json'],
+        'body'=>wp_json_encode($fields)
+    ]);
+    if (is_wp_error($response) || wp_remote_retrieve_response_code($response)!==200) return [];
+    $result=json_decode(wp_remote_retrieve_body($response),true);
+    return is_array($result)?$result:[];
+}
+
+function ideal_gateway_quote($building,$events,$phone,$data) {
+    $kind=$data['purpose']??'';
+    $quote=['purpose'=>$kind,'phone'=>$phone];
+    $manager=($building['app_manager']??'')===$phone;
+    if ($kind==='membership' && $manager) {
+        $plan=ideal_plan_summary($building);
+        $days=defined('IDEAL_MEMBERSHIP_DAYS')?(int)IDEAL_MEMBERSHIP_DAYS:0;
+        if (!$plan['total'] || $days<1 || $days>366) return ideal_fail('نرخ و مدت اشتراک آنلاین باید تنظیم شود.',409);
+        return $quote+['amount'=>$plan['total'],'days'=>$days,'plan'=>$plan,'title'=>'عضویت ساختمان'];
+    }
+    if ($kind==='sms' && $manager) {
+        return $quote+['amount'=>$data['amount']??null,'title'=>'شارژ کیف پول پیامک'];
+    }
+    if ($kind==='charge' && ideal_valid_iban($building['settlement_iban']??'')) {
+        $roles=ideal_active_roles($building,'app:'.$phone);
+        foreach ($events as $entry) {
+            if ($entry['type']!=='invoice' || $entry['id']!==($data['target']??null)) continue;
+            if (!in_array($entry['role'],$roles[$entry['unit']]??[],true)) break;
+            $due=$entry['amount'];
+            foreach ($events as $payment) {
+                if ($payment['type']==='payment' && $payment['target']===$entry['id']) $due-=$payment['amount'];
+            }
+            return $quote+['amount'=>$due,'target'=>$entry['id'],'iban'=>$building['settlement_iban'],'title'=>'شارژ ساختمان · '.$entry['title']];
+        }
+    }
+    return ideal_fail('این پرداخت برای حساب شما در دسترس نیست.',403);
+}
+
+function ideal_gateway_start($request) {
+    global $wpdb;
+    $session=ideal_app_session();
+    if (!$session) return ideal_fail('ورود لازم است.',401);
+    $p=$request->get_json_params();
+    $buildingId=$p['building']??null;
+    $kind=$p['purpose']??'';
+    if (!is_string($buildingId) || !wp_is_uuid($buildingId) || !in_array($kind,['membership','sms','charge'],true)) return ideal_fail('درخواست نامعتبر.');
+    $pin=ideal_gateway_pin($kind);
+    if (!$pin) return ideal_fail('درگاه این پرداخت هنوز فعال نشده است.',503);
+    [$table,$events]=ideal_tables();
+    $building=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s",$buildingId))??'',true);
+    if (!$building) return ideal_fail('ساختمان در دسترس نیست.',404);
+    $history=array_map(static function($raw){return json_decode($raw,true);},$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$buildingId)));
+    if ($wpdb->last_error) return ideal_fail('خواندن صورتحساب ناموفق بود.',500);
+    $order=ideal_gateway_quote($building,$history,$session['phone'],$p);
+    if (is_wp_error($order)) return $order;
+    if (!is_int($order['amount']) || $order['amount']<100 || $order['amount']>50000000) return ideal_fail('مبلغ باید بین ۱۰۰ تا ۵۰ میلیون تومان باشد.');
+    // Require confirmation of the displayed amount before forwarding the customer.
+    if (($p['amount']??null)!==$order['amount']) return ideal_fail('مبلغ تغییر کرده است. صفحه را بازخوانی کنید.',409);
+    $id=wp_generate_uuid4();
+    $order+=['id'=>$id,'building'=>$buildingId,'transid'=>''];
+    if (!add_option('ideal_order_'.$id,$order,'',false)) return ideal_fail('ساخت سفارش ناموفق بود.',500);
+    $result=ideal_gateway_call('create',['pin'=>$pin,'amount'=>$order['amount'],'invoice_id'=>$id,
+        'callback'=>add_query_arg('ideal_payment',$id,home_url('/'))]);
+    $transid=$result['transid']??null;
+    if (($result['status']??'')!=='success' || !is_scalar($transid) || !preg_match('/^[A-Za-z0-9_-]{1,120}$/D',(string)$transid)) {
+        return ideal_fail('درگاه سفارش را نپذیرفت. دوباره تلاش کنید.',502);
+    }
+    $order['transid']=(string)$transid;
+    if (!update_option('ideal_order_'.$id,$order,false)) return ideal_fail('ذخیره شناسه درگاه ناموفق بود.',500);
+    return ['url'=>'https://panel.aqayepardakht.ir/startpay/'.rawurlencode($order['transid'])];
+}
+
+function ideal_gateway_apply($order,$building,$history,$now) {
+    $id=$order['id'];
+    if (isset($building['online_receipts'][$id])) return [$building,null];
+    $amount=$order['amount'];
+    $at=gmdate('c',$now);
+    $entry=null;
+    $status='posted';
+    if ($order['purpose']==='membership') {
+        $dates=ideal_membership_dates($building['membership_end']??0,$order['days'],$now);
+        $building['membership_end']=$dates['ends_at'];
+        $building['membership_log'][hash('sha256','gateway:'.$id)]=[
+            'reference'=>$order['transid'],'paid'=>$amount,'days'=>$order['days'],'quote'=>$order['plan'],'recorded_at'=>$now,'actor'=>'gateway'
+        ]+$dates;
+    } elseif ($order['purpose']==='sms') {
+        $building['sms_balance']=($building['sms_balance']??0)+$amount;
+        $building['sms_log'][hash('sha256','gateway:'.$id)]=[
+            'ref'=>$order['transid'],'kind'=>'credit','quantity'=>$amount,'amount'=>$amount,
+            'balance'=>$building['sms_balance'],'rate'=>null,'at'=>$at,'actor'=>'gateway'
+        ];
+    } else {
+        $entry=ideal_entry(['id'=>$id,'type'=>'payment','target'=>$order['target'],'amount'=>$amount,
+            'method'=>'bank','reference'=>'AQ-'.$order['transid']],$building,$history,'app:'.$order['phone']);
+        if (is_wp_error($entry)) {
+            $entry=null;
+            $status='review';
+        } else {
+            $entry['settlement_iban']=$order['iban'];
+        }
+    }
+    $building['online_receipts'][$id]=[
+        'purpose'=>$order['purpose'],'title'=>$order['title'],'amount'=>$amount,'reference'=>$order['transid'],
+        'phone'=>$order['phone'],'at'=>$at,'status'=>$status,'target'=>$order['target']??null
+    ];
+    return [$building,$entry];
+}
+
+function ideal_gateway_post($order) {
+    global $wpdb;
+    [$table,$events]=ideal_tables();
+    if ($wpdb->query('START TRANSACTION')===false) return false;
+    try {
+        $building=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$order['building']))??'',true);
+        if (!$building) return false;
+        if (isset($building['online_receipts'][$order['id']])) return true;
+        $history=array_map(static function($raw){return json_decode($raw,true);},$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$order['building'])));
+        if ($wpdb->last_error) return false;
+        [$updated,$entry]=ideal_gateway_apply($order,$building,$history,time());
+        if ($entry && !$wpdb->insert($events,['building'=>$order['building'],'request_id'=>$order['id'],'payload'=>wp_json_encode($entry)])) return false;
+        return $wpdb->update($table,['snapshot'=>wp_json_encode($updated)],['id'=>$order['building']])===1
+            && $wpdb->query('COMMIT')!==false;
+    } finally { $wpdb->query('ROLLBACK'); }
+}
+
+function ideal_gateway_receipts($building,$phone=null) {
+    $result=[];
+    foreach ($building['online_receipts']??[] as $receipt) {
+        if ($phone!==null && $receipt['phone']!==$phone) continue;
+        unset($receipt['phone']);
+        $result[]=$receipt;
+    }
+    return array_reverse($result);
+}
+
+add_action('rest_api_init',static function(){
+    register_rest_route('ideal/v1','/payment_start',[
+        'methods'=>'POST','callback'=>'ideal_gateway_start','permission_callback'=>'ideal_app_request'
+    ]);
+});
+
+add_action('template_redirect',static function(){
+    $id=$_GET['ideal_payment']??null;
+    if (!is_string($id) || !wp_is_uuid($id)) return;
+    $transid=$_POST['transid']??null;
+    $order=get_option('ideal_order_'.$id);
+    $status='unconfirmed';
+    if ($order && is_string($transid) && $transid!=='' && hash_equals($order['transid'],$transid)) {
+        $pin=ideal_gateway_pin($order['purpose']);
+        if ($pin) {
+            $result=ideal_gateway_call('verify',['pin'=>$pin,'amount'=>$order['amount'],'transid'=>$order['transid']]);
+            if (in_array((string)($result['code']??''),['1','2'],true)) {
+                $status=ideal_gateway_post($order)?'recorded':'review';
+            }
+        }
+    }
+    nocache_headers();
+    wp_safe_redirect(add_query_arg(['ideal_app'=>1,'payment_result'=>$status],home_url('/')),303);
+    exit;
+},0);

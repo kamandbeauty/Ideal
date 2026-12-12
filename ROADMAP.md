@@ -52,6 +52,8 @@ Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active 
 
 ## 5. Online collections — later, provider dependent
 
+0.16.0 source progress — Aqaye Pardakht checkout and verified posting for memberships, SMS top-ups and unit charge invoices. Configure server-only IDEAL_AQAYEPARDAKHT_PIN, IDEAL_AQAYEPARDAKHT_CHARGE_PIN and IDEAL_MEMBERSHIP_DAYS. Live verification, reconciliation of exceptions and automatic IBAN payouts remain open.
+
 - [ ] E1. Confirm gateway and beneficiary onboarding. Verify amount, payer, invoice and gateway callback server-side. Reconcile duplicate callbacks, failures, refunds and receipts. Separate service subscription revenue from building funds.
 - [ ] E2. Extend manual IBAN reporting to daily beneficiary and building breakdowns, date filters, pending and paid totals, bank references and reconciliation. Preserve historical destinations. Enable automatic payouts only with provider support and verified beneficiaries.
 

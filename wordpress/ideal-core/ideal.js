@@ -18,7 +18,7 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
@@ -44,6 +44,13 @@ const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</deta
 const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
 const readOnly=()=>!guest&&!config.central&&current()?.plan?.read_only===true;
+function onlinePaymentForm(purpose,amount,target=''){
+ const label={membership:'پرداخت عضویت',charge:'پرداخت شارژ ساختمان',sms:'افزایش اعتبار پیامک'}[purpose];
+ return '<form data-online-payment><input type="hidden" name="purpose" value="'+purpose+'"><input type="hidden" name="target" value="'+esc(target)+'">'+
+  (purpose==='sms'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label>':'<input type="hidden" name="amount" value="'+amount+'">')+
+  '<button>'+label+(amount?' · '+money(amount):'')+'</button></form>';
+}
+
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
@@ -115,12 +122,21 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
   }
   else if(page==='home')html+=(canManage()?button('ledger','مانده صندوق · '+money(cash)):'')+button('list',(canManage()?'مطالبات · ':'مانده صورتحساب‌های من · ')+''+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  else if(page==='receipts'){
+   html+=(b.receipts||[]).map(receipt=>row(esc(receipt.title)+' · '+money(receipt.amount),
+    '<p>'+date(receipt.at)+' · '+(receipt.status==='posted'?'ثبت شد':'در انتظار بررسی')+'</p><p>شناسه درگاه '+esc(receipt.reference)+'</p>'
+   )).join('')||'<p>هنوز پرداخت آنلاین ثبت نشده است.</p>';
+   if(config.payService&&!guest&&b.plan&&canManage()){
+    if(b.plan.total>0)html+=onlinePaymentForm('membership',b.plan.total);
+    html+=onlinePaymentForm('sms',null);
+   }
+  }
   else if(page==='polls'){
    if(guest)html+='<p>نظرخواهی در ساختمان واقعی در دسترس است.</p>';
    if(canManage()&&!guest&&!readOnly())html+='<form><input type="hidden" name="kind" value="poll_create"><label>سؤال<input name="title" maxlength="160" required></label><label>گزینه‌ها، هر گزینه یک خط<textarea name="body" maxlength="1200" required></textarea></label><button>ایجاد نظرخواهی</button></form>';
@@ -147,7 +163,9 @@ function render(target=''){
     )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
    }
   }
-  else if(page==='list')html+=invoices.slice().reverse().map(card).join('')||'هنوز صورتحساب ندارید.';
+  else if(page==='list')html+=invoices.slice().reverse().map(invoice=>
+   card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
+  ).join('')||'هنوز صورتحساب ندارید.';
   else if(page==='units_bulk'&&canManage()&&!guest&&!readOnly()){
    html+='<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
     '<label>شماره واحد و متراژ<textarea name="rows" required maxlength="6000" rows="8"></textarea></label>'+
@@ -200,7 +218,8 @@ async function load(){
  if(!guest&&!config.url){landing();return}
  busy=true;
  root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
- try{buildings=guest?sample():await api();index=0;page='home';render()}
+ try{buildings=guest?sample():await api();index=0;page=!guest&&new URLSearchParams(location.search).has('payment_result')?'receipts':'home';render();
+  if(page==='receipts')root.querySelector('[role=alert]').textContent='برای بررسی نتیجه، رسید ثبت‌شده را در فهرست پرداخت‌ها ببینید.';}
  catch(e){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}
  finally{busy=false}
 }
@@ -267,6 +286,21 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
  const data=Object.fromEntries(new FormData(ev.target));
+ if(ev.target.matches('[data-online-payment]')){
+  busy=true;
+  try{
+   const amount=Number(digits(data.amount));
+   if(!Number.isSafeInteger(amount)||amount<100||amount>50000000)throw Error('مبلغ باید بین ۱۰۰ تا ۵۰ میلیون تومان باشد.');
+   const result=await fetch(config.payUrl,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},
+    body:JSON.stringify({building:current().id,purpose:data.purpose,target:data.target,amount})});
+   const reply=await result.json();
+   if(!result.ok)throw Error(reply.message||'خطا در اتصال به درگاه');
+   const url=new URL(reply.url);
+   if(url.origin!=='https://panel.aqayepardakht.ir'||!url.pathname.startsWith('/startpay/'))throw Error('نشانی درگاه نامعتبر است.');
+   location.assign(url.href);
+  }catch(err){error(err)}finally{busy=false}
+  return;
+ }
  if(ev.target.id!=='ideal-otp'){save({...data,type:['community','polls'].includes(page)?data.kind:page});return}
  busy=true;
  try{
