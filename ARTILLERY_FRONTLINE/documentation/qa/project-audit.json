@@ -1,0 +1,15 @@
+{
+  "passed": true,
+  "problems": [],
+  "counted": {
+    "paths_checked": 483,
+    "scripts": 66,
+    "scenes": 28,
+    "resources": 59,
+    "assets": 155,
+    "asset_megabytes": 61.8,
+    "sounds": 49,
+    "text_keys": 186
+  },
+  "scope": "static reading of the project tree; nothing is loaded or run"
+}
