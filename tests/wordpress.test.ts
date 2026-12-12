@@ -126,3 +126,21 @@ it('requests a Bale code without showing a password field',async()=>{
   expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({phone:'09121234567',invite:'',name:''});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('starts manager registration with a name and a Bale challenge',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{requestCode:'/request_code',verifyCode:'/verify_code'});
+ const send=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true}));
+ vi.stubGlobal('fetch',send);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(screen.getByRole('button',{name:'ثبت‌نام مدیر ساختمان'}));
+  const phone=screen.getByLabelText('شماره موبایل');
+  fireEvent.change(phone,{target:{value:'۰۹۱۲۱۲۳۴۵۶۷'}});
+  fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'),{target:{value:'مدیر نمونه'}});
+  fireEvent.submit(phone.closest('form')!);
+  await screen.findByLabelText('کد ۶ رقمی بله');
+  expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({phone:'09121234567',invite:'',name:'مدیر نمونه',signup:true});
+ }finally{vi.unstubAllGlobals()}
+});

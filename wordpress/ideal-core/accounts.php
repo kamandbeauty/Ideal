@@ -65,12 +65,13 @@ function ideal_invite_read($invite,$phone) {
 }
 
 function ideal_bale_send($phone,$code) {
-    if (!defined('IDEAL_BALE_ACCESS_KEY') || !IDEAL_BALE_ACCESS_KEY || !defined('IDEAL_BALE_BOT_ID') || !(int)IDEAL_BALE_BOT_ID) return false;
+    $settings=ideal_bale_settings();
+    if (!$settings['key'] || !$settings['bot']) return false;
     $response=wp_remote_post('https://safir.bale.ai/api/v3/send_message',[
         'timeout'=>8,'redirection'=>0,
-        'headers'=>['api-access-key'=>IDEAL_BALE_ACCESS_KEY,'Content-Type'=>'application/json'],
+        'headers'=>['api-access-key'=>$settings['key'],'Content-Type'=>'application/json'],
         'body'=>wp_json_encode([
-            'request_id'=>wp_generate_uuid4(),'bot_id'=>(int)IDEAL_BALE_BOT_ID,
+            'request_id'=>wp_generate_uuid4(),'bot_id'=>(int)$settings['bot'],
             'phone_number'=>'98'.substr($phone,1),
             'message_data'=>['otp_message'=>['otp'=>$code],'is_secure'=>true]
         ])
@@ -106,7 +107,9 @@ function ideal_app_request_code($request) {
     if (!$phone) return ideal_fail('شماره موبایل نامعتبر است');
     $invite=$params['invite']??'';
     if (!is_string($invite)) return ideal_fail('دعوت نامعتبر است');
-    return ideal_otp_lock($phone,static function() use ($phone,$invite) {
+    $signup=($params['signup']??false)===true && $invite==='';
+    if ($signup && (!is_string($params['name']??null) || !trim($params['name']))) return ideal_fail('نام را وارد کنید');
+    return ideal_otp_lock($phone,static function() use ($phone,$invite,$signup) {
         $day=ideal_otp_daily_window($phone);
         $failures=(int)get_transient($day['key']);
         if ($failures>=5) return ideal_otp_daily_blocked();
@@ -114,11 +117,11 @@ function ideal_app_request_code($request) {
         $limit='ideal_send_'.$phone;
         if (get_transient($limit)) return ideal_fail('برای درخواست مجدد یک دقیقه صبر کنید',429);
         set_transient($limit,1,MINUTE_IN_SECONDS);
-        if (!get_option('ideal_account_'.$phone) && !ideal_invite_read($invite,$phone)) {
+        if (!$signup && !get_option('ideal_account_'.$phone) && !ideal_invite_read($invite,$phone)) {
             return ['ok'=>true];
         }
         $code=str_pad((string)random_int(0,999999),6,'0',STR_PAD_LEFT);
-        if (!set_transient($key,['hash'=>hash_hmac('sha256',$code,wp_salt('auth')),'invite'=>hash('sha256',$invite),'expires'=>time()+300],300)) {
+        if (!set_transient($key,['signup'=>$signup,'hash'=>hash_hmac('sha256',$code,wp_salt('auth')),'invite'=>hash('sha256',$invite),'expires'=>time()+300],300)) {
             return ideal_fail('ایجاد کد ناموفق بود',503);
         }
         if (!ideal_bale_send($phone,$code)) {
@@ -153,7 +156,9 @@ function ideal_app_verify_code($request) {
             return ideal_fail('کد نامعتبر است',401);
         }
         if (!delete_transient($key)) return ideal_fail('اعتبارسنجی کد ناموفق بود',503);
-        if (!get_option('ideal_account_'.$phone)) {
+        if (!empty($state['signup'])) {
+            if (!ideal_account_create($phone,$params['name']??null)) return ideal_fail('ثبت حساب ناموفق بود',500);
+        } elseif ($invite!=='') {
             $parts=ideal_invite_read($invite,$phone);
             if (!$parts) return ideal_fail('دعوت نامعتبر است',403);
             [$building,$unit,$role,$token]=$parts;
@@ -162,9 +167,52 @@ function ideal_app_verify_code($request) {
             try {
                 $snapshot=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$building))??'',true);
                 if (!ideal_invite_valid($snapshot,$phone,$unit,$role,$token)) return ideal_fail('دعوت نامعتبر است',403);
+                unset($snapshot['invites']['app:'.$phone][$unit][$role]);
+                if ($wpdb->update($table,['snapshot'=>wp_json_encode($snapshot)],['id'=>$building])===false) return ideal_fail('پذیرش دعوت ناموفق بود',500);
                 if (!ideal_account_create($phone,$params['name']??null) || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت حساب ناموفق بود',500);
             } finally { $wpdb->query('ROLLBACK'); }
         }
+        if (!get_option('ideal_account_'.$phone)) return ideal_fail('حساب یافت نشد',403);
         return ideal_start_session($phone);
     });
 }
+
+function ideal_bale_settings() {
+    $settings=get_option('ideal_bale_settings',[]);
+    return [
+        'key'=>defined('IDEAL_BALE_ACCESS_KEY') ? IDEAL_BALE_ACCESS_KEY : ($settings['key']??''),
+        'bot'=>defined('IDEAL_BALE_BOT_ID') ? IDEAL_BALE_BOT_ID : ($settings['bot']??0)
+    ];
+}
+
+add_action('admin_menu',static function(){
+    add_submenu_page('ideal-core','تنظیمات بله','ورود با بله','manage_options','ideal-bale',static function(){
+        if (!current_user_can('manage_options')) return;
+        $settings=ideal_bale_settings();
+        if (isset($_POST['ideal_save'])) {
+            check_admin_referer('ideal_bale_save');
+            $key=trim(wp_unslash((string)($_POST['access_key']??'')));
+            $bot=filter_var($_POST['bot']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+            if ($bot && ($key!=='' || $settings['key']) && !preg_match('/[[:cntrl:]]/',$key)) {
+                update_option('ideal_bale_settings',['key'=>$key!==''?$key:$settings['key'],'bot'=>$bot],false);
+                $settings=ideal_bale_settings();
+                echo '<p>تنظیمات ثبت شد.</p>';
+            } else {
+                echo '<p>شناسه بازو و کلید دسترسی معتبر لازم است.</p>';
+            }
+        }
+        ?>
+        <div class="wrap"><h1>ورود به آپارتمان‌یار با سفیر بله</h1>
+        <?php if (defined('IDEAL_BALE_ACCESS_KEY') || defined('IDEAL_BALE_BOT_ID')) {
+            echo '<p>تنظیمات سرور اولویت دارند.</p>';
+        } ?>
+        <form method="post">
+        <?php wp_nonce_field('ideal_bale_save'); ?>
+        <p><label>شناسه بازو <input required name="bot" type="number" min="1" value="<?php echo esc_attr($settings['bot']?:''); ?>"></label></p>
+        <p><label>کلید دسترسی سفیر <input type="password" name="access_key" autocomplete="new-password"></label></p>
+        <?php if ($settings['key']) echo '<p>کلید تنظیم شده است. برای حفظ آن این فیلد را خالی بگذارید.</p>'; ?>
+        <?php submit_button('ذخیره تنظیمات','primary','ideal_save'); ?>
+        </form></div>
+        <?php
+    });
+},20);

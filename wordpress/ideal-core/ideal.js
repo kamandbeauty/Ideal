@@ -5,12 +5,13 @@ if(!root)return;
 const config=window.idealConfig||{};
 const inviteToken=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
 let otpDetails=null;
+let signup=false;
 function landing(){
  const fields=otpDetails
   ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
-  : '<label>شماره موبایل<input name="phone" type="tel" autocomplete="tel" required></label>'+(inviteToken?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
+  : '<label>شماره موبایل<input name="phone" type="tel" autocomplete="tel" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
  const login=config.requestCode?'<form id="ideal-otp">'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتمان‌یار</a>';
- root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'آپارتمان‌یار')+'</h1>'+login+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
+ root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'آپارتمان‌یار')+'</h1>'+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -108,7 +109,7 @@ function render(target=''){
  if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
  if(!guest&&(config.url||config.central))html+=button('building_create','ساختمان جدید');
  if(page==='building_create'&&!guest)html+=propertyForm(page,null,[]);
- else if(!b)html+=canManage()?'<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی'):'<p>هنوز دسترسی به واحدی برای این حساب ثبت نشده است.</p>';
+ else if(!b)html+='<p>برای راه‌اندازی ساختمان، «ساختمان جدید» را انتخاب کنید. اگر مالک یا مستأجر هستید، پیوند دعوت مدیر را باز کنید.</p>';
  else{
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
@@ -219,6 +220,7 @@ root.addEventListener('submit',async ev=>{
    location.reload();
   }else{
    const details={phone:digits(data.phone.trim()),invite:inviteToken,name:data.name||''};
+   if(signup)details.signup=true;
    await authRequest(config.requestCode,details);
    otpDetails=details;
    landing();
@@ -235,6 +237,7 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
+ if(next==='signup'){signup=!signup;return landing()}
  if(next==='otp-reset'){otpDetails=null;return landing()}
  if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
  if(next==='paper')return window.print();
