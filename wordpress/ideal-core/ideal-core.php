@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.7.0
+ * Version: 0.8.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -41,8 +41,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.7.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.7.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.8.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.8.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -196,7 +196,7 @@ function ideal_workspace($request){
             if (($p['type']??'')==='manager') {
                 if (!$admin) return ideal_fail('دسترسی ندارید',403);
                 $phone=ideal_phone($p['member']??null);
-                if (!$phone || !ideal_account_create($phone,$p['name']??null,$p['password']??null)) return ideal_fail('شماره، نام یا رمز نامعتبر است');
+                if (!$phone || !ideal_account_create($phone,$p['name']??null)) return ideal_fail('شماره یا نام نامعتبر است');
                 $building['app_manager']=$phone;
                 if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
                     || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره دسترسی ناموفق بود',500);
@@ -325,7 +325,7 @@ add_filter('rest_post_dispatch',static function($response,$server,$request){
 },10,3);
 
 add_action('rest_api_init',function(){
-    foreach (['signin','signout','accept_invite'] as $action) register_rest_route('ideal/v1','/'.$action,[
+    foreach (['request_code','verify_code','signout'] as $action) register_rest_route('ideal/v1','/'.$action,[
         'methods'=>'POST','callback'=>'ideal_app_'.$action,'permission_callback'=>'ideal_app_request'
     ]);
     register_rest_route('ideal/v1','/workspace',[
@@ -346,7 +346,7 @@ add_action('template_redirect',static function(){
     header('X-Frame-Options: SAMEORIGIN');
     $url=home_url('/?ideal_app=1');
     $session=ideal_app_session();
-    $config=['manager'=>false,'signin'=>rest_url('ideal/v1/signin'),'acceptInvite'=>rest_url('ideal/v1/accept_invite'),'signout'=>rest_url('ideal/v1/signout')];
+    $config=['manager'=>false,'requestCode'=>rest_url('ideal/v1/request_code'),'verifyCode'=>rest_url('ideal/v1/verify_code'),'signout'=>rest_url('ideal/v1/signout')];
     if($session){
         $config['url']=rest_url('ideal/v1/workspace');
         $config['name']=$session['name'];
@@ -355,10 +355,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.7.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.8.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.7.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.8.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);

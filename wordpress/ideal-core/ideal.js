@@ -4,13 +4,13 @@ const root=document.querySelector('#ideal-app');
 if(!root)return;
 const config=window.idealConfig||{};
 const inviteToken=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
-function inviteForm(){
- root.innerHTML='<section class="ideal-login"><h1>پذیرش دعوت ساختمان</h1><form id="ideal-accept-invite"><label>شماره موبایل دعوت‌شده<input name="phone" type="tel" autocomplete="username" required></label><label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label><label>رمز دلخواه<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label><button>ساخت حساب</button></form><p role="alert"></p></section>';
-}
+let otpDetails=null;
 function landing(){
- const login=config.signin?'<form id="ideal-signin"><label>شماره موبایل<input name="phone" type="tel" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود به آپارتمان‌یار</button></form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتمان‌یار</a>';
- root.innerHTML='<section class="ideal-login"><h1>آپارتمان‌یار</h1>'+login+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
-
+ const fields=otpDetails
+  ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
+  : '<label>شماره موبایل<input name="phone" type="tel" autocomplete="tel" required></label>'+(inviteToken?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
+ const login=config.requestCode?'<form id="ideal-otp">'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتمان‌یار</a>';
+ root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'آپارتمان‌یار')+'</h1>'+login+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -145,16 +145,15 @@ function render(target=''){
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
 }
-function accountFields(){return '<label>شماره موبایل<input required name="member" type="tel"></label><label>نام کاربر جدید<input name="name"></label><label>رمز اولیه برای کاربر جدید<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72"></label>'}
-async function sessionAction(url,body){
+function accountFields(){return '<label>شماره موبایل<input required name="member" type="tel"></label><label>نام کاربر جدید<input name="name"></label>'}
+async function authRequest(url,body){
  const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!result.ok)throw Error((await result.json()).message||'عملیات ناموفق بود');
- if(url===config.acceptInvite){history.replaceState(null,'',location.pathname+location.search)}
- location.reload();
+
 }
 function error(e){root.querySelector('[role=alert]').textContent=e.message}
 async function load(){
- if(!guest&&config.acceptInvite&&inviteToken){inviteForm();return}
+ if(!guest&&config.requestCode&&inviteToken){landing();return}
  if(!guest&&!config.url){landing();return}
  busy=true;
  root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
@@ -207,7 +206,26 @@ async function save(e){
   root.querySelector('[role=alert]').textContent=guest?'ثبت موقت انجام شد':'ثبت شد';
  }catch(err){error(err)}finally{busy=false}
 }
-root.addEventListener('submit',ev=>{ev.preventDefault();if(busy)return;const data=Object.fromEntries(new FormData(ev.target));if(ev.target.id==='ideal-accept-invite'){busy=true;sessionAction(config.acceptInvite,{...data,phone:digits(data.phone.trim()),invite:inviteToken}).catch(error).finally(()=>{busy=false});return}if(ev.target.id==='ideal-signin'){busy=true;sessionAction(config.signin,{phone:digits(data.phone.trim()),password:data.password}).catch(error).finally(()=>{busy=false});return}save({...data,type:page})});
+root.addEventListener('submit',async ev=>{
+ ev.preventDefault();
+ if(busy)return;
+ const data=Object.fromEntries(new FormData(ev.target));
+ if(ev.target.id!=='ideal-otp'){save({...data,type:page});return}
+ busy=true;
+ try{
+  if(otpDetails){
+   await authRequest(config.verifyCode,{...otpDetails,code:digits(data.code)});
+   history.replaceState(null,'',location.pathname+location.search);
+   location.reload();
+  }else{
+   const details={phone:digits(data.phone.trim()),invite:inviteToken,name:data.name||''};
+   await authRequest(config.requestCode,details);
+   otpDetails=details;
+   landing();
+   root.querySelector('[role=alert]').textContent='اگر این شماره مجاز باشد، کد در پیام‌رسان بله به آن ارسال می‌شود.';
+  }
+ }catch(err){error(err)}finally{busy=false}
+});
 root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}
@@ -217,7 +235,8 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
- if(next==='signout'){busy=true;return sessionAction(config.signout,{}).catch(error).finally(()=>{busy=false})}
+ if(next==='otp-reset'){otpDetails=null;return landing()}
+ if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();

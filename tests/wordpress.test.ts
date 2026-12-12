@@ -109,3 +109,20 @@ it('opens unit setup after creating a building from an empty workspace',async()=
   expect(JSON.parse(String(requests.mock.calls[1][1].body))).toMatchObject({type:'building_create',title:building.name});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('requests a Bale code without showing a password field',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{requestCode:'/request_code',verifyCode:'/verify_code'});
+ const send=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true}));
+ vi.stubGlobal('fetch',send);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const phone=screen.getByLabelText('شماره موبایل');
+  expect(document.querySelector('input[type=password]')).toBeNull();
+  fireEvent.change(phone,{target:{value:'۰۹۱۲۱۲۳۴۵۶۷'}});
+  fireEvent.submit(phone.closest('form')!);
+  await screen.findByLabelText('کد ۶ رقمی بله');
+  expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({phone:'09121234567',invite:'',name:''});
+ }finally{vi.unstubAllGlobals()}
+});
