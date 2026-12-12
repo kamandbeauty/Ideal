@@ -20,6 +20,7 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 
 ### 02 · P0 · Identity and permissions
 
+  - Migration inventory: the active web bundle uses `src/wordpress-entry.ts` and checks for legacy backend references at build time. WordPress equivalents already cover workspace, invoices, receipts, basic repair completion, rules and polls. Legacy `Finance.tsx` and `FinancePlanning.tsx` cover financial workflows still tracked under R07–R12 and R30. `ResidentFacilities.tsx` and `BuildingActivities.tsx` cover workflows still tracked under R18–R20. Preserve legacy source and reconcile stable IDs, counts and balances in staging before migrating live data.
 - [ ] R03. Support multiple managers per building, list grants and pending invitations, revoke independently and preserve at least one authorized manager. Run A2–A3.
 - [ ] R04. Let a manager switch to their personal owner or resident account and pay only eligible personal invoices. Enforce scope on the server and reset context on building changes.
 - [ ] R05. Bound occupant access by tenancy dates. Test move-in, move-out and retained balances without exposing previous occupants’ history. Provide separate owner and resident statements.
