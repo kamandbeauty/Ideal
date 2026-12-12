@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.1.0
+ * Version: 0.2.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -40,8 +40,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.1.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.1.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.2.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.2.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest')]);
 });
 
@@ -148,3 +148,34 @@ add_action('rest_api_init',function(){
         'permission_callback'=>function(){return current_user_can('manage_options');}
     ]);
 });
+
+// Serve the app on the WordPress origin. Never cache personalized HTML or nonces.
+add_action('init',static function(){
+    if (isset($_GET['ideal_app']) && !defined('DONOTCACHEPAGE')) define('DONOTCACHEPAGE',true);
+});
+add_action('template_redirect',static function(){
+    if (!isset($_GET['ideal_app']) || $_GET['ideal_app'] !== '1') return;
+    nocache_headers();
+    header('X-Robots-Tag: noindex, nofollow');
+    header('Referrer-Policy: same-origin');
+    header('X-Frame-Options: SAMEORIGIN');
+    $url=home_url('/?ideal_app=1');
+    $config=['login'=>wp_login_url($url),'manager'=>current_user_can('manage_options')];
+    if($config['manager']){
+        $config['url']=rest_url('ideal/v1/workspace');
+        $config['nonce']=wp_create_nonce('wp_rest');
+        $config['name']=wp_get_current_user()->display_name;
+        $config['logout']=wp_logout_url($url);
+    }
+    $config['signedIn']=is_user_logged_in();
+    status_header(200);
+    ?><!doctype html><html lang="fa" dir="rtl"><head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.2.0'); ?>">
+    </head><body class="ideal-shell"><main id="ideal-app"></main>
+    <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.2.0'); ?>"></script>
+    </body></html><?php
+    exit;
+},0);

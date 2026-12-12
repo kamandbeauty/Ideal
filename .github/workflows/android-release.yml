@@ -27,17 +27,7 @@ jobs:
           test -f "$ANDROID_HOME/platforms/android-35/android.jar"
           test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
       - run: npm ci
-      - name: Check mobile backend configuration
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
-        run: |
-          test -n "$VITE_SUPABASE_URL" || { echo 'Set the VITE_SUPABASE_URL repository secret.'; exit 1; }
-          test -n "$VITE_SUPABASE_ANON_KEY" || { echo 'Set the VITE_SUPABASE_ANON_KEY repository secret.'; exit 1; }
       - name: Build web assets and sync Android
-        env:
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
         run: |
           npm run build
           npx cap sync android

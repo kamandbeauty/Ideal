@@ -9,3 +9,21 @@
 #ideal-app label{display:block;margin-bottom:12px}
 #ideal-app input,#ideal-app select{display:block;width:100%;max-width:100%;min-height:44px;border-radius:9px;padding:4px 12px}
 #ideal-app [hidden]{display:none}
+@font-face{font-family:IdealFa;src:url(font.woff2) format('woff2');font-display:swap;font-weight:100 900}
+.ideal-shell{background:#f1f8f5;margin:0;padding:16px}
+#ideal-app,#ideal-app input,#ideal-app select{font-family:IdealFa,Tahoma,sans-serif}
+#ideal-app *{box-sizing:border-box}
+#ideal-app a{color:#075e48}
+#ideal-app header{background:#075e48;color:white;padding:14px 20px;border-radius:20px}
+#ideal-app header button{border:1px solid #ffffff80}
+#ideal-app nav button[aria-current]{background:#075e48;color:white}
+#ideal-app article,.ideal-login{background:white;border:1px solid #cfe6dc;border-radius:22px;padding:24px}
+.ideal-login{max-width:430px;margin:12vh auto;display:grid;gap:14px;text-align:center;box-shadow:0 12px 40px #0946330a}
+.ideal-login strong{color:#066449;font-size:19px}
+.ideal-login h1,.ideal-login p{margin:0}
+.ideal-login a{background:#076649;color:white!important;border-radius:12px;padding:12px}
+#ideal-app .ideal-login button{background:#ebf6f1;color:#075e48}
+#ideal-app input,#ideal-app select{background:white;border:1px solid #98bdb0;font-size:16px}
+#ideal-app summary{overflow-wrap:anywhere;line-height:2}
+@media(max-width:600px){#ideal-app nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#ideal-app nav button{padding:6px 2px;font-size:13px;margin:0}#ideal-app{margin:8px auto}}
+@media print{#ideal-app>:not(article),#adminmenumain,#wpadminbar,#wpfooter{display:none!important}#wpcontent{margin:0!important}#ideal-app article{border:0}.ideal-shell{background:white}}

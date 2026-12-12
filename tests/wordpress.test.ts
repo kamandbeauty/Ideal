@@ -33,3 +33,39 @@ it('keeps test payments isolated, validates receipts and resets on exit',async()
  expect(screen.queryByText(/پرداخت جزئی/)).toBeNull();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('opens distinct guest forms, posts cash and completes a repair without server writes',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
+ vi.stubGlobal('idealConfig',{url:'/test',nonce:'test'});
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const click=(name:string)=>fireEvent.click(screen.getAllByRole('button',{name})[0]);
+  const fill=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  const submit=()=>fireEvent.submit(document.querySelector('form')!);
+  await screen.findByText('ورود مهمان');
+  click('ورود مهمان');
+  click('صدور شارژ');
+  fill('حساب','owner');
+  fill('عنوان','بیمه سالانه');
+  fill('مبلغ به تومان','۵۰۰۰۰');
+  submit();
+  expect(screen.getByText(/بیمه سالانه · مالک · بدهکار/)).toBeTruthy();
+  click('ثبت هزینه');
+  expect(screen.queryByLabelText('حساب')).toBeNull();
+  fill('عنوان','نظافت');
+  fill('مبلغ به تومان','۲۵۰۰۰');
+  submit();
+  expect(screen.getByText('۶۵۰٬۰۰۰ تومان')).toBeTruthy();
+  click('درخواست تعمیر');
+  expect(screen.queryByLabelText('مبلغ به تومان')).toBeNull();
+  fill('عنوان','آسانسور');
+  submit();
+  fireEvent.click(screen.getByText(/آسانسور/));
+  click('تکمیل درخواست');
+  expect(screen.getByText(/انجام شد/,{selector:'details'})).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});

@@ -2,6 +2,10 @@
 'use strict';
 const root=document.querySelector('#ideal-app');
 if(!root)return;
+const config=window.idealConfig||{};
+function landing(){
+ root.innerHTML='<section class="ideal-login"><strong>آپارتمان‌یار</strong><h1>مدیریت ساختمان</h1><p>'+ (config.signedIn?'این حساب مجوز مدیریت ساختمان ندارد.':'برای مدیریت ساختمان‌های خود با حساب وردپرس وارد شوید.')+'</p><a href="'+esc(config.login||'https://javiiid.ir/?ideal_app=1')+'">ورود مدیر ساختمان</a>'+button('switch','ورود مهمان')+'<small>در حالت مهمان اطلاعات نمونه با خروج بازنشانی می‌شوند.</small></section>';
+}
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
@@ -11,7 +15,7 @@ const names={home:'خانه',invoice:'صدور شارژ',payment:'ثبت دری�
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
-  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,people:[]}));
+  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
   const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
   return {id:String(k),name:'مجتمع '+name,units,events};
@@ -27,14 +31,14 @@ const current=()=>buildings[index];
 const payments=id=>current().events.filter(e=>e.type==='payment'&&e.target===id);
 const total=rows=>rows.reduce((s,e)=>s+e.amount,0);
 const left=e=>e.amount-total(payments(e.id));
-const unit=id=>'واحد '+esc(current().units.find(u=>u.id===id)?.number);
+const unit=id=>'واحد '+esc(String(current().units.find(u=>u.id===id)?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))));
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'">'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
- '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due?button('payment','ثبت دریافت',e.id):''));
+ '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due?button('payment','ثبت دریافت',e.id):'')+button('print','چاپ و PDF',e.id));
 }
 function form(b,invoices,target){
  const pay=page==='payment',due=invoices.filter(e=>left(e)>0);
@@ -53,14 +57,20 @@ function render(target=''){
  requestId=crypto.randomUUID();
  const b=current();
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
+ if(!guest&&config.logout)html+='<a href="'+esc(config.logout)+'">خروج از حساب</a>';
+ if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
  if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
  if(!b)html+='<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی');
  else{
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+names[page]+'</h2>';
-  if(page==='home')html+=button('ledger','مانده صندوق · '+money(cash))+button('list','مطالبات · '+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  html+='<nav>'+Object.entries(names).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||'پیش‌نمایش چاپ')+'</h2>';
+  if(page==='print'){
+   const invoice=invoices.find(i=>i.id===target);
+   if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
+  }
+  else if(page==='home')html+=button('ledger','مانده صندوق · '+money(cash))+button('list','مطالبات · '+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
   else if(page==='list')html+=invoices.slice().reverse().map(card).join('')||'هنوز صورتحساب ندارید.';
   else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع',u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join(''))).join('');
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
@@ -68,10 +78,12 @@ function render(target=''){
   else html+=form(b,invoices,target);
  }
  root.innerHTML=html+'<p role="alert"></p>';
+ root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
 }
 function error(e){root.querySelector('[role=alert]').textContent=e.message}
 async function load(){
+ if(!guest&&!config.url){landing();return}
  busy=true;
  root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
  try{buildings=guest?sample():await api();index=0;page='home';render()}
@@ -118,6 +130,7 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
+ if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();
  if(next==='import'||next==='done')return save({type:next,target});

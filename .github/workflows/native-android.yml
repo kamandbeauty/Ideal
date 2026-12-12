@@ -10,8 +10,6 @@ jobs:
   native:
     runs-on: ubuntu-24.04
     env:
-      VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || 'https://qolkflncpuyressabdtk.supabase.co' }}
-      VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || 'sb_publishable_HKX3uarHCbJRHyomh7RYmA_LB7HiU8_' }}
       IDEAL_KEYSTORE_PASSWORD: ${{ secrets.IDEAL_KEYSTORE_PASSWORD }}
       IDEAL_KEY_ALIAS: ${{ secrets.IDEAL_KEY_ALIAS }}
       IDEAL_KEY_PASSWORD: ${{ secrets.IDEAL_KEY_PASSWORD }}
@@ -30,7 +28,6 @@ jobs:
           FCM_ANDROID_CONFIG: ${{ secrets.IDEAL_FCM_GOOGLE_SERVICES_JSON_BASE64 }}
           SIGNING_CONFIG: ${{ secrets.IDEAL_KEYSTORE_BASE64 }}
         run: |
-          test -n "$VITE_SUPABASE_URL" && test -n "$VITE_SUPABASE_ANON_KEY"
           umask 077
           if [ -n "$FCM_ANDROID_CONFIG" ]; then
             printf '%s' "$FCM_ANDROID_CONFIG" | base64 --decode > android-native/app/google-services.json
