@@ -1,11 +1,12 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.9.0
+ * Version: 0.10.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
 require_once __DIR__.'/accounts.php';
+require_once __DIR__.'/plans.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -41,8 +42,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.9.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.9.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.10.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.10.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -65,6 +66,8 @@ function ideal_member_workspace($user) {
             $snapshot['events']=array_values(array_filter($snapshot['events'],static function($entry){return $entry['type']!=='settlement';}));
             foreach ($snapshot['events'] as &$entry) unset($entry['settlement_iban']);
             unset($entry);
+            $snapshot['plan']=ideal_plan_summary($snapshot);
+            unset($snapshot['sms_log']);
             $items[]=$snapshot;
             continue;
         }
@@ -116,6 +119,8 @@ function ideal_workspace($request){
             unset($building['members'],$building['invites']);
             $building['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $building['plan']=ideal_plan_summary($building);
+            unset($building['sms_log']);
             $items[]=$building;
         }
         if ($wpdb->last_error) return ideal_fail('خواندن ساختمان‌ها ناموفق بود',500);
@@ -360,10 +365,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.9.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.10.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.9.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.10.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);

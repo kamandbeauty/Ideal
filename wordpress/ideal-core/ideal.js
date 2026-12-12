@@ -135,6 +135,13 @@ function render(target=''){
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
+ if(b?.plan&&page==='home'&&canManage()&&!guest){
+  const plan=b.plan;
+  const price=value=>value==null?'تعیین نشده':money(value);
+  html+=row('عضویت · '+esc(plan.name)+' · '+fmt(plan.units)+' واحد',
+   '<p>نرخ هر واحد '+price(plan.rate)+'</p><p>جمع هر '+esc(plan.period)+' '+price(plan.total)+'</p>'+
+   '<p>اعتبار پیامک '+money(plan.balance)+'</p><p>ورود با بله رایگان است.</p><p>هر قطعه پیامک ورود '+price(plan.otp)+' · یادآوری '+price(plan.reminder)+'</p>');
+ }
  if(b&&page==='units'&&canManage()&&!guest){
   html+='<h3>طبقات</h3>'+(b.floors||[]).map(f=>row(esc(f.name),button('floor_save','ویرایش طبقه',f.id))).join('');
   html+=button('floor_save','افزودن طبقه');
