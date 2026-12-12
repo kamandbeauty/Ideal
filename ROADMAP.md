@@ -68,6 +68,35 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 - [ ] R28 (P2). Split ideal.js into testable API, state, navigation and feature modules. Preserve the active entry and guest parity.
 - [ ] R29 (P0). Expand the six current WordPress UI cases beyond mocked responses. Exercise real WordPress, PHP and database paths, two buildings of five units, role isolation, provider failures and restore. Record device evidence, release commit, installed version and rollback results before declaring readiness.
 
+## Product decisions and feature inventory
+
+The numbers below refer to the product comparison reviewed for this roadmap. Existing means present in the active WordPress source. It does not imply live verification. Extend existing routes and screens before adding any replacement.
+
+| Items | Current coverage | Remaining work |
+| --- | --- | --- |
+| 1 | WordPress web and Android launcher | Verify desktop and iPhone PWA and complete native Android under R25–R26 |
+| 2 | Unit setup, bulk entry and invitations | Complete editable owner and tenant records under R03 and R17 |
+| 3–4 | Single manager and distinct member permissions | Multiple managers and the manager's personal account under R03–R04 |
+| 5–6 | Generic buildings and manager permissions | Validate commercial and office use and add a scoped caretaker role under R03 and R17 |
+| 7 | Unit data exists | Add persisted vacancy and its billing policy under R17 and R30 |
+| 8–9 | Named expenses and cash receipts | Reuse both flows and complete allocations and reconciliation under R10–R11 and R30 |
+| 10 | Manual bank receipt and reference | Add resident card-transfer evidence, pending review and manager approval under R09 and R23 |
+| 11–12 | Gateway checkout and manual settlement records | Complete live verification, matching and bank reconciliation under R07–R12 |
+| 13 | SMS balance is implemented for managers | Add a distinct resident advance balance under R32 |
+| 14–15 | Manager ledger and expense registration | Complete protected fund withdrawals and optional resident visibility under R11 and R32 |
+| 16 | No private messaging in the active panel | Implement manager-to-resident messaging under R19 |
+| 17–19 | Building announcements, rules and polls | Extend for events, meetings, public news and private ballot access under R19 and R31 |
+| 20 | No complete active notification workflow | Deliver event and payment notifications under R20 |
+| 21 | Free tier and membership settings in source | Preserve free access below five units and the separate SMS wallet. Complete Bazaar-only paid membership under R24 |
+| 22–24 | Excluded by product decision | External manager placement, a service marketplace and social or support links from the comparison stay outside product scope |
+
+### Added acceptance criteria
+
+- [ ] R30 (P1, with R17). Add eight building charge methods using the existing invoice pipeline. Support fixed per unit, area, occupants, occupants plus area, fixed plus occupants, fixed plus area, fixed plus occupants plus area, and occupants multiplied by area. Store the selected method, rates and vacancy policy per building in WordPress. Only authorized managers can edit them. Prefill later cycles and apply edits to future invoices while preserving issued invoices. Preview per-unit amounts and owner or resident allocation. Validate inputs and test each formula, empty units, building isolation, historic snapshot integrity and exact totals.
+- [ ] R31 (P0 acceptance with R15–R16 and R29). Inventory all visible panel controls across roles. Every edit control opens its specific form with the saved values, validates and persists through an authorized API and shows the updated result after reload. Connect actions and details to their own working flows. Show disabled actions only with a reason where useful, and remove placeholders and dead links. Verify access denial, errors and retry on mobile and desktop. Guest exercises the same flows with temporary data per R13. Extend current pages, routes and data instead of creating duplicates.
+- [ ] R32 (P1, with R11 and R12). Add a resident advance balance with explicit permission for deductions, linked ledger entries and auditable reversals. Keep SMS credit separate. Add manager-controlled, building-scoped resident visibility for the fund ledger. Protect personal payment evidence, references and private account information. Verify cross-building isolation and visibility defaults.
+- [ ] R33 (P0 acceptance with R29). Continue static analysis fixes by priority. Record the original counts of 8,353 PHPCS errors, 557 WPCS warnings and 22 PHPStan findings. Re-run both tools and regression tests after each batch. Require zero reported errors and warnings without broad suppressions. Keep the existing audit queue open until its acceptance checks pass.
+
 ## Verified baseline
 
 - [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.
