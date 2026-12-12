@@ -2,7 +2,7 @@ import type {CapacitorConfig} from '@capacitor/cli';
 
 const config:CapacitorConfig={
  appId:'com.kamandbeauty.apartmentyar',
- appName:'آپارتمان‌یار',
+ appName:'apartano.ir',
  webDir:'dist',
  android:{
   allowMixedContent:false,
