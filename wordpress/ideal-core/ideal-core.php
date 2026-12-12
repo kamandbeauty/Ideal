@@ -161,8 +161,28 @@ function ideal_workspace($request){
             if (!file_exists(__DIR__.'/fixture.php')) return ideal_fail('بسته انتقال موجود نیست');
             $rows=require __DIR__.'/fixture.php';
             if (!is_array($rows)||count($rows)!==2) return ideal_fail('بسته ناقص است');
+            $building_ids = [];
+            foreach ($rows as $b) {
+                if (!is_array($b) || !is_string($b['id'] ?? null) || !wp_is_uuid($b['id'])
+                    || !is_string($b['name'] ?? null) || trim($b['name']) === ''
+                    || !is_array($b['units'] ?? null) || count($b['units']) !== 5) {
+                    return ideal_fail('ساختمان نامعتبر');
+                }
+                $building_key = strtolower($b['id']);
+                if (isset($building_ids[$building_key]) || !empty($b['events'])) {
+                    return ideal_fail('شناسهٔ ساختمان تکراری است یا بسته شامل گردش مالی پشتیبانی‌نشده است.',409);
+                }
+                $building_ids[$building_key] = true;
+                $unit_ids = [];
+                foreach ($b['units'] as $unit) {
+                    $unit_id = is_array($unit) ? ($unit['id'] ?? null) : null;
+                    if (!is_string($unit_id) || !wp_is_uuid($unit_id) || isset($unit_ids[strtolower($unit_id)])) {
+                        return ideal_fail('شناسهٔ واحد نامعتبر یا تکراری است.');
+                    }
+                    $unit_ids[strtolower($unit_id)] = true;
+                }
+            }
             foreach ($rows as $b){
-                if (!wp_is_uuid($b['id'])||count($b['units'])!==5) return ideal_fail('ساختمان نامعتبر');
                 if (!$wpdb->insert($buildings,['id'=>$b['id'],'manager'=>$user,'snapshot'=>wp_json_encode($b)]))
                     return ideal_fail('قبلاً انتقال انجام شده یا خطای ثبت رخ داده است',409);
             }
