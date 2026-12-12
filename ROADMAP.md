@@ -27,6 +27,8 @@ Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active 
 
 0.12.0 source progress — optional server-side read-only policy for paid buildings without active membership. Free and unpriced tiers are exempt. Default off. Live verification and online purchase remain open.
 
+0.16.1 decision — online membership purchases and renewals are Bazaar Poolakey only. New Aqaye Pardakht membership checkout is blocked. Native Poolakey checkout, configured products and server-side token verification remain open. Aqaye Pardakht remains for building charges and SMS top-ups.
+
 - [ ] B1. Confirm pricing, periods, trial, expiry behavior and provider. Add configurable plans, purchase, renewal and receipts. Enforce entitlement on the server including direct building creation. Test expired, cancelled and duplicate orders. Keep resident access consistent with the agreed policy.
 0.13.0 source progress — central membership counts, expiration by building and date-filtered totals from manual membership records. Gateway reconciliation, account listings, backup and live verification remain open.
 

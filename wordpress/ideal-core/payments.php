@@ -21,12 +21,7 @@ function ideal_gateway_quote($building,$events,$phone,$data) {
     $kind=$data['purpose']??'';
     $quote=['purpose'=>$kind,'phone'=>$phone];
     $manager=($building['app_manager']??'')===$phone;
-    if ($kind==='membership' && $manager) {
-        $plan=ideal_plan_summary($building);
-        $days=defined('IDEAL_MEMBERSHIP_DAYS')?(int)IDEAL_MEMBERSHIP_DAYS:0;
-        if (!$plan['total'] || $days<1 || $days>366) return ideal_fail('نرخ و مدت اشتراک آنلاین باید تنظیم شود.',409);
-        return $quote+['amount'=>$plan['total'],'days'=>$days,'plan'=>$plan,'title'=>'عضویت ساختمان'];
-    }
+    if ($kind==='membership') return ideal_fail('خرید عضویت فقط از نسخهٔ بازار انجام می‌شود.',409);
     if ($kind==='sms' && $manager) {
         return $quote+['amount'=>$data['amount']??null,'title'=>'شارژ کیف پول پیامک'];
     }
@@ -53,6 +48,7 @@ function ideal_gateway_start($request) {
     $buildingId=$p['building']??null;
     $kind=$p['purpose']??'';
     if (!is_string($buildingId) || !wp_is_uuid($buildingId) || !in_array($kind,['membership','sms','charge'],true)) return ideal_fail('درخواست نامعتبر.');
+    if ($kind==='membership') return ideal_fail('خرید عضویت فقط از نسخهٔ بازار انجام می‌شود.',409);
     $pin=ideal_gateway_pin($kind);
     if (!$pin) return ideal_fail('درگاه این پرداخت هنوز فعال نشده است.',503);
     [$table,$events]=ideal_tables();

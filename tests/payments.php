@@ -3,6 +3,7 @@ define('ABSPATH',__DIR__);
 define('DAY_IN_SECONDS',86400);
 function add_action(...$arguments) {}
 function is_wp_error($value) { return $value instanceof RuntimeException; }
+function ideal_fail($message,$status=400) { return new RuntimeException($message,$status); }
 function ideal_entry($p,$building,$history,$actor) {
     return $history ? new RuntimeException('already paid') : $p;
 }
@@ -22,4 +23,6 @@ if ($entry['target']!=='invoice' || $entry['settlement_iban']!=='test-iban') thr
 $charge['id']='order4';
 [$building,$entry]=ideal_gateway_apply($charge,$building,[[]],100);
 if ($entry!==null || $building['online_receipts']['order4']['status']!=='review') throw new Exception('reconciliation');
+$blocked=ideal_gateway_quote(['app_manager'=>$order['phone']],[],$order['phone'],['purpose'=>'membership']);
+if (!is_wp_error($blocked) || $blocked->getCode()!==409) throw new Exception('membership gateway blocked');
 echo "PASS payment allocation, privacy and replay\n";

@@ -45,7 +45,7 @@ const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.m
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
 const readOnly=()=>!guest&&!config.central&&current()?.plan?.read_only===true;
 function onlinePaymentForm(purpose,amount,target=''){
- const label={membership:'پرداخت عضویت',charge:'پرداخت شارژ ساختمان',sms:'افزایش اعتبار پیامک'}[purpose];
+ const label={charge:'پرداخت شارژ ساختمان',sms:'افزایش اعتبار پیامک'}[purpose];
  return '<form data-online-payment><input type="hidden" name="purpose" value="'+purpose+'"><input type="hidden" name="target" value="'+esc(target)+'">'+
   (purpose==='sms'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label>':'<input type="hidden" name="amount" value="'+amount+'">')+
   '<button>'+label+(amount?' · '+money(amount):'')+'</button></form>';
@@ -132,9 +132,9 @@ function render(target=''){
    html+=(b.receipts||[]).map(receipt=>row(esc(receipt.title)+' · '+money(receipt.amount),
     '<p>'+date(receipt.at)+' · '+(receipt.status==='posted'?'ثبت شد':'در انتظار بررسی')+'</p><p>شناسه درگاه '+esc(receipt.reference)+'</p>'
    )).join('')||'<p>هنوز پرداخت آنلاین ثبت نشده است.</p>';
-   if(config.payService&&!guest&&b.plan&&canManage()){
-    if(b.plan.total>0)html+=onlinePaymentForm('membership',b.plan.total);
-    html+=onlinePaymentForm('sms',null);
+   if(!guest&&b.plan&&canManage()){
+    if(b.plan.total>0)html+='<p>خرید و تمدید آنلاین عضویت برای نسخهٔ اندروید بازار در نظر گرفته شده است.</p>';
+    if(config.payService)html+=onlinePaymentForm('sms',null);
    }
   }
   else if(page==='polls'){
