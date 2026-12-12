@@ -86,3 +86,26 @@ it('shows members their statements without manager actions',async()=>{
   expect(screen.getByRole('button',{name:'چاپ و PDF',hidden:true})).toBeTruthy();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('opens unit setup after creating a building from an empty workspace',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const building={id:'',name:'ساختمان جدید من',floors:[],units:[],events:[],canManage:true};
+ const requests=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   building.id=JSON.parse(String(options.body)).id;
+   return {ok:true,json:async()=>({id:building.id,saved:true})};
+  }
+  return {ok:true,json:async()=>building.id?[building]:[]};
+ });
+ vi.stubGlobal('fetch',requests);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان جدید'}));
+  fireEvent.change(screen.getByLabelText('نام ساختمان'),{target:{value:building.name}});
+  fireEvent.submit(document.querySelector('form')!);
+  await screen.findByRole('button',{name:'افزودن طبقه'});
+  expect(JSON.parse(String(requests.mock.calls[1][1].body))).toMatchObject({type:'building_create',title:building.name});
+ }finally{vi.unstubAllGlobals()}
+});

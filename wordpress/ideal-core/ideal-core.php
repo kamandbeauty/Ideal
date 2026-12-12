@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.5.0
+ * Version: 0.6.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -41,8 +41,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.5.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.5.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.6.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.6.0',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -124,6 +124,16 @@ function ideal_workspace($request){
     }
     if ($wpdb->query('START TRANSACTION')===false) return ideal_fail('خطای شروع تراکنش',500);
     try {
+        if (($p['type']??'')==='building_create') {
+            $id=$p['id']??'';
+            $name=sanitize_text_field($p['title']??'');
+            if (!wp_is_uuid($id) || $name==='') return ideal_fail('نام ساختمان را وارد کنید');
+            $building=['id'=>$id,'name'=>$name,'floors'=>[],'units'=>[]];
+            if (!$admin) $building['app_manager']=$user;
+            if (!$wpdb->insert($buildings,['id'=>$id,'manager'=>$admin?$user:0,'snapshot'=>wp_json_encode($building)])
+                || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت ساختمان ناموفق بود',409);
+            return ['saved'=>true,'id'=>$id];
+        }
         if (($p['type']??'')==='import'){
             if (!$admin) return ideal_fail('دسترسی ندارید',403);
             if (!file_exists(__DIR__.'/fixture.php')) return ideal_fail('بسته انتقال موجود نیست');
@@ -141,6 +151,38 @@ function ideal_workspace($request){
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
             $building=json_decode($snapshot,true);
             if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
+            if (in_array($p['type']??'',['floor_save','unit_save'],true)) {
+                $name=trim(sanitize_text_field($p['title']??''));
+                $target=$p['target']??'';
+                if ($name==='') return ideal_fail('عنوان لازم است');
+                $is_floor=$p['type']==='floor_save';
+                $key=$is_floor?'floors':'units';
+                $items=$building[$key]??[];
+                $entry_id=$target?:$p['id'];
+                $position=array_search($entry_id,array_column($items,'id'),true);
+                if ($target && $position===false) return ideal_fail('رکورد پیدا نشد',404);
+                $entry=$position===false?['id'=>$entry_id]:$items[$position];
+                if ($is_floor) {
+                    $entry['name']=$name;
+                } else {
+                    $floor=$p['floor']??'';
+                    $area=filter_var($p['area']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
+                    if (!$area || !in_array($floor,array_column($building['floors']??[],'id'),true)) return ideal_fail('طبقه یا متراژ نامعتبر است');
+                    foreach ($items as $item) {
+                        if ($item['id']!==$entry_id && ($item['floor']??'')===$floor && (string)$item['number']===$name) return ideal_fail('شماره واحد در این طبقه تکراری است',409);
+                    }
+                    $entry['number']=$name;
+                    $entry['area']=$area;
+                    $entry['floor']=$floor;
+                    $entry['people']=$entry['people']??[];
+                }
+                if ($position===false) $items[]=$entry;
+                else $items[$position]=$entry;
+                $building[$key]=$items;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره ناموفق بود',500);
+                return ['saved'=>true];
+            }
             if (($p['type']??'')==='settlement_account') {
                 if (!$admin) return ideal_fail('دسترسی ندارید',403);
                 $iban=$p['iban']??'';
@@ -305,10 +347,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.5.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.6.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.5.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.6.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);
