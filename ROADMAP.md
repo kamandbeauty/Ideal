@@ -6,13 +6,13 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 ## Verified baseline
 
-- [x] Active production plugin confirmed at 0.8.1 on 2026-12-12.
+- [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.
 - [x] Source 0.9.0 committed at [3ffaece](https://github.com/kamandbeauty/Ideal/commit/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8). Web build and 82 UI tests passed at that revision. Six cases in [the current UI suite](tests/wordpress.test.ts) exercise guest flows, member controls, setup and OTP forms using simulated responses.
 - [x] [Web entry](index.html) points to the WordPress client. [Current server](wordpress/ideal-core/ideal-core.php), [accounts](wordpress/ideal-core/accounts.php) and [UI](wordpress/ideal-core/ideal.js) implement basic setup, role-specific invoices, partial receipts, expenses, repair completion, browser printing and manual settlement records. Verify these paths below before extending them.
 
 ## 1. Release and access — current priority
 
-Release checkpoint (2026-12-12 Tehran) — production still reports 0.8.1 active. The 0.13.0 ZIP passed its archive and PHP checks. A private export of the app tables captured two buildings, ten units and zero events. A fresh full-site backup and isolated restore are unverified. The custom package is staged and awaiting action-time installation confirmation.
+Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active on javiiid.ir. The membership report opens in wp-admin and the database still reports two buildings, ten units and zero events. A private pre-upgrade export exists. Full-site backup, isolated restore, live OTP and cross-role checks remain open.
 
 - [ ] A1. Back up the current plugin and data. Run PHP checks and a staging upgrade to 0.9.0. Restore a backup in isolation and compare both buildings, five units each, contacts, financial totals and attachment references. Resolve any migration gaps. Deploy and verify the active version, admin menu and public app.
 - [ ] A2. Configure Safir privately. Test real manager signup, existing login, logout and expired sessions. Verify six-digit codes, five-minute expiry, resend delay, replay rejection and blocking both endpoints after five failures until Tehran midnight. Check enforcement across devices and cache resets. Limit registration abuse. Record delivery results without secrets.
