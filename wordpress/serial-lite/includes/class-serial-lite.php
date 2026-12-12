@@ -190,7 +190,6 @@ final class Serial_Lite {
 			'update_url'             => 'لینک به‌روزرسانی',
 			'maintenance'            => 'تعمیرات (۱ یا ۰)',
 			'ad_enabled'             => 'تبلیغات ادیوری فعال (۱ یا ۰)',
-			'ad_adult'               => 'صرفاً مخاطب بزرگسال و مجاز (۱ یا ۰؛ پیش‌فرض خاموش)',
 			'adivery_app_id'         => 'شناسه اپ در ادیوری',
 			'adivery_banner_id'      => 'شناسه جایگاه بنر ادیوری',
 			'adivery_banner_enabled' => 'بنر ادیوری فعال (۱ یا ۰)',
@@ -307,7 +306,7 @@ final class Serial_Lite {
 			}
 			if ( in_array( $k, array( 'poster', 'splash_image', 'url', 'backup', 'image', 'subtitle', 'update_url', 'ad_url', 'market_url' ), true ) ) {
 				$v = self::url( $v );
-			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'ad_adult', 'adivery_banner_enabled', 'adivery_pre_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
+			} elseif ( in_array( $k, array( 'app', 'season', 'number', 'intro_start', 'intro_end', 'min_version', 'maintenance', 'ad_enabled', 'adivery_banner_enabled', 'adivery_pre_enabled', 'adivery_mid_enabled', 'adivery_mid_percent' ), true ) ) {
 				$v = max( in_array( $k, array( 'season', 'number' ), true ) ? 1 : 0, absint( $v ) );
 			} elseif ( in_array( $k, array( 'adivery_app_id', 'adivery_banner_id', 'adivery_pre_id', 'adivery_mid_id', 'adivery_vast_pre_id', 'adivery_vast_mid_id' ), true ) ) {
 				$v = self::adivery_id( $v );
@@ -1018,8 +1017,7 @@ final class Serial_Lite {
 			'schema'        => 1,
 			'promotion'     => array( 'enabled' => false ),
 			'adivery'       => array(
-				'enabled'        => (bool) self::meta( $id, 'ad_enabled', 0 ) && (bool) self::meta( $id, 'ad_adult', 0 ) && '' !== self::adivery_id( self::meta( $id, 'adivery_app_id' ) ),
-				'adult_only'     => (bool) self::meta( $id, 'ad_adult', 0 ),
+				'enabled'        => (bool) self::meta( $id, 'ad_enabled', 0 ) && '' !== self::adivery_id( self::meta( $id, 'adivery_app_id' ) ),
 				'app_id'         => self::adivery_id( self::meta( $id, 'adivery_app_id' ) ),
 				'banner_enabled' => (bool) self::meta( $id, 'adivery_banner_enabled', 0 ),
 				'banner_id'      => self::adivery_id( self::meta( $id, 'adivery_banner_id' ) ),
