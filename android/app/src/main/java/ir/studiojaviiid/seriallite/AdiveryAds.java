@@ -26,7 +26,7 @@ final class AdiveryAds {
  };
  AdiveryAds(Activity a,JSONObject c){host=a;config=c;}
  private static boolean valid(String s){return s!=null&&s.matches("[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}");}
- private static boolean allowed(JSONObject c){return c!=null&&c.optBoolean("enabled")&&c.optBoolean("adult_only")&&valid(c.optString("app_id"));}
+ private static boolean allowed(JSONObject c){return c!=null&&c.optBoolean("enabled")&&valid(c.optString("app_id"));}
  static void preload(Activity a,JSONObject c){
   if(!allowed(c))return;
   try{
