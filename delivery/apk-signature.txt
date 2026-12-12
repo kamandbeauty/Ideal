@@ -7,11 +7,11 @@ Verified using v4 scheme (APK Signature Scheme v4): false
 Verified for SourceStamp: false
 Number of signers: 1
 Signer #1 certificate DN: CN=Last Wall Development, O=Frontline, C=NL
-Signer #1 certificate SHA-256 digest: e469ddb350759be08a8b93c62d76ad5154120453f541e19aa628b63798ce86e5
-Signer #1 certificate SHA-1 digest: 0d787d8124069b2d4d787dea67a22e1ac1cb7a01
-Signer #1 certificate MD5 digest: 7c1ef94eb262e132f113ab724a3c1b40
+Signer #1 certificate SHA-256 digest: f6061b8a78a685768da450a001c6ffa19648e38973d5e2c2d14553c4ac3e95d1
+Signer #1 certificate SHA-1 digest: 15e7cc7ed5bc15d982ca30c6a454bd5b4f4dfc3e
+Signer #1 certificate MD5 digest: 0baf5ff37257b459547c793ad5e5720e
 Signer #1 key algorithm: RSA
 Signer #1 key size (bits): 2048
-Signer #1 public key SHA-256 digest: 42f957b7f2179356c53aec72496248e6db9f8bd061f532a3a2a5b99cfe3b4a36
-Signer #1 public key SHA-1 digest: 0654de6a4a166325c6a7137248e869719d3f2471
-Signer #1 public key MD5 digest: 915f95aa6a3271c7b2abc2be8e9f8676
+Signer #1 public key SHA-256 digest: f454711288f97167b2dc7f23ef6bcf15da57bc9084b25e8ac4ff64202c80aec7
+Signer #1 public key SHA-1 digest: 7736d3c2acc1dc8d0f2de65ac3e44f8bf46a4a72
+Signer #1 public key MD5 digest: 896204fcc8fdf60c766f8dc1016d7f95

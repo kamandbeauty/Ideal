@@ -1,7 +1,7 @@
 Game: LAST WALL: Zombie Siege
-Source commit: 77cc4fc3b862b160ee25a3920b0ccc3fdfca8ea9
+Source commit: d541328654b0387393b7fa360f50e8d2e4b869f4
 Engine: Godot 4.7.2-stable
-Version: 0.8.0 (code 9)
+Version: 0.8.0 (code 10)
 Build: release export template (optimised engine, not debuggable)
 Signing: ephemeral development key; installable for testing, not a store release
 Checked in CI: signature, ARM64 library only, ZIP CRC, landscape manifest, no permissions at all, declared as a game, version, every project file packed
