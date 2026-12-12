@@ -2,6 +2,8 @@
 
 Brand domain `apartano.ir`.
 
+Selected logo: the owner-provided green building with balconies and a tree, paired with the Persian آپارتانو wordmark, APARTANO and the domain. Use the full artwork for brand pages and the building mark alone for launcher and PWA icons.
+
 Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acceptance details](https://github.com/kamandbeauty/Ideal/blob/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8/ROADMAP.md)
 
 Work from the first open item. If blocked, record the dependency and continue with the next independent item. Reuse earlier work after checking it against the current entry points. Keep deferred items out of the active queue until requested. Update this file in the same change as the work. Check a box only after recording the commit, test result and deployed version where applicable.
