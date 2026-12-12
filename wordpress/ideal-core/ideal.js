@@ -3,6 +3,10 @@
 const root=document.querySelector('#ideal-app');
 if(!root)return;
 const config=window.idealConfig||{};
+const inviteToken=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
+function inviteForm(){
+ root.innerHTML='<section class="ideal-login"><h1>پذیرش دعوت ساختمان</h1><form id="ideal-accept-invite"><label>شماره موبایل دعوت‌شده<input name="phone" type="tel" autocomplete="username" required></label><label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label><label>رمز دلخواه<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72" required></label><button>ساخت حساب</button></form><p role="alert"></p></section>';
+}
 function landing(){
  const login=config.signin?'<form id="ideal-signin"><label>شماره موبایل<input name="phone" type="tel" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود به آپارتمان‌یار</button></form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتمان‌یار</a>';
  root.innerHTML='<section class="ideal-login"><h1>آپارتمان‌یار</h1>'+login+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
@@ -127,7 +131,7 @@ function render(target=''){
   else if(page==='settlement_account'&&central())html+='<form><label>شماره شبا<input name="iban" required value="'+esc(b.settlement_iban||'')+'"></label><button>ثبت شبا</button></form>';
   else if(page==='settlement'&&central())html+='<form><input name="target" type="hidden" value="'+esc(target)+'"><label>کد رهگیری واریز انجام‌شده<input required name="reference" maxlength="100"></label><button>ثبت واریز</button></form>';
   else if(page==='manager' &&config.central)html+='<form>'+accountFields()+'<button>تعیین مدیر</button></form>';
-  else if(page==='membership'&&canManage())html+='<form>'+accountFields()+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
+  else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
  if(b&&page==='units'&&canManage()&&!guest){
@@ -135,7 +139,7 @@ function render(target=''){
   html+=button('floor_save','افزودن طبقه');
   if(b.floors?.length)html+=button('unit_save','افزودن واحد');
  }
- if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
+ if(b&&page==='units'&&canManage()&&!guest)html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان');
  root.innerHTML=html+'<p role="alert"></p>';
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
@@ -145,10 +149,12 @@ function accountFields(){return '<label>شماره موبایل<input required n
 async function sessionAction(url,body){
  const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!result.ok)throw Error((await result.json()).message||'عملیات ناموفق بود');
+ if(url===config.acceptInvite){history.replaceState(null,'',location.pathname+location.search)}
  location.reload();
 }
 function error(e){root.querySelector('[role=alert]').textContent=e.message}
 async function load(){
+ if(!guest&&config.acceptInvite&&inviteToken){inviteForm();return}
  if(!guest&&!config.url){landing();return}
  busy=true;
  root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
@@ -183,18 +189,25 @@ async function save(e){
   if(e.type==='unit_save')e.area=Number(digits(e.area));
   if(guest&&['building_create','floor_save','unit_save'].includes(e.type))throw Error('این عملیات در حالت مهمان در دسترس نیست');
   if(guest){delete e.password;delete e.name;delete e.member}
+  let invite='';
   if(guest)b.events.push({...e,number:b.events.length+1,at:new Date().toISOString()});
   else{
    const saved=await api(e);
+   invite=saved.invite||'';
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
   page=({building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
+  if(invite){
+   root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
+   root.querySelector('[role=alert] input').select();
+   return;
+  }
   root.querySelector('[role=alert]').textContent=guest?'ثبت موقت انجام شد':'ثبت شد';
  }catch(err){error(err)}finally{busy=false}
 }
-root.addEventListener('submit',ev=>{ev.preventDefault();if(busy)return;const data=Object.fromEntries(new FormData(ev.target));if(ev.target.id==='ideal-signin'){busy=true;sessionAction(config.signin,{phone:digits(data.phone.trim()),password:data.password}).catch(error).finally(()=>{busy=false});return}save({...data,type:page})});
+root.addEventListener('submit',ev=>{ev.preventDefault();if(busy)return;const data=Object.fromEntries(new FormData(ev.target));if(ev.target.id==='ideal-accept-invite'){busy=true;sessionAction(config.acceptInvite,{...data,phone:digits(data.phone.trim()),invite:inviteToken}).catch(error).finally(()=>{busy=false});return}if(ev.target.id==='ideal-signin'){busy=true;sessionAction(config.signin,{phone:digits(data.phone.trim()),password:data.password}).catch(error).finally(()=>{busy=false});return}save({...data,type:page})});
 root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}

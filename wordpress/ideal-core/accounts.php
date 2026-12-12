@@ -56,3 +56,41 @@ function ideal_app_request($request) {
     $site_origin=$url['scheme'].'://'.$url['host'].(isset($url['port'])?':'.$url['port']:'');
     return $request->get_header('x-ideal-app')==='1' && $origin===$site_origin;
 }
+
+function ideal_app_accept_invite($request) {
+    global $wpdb;
+    $params=$request->get_json_params();
+    $phone=ideal_phone($params['phone']??null);
+    $invite=$params['invite']??null;
+    $name=$params['name']??null;
+    $password=$params['password']??null;
+    $invalid='دعوت‌نامه نامعتبر، منقضی یا استفاده شده است';
+    if (!$phone || !is_string($invite) || strlen($invite)>200) return ideal_fail($invalid,400);
+    $parts=explode('.',$invite);
+    if (count($parts)!==4) return ideal_fail($invalid,400);
+    [$building,$unit,$role,$token]=$parts;
+    if (!wp_is_uuid($building) || !in_array($role,['owner','resident'],true) || !preg_match('/^[a-f0-9]{64}$/D',$token)) {
+        return ideal_fail($invalid,400);
+    }
+    [$table]=ideal_tables();
+    if ($wpdb->query('START TRANSACTION')===false) return ideal_fail('خطای ثبت حساب',500);
+    try {
+        $snapshot=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$building))??'',true);
+        $member='app:'.$phone;
+        $record=$snapshot['invites'][$member][$unit][$role]??null;
+        if (!$record || $record['expires']<=time() || !hash_equals($record['hash'],hash('sha256',$token))
+            || !in_array($role,$snapshot['members'][$member][$unit]??[],true) || get_option('ideal_account_'.$phone)) {
+            return ideal_fail($invalid,400);
+        }
+        if (!is_string($name) || !is_string($password) || strlen($password)<12 || strlen($password)>72) {
+            return ideal_fail('نام و رمز ۱۲ تا ۷۲ بایتی لازم است');
+        }
+        $name=sanitize_text_field($name);
+        if ($name==='') return ideal_fail('نام را وارد کنید');
+        if (!add_option('ideal_account_'.$phone,['name'=>$name,'hash'=>wp_hash_password($password)],'','no')) {
+            return ideal_fail($invalid,409);
+        }
+        if ($wpdb->query('COMMIT')===false) return ideal_fail('ثبت حساب ناموفق بود',500);
+        return ['ok'=>true];
+    } finally { $wpdb->query('ROLLBACK'); }
+}
