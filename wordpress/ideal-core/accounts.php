@@ -88,6 +88,18 @@ function ideal_otp_lock($phone,$callback) {
     finally { $wpdb->get_var($wpdb->prepare('SELECT RELEASE_LOCK(%s)',$lock)); }
 }
 
+function ideal_otp_daily_window($phone) {
+    $now=new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran'));
+    return [
+        'key'=>'ideal_otp_fail_'.$now->format('Ymd').'_'.$phone,
+        'ttl'=>$now->modify('tomorrow')->getTimestamp()-$now->getTimestamp()
+    ];
+}
+
+function ideal_otp_daily_blocked() {
+    return ideal_fail('به دلیل پنج تلاش ناموفق، ورود تا فردا مسدود است.',429);
+}
+
 function ideal_app_request_code($request) {
     $params=$request->get_json_params();
     $phone=ideal_phone($params['phone']??null);
@@ -95,6 +107,9 @@ function ideal_app_request_code($request) {
     $invite=$params['invite']??'';
     if (!is_string($invite)) return ideal_fail('دعوت نامعتبر است');
     return ideal_otp_lock($phone,static function() use ($phone,$invite) {
+        $day=ideal_otp_daily_window($phone);
+        $failures=(int)get_transient($day['key']);
+        if ($failures>=5) return ideal_otp_daily_blocked();
         $key='ideal_otp_'.$phone;
         $limit='ideal_send_'.$phone;
         if (get_transient($limit)) return ideal_fail('برای درخواست مجدد یک دقیقه صبر کنید',429);
@@ -103,7 +118,7 @@ function ideal_app_request_code($request) {
             return ['ok'=>true];
         }
         $code=str_pad((string)random_int(0,999999),6,'0',STR_PAD_LEFT);
-        if (!set_transient($key,['hash'=>hash_hmac('sha256',$code,wp_salt('auth')),'invite'=>hash('sha256',$invite),'attempts'=>0,'expires'=>time()+300],300)) {
+        if (!set_transient($key,['hash'=>hash_hmac('sha256',$code,wp_salt('auth')),'invite'=>hash('sha256',$invite),'expires'=>time()+300],300)) {
             return ideal_fail('ایجاد کد ناموفق بود',503);
         }
         if (!ideal_bale_send($phone,$code)) {
@@ -122,13 +137,20 @@ function ideal_app_verify_code($request) {
     if (!$phone || !is_string($invite) || !is_string($code) || !preg_match('/^[0-9]{6}$/D',$code)) return ideal_fail('کد نامعتبر است');
     return ideal_otp_lock($phone,static function() use ($phone,$code,$invite,$params) {
         global $wpdb;
+        $day=ideal_otp_daily_window($phone);
+        $failures=(int)get_transient($day['key']);
+        if ($failures>=5) return ideal_otp_daily_blocked();
         $key='ideal_otp_'.$phone;
         $state=get_transient($key);
-        if (!$state || $state['expires']<=time() || $state['attempts']>=5) return ideal_fail('کد نامعتبر یا منقضی شده است',401);
+        if (!$state || $state['expires']<=time()) return ideal_fail('کد نامعتبر یا منقضی شده است',401);
         if (!hash_equals($state['hash'],hash_hmac('sha256',$code,wp_salt('auth'))) || !hash_equals($state['invite'],hash('sha256',$invite))) {
-            $state['attempts']++;
-            set_transient($key,$state,max(1,$state['expires']-time()));
-            return ideal_fail('کد نامعتبر یا منقضی شده است',401);
+            $failures++;
+            set_transient($day['key'],$failures,$day['ttl']);
+            if ($failures>=5) {
+                delete_transient($key);
+                return ideal_otp_daily_blocked();
+            }
+            return ideal_fail('کد نامعتبر است',401);
         }
         if (!delete_transient($key)) return ideal_fail('اعتبارسنجی کد ناموفق بود',503);
         if (!get_option('ideal_account_'.$phone)) {

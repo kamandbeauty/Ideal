@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.8.0
+ * Version: 0.8.1
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
@@ -41,8 +41,8 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.8.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.8.0',true);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.8.1');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.8.1',true);
     wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
@@ -355,10 +355,10 @@ add_action('template_redirect',static function(){
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.8.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.8.1'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.8.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.8.1'); ?>"></script>
     </body></html><?php
     exit;
 },0);
