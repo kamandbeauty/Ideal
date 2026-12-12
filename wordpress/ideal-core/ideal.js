@@ -4,7 +4,9 @@ const root=document.querySelector('#ideal-app');
 if(!root)return;
 const config=window.idealConfig||{};
 function landing(){
- root.innerHTML='<section class="ideal-login"><strong>آپارتمان‌یار</strong><h1>مدیریت ساختمان</h1><p>'+ (config.signedIn?'این حساب مجوز مدیریت ساختمان ندارد.':'برای مدیریت ساختمان‌های خود با حساب وردپرس وارد شوید.')+'</p><a href="'+esc(config.login||'https://javiiid.ir/?ideal_app=1')+'">ورود مدیر ساختمان</a>'+button('switch','ورود مهمان')+'<small>در حالت مهمان اطلاعات نمونه با خروج بازنشانی می‌شوند.</small></section>';
+ const login=config.signin?'<form id="ideal-signin"><label>شماره موبایل<input name="phone" type="tel" autocomplete="username" required></label><label>رمز عبور<input name="password" type="password" autocomplete="current-password" required></label><button>ورود به آپارتمان‌یار</button></form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتمان‌یار</a>';
+ root.innerHTML='<section class="ideal-login"><h1>آپارتمان‌یار</h1>'+login+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
+
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -22,7 +24,7 @@ function sample(){
  });
 }
 async function api(body){
- const res=await fetch(idealConfig.url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'X-WP-Nonce':idealConfig.nonce,'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const res=await fetch(idealConfig.url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const data=await res.json();
  if(!res.ok)throw Error(data.message||'خطای ارتباط');
  return data;
@@ -35,7 +37,7 @@ const unit=id=>'واحد '+esc(String(current().units.find(u=>u.id===id)?.number
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'">'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
-const canManage=()=>guest||config.manager!==false;
+const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
@@ -58,7 +60,7 @@ function render(target=''){
  requestId=crypto.randomUUID();
  const b=current();
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
- if(!guest&&config.logout)html+='<a href="'+esc(config.logout)+'">خروج از حساب</a>';
+ if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
  if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
  if(!b)html+=canManage()?'<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی'):'<p>هنوز دسترسی به واحدی برای این حساب ثبت نشده است.</p>';
@@ -66,7 +68,7 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>canManage()||['home','list','units'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(page==='membership'?'مدیریت دسترسی واحد':'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>canManage()||['home','list','units'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
@@ -76,13 +78,21 @@ function render(target=''){
   else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع',u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join(''))).join('');
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
   else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),date(e.at)+(b.events.some(x=>x.type==='done'&&x.target===e.id)?' · انجام شد':button('done','تکمیل درخواست',e.id)))).join('')||'درخواستی ثبت نشده است.';
-  else if(page==='membership'&&canManage())html+='<form><label>شناسه کاربر وردپرس<input required name="member" inputmode="numeric" pattern="[0-9۰-۹٠-٩]+"></label><label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
+  else if(page==='manager'&&config.central)html+='<form>'+accountFields()+'<button>تعیین مدیر</button></form>';
+  else if(page==='membership'&&canManage())html+='<form>'+accountFields()+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage())html+=form(b,invoices,target);
  }
  if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
+ if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان');
  root.innerHTML=html+'<p role="alert"></p>';
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
+}
+function accountFields(){return '<label>شماره موبایل<input required name="member" type="tel"></label><label>نام کاربر جدید<input name="name"></label><label>رمز اولیه برای کاربر جدید<input name="password" type="password" autocomplete="new-password" minlength="12" maxlength="72"></label>'}
+async function sessionAction(url,body){
+ const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
+ if(!result.ok)throw Error((await result.json()).message||'عملیات ناموفق بود');
+ location.reload();
 }
 function error(e){root.querySelector('[role=alert]').textContent=e.message}
 async function load(){
@@ -113,7 +123,9 @@ async function save(e){
    }
   }
   if(!canManage())throw Error('این عملیات فقط در دسترس مدیر است');
-  if(e.type==='membership'){e.member=Number(digits(e.member));e.grant=e.grant==='yes'}
+  if(e.type==='membership'||e.type==='manager')e.member=digits(e.member.trim());
+  if(e.type==='membership')e.grant=e.grant==='yes';
+  if(guest){delete e.password;delete e.name;delete e.member}
   if(guest)b.events.push({...e,number:b.events.length+1,at:new Date().toISOString()});
   else{
    await api(e);
@@ -125,7 +137,7 @@ async function save(e){
   root.querySelector('[role=alert]').textContent=guest?'ثبت موقت انجام شد':'ثبت شد';
  }catch(err){error(err)}finally{busy=false}
 }
-root.addEventListener('submit',ev=>{ev.preventDefault();if(!busy)save({...Object.fromEntries(new FormData(ev.target)),type:page})});
+root.addEventListener('submit',ev=>{ev.preventDefault();if(busy)return;const data=Object.fromEntries(new FormData(ev.target));if(ev.target.id==='ideal-signin'){busy=true;sessionAction(config.signin,{phone:digits(data.phone.trim()),password:data.password}).catch(error).finally(()=>{busy=false});return}save({...data,type:page})});
 root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}
@@ -135,6 +147,7 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
+ if(next==='signout'){busy=true;return sessionAction(config.signout,{}).catch(error).finally(()=>{busy=false})}
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();

@@ -1,10 +1,11 @@
 <?php
 /**
  * Plugin Name: Ideal | مدیریت ساختمان
- * Version: 0.3.0
+ * Version: 0.4.0
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
+require_once __DIR__.'/accounts.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -40,9 +41,9 @@ add_action('admin_menu',function(){
 });
 add_action('admin_enqueue_scripts',function($hook){
     if ($hook !== 'toplevel_page_ideal-core') return;
-    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.3.0');
-    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.3.0',true);
-    wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true]);
+    wp_enqueue_style('ideal-core',plugins_url('ideal.css',__FILE__),[],'0.4.0');
+    wp_enqueue_script('ideal-core',plugins_url('ideal.js',__FILE__),[],'0.4.0',true);
+    wp_localize_script('ideal-core','idealConfig',['url'=>rest_url('ideal/v1/workspace'),'nonce'=>wp_create_nonce('wp_rest'),'manager'=>true,'central'=>true]);
 });
 
 function ideal_fail($message,$status=400){
@@ -56,6 +57,14 @@ function ideal_member_workspace($user) {
     foreach ($wpdb->get_results("SELECT id,snapshot FROM $buildings") as $row) {
         $snapshot=json_decode($row->snapshot,true);
         $roles=$snapshot['members'][(string)$user]??[];
+        if ('app:'.($snapshot['app_manager']??'')===$user) {
+            unset($snapshot['members'],$snapshot['app_manager']);
+            $snapshot['canManage']=true;
+            $snapshot['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $items[]=$snapshot;
+            continue;
+        }
         if (!$roles) continue;
         $units=array_values(array_filter($snapshot['units'],static function($unit) use ($roles){
             return isset($roles[$unit['id']]);
@@ -72,11 +81,14 @@ function ideal_member_workspace($user) {
                 $invoices[$entry['id']]=true;
             }
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>array_values(array_filter(
-            $history,static function($entry) use ($invoices){
-                return isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]));
+        $visible=[];
+        foreach ($history as $entry) {
+            if (isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))) {
+                unset($entry['actor']);
+                $visible[]=$entry;
             }
-        ))];
+        }
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible];
     }
     return rest_ensure_response($items);
 }
@@ -84,11 +96,14 @@ function ideal_member_workspace($user) {
 function ideal_workspace($request){
     global $wpdb;
     [$buildings,$events]=ideal_tables();
-    $user=get_current_user_id();
+    $admin=$request->get_header('x-ideal-app')!=='1' && current_user_can('manage_options');
+    $session=$admin?null:ideal_app_session();
+    $user=$admin?get_current_user_id():($session['phone']??'');
+    if (!$admin && !$session) return ideal_fail('ورود لازم است',401);
     if ($request->get_method()==='GET') {
-        if (!current_user_can('manage_options')) return ideal_member_workspace($user);
+        if (!$admin) return ideal_member_workspace('app:'.$user);
         $items=[];
-        foreach ($wpdb->get_results($wpdb->prepare("SELECT * FROM $buildings WHERE manager=%d",$user)) as $row){
+        foreach ($wpdb->get_results("SELECT * FROM $buildings") as $row){
             $building=json_decode($row->snapshot,true);
             unset($building['members']);
             $building['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
@@ -98,7 +113,7 @@ function ideal_workspace($request){
         if ($wpdb->last_error) return ideal_fail('خواندن ساختمان‌ها ناموفق بود',500);
         return rest_ensure_response($items);
     }
-    if (!current_user_can('manage_options')) return ideal_fail('دسترسی ندارید',403);
+    if (!$admin && !ideal_app_request($request)) return ideal_fail('دسترسی ندارید',403);
     $p=$request->get_json_params();
     if (!is_array($p)) return ideal_fail('درخواست نامعتبر');
     foreach(['title','type','reference','id','unit','building','target','method','role'] as $key){
@@ -107,6 +122,7 @@ function ideal_workspace($request){
     if ($wpdb->query('START TRANSACTION')===false) return ideal_fail('خطای شروع تراکنش',500);
     try {
         if (($p['type']??'')==='import'){
+            if (!$admin) return ideal_fail('دسترسی ندارید',403);
             if (!file_exists(__DIR__.'/fixture.php')) return ideal_fail('بسته انتقال موجود نیست');
             $rows=require __DIR__.'/fixture.php';
             if (!is_array($rows)||count($rows)!==2) return ideal_fail('بسته ناقص است');
@@ -118,17 +134,30 @@ function ideal_workspace($request){
         } else {
             if (!wp_is_uuid($p['building']??'')||!wp_is_uuid($p['id']??'')) return ideal_fail('شناسه نامعتبر');
             $id=$p['building'];
-            $snapshot=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $buildings WHERE id=%s AND manager=%d FOR UPDATE",$id,$user));
+            $snapshot=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $buildings WHERE id=%s FOR UPDATE",$id));
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
+            $building=json_decode($snapshot,true);
+            if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
+            if (($p['type']??'')==='manager') {
+                if (!$admin) return ideal_fail('دسترسی ندارید',403);
+                $phone=ideal_phone($p['member']??null);
+                if (!$phone || !ideal_account_create($phone,$p['name']??null,$p['password']??null)) return ideal_fail('شماره، نام یا رمز نامعتبر است');
+                $building['app_manager']=$phone;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره دسترسی ناموفق بود',500);
+                return ['saved'=>true];
+            }
             if (($p['type']??'')==='membership') {
                 $building=json_decode($snapshot,true);
-                $member=filter_var($p['member']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1]]);
+                $phone=ideal_phone($p['member']??null);
+                $member='app:'.$phone;
                 $unit=$p['unit']??'';
                 $role=$p['role']??'';
-                if (!$member || !get_userdata($member) || !in_array($unit,array_column($building['units'],'id'),true)
+                if (!$phone || !in_array($unit,array_column($building['units'],'id'),true)
                     || !in_array($role,['owner','resident'],true) || !is_bool($p['grant']??null)) {
                     return ideal_fail('کاربر، واحد یا نقش نامعتبر است');
                 }
+                if ($p['grant'] && !ideal_account_create($phone,$p['name']??null,$p['password']??null)) return ideal_fail('نام و رمز اولیه حداقل ۱۲ کاراکتری لازم است');
                 $roles=$building['members'][$member][$unit]??[];
                 $roles=array_values(array_diff($roles,[$role]));
                 if ($p['grant']) $roles[]=$role;
@@ -141,7 +170,7 @@ function ideal_workspace($request){
             }
             $history=$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id));
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
-            $entry=ideal_entry($p,json_decode($snapshot,true),array_map(function($v){return json_decode($v,true);},$history));
+            $entry=ideal_entry($p,json_decode($snapshot,true),array_map(function($v){return json_decode($v,true);},$history),$admin?$user:'app:'.$user);
             if (is_wp_error($entry)) return $entry;
             if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$p['id'],'payload'=>wp_json_encode($entry)]))
                 return ideal_fail('ثبت تکراری یا ناموفق',409);
@@ -151,13 +180,13 @@ function ideal_workspace($request){
     } finally { $wpdb->query('ROLLBACK'); }
 }
 
-function ideal_entry($p,$building,$history){
+function ideal_entry($p,$building,$history,$actor=null){
     $type=$p['type']??'';
     $value=$p['amount']??null;
     $label=sanitize_text_field($p['title']??'');
     if (!in_array($type,['invoice','payment','expense','repair','done'],true)) return ideal_fail('نوع سند نامعتبر');
     if (!in_array($type,['repair','done'],true)&&(!is_int($value)||$value<1||$value>1000000000000)) return ideal_fail('مبلغ نامعتبر');
-    $entry=['id'=>$p['id'],'type'=>$type,'number'=>count($history)+1,'at'=>gmdate('c'),'actor'=>get_current_user_id(),'title'=>$label];
+    $entry=['id'=>$p['id'],'type'=>$type,'number'=>count($history)+1,'at'=>gmdate('c'),'actor'=>$actor??get_current_user_id(),'title'=>$label];
     if (in_array($type,['invoice','expense','repair'],true)&&$label==='') return ideal_fail('عنوان لازم است');
     if (in_array($type,['invoice','repair'],true)){
         if (!in_array($p['unit']??'',array_column($building['units'],'id'),true)) return ideal_fail('واحد نامعتبر');
@@ -196,10 +225,20 @@ function ideal_entry($p,$building,$history){
     return $entry;
 }
 
+add_filter('rest_post_dispatch',static function($response,$server,$request){
+    if (str_starts_with($request->get_route(),'/ideal/v1/')) {
+        $response->header('Cache-Control','private, no-store, max-age=0');
+    }
+    return $response;
+},10,3);
+
 add_action('rest_api_init',function(){
+    foreach (['signin','signout'] as $action) register_rest_route('ideal/v1','/'.$action,[
+        'methods'=>'POST','callback'=>'ideal_app_'.$action,'permission_callback'=>'ideal_app_request'
+    ]);
     register_rest_route('ideal/v1','/workspace',[
         'methods'=>['GET','POST'],'callback'=>'ideal_workspace',
-        'permission_callback'=>function(){return is_user_logged_in();}
+        'permission_callback'=>function(){return current_user_can('manage_options') || (bool)ideal_app_session();}
     ]);
 });
 
@@ -214,22 +253,20 @@ add_action('template_redirect',static function(){
     header('Referrer-Policy: same-origin');
     header('X-Frame-Options: SAMEORIGIN');
     $url=home_url('/?ideal_app=1');
-    $config=['login'=>wp_login_url($url),'manager'=>current_user_can('manage_options')];
-    if(is_user_logged_in()){
+    $session=ideal_app_session();
+    $config=['manager'=>false,'signin'=>rest_url('ideal/v1/signin'),'signout'=>rest_url('ideal/v1/signout')];
+    if($session){
         $config['url']=rest_url('ideal/v1/workspace');
-        $config['nonce']=wp_create_nonce('wp_rest');
-        $config['name']=wp_get_current_user()->display_name;
-        $config['logout']=wp_logout_url($url);
+        $config['name']=$session['name'];
     }
-    $config['signedIn']=is_user_logged_in();
     status_header(200);
     ?><!doctype html><html lang="fa" dir="rtl"><head>
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#076649"><title>آپارتمان‌یار</title>
-    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.3.0'); ?>">
+    <link rel="stylesheet" href="<?php echo esc_url(plugins_url('ideal.css',__FILE__).'?ver=0.4.0'); ?>">
     </head><body class="ideal-shell"><main id="ideal-app"></main>
     <script>window.idealConfig=<?php echo wp_json_encode($config,JSON_HEX_TAG|JSON_HEX_AMP|JSON_HEX_APOS|JSON_HEX_QUOT); ?>;</script>
-    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.3.0'); ?>"></script>
+    <script src="<?php echo esc_url(plugins_url('ideal.js',__FILE__).'?ver=0.4.0'); ?>"></script>
     </body></html><?php
     exit;
 },0);
