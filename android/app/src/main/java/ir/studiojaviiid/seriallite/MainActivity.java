@@ -237,16 +237,31 @@ public final class MainActivity extends Activity {
     rowParams.bottomMargin = dp(12);
     rows.addView(episodeRow, rowParams);
     int end = Math.min(start + 3, episodes.size());
-    for (int i = start; i < end; i++) {
-     View card = episodeCard(episodes.get(i));
+    for (int slot = 0; slot < 3; slot++) {
+     int episodeIndex = start + slot;
+     View card = episodeIndex < end
+         ? episodeCard(episodes.get(episodeIndex)) : emptyEpisodeSlot();
      LinearLayout.LayoutParams cardParams = new LinearLayout.LayoutParams(0, -2, 1f);
-     if (i > start) cardParams.setMarginStart(dp(6));
+     if (slot > 0) cardParams.setMarginStart(dp(6));
      episodeRow.addView(card, cardParams);
     }
     if ((rowIndex + 1) % 2 == 0 || totalRows == 1) addBannerSlot();
    }
   }
   rows.post(this::loadVisibleContent);
+ }
+
+ private View emptyEpisodeSlot() {
+  LinearLayout slot = new LinearLayout(this);
+  slot.setGravity(Gravity.CENTER);
+  slot.setBackground(bg(0xff242426));
+  slot.setMinimumHeight(dp(235));
+  TextView label = text("قسمت دیگری ثبت نشده", 11);
+  label.setTextColor(0xffaaa5ad);
+  label.setGravity(Gravity.CENTER);
+  label.setPadding(dp(6), dp(8), dp(6), dp(8));
+  slot.addView(label, new LinearLayout.LayoutParams(-1, -2));
+  return slot;
  }
 
  private View episodeCard(JSONObject episode) {
