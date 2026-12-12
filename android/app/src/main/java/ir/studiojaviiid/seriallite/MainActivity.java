@@ -123,7 +123,7 @@ public final class MainActivity extends Activity {
  private void addBannerSlot() {
   JSONObject config = data.optJSONObject("adivery");
   if (!freshCatalog || config == null || !config.optBoolean("enabled")
-      || !config.optBoolean("adult_only") || !config.optBoolean("banner_enabled")
+      || !config.optBoolean("banner_enabled")
       || config.optString("banner_id").isEmpty()
       ) return;
 
