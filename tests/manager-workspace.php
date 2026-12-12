@@ -6,6 +6,7 @@
 define( 'ABSPATH', __DIR__ . '/' );
 
 function add_action( ...$args ) {}
+function add_filter( ...$args ) {}
 function register_activation_hook( ...$args ) {}
 function rest_ensure_response( $value ) { return $value; }
 function get_option( $name, $default = false ) { return $default; }
