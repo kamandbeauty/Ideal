@@ -62,6 +62,11 @@ function ideal_active_roles($building,$user) {
     return $roles;
 }
 
+function ideal_is_building_manager($building, $phone) {
+    return $phone !== '' && (($building['app_manager'] ?? '') === $phone
+        || in_array($phone, $building['additional_managers'] ?? [], true));
+}
+
 function ideal_member_workspace($user) {
     global $wpdb;
     [$buildings,$events]=ideal_tables();
@@ -69,8 +74,8 @@ function ideal_member_workspace($user) {
     foreach ($wpdb->get_results("SELECT id,snapshot FROM $buildings") as $row) {
         $snapshot=json_decode($row->snapshot,true);
         $roles=ideal_active_roles($snapshot,$user);
-        if ('app:'.($snapshot['app_manager']??'')===$user) {
-            unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['settlement_iban']);
+        if (str_starts_with($user, 'app:') && ideal_is_building_manager($snapshot, substr($user, 4))) {
+            unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['additional_managers'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
             $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
@@ -193,7 +198,7 @@ function ideal_workspace($request){
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
             $building=json_decode($snapshot,true);
             if (in_array($p['type']??'',['poll_create','poll_vote','poll_publish'],true)) {
-                $canManage=$admin || ($building['app_manager']??'')===$user;
+                $canManage=$admin || ideal_is_building_manager($building, $user);
                 $roles=$admin?[]:ideal_active_roles($building,'app:'.$user);
                 if (!$canManage && !$roles) return ideal_fail('دسترسی ندارید',403);
                 if (!$admin && $canManage && $p['type']!=='poll_vote' && ideal_plan_summary($building)['read_only']) {
@@ -206,7 +211,7 @@ function ideal_workspace($request){
                     || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت نظرخواهی ناموفق بود',500);
                 return ['saved'=>true];
             }
-            if (!$admin && ($building['app_manager']??'')!==$user) return ideal_fail('دسترسی ندارید',403);
+            if (!$admin && !ideal_is_building_manager($building, $user)) return ideal_fail('دسترسی ندارید',403);
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
             }
@@ -260,11 +265,30 @@ function ideal_workspace($request){
                 return ['saved'=>true];
             }
             if (in_array($p['type']??'',['collected_payment','settlement'],true) && !$admin) return ideal_fail('دسترسی ندارید',403);
+            if (($p['type'] ?? '') === 'manager_access') {
+                if (!$admin) return ideal_fail('دسترسی ندارید',403);
+                $phone = ideal_phone($p['member'] ?? null);
+                $primary = ideal_phone($building['app_manager'] ?? null);
+                $grant = $p['grant'] ?? null;
+                if (!$phone || !$primary || $phone === $primary || !is_bool($grant)) {
+                    return ideal_fail('مدیر اصلی باید تعیین شده باشد و دسترسی او از اینجا تغییر نمی‌کند.');
+                }
+                $managers = array_values(array_diff($building['additional_managers'] ?? [], [$phone]));
+                if ($grant) {
+                    if (!ideal_account_create($phone,$p['name']??null)) return ideal_fail('شماره یا نام نامعتبر است');
+                    $managers[] = $phone;
+                }
+                $building['additional_managers'] = $managers;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره دسترسی مدیر ناموفق بود',500);
+                return ['saved'=>true];
+            }
             if (($p['type']??'')==='manager') {
                 if (!$admin) return ideal_fail('دسترسی ندارید',403);
                 $phone=ideal_phone($p['member']??null);
                 if (!$phone || !ideal_account_create($phone,$p['name']??null)) return ideal_fail('شماره یا نام نامعتبر است');
                 $building['app_manager']=$phone;
+                $building['additional_managers'] = array_values(array_diff($building['additional_managers'] ?? [], [$phone]));
                 if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
                     || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره دسترسی ناموفق بود',500);
                 return ['saved'=>true];
