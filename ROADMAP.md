@@ -4,17 +4,80 @@ Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acce
 
 Work from the first open item. If blocked, record the dependency and continue with the next independent item. Reuse earlier work after checking it against the current entry points. Keep deferred items out of the active queue until requested. Update this file in the same change as the work. Check a box only after recording the commit, test result and deployed version where applicable.
 
+## Audit queue for 0.16.1
+
+This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
+
+### 01 · P0 · Workspace and migration
+
+- [ ] R01. Fix the reproduced stdClass array access in ideal_member_workspace (ideal-core.php lines 75–78). Test empty history, first invoice, payment and settlement with PHP 8 and WordPress. Confirm manager reload succeeds and settlement details stay private.
+- [ ] R02. Map legacy React features and data to the active WordPress entry. Record gaps, migrate missing records with stable IDs, reconcile totals and verify no runtime Supabase dependency. Require A1 backup before any upgrade.
+
+### 02 · P0 · Identity and permissions
+
+- [ ] R03. Support multiple managers per building, list grants and pending invitations, revoke independently and preserve at least one authorized manager. Run A2–A3.
+- [ ] R04. Let a manager switch to their personal owner or resident account and pay only eligible personal invoices. Enforce scope on the server and reset context on building changes.
+- [ ] R05. Bound occupant access by tenancy dates. Test move-in, move-out and retained balances without exposing previous occupants’ history. Provide separate owner and resident statements.
+- [ ] R06. In expired memberships disable blocked actions before form entry and explain renewal. Confirm permitted reads, votes and personal payments still work.
+
+### 03 · P0 · Financial integrity
+
+- [ ] R07. Bind checkout return to the correct building, payer, purpose and order. Test building two, cancellation, failure, refresh and session expiry. Show the matching receipt, status, amount, invoice, date, time and reference.
+- [ ] R08. Prevent overlapping checkout and manual collection from over-crediting an invoice. Test simultaneous requests, expired reservations, delayed and duplicate callbacks. Route excess funds to review.
+- [ ] R09. Persist verified but unposted payments for reconciliation, including database failures. Provide audited retry, refund and resolution with exactly one ledger effect.
+- [ ] R10. Add linked reversals and corrected receipts, discounts, late fees and installments. Preserve originals and reconcile partial payments separately by role.
+- [ ] R11. Restore multiple funds, paired transfers and cheque lifecycle. Reconcile opening, running and closing balances with expenses, collections and outstanding settlements.
+- [ ] R12. Complete E1–E2 with controlled provider tests for charge and SMS. Verify daily beneficiary reports and matched bank references. Keep building money separate from app revenue.
+
+### 04 · P1 · Guest parity
+
+- [ ] R13. Run the same manager forms, details, edits, unit setup, polls and navigation on temporary sample data. Simulate external actions locally. Verify zero writes, no real payments and reset on exit or refresh.
+
+### 05 · P1 · Interface and navigation
+
+- [ ] R14. Build the green RTL dashboard with personalized greeting, Persian date, balance cards, expense chart, role-specific shortcuts and recent activity including repairs and receipt attachments.
+- [ ] R15. Group actions by purpose. Restore mobile bottom navigation, distinct profile and shortcuts, dedicated details and edit forms. Test internal and browser back, building switching and desktop layout.
+- [ ] R16. Show inline errors, focus the first invalid field, preserve input on retry, show progress and prevent duplicate submissions. Distinguish same-number units by floor and block.
+
+### 06 · P1 · Property and community
+
+- [ ] R17. Restore editable owner and tenant contacts, block, floor, area, occupancy, vacancy, storage and parking. Test single and bulk entry and exact equal, area, headcount, parking and mixed allocations.
+- [ ] R18. Let residents create and follow their own repairs. Verify manager assignment, details, completion and recurring service history. Implement booking conflicts, cancellations, building billing and paired rentals per D2.
+- [ ] R19. Separate public news, building news and rules. Restore scoped chat. Show each unit its own vote only, prevent repeat votes and release aggregate counts after approval.
+- [ ] R20. Verify push, automated due reminders, consent, delivery logs and SMS wallet deductions. Keep free Bale OTP outside paid SMS accounting.
+
+### 07 · P1 · Documents
+
+- [ ] R21. Generate downloadable and shareable Persian PDFs independent of browser print. Verify formal and thermal layouts, identity, notes, stamp, signature, QR and actual print output.
+- [ ] R22. Export filtered Excel and PDF reports for debts by role, payments, funds and settlements. Reconcile rows and totals against the ledger.
+- [ ] R23. Upload payment slips and expense invoices, convert images to WebP, store privately on the host and verify authorized preview, retry and restore.
+
+### 08 · P1 · Membership
+
+- [ ] R24. Implement Bazaar Poolakey as the only online app membership channel. Map unit tiers to products, verify tokens server-side, prevent reuse and test renewal, restore, cancellation and expiry. Preserve legacy order reconciliation.
+
+### 09 · P1 · Distribution
+
+- [ ] R25. Replace the external browser launcher with native Android workflows. Test signed APK, AAB, upgrades, OTP and checkout return on device.
+- [ ] R26. Test desktop, iPhone Safari and installed PWA across screen sizes, including offline recovery, uploads, navigation and printing.
+
+### 10 · Performance and release gates
+
+- [ ] R27 (P2). Replace full building scans and unbounded history loads with scoped queries and pagination. Bound snapshot growth, precompute invoice balances and benchmark large histories for accuracy and latency.
+- [ ] R28 (P2). Split ideal.js into testable API, state, navigation and feature modules. Preserve the active entry and guest parity.
+- [ ] R29 (P0). Expand the six current WordPress UI cases beyond mocked responses. Exercise real WordPress, PHP and database paths, two buildings of five units, role isolation, provider failures and restore. Record device evidence, release commit, installed version and rollback results before declaring readiness.
+
 ## Verified baseline
 
 - [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.
 - [x] Source 0.9.0 committed at [3ffaece](https://github.com/kamandbeauty/Ideal/commit/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8). Web build and 82 UI tests passed at that revision. Six cases in [the current UI suite](tests/wordpress.test.ts) exercise guest flows, member controls, setup and OTP forms using simulated responses.
 - [x] [Web entry](index.html) points to the WordPress client. [Current server](wordpress/ideal-core/ideal-core.php), [accounts](wordpress/ideal-core/accounts.php) and [UI](wordpress/ideal-core/ideal.js) implement basic setup, role-specific invoices, partial receipts, expenses, repair completion, browser printing and manual settlement records. Verify these paths below before extending them.
 
-## 1. Release and access — current priority
+## 1. Release and access
 
 Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active on javiiid.ir. The membership report opens in wp-admin and the database still reports two buildings, ten units and zero events. A private pre-upgrade export exists. Full-site backup, isolated restore, live OTP and cross-role checks remain open.
 
-- [ ] A1. Back up the current plugin and data. Run PHP checks and a staging upgrade to 0.9.0. Restore a backup in isolation and compare both buildings, five units each, contacts, financial totals and attachment references. Resolve any migration gaps. Deploy and verify the active version, admin menu and public app.
+- [ ] A1. Back up the current plugin and data. Run PHP checks and a staging upgrade from the installed version to the tested release candidate. Restore a backup in isolation and compare both buildings, five units each, contacts, financial totals and attachment references. Resolve any migration gaps. Deploy and verify the active version, admin menu and public app.
 - [ ] A2. Configure Safir privately. Test real manager signup, existing login, logout and expired sessions. Verify six-digit codes, five-minute expiry, resend delay, replay rejection and blocking both endpoints after five failures until Tehran midnight. Check enforcement across devices and cache resets. Limit registration abuse. Record delivery results without secrets.
 - [ ] A3. Exercise two managers, an owner and a tenant across both buildings through the UI and direct API. Check allowed reads and writes plus denied cross-building, cross-unit and cross-role access. Test pending, expired, revoked and reused invitations, changing occupants and manager reassignment. Verify a new occupant cannot read a predecessor’s history. Keep central privileges exclusive to the site operator.
 - [ ] A4. Complete profile editing, multi-manager assignments, floor and unit editing, contact history, vacancy, residents, area, parking, storage and default charges. Preserve stable IDs. Support single, bulk and validated Excel import with duplicate checks and rollback. Check scoped accountant, guard and maintenance permissions.
@@ -52,9 +115,9 @@ Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active 
 - [ ] D3. Restore announcements, push, due reminders and opt-in balance messages. Verify delivery scope and deduplication. Home shows name, Persian date, role-appropriate activity and protected attachments.
 - [ ] D4. Verify green RTL layouts, profile, navigation, detail views, editing, validation and error recovery. Guest uses the same manager workflows with disposable data and zero server writes. Test refresh, exit and building switching.
 
-## 5. Online collections — later, provider dependent
+## 5. Online collections — provider verification pending
 
-0.16.0 source progress — Aqaye Pardakht checkout and verified posting for memberships, SMS top-ups and unit charge invoices. Configure server-only IDEAL_AQAYEPARDAKHT_PIN, IDEAL_AQAYEPARDAKHT_CHARGE_PIN and IDEAL_MEMBERSHIP_DAYS. Live verification, reconciliation of exceptions and automatic IBAN payouts remain open.
+Historical 0.16.0 scope (membership superseded by R24) — Aqaye Pardakht checkout and verified posting for memberships, SMS top-ups and unit charge invoices. Configure server-only IDEAL_AQAYEPARDAKHT_PIN, IDEAL_AQAYEPARDAKHT_CHARGE_PIN and IDEAL_MEMBERSHIP_DAYS. Live verification, reconciliation of exceptions and automatic IBAN payouts remain open.
 
 - [ ] E1. Confirm gateway and beneficiary onboarding. Verify amount, payer, invoice and gateway callback server-side. Reconcile duplicate callbacks, failures, refunds and receipts. Separate service subscription revenue from building funds.
 - [ ] E2. Extend manual IBAN reporting to daily beneficiary and building breakdowns, date filters, pending and paid totals, bank references and reconciliation. Preserve historical destinations. Enable automatic payouts only with provider support and verified beneficiaries.
@@ -66,4 +129,4 @@ Release checkpoint (2026-12-12 Tehran) — 0.13.0 deployed and confirmed active 
 
 ## Deferred from the earlier plan
 
-Reserve and petty cash, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar billing is outside the current web subscription scope.
+Reserve and petty cash, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar membership is tracked under R24.
