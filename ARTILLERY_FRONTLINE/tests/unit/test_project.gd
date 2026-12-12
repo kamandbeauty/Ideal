@@ -34,8 +34,8 @@ func run(t: TestContext) -> void:
 	var presets := ConfigFile.new()
 	t.equal(presets.load("res://export_presets.cfg"), OK, "export presets parse")
 	t.equal(String(presets.get_value("preset.0", "platform")), "Android", "the first preset targets Android")
-	t.equal(String(presets.get_value("preset.0.options", "package/unique_name")), "com.studiojavid.zombiesiege", "the Android package id is the shipped one")
-	t.equal(String(presets.get_value("preset.1.options", "package/unique_name")), "com.studiojavid.zombiesiege.compatibility",
+	t.equal(String(presets.get_value("preset.0.options", "package/unique_name")), "com.lastwall.studiojavid", "the Android package id is the shipped one")
+	t.equal(String(presets.get_value("preset.1.options", "package/unique_name")), "com.lastwall.studiojavid.compatibility",
 		"the compatibility package can sit beside it")
 	t.check(bool(presets.get_value("preset.0.options", "architectures/arm64-v8a")), "the APK is built for ARM64")
 	t.check(not bool(presets.get_value("preset.0.options", "permissions/internet")), "the game asks for no network permission")
