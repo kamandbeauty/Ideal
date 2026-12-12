@@ -55,7 +55,7 @@ jobs:
           set -euo pipefail
           sudo apt-get update -qq && sudo apt-get install -y --no-install-recommends xvfb libgl1-mesa-dri
           mkdir -p "$RUNNER_TEMP/armory-art"
-          timeout 180s xvfb-run -a -s '-screen 0 960x540x24' godot --path "$PROJECT" --rendering-method gl_compatibility --resolution 960x540 --script res://tools/render_armory.gd -- --out="$RUNNER_TEMP/armory-art" > /tmp/armory.log 2>&1 || { cat /tmp/armory.log; exit 1; }
+          timeout 180s xvfb-run -a -s '-screen 0 960x540x24' godot --path "$PROJECT" --audio-driver Dummy --rendering-method gl_compatibility --resolution 960x540 --script res://tools/render_armory.gd -- --out="$RUNNER_TEMP/armory-art" > /tmp/armory.log 2>&1 || { cat /tmp/armory.log; exit 1; }
           cat /tmp/armory.log
           if grep -E 'SCRIPT ERROR|Parse Error|ERROR:' /tmp/armory.log; then exit 1; fi
           test "$(find "$RUNNER_TEMP/armory-art" -maxdepth 1 -name '*.png' | wc -l)" -eq 18
@@ -80,7 +80,7 @@ jobs:
       - name: Software-rendered play-through with screenshots
         run: |
           rc=0
-          xvfb-run -a -s '-screen 0 1440x810x24' godot --path "$PROJECT" --rendering-method gl_compatibility --resolution 1440x810 -- --smoke > /tmp/smoke.log 2>&1 || rc=$?
+          xvfb-run -a -s '-screen 0 1440x810x24' godot --path "$PROJECT" --audio-driver Dummy --rendering-method gl_compatibility --resolution 1440x810 -- --smoke > /tmp/smoke.log 2>&1 || rc=$?
           cat /tmp/smoke.log
           cp /tmp/smoke.log "$PROJECT/documentation/qa/smoke.log"
           if grep -qiE "shader.*error|ERROR:.*shader" /tmp/smoke.log; then echo "::error::Shader errors during the play-through"; exit 1; fi

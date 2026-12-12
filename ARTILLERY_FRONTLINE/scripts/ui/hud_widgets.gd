@@ -23,7 +23,7 @@ static func draw_plate(canvas: CanvasItem, area: Rect2, fill: Color, edge: Color
 
 
 ## Every pictogram `draw_icon` knows.
-const ICONS: Array[String] = ["wall", "gate", "skull", "grenade", "fire", "reload", "pause", "endless", "gun", "rotary", "chain", "mauler", "gilded", "launcher", "zoom", "lock"]
+const ICONS: Array[String] = ["wall", "gate", "skull", "grenade", "fire", "reload", "pause", "endless", "gun", "rotary", "chain", "mauler", "gilded", "launcher", "zoom", "lock", "settings"]
 
 
 ## Pictograms shared by the HUD and the menus. `size` is the side of the box the picture fills.
@@ -31,6 +31,11 @@ static func draw_icon(canvas: CanvasItem, kind: String, at: Vector2, size: float
 	var s: float = size
 	var hollow := Color(0.0, 0.0, 0.0, 0.85 * ink.a)
 	match kind:
+		"settings":
+			for i: int in 3:
+				var y := at.y + (i - 1) * s * 0.32
+				canvas.draw_line(Vector2(at.x - s * 0.46, y), Vector2(at.x + s * 0.46, y), ink, 2.5, true)
+				canvas.draw_circle(Vector2(at.x + (0.18 if i == 1 else -0.18) * s, y), s * 0.10, ink)
 		"wall":
 			# A stretch of battlements.
 			canvas.draw_rect(Rect2(at.x - s * 0.5, at.y - s * 0.1, s, s * 0.52), ink)
@@ -219,7 +224,11 @@ class Plate:
 		HudWidgets.draw_plate(self, Rect2(Vector2.ZERO, size), fill.lerp(Color(0.32, 0.03, 0.02, fill.a + 0.1), alarm * 0.5),
 			edge.lerp(UITheme.RED, alarm), cut)
 		if accent.a > 0.0 and size.x > cut + 60.0:
-			draw_line(Vector2(cut + 5.0, 1.0), Vector2(cut + 47.0, 1.0), accent.lerp(UITheme.RED, alarm), 3.0)
+			var signal_color := accent.lerp(UITheme.RED, alarm)
+			draw_line(Vector2(cut, 1), Vector2(size.x * 0.55, 1), signal_color, 3.0)
+			for i: int in 3:
+				var x := size.x - 10.0 - i * 7.0
+				draw_line(Vector2(x, 2), Vector2(x - 4, 9), signal_color, 3, true)
 		for index: int in icons.size():
 			var icon: Array = icons[index]
 			HudWidgets.draw_icon(self, icon[0], icon[1], icon[2], UITheme.TEXT.lerp(UITheme.RED, alerts[index]))

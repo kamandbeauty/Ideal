@@ -401,7 +401,17 @@ class TacticalRoute:
 			var color: Color = UITheme.GREEN if secured else (UITheme.AMBER if index == cleared else Color(UITheme.CYAN, 0.62))
 			draw_line(start, finish, Color(0.01, 0.02, 0.02, 0.92), 9.0, true)
 			draw_line(start, finish, Color(color, 0.17), 8.0, true)
-			draw_line(start, finish, color, 3.0, true)
+			if secured:
+				draw_line(start, finish, color, 4.0, true)
+			else:
+				draw_dashed_line(start, finish, color, 3.0, 9.0)
+			var mid := start.lerp(finish, 0.5)
+			var direction := start.direction_to(finish)
+			var side := direction.orthogonal() * 6
+			draw_colored_polygon(PackedVector2Array([mid + direction * 8, mid - direction * 5 + side, mid - direction * 5 - side]), color)
+		var focus := point(selected) * size
+		var extent := Vector2(0.039, 0.055) * size + Vector2(4, 4)
+		draw_rect(Rect2(focus - extent, extent * 2), UITheme.TEXT, false, 2.0)
 		var objective: Vector2 = point(mini(cleared, Campaign.count() - 1)) * size
 		draw_arc(objective, 47.0, 0.0, TAU, 48, UITheme.AMBER, 2.0, true)
 

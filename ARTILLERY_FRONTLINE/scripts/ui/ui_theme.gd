@@ -9,17 +9,17 @@ extends RefCounted
 ## 88-unit control is 7.4 mm, just under Android's 48 dp (7.6 mm), and 26-unit
 ## text is 2.2 mm, about 14 sp.
 
-const INK := Color(0.025, 0.055, 0.075, 0.96)
-const PANEL := Color(0.035, 0.075, 0.10, 0.95)
-const PLATE := Color(0.08, 0.14, 0.18, 0.96)
+const INK := Color("0a1015")
+const PANEL := Color("111a21f2")
+const PLATE := Color("213139")
 ## Backing of HUD read-outs: dark enough to carry text over a sunlit wall, thin enough to see through.
-const HUD_PLATE := Color(0.025, 0.06, 0.085, 0.77)
-const LINE := Color(0.29, 0.67, 0.79, 0.72)
-const CYAN := Color(0.06, 0.83, 0.95)
-const STEEL := Color(0.34, 0.43, 0.48)
-const TEXT := Color(0.94, 0.97, 0.99)
-const MUTED := Color(0.66, 0.77, 0.83)
-const AMBER := Color(1.0, 0.60, 0.10)
+const HUD_PLATE := Color("081318dc")
+const LINE := Color("688586bb")
+const CYAN := Color("65e1ce")
+const STEEL := Color("52696b")
+const TEXT := Color("fff7e7")
+const MUTED := Color("b6c8c9")
+const AMBER := Color("ffb436")
 const RED := Color(0.94, 0.25, 0.18)
 const GREEN := Color(0.56, 0.82, 0.46)
 const FONT_DIR: String = "res://assets/fonts/"
@@ -62,7 +62,9 @@ static func box(background: Color, border: Color = LINE, radius: int = 8, width:
 	style.bg_color = background
 	style.border_color = border
 	style.set_border_width_all(width)
-	style.set_corner_radius_all(radius)
+	style.set_corner_radius_all(mini(radius, 3))
+	style.corner_radius_top_left = radius * 2
+	style.corner_radius_bottom_right = radius * 2
 	style.content_margin_left = padding
 	style.content_margin_right = padding
 	style.content_margin_top = padding * 0.6
@@ -83,7 +85,7 @@ static func button_plate(background: Color, border: Color, padding: int = 24, ra
 	return style
 
 
-## Fine highlights and rivets sit inside the plate, outside its text and icon area.
+## Status rails and diagonal markings sit inside the plate, outside its text and icon area.
 ## The overlay never receives input; the original Button remains the touch target.
 class ButtonTrim:
 	extends Control
@@ -106,29 +108,13 @@ class ButtonTrim:
 		var w: float = size.x
 		var h: float = size.y
 		var edge := Color(color.r, color.g, color.b, color.a * 0.72)
-		var glint := Color(0.76, 0.91, 1.0, 0.25)
-		var rail := PackedVector2Array([Vector2(3, 22), Vector2(3, 11), Vector2(12, 3), Vector2(w - 18, 3)])
-		draw_polyline(rail, Color(color, color.a * 0.16), 6.0, true)
-		draw_polyline(rail, edge, 1.7, true)
-		draw_polyline(PackedVector2Array([Vector2(w - 3, h - 22), Vector2(w - 3, h - 11), Vector2(w - 12, h - 3), Vector2(18, h - 3)]), edge, 1.5, true)
-		# Layered steel bevel and restrained rust wear; keep the text center clear.
-		draw_line(Vector2(18, 5), Vector2(w - 18, 5), glint, 1.4, true)
-		draw_line(Vector2(18, h - 5), Vector2(w - 18, h - 5), Color(0.025, 0.022, 0.019, 0.72), 2.0, true)
-		for i: int in range(16):
-			var px: float = 12.0 + fmod(float(i * 47 + int(w)), maxf(1.0, w - 24.0))
-			var py: float = 7.0 if i % 2 == 0 else h - 8.0
-			draw_line(Vector2(px, py), Vector2(px + 3.0 + float(i % 4), py + (1.0 if i % 3 == 0 else 0.0)), Color(0.45, 0.55, 0.59, 0.30), 1.6, true)
-		for i: int in range(6):
-			var rx: float = 10.0 if i % 2 == 0 else w - 10.0
-			var ry: float = 10.0 + float(i / 2) * maxf(10.0, (h - 20.0) / 2.0)
-			draw_circle(Vector2(rx, ry), 3.5, Color(0.035, 0.033, 0.03, 0.96))
-			draw_arc(Vector2(rx, ry), 2.5, PI, TAU, 8, Color(0.58, 0.73, 0.82, 0.72), 1.1, true)
-		for side: float in [1.0, -1.0]:
-			var x: float = 7.0 if side > 0.0 else w - 7.0
-			draw_line(Vector2(x, 9), Vector2(x + side * 12.0, 9), edge, 2.0)
-			draw_line(Vector2(x, 9), Vector2(x, 20), edge, 2.0)
-			draw_line(Vector2(x, h - 9), Vector2(x + side * 12.0, h - 9), edge, 1.0)
-			draw_circle(Vector2(x + side * 3.0, h - 13), 1.5, edge)
+		draw_rect(Rect2(1, 1, 5, h - 2), edge)
+		draw_line(Vector2(7, 2), Vector2(w - 2, 2), Color(Color.WHITE, 0.18), 2)
+		for index: int in 3:
+			var x := w - 12.0 - index * 7.0
+			draw_line(Vector2(x - 5, h - 6), Vector2(x, h - 16), edge, 3.0, true)
+		if button.is_pressed():
+			draw_rect(Rect2(Vector2.ZERO, size), Color(Color.WHITE, 0.09))
 
 
 static func trim_button(node: Button, color: Color = AMBER) -> void:
@@ -225,12 +211,12 @@ static func paint_button(node: Button, look: String) -> void:
 	var tone: Color = RED if look == "danger" else (AMBER if look == "accent" else CYAN)
 	trim_button(node, Color(tone, 0.90 if look != "plain" else 0.52))
 	if look == "accent" or look == "danger":
-		var base := Color(0.50, 0.22, 0.025, 0.99) if look == "accent" else Color(0.32, 0.045, 0.035, 0.99)
+		var base := AMBER if look == "accent" else Color(0.32, 0.045, 0.035, 0.99)
 		node.add_theme_stylebox_override("normal", button_plate(base, tone.lightened(0.18)))
 		node.add_theme_stylebox_override("hover", button_plate(base.lightened(0.13), tone.lightened(0.35)))
 		node.add_theme_stylebox_override("pressed", button_plate(base.darkened(0.25), tone))
 		for key: String in ["font_color", "font_hover_color", "font_pressed_color", "font_focus_color"]:
-			node.add_theme_color_override(key, TEXT)
+			node.add_theme_color_override(key, INK if look == "accent" else TEXT)
 
 
 ## Concept 02 console framing. Decorative, input-transparent and drawn on demand.

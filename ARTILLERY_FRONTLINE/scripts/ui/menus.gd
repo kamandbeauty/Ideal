@@ -395,7 +395,7 @@ func _zone(node: Control, rect: Rect2, element_name: String = "") -> void:
 		node.name = element_name
 	# Zone labels are single-line and clipped to the approved rectangle; their
 	# autowrap minimum must not be measured at zero width before placement.
-	if node is Label:
+	if node is Label and element_name not in ["EquipmentHint", "ResultStory"]:
 		node.autowrap_mode = TextServer.AUTOWRAP_OFF
 		node.clip_text = true
 		node.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
@@ -419,42 +419,58 @@ func _column() -> VBoxContainer:
 
 func _build_main() -> void:
 	_background("res://assets/textures/branding/tehran_main.jpg", Color(0.82, 0.92, 1.0))
-	# Option A landscape composition: cinematic battlefield remains open on the
-	# left while the command controls sit on a framed steel panel at the right.
-	var action_panel := _plate()
-	action_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone(action_panel, Rect2(0.65, 0.15, 0.33, 0.73), "MainActionPanel")
-	var title := UITheme.outline(_heading("LAST WALL", 68, UITheme.TEXT), 5)
-	title.add_theme_font_override("font", load("res://assets/fonts/Rajdhani-SemiBold.ttf"))
-	_zone(title, Rect2(0.61, 0.01, 0.36, 0.12), "MainTitle")
-	var buttons := _column()
-	buttons.add_theme_constant_override("separation", 12)
-	_zone(buttons, Rect2(0.68, 0.23, 0.29, 0.62), "MainActions")
+	var shade := Gradient.new()
+	shade.set_color(0, Color("0010161d"))
+	shade.add_point(0.48, Color("2010161d"))
+	shade.set_color(1, Color("ff090e13"))
+	var wash := GradientTexture2D.new()
+	wash.gradient = shade
+	wash.fill_to = Vector2(0, 1)
+	var veil := TextureRect.new()
+	veil.texture = wash
+	veil.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	holder.add_child(veil)
+	var title := UITheme.outline(_heading("آخرین سنگر" if Loc.language == "fa" else "LAST WALL", 84, UITheme.TEXT), 4)
+	_zone(title, Rect2(0.51, 0.19, 0.47, 0.21), "MainTitle")
+	_zone(_heading(Loc.t("subtitle"), 28, UITheme.AMBER), Rect2(0.51, 0.40, 0.47, 0.07), "MainSubtitle")
+	_zone(_text(Loc.t("tagline"), 21, UITheme.TEXT), Rect2(0.51, 0.48, 0.47, 0.08), "MainTagline")
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 16)
+	_zone(buttons, Rect2(0.025, 0.78, 0.95, 0.17), "MainActions")
 	play_button = UITheme.button(Loc.t("play"), show_campaign, "accent", "ui_start")
 	play_button.name = "MainPlay"
 	var saved: Dictionary = Profile.pending_match()
 	if not saved.is_empty():
 		var resume_button: Button = UITheme.button(Loc.t("continue_saved"), func() -> void: checkpoint_requested.emit(), "accent")
-		resume_button.name = "ContinueCheckpoint"
-		buttons.add_child(resume_button)
+		resume_button.add_theme_font_size_override("font_size", UITheme.font_size(24))
+		_zone(resume_button, Rect2(0.59, 0.59, 0.31, 0.13), "ContinueCheckpoint")
 	buttons.add_child(play_button)
 	buttons.add_child(UITheme.button(Loc.t("survival"), func() -> void: survival_requested.emit()))
 	buttons.add_child(UITheme.button(Loc.t("armory"), show_equipment))
 	buttons.add_child(UITheme.button(Loc.t("settings"), func() -> void: show_settings("main")))
 	for button: Button in buttons.get_children():
-		button.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		button.add_theme_font_size_override("font_size", UITheme.font_size(24))
+		button.clip_text = true
+		for state: String in ["normal", "hover", "pressed"]:
+			var style := button.get_theme_stylebox(state).duplicate() as StyleBoxFlat
+			style.content_margin_top = 54
+			button.add_theme_stylebox_override(state, style)
+		var mark := MenuWidgets.Pictogram.new(["gate", "endless", "gun", "settings"][button.get_index()], 38, UITheme.INK if button == play_button else CYAN)
+		button.add_child(mark)
+		mark.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP, Control.PRESET_MODE_MINSIZE, 18)
+		if button == play_button:
+			button.size_flags_stretch_ratio = 1.28
 	var balance := _heading(Loc.t("coin_balance", [Loc.number(int(Profile.data.economy.coins))]), 22, UITheme.AMBER, false)
 	_zone(balance, Rect2(0.01, 0.01, 0.30, 0.06), "MainBalance")
-	var tagline := _column()
-	_zone(tagline, Rect2(0.01, 0.70, 0.48, 0.10), "MainTagline")
-	tagline.add_child(UITheme.outline(_text(Loc.t("subtitle"), 19, UITheme.AMBER, false), 3))
-	tagline.add_child(UITheme.outline(_text(Loc.t("tagline"), 19, UITheme.TEXT, false), 3))
+	_zone(_heading("V " + str(ProjectSettings.get_setting("application/config/version")), 18, UITheme.MUTED), Rect2(0.87, 0.02, 0.11, 0.05), "BuildVersion")
 	var totals: Dictionary = Profile.data.stats
 	if int(totals.survival_matches) > 0:
-		_zone(UITheme.outline(_text(Loc.t("survival_record", [int(totals.survival_best_wave), int(totals.survival_best_kills)]), 18, CYAN, false), 3), Rect2(0.01, 0.63, 0.48, 0.06), "SurvivalRecord")
+		_zone(UITheme.outline(_text(Loc.t("survival_record", [int(totals.survival_best_wave), int(totals.survival_best_kills)]), 18, CYAN, false), 3), Rect2(0.025, 0.54, 0.52, 0.06), "SurvivalRecord")
 	if int(totals.matches) > 0:
 		var career := _column()
-		_zone(career, Rect2(0.01, 0.83, 0.48, 0.14), "MainCareer")
+		_zone(career, Rect2(0.025, 0.61, 0.52, 0.14), "MainCareer")
 		if int(totals.best_wave) > 0:
 			var place: Vector2i = Campaign.place_of(int(totals.best_wave))
 			career.add_child(UITheme.outline(_text(Loc.t("best_run", [place.x, place.y]), 18, UITheme.TEXT, false), 3))
@@ -505,7 +521,7 @@ func _build_campaign() -> void:
 		_zone(label, Rect2(center - Vector2(0.108, 0.093), Vector2(0.216, 0.033)), node_name)
 		region_labels.append(label)
 	var info := _plate()
-	_zone(info, Rect2(0.735, 0.145, 0.25, 0.82), "MissionBrief")
+	_zone(info, Rect2(0.735, 0.06, 0.25, 0.88), "MissionBrief")
 	var details := _column()
 	info.add_child(details)
 	details.add_child(_heading(Loc.t("mission_brief"), 23, UITheme.AMBER))
@@ -576,14 +592,14 @@ func _build_arsenal() -> void:
 	weapon_spotlight.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	weapon_spotlight.stretch_mode = TextureRect.STRETCH_SCALE
 	weapon_spotlight.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_zone(weapon_spotlight, Rect2(0.015, 0.13, 0.57, 0.79), "WeaponSpotlight")
+	_zone(weapon_spotlight, Rect2(0.025, 0.15, 0.55, 0.78), "WeaponSpotlight")
 	_zone(UITheme.outline(_heading(Loc.t("armory"), 40, UITheme.TEXT), 4), Rect2(0.25, 0.01, 0.50, 0.07), "ArsenalTitle")
 	_zone(UITheme.button(Loc.t("back"), show_campaign, "plain", "ui_back"), Rect2(0.84, 0.01, 0.14, 0.11), "ArsenalBack")
 	var showcase := UITheme.ConsoleFrame.new()
-	_zone(showcase, Rect2(0.015, 0.13, 0.57, 0.79), "ArmoryShowcaseFrame")
+	_zone(showcase, Rect2(0.025, 0.15, 0.55, 0.78), "ArmoryShowcaseFrame")
 	var gallery := _column()
 	gallery.add_child(UITheme.outline(_heading(Loc.t("weapon_preview"), 20, UITheme.TEXT), 3))
-	_zone(gallery, Rect2(0.02, 0.13, 0.54, 0.78), "ArsenalGallery")
+	_zone(gallery, Rect2(0.03, 0.15, 0.54, 0.78), "ArsenalGallery")
 	weapon_photo = TextureRect.new()
 	weapon_photo.name = "WeaponPhoto"
 	weapon_photo.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -790,7 +806,7 @@ func _build_equipment() -> void:
 		equipment_id = Profile.EQUIPMENT[index]
 		show_upgrade())
 	_zone(equipment_choices, Rect2(0.23, 0.18, 0.74, 0.74), "EquipmentCards")
-	# Match the concept: three cards on the first row, four on the second.
+	# Keep each category in a separate three-column grid.
 	for index: int in equipment_choices.buttons.size():
 		var button: Button = equipment_choices.buttons[index]
 		equipment_choices.remove_child(button)
@@ -798,7 +814,7 @@ func _build_equipment() -> void:
 		var position_in_group: int = index if index < Profile.GUNS.size() else index - Profile.GUNS.size()
 		var col: int = position_in_group % 3
 		var row: int = position_in_group / 3
-		_zone(button, Rect2(0.23 + 0.22 * col, 0.26 + 0.34 * row, 0.20, 0.29), "EquipmentCard%d" % index)
+		_zone(button, Rect2(0.23 + 0.25 * col, 0.26 + 0.34 * row, 0.23, 0.29), "EquipmentCard%d" % index)
 		button.visible = active
 
 
@@ -810,10 +826,10 @@ func _build_upgrade() -> void:
 	upgrade_photo.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	upgrade_photo.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var showcase := UITheme.ConsoleFrame.new()
-	_zone(showcase, Rect2(0.02, 0.16, 0.62, 0.72), "UpgradeShowcaseFrame")
-	_zone(upgrade_photo, Rect2(0.04, 0.19, 0.58, 0.66), "UpgradePhoto")
+	_zone(showcase, Rect2(0.02, 0.16, 0.60, 0.76), "UpgradeShowcaseFrame")
+	_zone(upgrade_photo, Rect2(0.04, 0.19, 0.56, 0.70), "UpgradePhoto")
 	var card := _plate()
-	_zone(card, Rect2(0.67, 0.06, 0.31, 0.86), "UpgradeDetails")
+	_zone(card, Rect2(0.64, 0.06, 0.34, 0.86), "UpgradeDetails")
 	var plan := _column()
 	plan.add_theme_constant_override("separation", 18)
 	card.add_child(plan)
@@ -914,7 +930,7 @@ func _build_loading() -> void:
 	title.add_theme_font_override("font", load("res://assets/fonts/Rajdhani-SemiBold.ttf"))
 	_zone(title, Rect2(0.23, 0.02, 0.54, 0.12), "LoadingTitle")
 	var column := _column()
-	_zone(column, Rect2(0.20, 0.76, 0.60, 0.22), "LoadingContent")
+	_zone(column, Rect2(0.04, 0.76, 0.92, 0.22), "LoadingContent")
 	loading_bar = ProgressBar.new()
 	loading_bar.name = "LoadingProgress"
 	loading_bar.custom_minimum_size = Vector2(0.0, 18.0)
@@ -955,7 +971,7 @@ static func gun_note_for(id: String) -> String:
 # -- Pause -----------------------------------------------------------------------------
 func _build_pause() -> void:
 	var panel := _plate()
-	_zone(panel, Rect2(0.36, 0.13, 0.28, 0.78), "PausePanel")
+	_zone(panel, Rect2(0.56, 0.10, 0.40, 0.80), "PausePanel")
 	var column := _column()
 	panel.add_child(column)
 	column.add_child(_heading(Loc.t("paused"), 34, UITheme.TEXT))
@@ -1000,10 +1016,10 @@ func _build_result() -> void:
 		["explosives_used", "%s + %s" % [Loc.number(int(result_stats.get("rockets", 0))), Loc.number(int(result_stats.get("grenades", 0)))]],
 	]
 	var stats_panel := _plate()
-	_zone(stats_panel, Rect2(0.24, 0.27, 0.27, 0.44), "ResultStats")
+	_zone(stats_panel, Rect2(0.13, 0.26, 0.36, 0.51), "ResultStats")
 	stats_panel.add_child(_stat_column(first))
 	var prize := _plate()
-	_zone(prize, Rect2(0.55, 0.27, 0.27, 0.44), "ResultReward")
+	_zone(prize, Rect2(0.51, 0.26, 0.36, 0.51), "ResultReward")
 	var prize_column := _column()
 	prize.add_child(prize_column)
 	if int(result_stats.get("support_kills", 0)) > 0:
@@ -1058,7 +1074,7 @@ func _build_settings() -> void:
 	_zone(UITheme.outline(_heading(Loc.t("title"), 46, UITheme.TEXT), 4), Rect2(0.26, 0.01, 0.48, 0.08), "SettingsTitle")
 	_zone(UITheme.outline(_heading(Loc.t("settings"), 36, UITheme.TEXT), 4), Rect2(0.30, 0.09, 0.40, 0.07), "SettingsHeading")
 	var panel := _plate()
-	_zone(panel, Rect2(0.03, 0.20, 0.94, 0.63), "SettingsPanel")
+	_zone(panel, Rect2(0.03, 0.18, 0.94, 0.66), "SettingsPanel")
 	var columns := HBoxContainer.new()
 	columns.add_theme_constant_override("separation", 18)
 	panel.add_child(columns)

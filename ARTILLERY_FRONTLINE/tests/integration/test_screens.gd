@@ -389,6 +389,12 @@ func run(t: TestContext) -> void:
 				t.check(_strays(menus, Rect2(margins.x, 0.0, view.x - margins.x - margins.y, view.y)).is_empty(),
 					"%s: every text and control is on the screen, inside the margins" % label)
 				t.check(menus.play_button.get_global_rect().size.y >= 84.0, "%s: PLAY is a thumb target" % label)
+				var dock := menus.holder.find_child("MainActions", true, false) as HBoxContainer
+				t.check(dock != null and dock.get_child_count() == 4 and dock.position.y > view.y * 0.7, "%s: four actions in bottom dock" % label)
+				for dock_item: Button in dock.get_children():
+					var font := dock_item.get_theme_font("font")
+					var width := font.get_string_size(dock_item.text, HORIZONTAL_ALIGNMENT_LEFT, -1, dock_item.get_theme_font_size("font_size")).x
+					t.check(width + dock_item.get_theme_stylebox("normal").get_minimum_size().x <= dock_item.size.x, "%s: dock fits %s" % [label, dock_item.text])
 				menus.show_arsenal()
 				await t.frames(2)
 				t.check(menus.screen == "arsenal" and menus.gun_choices != null and menus.stage_choices != null,
