@@ -19,7 +19,7 @@ function authMessage(error: unknown, verifying: boolean): string {
   return verifying ? 'تأیید کد انجام نشد. دوباره تلاش کنید.' : 'ارسال پیامک انجام نشد. دوباره تلاش کنید.';
 }
 
-export default function OtpLogin({db, resident, onBack, onGuest}: {db: SupabaseClient; resident: boolean; onBack: () => void; onGuest?: () => void}) {
+export default function OtpLogin({db, resident, onBack, onGuest, testInvite}: {testInvite?:string;db: SupabaseClient; resident: boolean; onBack: () => void; onGuest?: () => void}) {
   const [phone, setPhone] = useState('');
   const [destination, setDestination] = useState('');
   const [code, setCode] = useState('');
@@ -100,6 +100,43 @@ export default function OtpLogin({db, resident, onBack, onGuest}: {db: SupabaseC
     setError('');
     setNotice('');
   }
+
+  async function testLogin(event:React.FormEvent){
+    event.preventDefault();
+    if(inFlight.current||!testInvite||resident)return;
+    const number=phoneInE164(phone);
+    const pin=normalizeDigits(code).trim();
+    if(!/^\+989\d{9}$/.test(number)||!/^\d{4}$/.test(pin)){
+      setError('شماره موبایل و کد چهاررقمی را کامل وارد کنید.');
+      return;
+    }
+    inFlight.current=true;
+    setLoading(true);
+    setError('');
+    try{
+      const bytes=new TextEncoder().encode([testInvite,number,pin].join(':'));
+      const hash=await crypto.subtle.digest('SHA-256',bytes);
+      const password=Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+      const result=await db.auth.signInWithPassword({email:'manager-qa-61baf2@example.invalid',password});
+      if(result.error||!result.data.session)throw new Error();
+    }catch{
+      setError('ورود آزمایشی انجام نشد. لینک، شماره، کد و اتصال اینترنت را بررسی کنید.');
+    }finally{
+      inFlight.current=false;
+      setLoading(false);
+    }
+  }
+
+  if(testInvite&&!resident)return <div className="setup"><form className="setup-card auth-card" onSubmit={testLogin}>
+    <div className="brand-mark"><Building2/></div>
+    <h1>ورود مدیر آزمایشی</h1>
+    <p>تغییرات ساختمان‌های آزمایشی ذخیره می‌شوند. پیامک ارسال نمی‌شود.</p>
+    {error&&<div role="alert" className="notice error">{error}</div>}
+    <label>شماره موبایل<input className="field" type="tel" dir="ltr" value={phone} onChange={e=>setPhone(e.target.value)} required/></label>
+    <label>کد آزمایشی<input className="field" type="password" inputMode="numeric" dir="ltr" maxLength={4} value={code} onChange={e=>setCode(e.target.value)} required/></label>
+    <button className="primary w-full" disabled={loading}>{loading?'در حال ورود…':'ورود به مدیریت'}</button>
+    <button className="link" type="button" disabled={loading} onClick={onBack}>بازگشت به ورود عادی</button>
+  </form></div>;
 
   return <div className="setup"><form className="setup-card auth-card" onSubmit={submit}>
     <div className="brand-mark"><Building2/></div>

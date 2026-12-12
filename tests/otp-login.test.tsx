@@ -32,3 +32,19 @@ it('reports when the production phone provider is disabled', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('روی سرور فعال نشده است');
   expect(screen.queryByLabelText('کد تأیید')).toBeNull();
 });
+
+it('uses only password auth on a private test invitation with localized digits',async()=>{
+ const signInWithPassword=vi.fn(async()=>({data:{session:{}},error:null}));
+ const signInWithOtp=vi.fn();
+ const db={auth:{signInWithPassword,signInWithOtp}} as unknown as SupabaseClient;
+ const {webcrypto,createHash}=await import('node:crypto');
+ vi.stubGlobal('crypto',webcrypto);
+ try{
+  render(<OtpLogin db={db} resident={false} onBack={()=>{}} testInvite={'a'.repeat(48)}/>);
+  fireEvent.change(screen.getByLabelText('شماره موبایل'),{target:{value:'۰۹۱۲۱۲۳۴۵۶۷'}});
+  fireEvent.change(screen.getByLabelText('کد آزمایشی'),{target:{value:'۱۲۳۴'}});
+  fireEvent.click(screen.getByText('ورود به مدیریت'));
+  await vi.waitFor(()=>expect(signInWithPassword).toHaveBeenCalledWith(expect.objectContaining({password:createHash('sha256').update('a'.repeat(48)+':+989121234567:1234').digest('hex')})));
+  expect(signInWithOtp).not.toHaveBeenCalled();
+ }finally{vi.unstubAllGlobals()}
+});

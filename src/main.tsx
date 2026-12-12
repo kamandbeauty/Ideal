@@ -54,6 +54,8 @@ const fa=(n:number)=>new Intl.NumberFormat('fa-IR').format(n);
 const input='field';
 function ReceiptIcon(){return <ShieldCheck size={19}/>;}
 function App(){
+ const [testInvite,setTestInvite]=useState(()=>/^#manager-test=[a-f0-9]{48}$/.test(location.hash)?location.hash.slice(14):'');
+ useEffect(()=>{if(testInvite)history.replaceState(null,'',location.pathname+location.search)},[testInvite]);
  const buildingList=useRef<HTMLDialogElement>(null);
  function chooseBuilding(id:string){
   buildingList.current?.close();
@@ -99,6 +101,7 @@ function App(){
  const message=<>{error&&<div role="alert" className="notice error"><AlertCircle size={17}/>{error}</div>}{notice&&<div role="status" className="notice success"><ShieldCheck size={17}/>{notice}</div>}</>;
  if(!authReady)return <div className="center"><LoaderCircle className="animate-spin"/> در حال بارگذاری...</div>;
  if(guest&&db)return <GuestPortal db={db} initialRole={entryRole||'manager'} chooseRole={!entryRole} onBack={()=>setGuest(false)}/>;
+ if(db&&!session&&testInvite&&!documentTarget)return <OtpLogin key="test-manager" db={db} resident={false} testInvite={testInvite} onBack={()=>setTestInvite('')}/>;
  if(!session&&!entryRole&&!documentTarget)return <RoleChoice onGuest={db?()=>setGuest(true):undefined} onChoose={role=>{setEntryRole(role);setResidentMode(role==='resident');window.history.pushState({},'',role==='resident'?'/resident':'/')}}/>;
  if(!db)return <div className="setup"><div className="setup-card"><div className="brand-mark"><Building2/></div><h1>آپارتمان‌یار</h1><p>مدیریت ساده و امن ساختمان</p><div className="setup-alert"><AlertCircle size={20}/><div><strong>اتصال به پایگاه داده تنظیم نشده است</strong><p>برای شروع، پروژه Supabase را آماده کنید و نشانی و کلید عمومی آن را در فایل محیطی قرار دهید. راهنمای اجرا در README موجود است.</p></div></div><div className="setup-steps"><span>۱</span> تنظیم پروژه و احراز هویت پیامکی <span>۲</span> اجرای مهاجرت پایگاه داده <span>۳</span> شروع مدیریت ساختمان</div></div></div>;
  if(!session)return <OtpLogin key={entryRole} db={db} resident={entryRole==='resident'||!!documentTarget} onGuest={documentTarget?undefined:()=>setGuest(true)} onBack={()=>{setDocumentTarget(null);setEntryRole(null);setResidentMode(false);window.history.pushState({},'', '/')}}/>;
