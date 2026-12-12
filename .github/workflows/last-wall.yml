@@ -20,6 +20,8 @@ env:
   SESSION_BRANCH: arena/1f525ed9-ideal
 jobs:
   validate:
+    outputs:
+      validated_sha: ${{ steps.validated.outputs.sha }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -106,6 +108,8 @@ jobs:
         if: always() && github.ref_name == env.SESSION_BRANCH
         run: |
           bash "$PROJECT/tools/publish_ci.sh" 'test: record headless suites and software-rendered play-through' "$PROJECT/documentation/qa"
+      - id: validated
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -117,6 +121,8 @@ jobs:
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.validate.outputs.validated_sha }}
       - uses: actions/setup-java@v4
         with:
           distribution: temurin

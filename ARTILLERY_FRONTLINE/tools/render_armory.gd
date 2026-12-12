@@ -123,8 +123,11 @@ func _render(id: String, profile: Node) -> bool:
 		var used: Rect2i = image.get_used_rect()
 		if used.size.x > 40 and used.size.y > 40 and image.get_pixel(0, 0).a < 0.15:
 			ok = image.save_png(output.path_join("stand_%s_cutout.png" % id)) == OK
-			var thumb: Image = image.duplicate()
-			thumb.resize(320, 180, Image.INTERPOLATE_LANCZOS)
+			# Fit the visible silhouette to the card without stretching it.
+			var region := used.grow(6).intersection(Rect2i(Vector2i.ZERO, image.get_size()))
+			var thumb := image.get_region(region)
+			var ratio := minf(320.0 / thumb.get_width(), 180.0 / thumb.get_height())
+			thumb.resize(roundi(thumb.get_width() * ratio), roundi(thumb.get_height() * ratio), Image.INTERPOLATE_LANCZOS)
 			ok = ok and thumb.save_png(output.path_join("%s.png" % id)) == OK
 	viewport.queue_free()
 	await process_frame

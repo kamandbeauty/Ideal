@@ -420,9 +420,9 @@ func _column() -> VBoxContainer:
 func _build_main() -> void:
 	_background("res://assets/textures/branding/tehran_main.jpg", Color(0.82, 0.92, 1.0))
 	var shade := Gradient.new()
-	shade.set_color(0, Color("0010161d"))
-	shade.add_point(0.48, Color("2010161d"))
-	shade.set_color(1, Color("ff090e13"))
+	shade.set_color(0, Color("10161d00"))
+	shade.add_point(0.48, Color("10161d20"))
+	shade.set_color(1, Color("090e13ff"))
 	var wash := GradientTexture2D.new()
 	wash.gradient = shade
 	wash.fill_to = Vector2(0, 1)
