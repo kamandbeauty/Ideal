@@ -34,13 +34,51 @@ const guestText=(value:string|undefined|null)=>String(value??'')
  .trim();
 export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=false}:{db:SupabaseClient;onBack:()=>void;initialRole?:'manager'|'resident';chooseRole?:boolean}){
  const [role,setRole]=useState<'manager'|'resident'|null>(chooseRole?null:initialRole);
- const [catalog,setCatalog]=useState<Catalog[]>([]),[building,setBuilding]=useState(''),[snapshot,setData]=useState<Snapshot|null>(null),[tab,setTab]=useState('overview'),[error,setError]=useState(''),[busy,setBusy]=useState(false),[retry,setRetry]=useState(0);
- useEffect(()=>{let active=true;setBusy(true);Promise.resolve(db.rpc('list_demo_buildings')).then(({data,error})=>{if(!active)return;if(error){setError('دریافت فهرست ساختمان‌ها ممکن نشد.');return}const list=(data||[]) as Catalog[];setCatalog(list);setBuilding(previous=>role==='resident'?list[0]?.id||'':list.some(b=>b.id===previous)?previous:list[0]?.id||'')}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[db,retry,role]);
+ const [catalog,setCatalog]=useState<Catalog[]>([]),[building,setBuilding]=useState(''),[snapshot,setData]=useState<Snapshot|null>(null);
+ const [tab,setTab]=useState('overview'),[retry,setRetry]=useState(0);
+ const [catalogBusy,setCatalogBusy]=useState(true),[snapshotBusy,setSnapshotBusy]=useState(false);
+ const [catalogError,setCatalogError]=useState(''),[snapshotError,setSnapshotError]=useState('');
+
+ useEffect(()=>{
+  let active=true;
+  setCatalogBusy(true);
+  setCatalogError('');
+  Promise.resolve(db.rpc('list_demo_buildings')).then(({data,error})=>{
+   if(error||!Array.isArray(data))throw error||new Error('Invalid building catalog');
+   if(!active)return;
+   const list=data as Catalog[];
+   setCatalog(list);
+   setBuilding(previous=>role!=='resident'&&list.some(b=>b.id===previous)?previous:list[0]?.id||'');
+  }).catch(()=>{if(active)setCatalogError('دریافت فهرست ساختمان‌ها ممکن نشد.')})
+   .finally(()=>{if(active)setCatalogBusy(false)});
+  return()=>{active=false};
+ },[db,retry,role]);
 
  const residentBuilding=catalog[0];
  const residentUnit=residentBuilding?.units?.find(u=>u.number==='3')||residentBuilding?.units?.[0];
- useEffect(()=>{setTab('overview');setData(null)},[building,role]);
- useEffect(()=>{let active=true;setData(null);setError('');if(!role||!building||role==='resident'&&(!residentUnit||building!==residentBuilding?.id))return;setBusy(true);Promise.resolve(db.rpc('read_demo_building',{b:building,demo_role:role,u:role==='resident'?residentUnit!.id:null})).then(({data,error})=>{if(!active)return;if(error){setError('بارگذاری اطلاعات ساختمان‌های مهمان ممکن نشد.');return}setData(data as Snapshot)}).finally(()=>{if(active)setBusy(false)});return()=>{active=false}},[db,building,retry,role,residentUnit?.id,residentBuilding?.id]);
+ useEffect(()=>{setTab('overview')},[building,role]);
+ useEffect(()=>{
+  let active=true;
+  setData(null);
+  setSnapshotError('');
+  if(!role||!building||role==='resident'&&(!residentUnit||building!==residentBuilding?.id)){
+   setSnapshotBusy(false);
+   return;
+  }
+  setSnapshotBusy(true);
+  Promise.resolve(db.rpc('read_demo_building',{b:building,demo_role:role,u:role==='resident'?residentUnit?.id:null}))
+   .then(({data,error})=>{
+    if(error||data?.building?.id!==building||data?.role!==role||!Array.isArray(data.units)||!Array.isArray(data.records)){
+     throw error||new Error('Invalid building snapshot');
+    }
+    if(active)setData(data as Snapshot);
+   }).catch(()=>{if(active)setSnapshotError('بارگذاری اطلاعات ساختمان‌های مهمان ممکن نشد.')})
+   .finally(()=>{if(active)setSnapshotBusy(false)});
+  return()=>{active=false};
+ },[db,building,retry,role,residentUnit?.id,residentBuilding?.id]);
+
+ const error=catalogError||snapshotError;
+ const busy=catalogBusy||snapshotBusy;
  const data=snapshot?.building.id===building&&snapshot.role===role?snapshot:null;
  const rows=(data?.records||[]).filter(r=>role!=='resident'||(r.unit_id?r.unit_id===residentUnit?.id:['announcements','rules','polls','spaces'].includes(r.section))).filter(r=>role!=='resident'||!r.responsibility||r.responsibility==='resident');
  const visible=sections.filter(([id])=>rows.some(r=>r.section===id)||(role==='resident'&&['invoices','payments','receipts','repairs','spaces','reservations','polls','messages'].includes(id)))
@@ -58,7 +96,7 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
  const matchingRepairs=repairRows.filter(r=>repairFilter==='all'||(repairFilter==='completed'?isComplete(r.status):!isComplete(r.status)));
  const invoiceRows=rows.filter(r=>r.section==='invoices');
  const activityRows=rows.filter(r=>['repairs','receipts','announcements'].includes(r.section)).slice(0,6);
- const sectionRows=rows.filter(r=>r.section===tab||(tab==='payments'&&role==='resident'&&r.section==='receipts'));
+ const sectionRows=rows.filter(r=>r.section===tab);
  const unitLabel=(record:RecordRow)=>{
   const unit=data?.units.find(u=>u.id===record.unit_id);
   return unit?'واحد '+fa(unit.number):undefined;
@@ -93,7 +131,7 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
   </DetailCard>;
  };
  const outstanding=invoiceRows.filter(r=>r.status!=='پرداخت شده').length;
- const titles:Record<string,string>={invoices:'شارژ ساختمان',payments:'اعلام واریزی و پرداخت‌ها',receipts:'اعلام واریزی',repairs:'درخواست تعمیرات',notices:'اطلاعیه‌ها',general:'اخبار عمومی',rules:'قوانین آپارتمان‌نشینی',profile:'پروفایل'};
+ const titles:Record<string,string>={invoices:'شارژ ساختمان',payments:role==='resident'?'پرداخت‌های من':'دریافت‌های ثبت‌شده',receipts:'اعلام واریزی',repairs:'درخواست تعمیرات',notices:'اطلاعیه‌ها',general:'اخبار عمومی',rules:'قوانین آپارتمان‌نشینی',profile:'پروفایل'};
  const managerSections=['funds','balances','payments','receipts','expenses','charges','transfers','checks','reports','invoices'];
  const isResident=role==='resident';
  const page=tab==='overview'?'dashboard':tab==='units'?'units':tab==='receipts'?'receipts':tab==='staff'?'staff':managerSections.includes(tab)?'finance':['repairs','spaces','reservations','assets','services','contractors'].includes(tab)?'facilities':'communications';
@@ -110,10 +148,11 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
    </label>}
   </div>
   {error&&<div role="alert" className="notice error">{error}<button className="outline" onClick={()=>setRetry(x=>x+1)}>تلاش مجدد</button></div>}{busy&&!data&&<p className="demo-loading">در حال دریافت اطلاعات ساختمان...</p>}
+  {!busy&&!error&&(!catalog.length||(isResident&&!residentUnit))&&<p className="resident-empty">ساختمانی برای حساب مهمان در دسترس نیست.</p>}
   {data&&<Fragment key={data.building.id+tab}>{tab==='overview'&&<><HomeGreeting name={isResident?'آقای احمدی':'آقای فلاحی'}/><BuildingCard name={guestText(data.building.name)} detail={isResident?'واحد '+fa(residentUnit?.number||0)+' · ساکن':fa(data.units.length)+' واحد · مدیر ساختمان'}/></>}{tab!=='overview'&&<div className="ref-page-head"><button type="button" aria-label="بازگشت به خانه" onClick={()=>setTab('overview')}><ArrowRight size={20}/></button><h1>{titles[tab]||visible.find(([id])=>id===tab)?.[1]||'اطلاعات ساختمان'}</h1></div>}{['notices','general','rules','messages','polls'].includes(tab)&&<BoardTabs active={tab} onSelect={setTab}/>}<nav className={tab==='overview'?'demo-tabs guest-desktop-tabs guest-home-tabs':'demo-tabs guest-desktop-tabs'} aria-label="بخش‌های ساختمان"><button className={tab==='overview'?'selected':''} aria-current={tab==='overview'?'page':undefined} onClick={()=>setTab('overview')}>خانه</button>{!isResident&&<button className={tab==='units'?'selected':''} aria-current={tab==='units'?'page':undefined} onClick={()=>setTab('units')}>واحدها</button>}{visible.map(([id,label])=><button key={id} className={tab===id?'selected':''} aria-current={tab===id?'page':undefined} onClick={()=>setTab(id)}>{label}</button>)}</nav>
   {tab==='overview'?<>{isResident?<MetricStrip items={[{label:'مجموع بدهی',value:money(Math.max(0,balance)),Icon:Wallet,tone:'rose',onClick:()=>setTab('invoices')},{label:'درخواست‌ها',value:fa(repairRows.filter(r=>!isComplete(r.status)).length)+' فعال',Icon:Wrench,onClick:()=>setTab('repairs')},{label:'اطلاعیه‌ها',value:fa(rows.filter(r=>r.section==='announcements').length)+' مورد',Icon:Bell,tone:'rose',onClick:()=>setTab('notices')}]}/>:<FinanceSummary transactions={rows.filter(r=>r.section==='expenses').map(r=>({id:r.id,amount:Number(r.amount||0),transaction_type:'expense'}))} cash={Number(data.building.opening_cash||0)+paid-expenses} debts={Object.fromEntries(data.units.map(u=>[u.id,rows.filter(r=>r.section==='balances'&&r.unit_id===u.id).reduce((n,r)=>n+Number(r.amount||0),0)]))} latest="شارژ ماه جاری" canManage onNavigate={v=>setTab(({ledger:'funds',payments:'payments',expenses:'expenses',periods:'charges',reports:'reports',invoices:'invoices',roleBalances:'balances'})[v])}/>}
   <QuickActions items={[
-   {label:'اعلام واریزی',Icon:Wallet,onClick:()=>setTab(isResident?'payments':'receipts')},
+   {label:'اعلام‌های واریزی',Icon:Wallet,onClick:()=>setTab('receipts')},
    {label:'درخواست تعمیرات',Icon:Wrench,onClick:()=>{setRepairFilter('all');setTab('repairs')}},
    {label:'اطلاعیه‌ها',Icon:Bell,onClick:()=>setTab('notices')},
    {label:isResident?'صورتحساب‌ها':'واحدها و ساکنین',Icon:isResident?ReceiptText:UsersRound,onClick:()=>setTab(isResident?'invoices':'units')}
@@ -154,7 +193,7 @@ export default function GuestPortal({db,onBack,initialRole='manager',chooseRole=
    <NoticeCard title="راهنمای اعلان‌های آپارتمان‌یار" body="برای دریافت اعلان‌های ساختمان، تنظیمات اعلان را از حساب خود بررسی کنید." kind="news"/>
   </section>:tab==='invoices'?<section className="guest-record-list">
    {isResident&&<>
-    <ChargeCard balance={balance} detail={fa(outstanding)+' صورتحساب پرداخت‌نشده'} onReport={()=>setTab('payments')}/>
+    <ChargeCard balance={balance} detail={fa(outstanding)+' صورتحساب پرداخت‌نشده'} reportLabel="مشاهدهٔ اعلام‌های واریزی" onReport={()=>setTab('receipts')}/>
     <div className="ref-charge-summary">
      <div><span>مجموع صورتحساب‌ها</span><b>{money(invoiceRows.reduce((n,r)=>n+Number(r.amount||0),0))}</b></div>
      <div><span>مجموع پرداخت‌های ثبت‌شده</span><b>{money(paid)}</b></div>

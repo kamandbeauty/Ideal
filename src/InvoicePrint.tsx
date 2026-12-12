@@ -14,18 +14,18 @@ const status:Record<string,string>={draft:'پیش‌نویس',issued:'صادر �
 
 export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:SupabaseClient;invoice:PrintableInvoice;buildingName:string;unitNumber:string}){
  const [format,setFormat]=useState<PrintFormat>('a4'),[profile,setProfile]=useState<PrintProfile>(defaultPrintProfile),[notes,setNotes]=useState<string|undefined>();
- const [preview,setPreview]=useState(false),[qrUrl,setQrUrl]=useState<string|undefined>();
+ const [qrUrl,setQrUrl]=useState<string|undefined>();
  const [rentCredits,setRentCredits]=useState<{kind:string;amount:number;applied:number}[]>([]);
  const [lines,setLines]=useState<ChargeLine[]>([]);const [printing,setPrinting]=useState(false);const [busy,setBusy]=useState(false);const [error,setError]=useState('');
 
- async function prepare(openPreview=false){
-  setBusy(true);setError('');setPreview(false);
+ async function prepare(){
+  setBusy(true);setError('');
   try{
    const [result,rental,identity,note]=await Promise.all([db.rpc('invoice_charge_lines',{b:invoice.building_id,invoice:invoice.id}),db.rpc('invoice_rental_credits',{b:invoice.building_id,invoice:invoice.id}),loadPrintProfile(db,invoice.building_id),db.from('invoice_print_notes').select('notes').eq('building_id',invoice.building_id).eq('invoice_id',invoice.id).maybeSingle()]);const {data,error}=result;
    if(note.error)throw note.error;setProfile(identity);setNotes(note.data?.notes);
-   if(error||rental.error)throw error||rental.error;setRentCredits(rental.data||[]);
+   if(error)throw error;if(rental.error&&rental.error.code!=='PGRST202')throw rental.error;setRentCredits(rental.data||[]);
    if(!Array.isArray(data)||data.some(x=>!Number.isSafeInteger(Number(x.amount))||!Number.isSafeInteger(Number(x.total))))throw new Error('ریز اقلام صورتحساب معتبر نیست.');
-   setQrUrl(identity.show_qr?documentLink(invoice.building_id,invoice.id):undefined);setLines(data as ChargeLine[]);if(openPreview)setPreview(true);else setPrinting(true);
+   setQrUrl(identity.show_qr?documentLink(invoice.building_id,invoice.id):undefined);setLines(data as ChargeLine[]);setPrinting(true);
   }catch(e){setError(e&&typeof e==='object'&&'message' in e?String(e.message):'آماده‌سازی نسخه چاپی ممکن نشد.');}
   finally{setBusy(false)}
  }
@@ -45,9 +45,9 @@ export default function InvoicePrint({db,invoice,buildingName,unitNumber}:{db:Su
    {rentCredits.length>0&&<section><h2>اعتبار اجاره واگذارکننده</h2><table className="invoice-print-table"><thead><tr><th>نوع اجاره</th><th>کل اعتبار</th><th>کسر از این فاکتور</th></tr></thead><tbody>{rentCredits.map((r,i)=><tr key={i}><td>{r.kind==='parking'?'پارکینگ':'انباری'}</td><td>{amount(Number(r.amount))}</td><td>{amount(Number(r.applied))}</td></tr>)}</tbody></table><p>اعتبار کسرشده در پرداخت و اعتبار تخصیص‌یافته منظور شده و دوباره کسر نمی‌شود؛ مازاد اعتبار در حساب مالک حفظ می‌شود.</p></section>}<section className="invoice-print-total"><div><small>مانده این صورتحساب</small><strong>{amount(remaining)}</strong></div><span>{status[invoice.status]||invoice.status}</span></section><DocumentEnd profile={profile} notes={notes} url={qrUrl}/><footer className="invoice-print-footer"><span>این صورتحساب توسط سامانهٔ آپارتمان‌یار صادر شده است.</span><span>مبالغ به تومان</span></footer>
   </article>;
  return <>
- <PrintFormatSelect value={format} onChange={setFormat} disabled={busy||printing}/><button type="button" className="outline invoice-print-button" disabled={busy||printing} onClick={()=>void prepare(true)}>پیش‌نمایش فاکتور</button><button type="button" className="outline invoice-print-button" disabled={busy||printing} onClick={()=>void prepare(false)}>{busy?'آماده‌سازی...':'چاپ / ذخیره PDF'}</button>
+ <PrintFormatSelect value={format} onChange={setFormat} disabled={busy||printing}/>
+ <button type="button" className="outline invoice-print-button" disabled={busy||printing} onClick={()=>void prepare()}>{busy?'آماده‌سازی…':'چاپ و PDF'}</button>
  {error&&<small className="invoice-print-error" role="alert">{error}</small>}
- {preview&&<section className="invoice-preview-wrap"><div className="dialog-actions"><button type="button" className="primary" disabled={printing||busy} onClick={()=>void prepare(false)}>چاپ همین قالب</button><button type="button" className="outline" onClick={()=>setPreview(false)}>بستن پیش‌نمایش</button></div><div className={'invoice-preview print-'+format}>{sheet}</div></section>}
- {printing&&<PrintSheet format={format} title={"صورتحساب "+invoice.invoice_number} onDone={()=>setPrinting(false)} onError={()=>{setPrinting(false);setError("چاپ در این دستگاه ممکن نشد.")}}>{sheet}</PrintSheet>}
+ {printing&&<PrintSheet format={format} title={"صورتحساب "+invoice.invoice_number} onClose={()=>setPrinting(false)}>{sheet}</PrintSheet>}
  </>;
 }

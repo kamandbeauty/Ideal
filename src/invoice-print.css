@@ -1,11 +1,11 @@
 .invoice-print-button{margin:10px 0}
 .invoice-print-error{display:block;color:#b42318}
-.print-document-root{position:fixed;left:-100000px;top:0;width:180mm;pointer-events:none;opacity:0}.invoice-print-sheet{display:block;color:#182019;background:#fff;font-family:Vazirmatn,Arial,sans-serif;font-size:11pt}
+.print-document-root{position:fixed;left:-100000px;top:0;width:180mm;pointer-events:none;opacity:0}.invoice-print-sheet{display:block;color:#182019;background:#fff;font-family:"Vazirmatn Variable",Arial,sans-serif;font-size:11pt}
 @media print{
  body.printing-document{display:block!important;margin:0!important;padding:0!important;min-height:0!important;height:auto!important;overflow:visible!important;background:#fff!important}
- body.printing-document>*:not(.print-document-root){display:none!important}
- .print-document-root{display:block!important;position:static!important;width:auto!important;opacity:1!important;pointer-events:auto!important}
- .invoice-print-sheet{display:block!important;position:static!important;width:100%;max-width:none!important;overflow:visible!important;font-family:Vazirmatn,Arial,sans-serif;color:#182019;background:#fff;direction:rtl;font-size:11pt}
+ body.printing-document>*:not(.print-document-active){display:none!important}
+ .print-document-root{display:none!important}.print-document-root.print-document-active{display:block!important;position:static!important;width:auto!important;opacity:1!important;pointer-events:auto!important}.print-document-active .invoice-export{width:auto!important}
+ .invoice-print-sheet{display:block!important;position:static!important;width:100%;max-width:none!important;overflow:visible!important;font-family:"Vazirmatn Variable",Arial,sans-serif;color:#182019;background:#fff;direction:rtl;font-size:11pt}
  .invoice-print-header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #267653;padding-bottom:18px}
  .invoice-print-brand{display:flex;align-items:center;gap:10px}.invoice-print-brand>span{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#267653;color:#fff;font-size:20px;font-weight:700}
  .invoice-print-brand b,.invoice-print-brand small{display:block}.invoice-print-brand small{color:#667085;margin-top:3px}
@@ -85,13 +85,13 @@
 
 /* Screen preview reuses the print stylesheet, scoped away from the rest of the app. */
 .invoice-preview-wrap{padding:10px;background:#e4e9e5;border-radius:12px;max-width:100%;overflow:auto}.invoice-preview{background:#fff;margin:12px auto;color:#182019;padding:12mm;width:210mm;max-width:100%;box-shadow:0 2px 12px #0002;box-sizing:border-box}.invoice-preview.print-thermal80{width:80mm;padding:3mm}.invoice-preview.print-thermal58{width:58mm;padding:3mm}.invoice-preview .invoice-print-sheet{min-width:0}.invoice-preview .invoice-print-table{min-width:0!important}.invoice-preview .invoice-print-meta{min-width:0}.invoice-preview .invoice-print-sheet td{overflow-wrap:anywhere}
-.invoice-preview .invoice-print-sheet{display:block!important;width:100%;max-width:none!important;overflow:visible!important;font-family:Vazirmatn,Arial,sans-serif;color:#182019;background:#fff;direction:rtl;font-size:11pt}
+.invoice-preview .invoice-print-sheet{display:block!important;width:100%;max-width:none!important;overflow:visible!important;font-family:"Vazirmatn Variable",Arial,sans-serif;color:#182019;background:#fff;direction:rtl;font-size:11pt}
 .invoice-preview .invoice-print-header{display:flex;align-items:center;justify-content:space-between;border-bottom:3px solid #267653;padding-bottom:18px}
 .invoice-preview .invoice-print-brand{display:flex;align-items:center;gap:10px}
 .invoice-preview .invoice-print-brand>span{display:grid;place-items:center;width:42px;height:42px;border-radius:12px;background:#267653;color:#fff;font-size:20px;font-weight:700}
 .invoice-preview .invoice-print-brand b,.invoice-preview .invoice-print-brand small{display:block}
 .invoice-preview .invoice-print-brand small{color:#667085;margin-top:3px}
-.invoice-preview .invoice-print-title{text-align:left}
+.invoice-preview .invoice-print-title{text-align:center}
 .invoice-preview .invoice-print-title h1{font-size:19pt;margin:0 0 4px}
 .invoice-preview .invoice-print-title b{color:#667085}
 .invoice-preview .invoice-print-meta{display:grid;grid-template-columns:repeat(3,1fr);gap:14px 22px;padding:22px 0}
@@ -156,4 +156,11 @@
 .invoice-preview.print-thermal80 .print-manager-notes,.invoice-preview.print-thermal58 .print-manager-notes{padding:4px;border-radius:0;margin:6px 0}
 .invoice-preview.print-thermal80 .print-manager-notes p,.invoice-preview.print-thermal58 .print-manager-notes p{font-size:8pt}
 .invoice-preview.print-thermal80 .invoice-print-footer,.invoice-preview.print-thermal58 .invoice-print-footer{display:block;text-align:center;margin-top:5px;padding:3px;font-size:7pt}
-@media(max-width:600px){.invoice-preview.print-a4{padding:10px}.invoice-preview.print-a4 .invoice-print-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.invoice-preview.print-a4 .invoice-print-brand b{font-size:13pt}.invoice-preview.print-a4 .invoice-print-table th,.invoice-preview.print-a4 .invoice-print-table td{padding:4px;font-size:8pt}}
+@media(max-width:600px){.invoice-preview.print-a4:not(.invoice-export){padding:10px}.invoice-preview.print-a4:not(.invoice-export) .invoice-print-meta{grid-template-columns:repeat(2,minmax(0,1fr))}.invoice-preview.print-a4:not(.invoice-export) .invoice-print-brand b{font-size:13pt}.invoice-preview.print-a4:not(.invoice-export) .invoice-print-table th,.invoice-preview.print-a4:not(.invoice-export) .invoice-print-table td{padding:4px;font-size:8pt}}
+
+
+.invoice-export { max-width:none!important; margin:0!important; padding:0!important; border:0!important; border-radius:0!important; box-shadow:none!important; overflow:visible!important; direction:rtl; }
+.document-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block-end:12px; }
+.document-actions a { display:inline-flex; align-items:center; text-decoration:none; }
+/* html2canvas measures the font baseline with a one-pixel image. */
+body > div[style*="visibility: hidden"] > img[width="1"][height="1"] { display:inline!important; }

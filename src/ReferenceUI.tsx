@@ -32,8 +32,8 @@ export function QuickActions({items}:{items:QuickAction[]}){
 export function ResidentBottom({page,onSelect}:{page:ResidentPage|'payments';onSelect:(page:ResidentPage)=>void}){
  return <nav className="ref-bottom" aria-label="منوی اصلی ساکنین">{residentMenu.map(({id,label,Icon})=>{const current=id===page||id==='invoices'&&page==='payments';return <button key={id} type="button" aria-current={current?'page':undefined} className={current?'current':''} onClick={()=>onSelect(id)}><Icon size={23} strokeWidth={current?2.4:1.75}/><span>{label}</span></button>})}</nav>;
 }
-export function ChargeCard({balance,detail,onReport}:{balance:number;detail?:string;onReport:()=>void}){
- return <section className="ref-charge-card"><div className="ref-charge-copy"><span>مجموع بدهی شما</span><strong>{toman(Math.max(0,balance))}</strong>{detail&&<small>{detail}</small>}</div><div className="ref-coins" aria-hidden="true"><Coins size={48} strokeWidth={1.2}/></div><button type="button" onClick={onReport}><ReceiptText size={19}/> اعلام واریزی و ارسال فیش</button></section>;
+export function ChargeCard({balance,detail,onReport,reportLabel='اعلام واریزی و ارسال فیش'}:{balance:number;detail?:string;onReport:()=>void;reportLabel?:string}){
+ return <section className="ref-charge-card"><div className="ref-charge-copy"><span>مجموع بدهی شما</span><strong>{toman(Math.max(0,balance))}</strong>{detail&&<small>{detail}</small>}</div><div className="ref-coins" aria-hidden="true"><Coins size={48} strokeWidth={1.2}/></div><button type="button" onClick={onReport}><ReceiptText size={19}/> {reportLabel}</button></section>;
 }
 export function InvoiceRow({title,amount,detail,paid,status,onClick}:{title:string;amount:number;detail?:string;paid:boolean;status:string;onClick?:()=>void}){
  const body=<><span className={'ref-invoice-icon '+(paid?'paid':'due')}>{paid?<CheckCircle2 size={22}/>:<Clock3 size={22}/>}</span><span className="ref-row-copy"><b>{title}</b><strong>{toman(amount)}</strong>{detail&&<small>{detail}</small>}</span><span className={'ref-pill '+(paid?'paid':'due')}>{status}</span>{onClick&&<ChevronLeft className="ref-row-chevron" size={16}/>}</>;

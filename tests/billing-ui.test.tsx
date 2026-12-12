@@ -19,7 +19,7 @@ it('sends actual selected unit identifiers and default amounts in a detailed cha
  render(<DetailedChargeForm onSave={save} busy={false} units={[{id:'u1',number:'۱',default_owner_charge:500},{id:'u2',number:'۲',default_owner_charge:600}]}/>);
  fireEvent.change(screen.getByLabelText('عنوان دوره'),{target:{value:'آذر'}});
  fireEvent.change(screen.getByLabelText('موضوع هزینه'),{target:{value:'شارژ مالک'}});
- fireEvent.change(screen.getByLabelText('مسئول پرداخت'),{target:{value:'owner'}});
+ fireEvent.change(screen.getByLabelText('مسئول پرداخت', {selector:'.billing-item select'}),{target:{value:'owner'}});
  fireEvent.change(screen.getByLabelText('نحوه تقسیم'),{target:{value:'default'}});
  fireEvent.change(screen.getByLabelText('برای چه واحدهایی؟'),{target:{value:'selected'}});
  fireEvent.click(screen.getByLabelText('واحد ۲'));

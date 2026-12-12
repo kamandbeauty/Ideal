@@ -94,5 +94,5 @@ it('opens and closes guest repair, announcement and invoice details', async () =
  toggleDetail('جلسه ساختمان','جلسه در حیاط برگزار می‌شود.');
  fireEvent.click(screen.getAllByRole('button',{name:'شارژ'}).at(-1)!);
  toggleDetail('شارژ آذر','شارژ ماهانه واحد');
- expect(screen.getByRole('button',{name:'چاپ / ذخیره PDF'})).toBeTruthy();
+ expect(screen.getByRole('button',{name:'چاپ و PDF'})).toBeTruthy();
 });
