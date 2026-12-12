@@ -11,3 +11,13 @@ it('keeps common pages visible and offers permitted extra pages in a closing men
 it('does not offer restricted actions and closes on Escape',()=>{
  render(<MobileNavigation page="units" canManage={false} canFinance={false} appAdmin={false} onPage={()=>{}} onResident={()=>{}} onAdmin={()=>{}} onLogout={()=>{}}/>);expect(screen.queryByRole('button',{name:'مالی'})).toBeNull();fireEvent.click(screen.getByRole('button',{name:'بیشتر'}));expect(screen.queryByRole('button',{name:'مدیریت اپ'})).toBeNull();expect(screen.queryByRole('button',{name:'رسیدها'})).toBeNull();fireEvent.keyDown(window,{key:'Escape'});expect(screen.queryByRole('button',{name:'پنل ساکن'})).toBeNull();
 });
+it('opens the manager profile directly, independently of quick access',()=>{
+ const onProfile=vi.fn();
+ render(<MobileNavigation page="dashboard" canManage canFinance appAdmin={false} onProfile={onProfile} onPage={vi.fn()} onResident={vi.fn()} onAdmin={vi.fn()} onLogout={vi.fn()}/>);
+ fireEvent.click(screen.getByRole('button',{name:'پروفایل'}));
+ expect(onProfile).toHaveBeenCalledOnce();
+ expect(screen.queryByText('دسترسی سریع')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'بیشتر'}));
+ expect(screen.getByText('دسترسی سریع')).toBeTruthy();
+ expect(onProfile).toHaveBeenCalledOnce();
+});

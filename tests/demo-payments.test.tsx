@@ -96,3 +96,30 @@ it('opens and closes guest repair, announcement and invoice details', async () =
  toggleDetail('شارژ آذر','شارژ ماهانه واحد');
  expect(screen.getByRole('button',{name:'چاپ و PDF'})).toBeTruthy();
 });
+
+it('separates manager profile from more and keeps repair changes local to one building',async()=>{
+ const buildings=['a','b'].map(id=>({id,name:'ساختمان '+id,units:[]}));
+ const rpc=vi.fn(async(name:string,args?:{b:string})=>({error:null,data:name==='list_demo_buildings'?buildings:{
+  role:'manager',building:buildings.find(b=>b.id===args?.b),units:[],records:[
+   {id:'r',section:'repairs',title:'آسانسور',detail:'بازدید',status:'در حال بررسی'}]
+ }}));
+ render(<DemoPortal db={{rpc} as unknown as SupabaseClient} onBack={()=>{}}/>);
+ fireEvent.click(await screen.findByRole('button',{name:'پروفایل'}));
+ expect(screen.getByText('آقای فلاحی')).toBeTruthy();
+ expect(screen.queryByText('پنل ساکن')).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'ویرایش پروفایل'}));
+ fireEvent.change(screen.getByLabelText('نام و نام خانوادگی'),{target:{value:'آقای رضایی'}});
+ fireEvent.click(screen.getByText('ذخیره تغییرات'));
+ expect(screen.getByText('آقای رضایی')).toBeTruthy();
+ fireEvent.click(screen.getAllByRole('button',{name:'تعمیرات'}).at(-1)!);
+ fireEvent.click(screen.getByText('آسانسور'));
+ fireEvent.click(screen.getByText('ویرایش و اقدام'));
+ fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'سرویس آسانسور'}});
+ fireEvent.click(screen.getByText('ذخیره تغییرات'));
+ expect(screen.getByText('سرویس آسانسور')).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'b'}});
+ await screen.findByText('ساختمان b',{selector:'h2,h1,h3'});
+ expect(screen.getByText('آسانسور')).toBeTruthy();
+ expect(screen.queryByText('سرویس آسانسور')).toBeNull();
+ expect(rpc.mock.calls.every(([name])=>['list_demo_buildings','read_demo_building'].includes(name))).toBe(true);
+});

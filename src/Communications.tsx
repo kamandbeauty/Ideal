@@ -14,12 +14,13 @@ type Notice={id:string;unit_id:string|null;title:string;body:string;created_at:s
 type Conversation={id:string;unit_id:string;resident_id:string};
 type Message={id:string;body:string;sender_id:string;created_at:string;attachment_path?:string|null};
 type Unit={id:string;number:string};
-type Props={db:SupabaseClient;buildingId:string;unitId?:string;manager:boolean;units?:Unit[];userId:string};
+type Props={destination?:number;db:SupabaseClient;buildingId:string;unitId?:string;manager:boolean;units?:Unit[];userId:string};
 const errorText=(e:unknown)=>friendlyError(e);
 const date=(d:string)=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(d));
-export default function Communications({db,buildingId,unitId,manager,units=[],userId}:Props){
+export default function Communications({destination,db,buildingId,unitId,manager,units=[],userId}:Props){
  const [imageUrl,setImageUrl]=useState('');
  const [tab,setTab]=useState<BoardTab|'messages'|'polls'>('notices');const [notices,setNotices]=useState<Notice[]>([]);const [conversations,setConversations]=useState<Conversation[]>([]);const [selected,setSelected]=useState('');const [messages,setMessages]=useState<Message[]>([]);const [busy,setBusy]=useState(false);const [error,setError]=useState('');const [success,setSuccess]=useState('');const [loaded,setLoaded]=useState(false);const [revision,setRevision]=useState(0);
+ useEffect(()=>{if(destination)setTab('notices')},[destination]);
  const load=useCallback(async()=>{setError('');setBusy(true);try{let cq=db.from('conversations').select('id,unit_id,resident_id').eq('building_id',buildingId).order('created_at',{ascending:false});if(!manager)cq=cq.eq('resident_id',userId).eq('unit_id',unitId!);const [a,c]=await Promise.all([db.from('announcements').select('id,unit_id,title,body,created_at').eq('building_id',buildingId).order('created_at',{ascending:false}).range(0,999),cq.range(0,999)]);if(a.error||c.error)throw a.error||c.error;if((a.data||[]).length>=1000||(c.data||[]).length>=1000)throw new Error('تعداد اطلاعات بیش از حد قابل نمایش است.');setNotices((a.data as Notice[]).filter(x=>manager||x.unit_id===null||x.unit_id===unitId));setConversations(c.data as Conversation[]);setSelected(previous=>(c.data as Conversation[]).some(x=>x.id===previous)?previous:((c.data as Conversation[])[0]?.id||''));setLoaded(true);setRevision(v=>v+1)}catch(e){setLoaded(false);setError(errorText(e))}finally{setBusy(false)}},[db,buildingId,unitId,manager,userId]);
  useEffect(()=>{setLoaded(false);setNotices([]);setConversations([]);setSelected('');void load()},[load]);
  useEffect(()=>{const id=window.setInterval(()=>{if(document.visibilityState==='visible'&&tab==='messages')setRevision(v=>v+1)},15000);return()=>clearInterval(id)},[tab]);
