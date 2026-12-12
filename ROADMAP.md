@@ -1,4 +1,6 @@
-# apartano.ir roadmap
+# آپارتانو | مدیریت آپارتمان
+
+Brand domain `apartano.ir`.
 
 Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acceptance details](https://github.com/kamandbeauty/Ideal/blob/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8/ROADMAP.md)
 
