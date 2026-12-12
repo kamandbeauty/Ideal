@@ -1,71 +1,51 @@
-# ApartmentYar — Product Expansion Roadmap
+# Roadmap
 
-All existing features must remain available. Preserve the emerald Persian RTL interface, shared web/Android application, independent owner and resident ledgers, isolated guest data, and single-building resident access. Do not introduce online charge payments. All Markdown documentation remains English. The WordPress migration follows feature completion and regression testing.
+Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acceptance details](https://github.com/kamandbeauty/Ideal/blob/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8/ROADMAP.md)
 
-Status labels: **Code added** means source committed, not verified or released. **Planned** means not implemented by this change.
+Work from the first open item. If blocked, record the dependency and continue with the next independent item. Reuse earlier work after checking it against the current entry points. Keep deferred items out of the active queue until requested. Update this file in the same change as the work. Check a box only after recording the commit, test result and deployed version where applicable.
 
-## Phase 1 — Utility and accounting automation
+## Verified baseline
 
-| Feature | Status | Acceptance criteria |
-| --- | --- | --- |
-| Common water, electricity and gas bill allocation | Code added | Exact whole-toman shares, preview, selected payer role, existing draft/issuance pipeline |
-| Allocation by floor | Code added (manual coefficients) | Per-unit coefficients, validation, exact allocation; automatic floor defaults remain planned |
-| Submeter register and historical readings | Code added (manager UI, schema and isolation tests; pending verification and deployment) | Meter identity, unit, utility, timestamps, replacement/reset history, duplicate protection |
-| Automatic monthly charge issuance | Code added (manager-run scheduled drafts; unattended scheduler pending) | Persian calendar schedule, preview/approval rules, idempotency, job logs and retry |
-| Expense invoice and image attachments | Planned | Private storage, manager/accountant authorization, validation and linked accounting entry |
-| Bulk SMS to debtors | Code added (opt-in, verified phone, separate owner/resident balance, queue, worker; provider configuration and deployment pending) | Verified recipient scope, preview, opt-in/settings, deduplicated delivery and retry |
-| Annual building budget | Code added (category budgets and actuals; verification pending) | Category budgets, actual spending, variance, period selection |
-| Debt installment plans | Planned | Separate owner/resident obligations, schedules, partial settlement, no double posting |
-| Recurring expenses | Code added (monthly templates and confirmed payment posting; unattended scheduler pending) | Templates, scheduled drafts, confirmation and duplicate prevention |
-| Excel bulk import | Code added (XLSX template, validated preview, atomic unit insert; runtime verification pending) | Validated workbook, dry-run, duplicate checks, atomic commit |
-| Configurable late fees | Code added (per-invoice capped percentage calculator; automatic policy pending) | Explicit policy, grace period, caps, immutable calculation history and reversals |
-| Major repair reserve | Planned | Dedicated fund, transfers and reconciliation |
-| Monthly cost comparison | Planned | Net expense comparison with reversal handling |
-| Annual financial reports | Partial (cash balance report, date filters, printable/Excel export; full accrual statements pending) | Reconciled ledger totals, exports and date filters |
-| Unit clearance certificate | Planned | Point-in-time balance, debt/credit and manager-issued document |
-| Petty cash | Planned | Custodian, advances, receipts, settlement and audit |
-| Automatic monthly financial report delivery | Planned | Authorized recipients, scheduled reports and delivery history |
+- [x] Active production plugin confirmed at 0.8.1 on 2026-12-12.
+- [x] Source 0.9.0 committed at [3ffaece](https://github.com/kamandbeauty/Ideal/commit/3ffaecef0bf76ac4226da5e54e2fc34a3dfa11d8). Web build and 82 UI tests passed at that revision. Six cases in [the current UI suite](tests/wordpress.test.ts) exercise guest flows, member controls, setup and OTP forms using simulated responses.
+- [x] [Web entry](index.html) points to the WordPress client. [Current server](wordpress/ideal-core/ideal-core.php), [accounts](wordpress/ideal-core/accounts.php) and [UI](wordpress/ideal-core/ideal.js) implement basic setup, role-specific invoices, partial receipts, expenses, repair completion, browser printing and manual settlement records. Verify these paths below before extending them.
 
-## Additional approved requirements
+## 1. Release and access — current priority
 
-| Feature | Status |
-| --- | --- |
-| Purchase and sale invoices | Code added: itemized records, validated totals, printable documents. Invoice settlement and non-unit sales accounting remain separate work; recording a document does not post cash. |
-| Receipt and payment vouchers | Code added: print existing cash transactions without duplicate posting. |
-| Cash balance statements | Code added: per-account opening, incoming, outgoing and closing totals with Excel/PDF printing; not a full accrual balance sheet. |
-| Custom charge formula | Code added: fixed amount and per-area, resident, parking and storage coefficients; shares enter the existing draft and approval process. |
-| Shared and private meters | Code added: individual and common meter types, reading history, common bill allocation. |
-| Pool, class and event bookings | Code added: manager schedules, seat registration and cancellation, shared-space overlap protection; class registration is free for now. |
-| Bulletin board | Existing implementation retained, including general and building announcements. |
-| Financial balance SMS | Code added: verified linked contacts, resident opt-in, manager selection, daily deduplication, separate dispatch worker. Requires an approved dedicated Melipayamak template with one summary parameter, server-only MELIPAYAMAK_BALANCE_BODY_ID and BALANCE_SMS_WORKER_KEY, a deployed worker and scheduled invocation. Never reuse the OTP template. No SMS has been sent during implementation. |
+- [ ] A1. Back up the current plugin and data. Run PHP checks and a staging upgrade to 0.9.0. Restore a backup in isolation and compare both buildings, five units each, contacts, financial totals and attachment references. Resolve any migration gaps. Deploy and verify the active version, admin menu and public app.
+- [ ] A2. Configure Safir privately. Test real manager signup, existing login, logout and expired sessions. Verify six-digit codes, five-minute expiry, resend delay, replay rejection and blocking both endpoints after five failures until Tehran midnight. Check enforcement across devices and cache resets. Limit registration abuse. Record delivery results without secrets.
+- [ ] A3. Exercise two managers, an owner and a tenant across both buildings through the UI and direct API. Check allowed reads and writes plus denied cross-building, cross-unit and cross-role access. Test pending, expired, revoked and reused invitations, changing occupants and manager reassignment. Verify a new occupant cannot read a predecessor’s history. Keep central privileges exclusive to the site operator.
+- [ ] A4. Complete profile editing, multi-manager assignments, floor and unit editing, contact history, vacancy, residents, area, parking, storage and default charges. Preserve stable IDs. Support single, bulk and validated Excel import with duplicate checks and rollback. Check scoped accountant, guard and maintenance permissions.
 
-## Phase 2 — Building operations
+## 2. Subscription and central administration
 
-- Meeting minutes and board resolutions: draft, approval, attachments and resident publication.
-- Building insurance: policies, renewal reminders and protected documents.
-- Contract and document archive: categories, private storage, expiration and access audit.
-- Move-in and move-out workflows: clearance, scheduling and independent occupancy ledger reconciliation.
-- Visitor management: resident authorization, minimum personal data, expiration and access logs.
-- Parcel management: receipt, notification, collection and privacy.
-- Dedicated building website: opt-in, public-only content and no exposure of resident or financial records.
+- [ ] B1. Confirm pricing, periods, trial, expiry behavior and provider. Add configurable plans, purchase, renewal and receipts. Enforce entitlement on the server including direct building creation. Test expired, cancelled and duplicate orders. Keep resident access consistent with the agreed policy.
+- [ ] B2. Central dashboard lists users, assignments, active buildings, subscriptions and service revenue. Verify totals against confirmed orders. Provide authorized backup, restore and action history. Keep app users out of the WordPress dashboard.
 
-## Phase 3 — Resident experience
+## 3. Accounting and documents
 
-- Confidential complaints: protected author identity, manager response and status tracking.
-- Emergency contacts: building-specific directory, permissions and verification.
-- Building event calendar: Persian dates, reminders and access scope.
-- Cleaning requests: categories, assignment and workflow.
-- Lost and found: posting, claim and moderation.
-- Resident service directory: categories, management and reporting.
+- [ ] C1. Reconcile opening debt and credit separately for owners and tenants. Add charge previews, selected units, fixed/equal, area, headcount, parking, storage, floor and mixed formulas. Preserve integer toman totals. Add meter readings, replacements, common bills, recurring charges and expenses with retry-safe monthly execution.
+- [ ] C2. Support payment claims with private WebP receipts, approval or rejection, corrections, reversals, installments, capped late fees, discounts and debtor lists. Verify balances, duplicate prevention, timestamps, document numbers and references after each action.
+- [ ] C3. Reconcile multiple funds, transfers, checks and reversals. Restore purchase/sale documents, vouchers, budgets, monthly comparisons and annual reports. Test opening plus inflows minus outflows against closing totals.
+- [ ] C4. Produce downloadable Persian PDF and Excel reports, full-size and thermal print layouts with configurable contact details, notes, stamp, signature and QR. Verify actual files and print on phones and desktop.
 
-## Phase 4 — Completion and WordPress migration
+## 4. Building services and interface
 
-For every feature, verify live and guest presentation, role-based authorization, building isolation, offline/error states, accessibility and mobile layouts. Guest writes, if enabled, must use isolated disposable state rather than live records.
+- [ ] D1. Restore general news, building news, rules, chat and anonymous polls. One vote per unit, only its own choice visible, totals released after manager approval. Verify API privacy.
+- [ ] D2. Enable resident repair requests, details, status and recurring services. Add shared-space reservations with conflict checks and cancellation. Bill paid bookings to the building. For approved parking and storage rentals, post matched prorated debit and credit once, without a cash movement.
+- [ ] D3. Restore announcements, push, due reminders and opt-in balance messages. Verify delivery scope and deduplication. Home shows name, Persian date, role-appropriate activity and protected attachments.
+- [ ] D4. Verify green RTL layouts, profile, navigation, detail views, editing, validation and error recovery. Guest uses the same manager workflows with disposable data and zero server writes. Test refresh, exit and building switching.
 
-Use database migrations, automated tests, and an isolated staging environment for any new persisted data. Monetary values must use integer toman, with server-side validation, transaction boundaries, immutable audit records, and idempotent scheduled operations. Do not apply unverified migrations to production. Verify backup and restore, native Android packaging, and BazaarUpdater behavior before release.
+## 5. Online collections — later, provider dependent
 
-After feature parity is established, move the backend to a dedicated WordPress plugin with custom tables and REST endpoints. Preserve existing React screens, identities, accounting history and access controls. Validate migration reconciliation before switching environments.
+- [ ] E1. Confirm gateway and beneficiary onboarding. Verify amount, payer, invoice and gateway callback server-side. Reconcile duplicate callbacks, failures, refunds and receipts. Separate service subscription revenue from building funds.
+- [ ] E2. Extend manual IBAN reporting to daily beneficiary and building breakdowns, date filters, pending and paid totals, bank references and reconciliation. Preserve historical destinations. Enable automatic payouts only with provider support and verified beneficiaries.
 
-## Inter-unit rental billing
+## 6. Distribution
 
-Source code added: approved parking and storage rentals are previewed with the Persian billing month and posted as matched invoice debits and non-cash owner credits in a single transaction. Partial months are prorated by days. Credits offset the lessor's owner invoice; unused amounts remain on the owner ledger. An overlap check prevents a rental from being billed twice for the same dates. Changed occupancy accounts block posting until reviewed. No cash receipt or expense is generated. Final database and UI tests and production deployment are pending.
+- [ ] F1. Verify desktop, iPhone Safari and installed PWA on actual devices, including session expiry, offline recovery, uploads and printing. Confirm no legacy backend traffic.
+- [ ] F2. Replace the [Android browser launcher](android-native/app/src/main/AndroidManifest.xml) with native workflows. Verify signed APK and AAB, upgrade and device behavior. Keep signing keys private.
+
+## Deferred from the earlier plan
+
+Reserve and petty cash, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar billing is outside the current web subscription scope.
