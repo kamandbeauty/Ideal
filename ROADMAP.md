@@ -12,6 +12,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 ## 1. Release and access — current priority
 
+Release checkpoint (2026-12-12 Tehran) — production still reports 0.8.1 active. The 0.13.0 ZIP passed its archive and PHP checks. A private export of the app tables captured two buildings, ten units and zero events. A fresh full-site backup and isolated restore are unverified. The custom package is staged and awaiting action-time installation confirmation.
+
 - [ ] A1. Back up the current plugin and data. Run PHP checks and a staging upgrade to 0.9.0. Restore a backup in isolation and compare both buildings, five units each, contacts, financial totals and attachment references. Resolve any migration gaps. Deploy and verify the active version, admin menu and public app.
 - [ ] A2. Configure Safir privately. Test real manager signup, existing login, logout and expired sessions. Verify six-digit codes, five-minute expiry, resend delay, replay rejection and blocking both endpoints after five failures until Tehran midnight. Check enforcement across devices and cache resets. Limit registration abuse. Record delivery results without secrets.
 - [ ] A3. Exercise two managers, an owner and a tenant across both buildings through the UI and direct API. Check allowed reads and writes plus denied cross-building, cross-unit and cross-role access. Test pending, expired, revoked and reused invitations, changing occupants and manager reassignment. Verify a new occupant cannot read a predecessor’s history. Keep central privileges exclusive to the site operator.
