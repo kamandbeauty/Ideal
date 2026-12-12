@@ -35,10 +35,11 @@ const unit=id=>'واحد '+esc(String(current().units.find(u=>u.id===id)?.number
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'">'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
+const canManage=()=>guest||config.manager!==false;
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
- '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due?button('payment','ثبت دریافت',e.id):'')+button('print','چاپ و PDF',e.id));
+ '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due&&canManage()?button('payment','ثبت دریافت',e.id):'')+button('print','چاپ و PDF',e.id));
 }
 function form(b,invoices,target){
  const pay=page==='payment',due=invoices.filter(e=>left(e)>0);
@@ -60,23 +61,25 @@ function render(target=''){
  if(!guest&&config.logout)html+='<a href="'+esc(config.logout)+'">خروج از حساب</a>';
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
  if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
- if(!b)html+='<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی');
+ if(!b)html+=canManage()?'<p>هنوز ساختمانی منتقل نشده است.</p>'+button('import','انتقال دو ساختمان آزمایشی به حساب فعلی'):'<p>هنوز دسترسی به واحدی برای این حساب ثبت نشده است.</p>';
  else{
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||'پیش‌نمایش چاپ')+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>canManage()||['home','list','units'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(page==='membership'?'مدیریت دسترسی واحد':'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
   }
-  else if(page==='home')html+=button('ledger','مانده صندوق · '+money(cash))+button('list','مطالبات · '+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
+  else if(page==='home')html+=(canManage()?button('ledger','مانده صندوق · '+money(cash)):'')+button('list',(canManage()?'مطالبات · ':'مانده صورتحساب‌های من · ')+''+money(invoices.reduce((s,e)=>s+left(e),0)))+'<h3>آخرین صورتحساب‌ها</h3>'+invoices.slice(-5).reverse().map(card).join('');
   else if(page==='list')html+=invoices.slice().reverse().map(card).join('')||'هنوز صورتحساب ندارید.';
   else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع',u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join(''))).join('');
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
   else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),date(e.at)+(b.events.some(x=>x.type==='done'&&x.target===e.id)?' · انجام شد':button('done','تکمیل درخواست',e.id)))).join('')||'درخواستی ثبت نشده است.';
-  else html+=form(b,invoices,target);
+  else if(page==='membership'&&canManage())html+='<form><label>شناسه کاربر وردپرس<input required name="member" inputmode="numeric" pattern="[0-9۰-۹٠-٩]+"></label><label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
+  else if(canManage())html+=form(b,invoices,target);
  }
+ if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  root.innerHTML=html+'<p role="alert"></p>';
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
@@ -109,6 +112,8 @@ async function save(e){
     if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
    }
   }
+  if(!canManage())throw Error('این عملیات فقط در دسترس مدیر است');
+  if(e.type==='membership'){e.member=Number(digits(e.member));e.grant=e.grant==='yes'}
   if(guest)b.events.push({...e,number:b.events.length+1,at:new Date().toISOString()});
   else{
    await api(e);

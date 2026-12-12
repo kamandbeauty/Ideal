@@ -69,3 +69,20 @@ it('opens distinct guest forms, posts cash and completes a repair without server
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('shows members their statements without manager actions',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',nonce:'test',manager:false,name:'ساکن'});
+ vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{
+  id:'b',name:'ساختمان',units:[{id:'u',number:'1',area:70,people:[]}],
+  events:[{id:'i',unit:'u',role:'resident',type:'invoice',title:'شارژ واحد',number:1,amount:500,at:'2026-12-12T10:00:00Z'}]
+ }]})));
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByText(/شارژ واحد/);
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  expect(screen.queryByRole('button',{name:/صندوق/})).toBeNull();
+  expect(screen.getByRole('button',{name:'چاپ و PDF',hidden:true})).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});
