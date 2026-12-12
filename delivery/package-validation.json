@@ -1,7 +1,7 @@
 {
   "LastWall-arm64.apk": {
     "bytes": 83959985,
-    "sha256": "471cb22ec813f3d0304fa7c5fe68cccaf532aabd937fc9842d2afbd8af4c746a",
+    "sha256": "a94193a73b9bd2cf1fbeaf55cda086a13d8ca75f42f476b34e53fea5169cc171",
     "package": "com.studiojavid.zombiesiege",
     "arm64": true,
     "min_sdk": "24",
@@ -23,7 +23,7 @@
   },
   "LastWall-compatibility.apk": {
     "bytes": 83959985,
-    "sha256": "77c46a7330abab646018c0d5c15d34edb0b686b54d8e92a4a158a3cf1d2cf8e0",
+    "sha256": "f65dbe368299e93d754482a7c7a188cc7aa1be4e25d34c2e863594356de5e42b",
     "package": "com.studiojavid.zombiesiege.compatibility",
     "arm64": true,
     "min_sdk": "24",

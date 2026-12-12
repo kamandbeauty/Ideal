@@ -1,5 +1,5 @@
 Game: LAST WALL: Zombie Siege
-Source commit: 274981efd80d7c6be1746758de157dbb76c33127
+Source commit: 77cc4fc3b862b160ee25a3920b0ccc3fdfca8ea9
 Engine: Godot 4.7.2-stable
 Version: 0.8.0 (code 9)
 Build: release export template (optimised engine, not debuggable)
