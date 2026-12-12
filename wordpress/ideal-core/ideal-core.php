@@ -72,7 +72,7 @@ function ideal_member_workspace($user) {
         if ('app:'.($snapshot['app_manager']??'')===$user) {
             unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
-            $snapshot['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
             $snapshot['events']=array_values(array_filter($snapshot['events'],static function($entry){return $entry['type']!=='settlement';}));
             foreach ($snapshot['events'] as &$entry) unset($entry['settlement_iban']);
@@ -126,7 +126,7 @@ function ideal_workspace($request){
         foreach ($wpdb->get_results("SELECT * FROM $buildings") as $row){
             $building=json_decode($row->snapshot,true);
             unset($building['members'],$building['invites']);
-            $building['events']=array_map('json_decode',$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            $building['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
             $building['plan']=ideal_plan_summary($building);
             unset($building['sms_log'],$building['membership_log'],$building['membership_end']);
