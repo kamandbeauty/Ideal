@@ -1,0 +1,78 @@
+name: Apartano one-time WPCS formatting
+on:
+  push:
+    branches:
+      - feat/apartano-wordpress-parity-20261214
+    paths:
+      - '.github/workflows/apartano-format-once.yml'
+permissions:
+  contents: write
+concurrency:
+  group: apartano-format-once
+  cancel-in-progress: false
+jobs:
+  format:
+    if: github.ref == 'refs/heads/feat/apartano-wordpress-parity-20261214'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feat/apartano-wordpress-parity-20261214
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, xml, zip
+          tools: composer:v2
+          coverage: none
+      - run: npm ci
+      - run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Apply WPCS mechanical fixes
+        shell: bash
+        run: |
+          set +e
+          tools/wp-quality/vendor/bin/phpcbf --standard=tools/wp-quality/phpcs.xml.dist wordpress/ideal-core
+          rc=$?
+          set -e
+          echo "PHPCBF exit: $rc"
+          if [ "$rc" -gt 2 ]; then exit "$rc"; fi
+          git diff --stat -- wordpress/ideal-core
+      - name: Verify all checks before committing
+        shell: bash
+        run: |
+          set +e
+          bash scripts/check-apartano-quality.sh
+          set -e
+          report=.cache/apartano-quality/status.txt
+          test -s "$report"
+          # WPCS can still report manually fixable items, but all other checks must pass.
+          if grep -v '^phpcs: exit=' "$report" | grep -Eq 'exit=[1-9][0-9]*|unavailable'; then
+            echo "Regression detected; no changes committed."
+            exit 1
+          fi
+          for check in php-lint js-lint build ui phpstan; do
+            grep -Fx "$check: exit=0" "$report" >/dev/null
+          done
+          php -r '$r=json_decode(file_get_contents(".cache/apartano-quality/phpcs.json"),true); if(!isset($r["totals"]["errors"],$r["totals"]["warnings"])||$r["totals"]["errors"]+$r["totals"]["warnings"]>=20735) exit(1); echo "Validated WPCS totals: ".json_encode($r["totals"]).PHP_EOL;'
+      - name: Commit only validated PHP changes to the development branch
+        shell: bash
+        run: |
+          git diff --check -- wordpress/ideal-core
+          git add -- 'wordpress/ideal-core/*.php'
+          if git diff --cached --quiet; then echo "No formatting changes"; exit 0; fi
+          git config user.name "apartano-quality[bot]"
+          git config user.email "apartano-quality[bot]@users.noreply.github.com"
+          git commit -m "Apply verified WPCS automated fixes across WordPress plugin"
+          git push origin HEAD:refs/heads/feat/apartano-wordpress-parity-20261214
+          git rev-parse HEAD
+      - name: Preserve verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apartano-format-report
+          path: .cache/apartano-quality/
+          if-no-files-found: warn
