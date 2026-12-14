@@ -66,7 +66,7 @@ jobs:
           for check in php-lint js-lint build ui phpstan; do
             grep -Fx "$check: exit=0" "$report" >/dev/null
           done
-          php -r '$r=json_decode(file_get_contents(".cache/apartano-quality/phpcs.json"),true); if(!isset($r["totals"]["errors"],$r["totals"]["warnings"])||$r["totals"]["errors"]+$r["totals"]["warnings"]>=195) exit(1); echo "Validated WPCS totals: ".json_encode($r["totals"]).PHP_EOL;'
+          php -r '$r=json_decode(file_get_contents(".cache/apartano-quality/phpcs.json"),true); if(!isset($r["totals"]["errors"],$r["totals"]["warnings"])||$r["totals"]["errors"]+$r["totals"]["warnings"]>=144) exit(1); echo "Validated WPCS totals: ".json_encode($r["totals"]).PHP_EOL;'
       - name: Commit only validated PHP changes to the development branch
         shell: bash
         run: |
@@ -75,7 +75,7 @@ jobs:
           if git diff --cached --quiet; then echo "No formatting changes"; exit 0; fi
           git config user.name "apartano-quality[bot]"
           git config user.email "apartano-quality[bot]@users.noreply.github.com"
-          git commit -m "Format plugin documentation and PHP regression fixtures after verification"
+          git commit -m "Format new recurring billing code and regression fixtures after verification"
           git push origin HEAD:refs/heads/feat/apartano-wordpress-parity-20261214
           git rev-parse HEAD
       - name: Preserve verification report
