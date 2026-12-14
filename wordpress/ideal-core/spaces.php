@@ -78,7 +78,7 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 			}
 		}
 		return $base + array(
-			'space_id' => $target ?: $p['id'],
+			'space_id' => $target ? $target : $p['id'],
 			'title'    => $title,
 			'opens'    => $open,
 			'closes'   => $close,
