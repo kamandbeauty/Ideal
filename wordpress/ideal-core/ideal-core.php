@@ -18,6 +18,7 @@ require_once __DIR__.'/spaces.php';
 require_once __DIR__.'/messages.php';
 require_once __DIR__.'/notifications.php';
 require_once __DIR__.'/attachments.php';
+require_once __DIR__.'/staff.php';
 add_action('init','ideal_attachment_install',5);
 
 function ideal_tables() {
@@ -66,7 +67,7 @@ function ideal_fail($message,$status=400){
 function ideal_active_roles($building,$user) {
     $roles=$building['members'][$user]??[];
     foreach ($roles as $unit=>$unitRoles) {
-        $roles[$unit]=array_values(array_diff($unitRoles,array_keys($building['invites'][$user][$unit]??[])));
+        $roles[$unit]=array_values(array_intersect(['owner','resident'],array_diff($unitRoles,array_keys($building['invites'][$user][$unit]??[]))));
         if (!$roles[$unit]) unset($roles[$unit]);
     }
     return $roles;
@@ -90,6 +91,7 @@ function ideal_member_workspace($user) {
             $snapshot['canManage']=true;
             $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $snapshot['staff']=ideal_staff_view($message_building,$snapshot['events'],$user,true);
             $snapshot['payment_receipts']=ideal_receipt_view($snapshot['events'],[],$user,true);
             $snapshot['messages']=ideal_message_view($message_building,$snapshot['events'],$user,true);
             $snapshot['notifications']=ideal_notice_view($message_building,$snapshot['events'],$user,true);
@@ -105,7 +107,8 @@ function ideal_member_workspace($user) {
             $items[]=$snapshot;
             continue;
         }
-        if (!$roles) continue;
+        $staff_roles=ideal_staff_roles($snapshot,$user);
+        if (!$roles&&!$staff_roles) continue;
         $units=array_values(array_filter($snapshot['units'],static function($unit) use ($roles){
             return isset($roles[$unit['id']]);
         }));
@@ -141,7 +144,9 @@ function ideal_member_workspace($user) {
         foreach (['owner','resident'] as $role) foreach (ideal_rental_balances($history,$role) as $unit=>$amount) {
             if ($amount>0&&in_array($role,$roles[$unit]??[],true)) $rental_credits[]=['unit'=>$unit,'role'=>$role,'amount'=>$amount];
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $staff=ideal_staff_view($snapshot,$history,$user);
+        $staff_units=$staff_roles?array_map(static function($u){return ['id'=>$u['id'],'number'=>$u['number']??''];},$snapshot['units']??[]):[];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -162,6 +167,7 @@ function ideal_workspace($request){
             unset($building['members'],$building['invites']);
             $building['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $building['staff']=ideal_staff_view($message_building,$building['events'],$user,true);
             $building['payment_receipts']=ideal_receipt_view($building['events'],[],$user,true);
             $building['messages']=ideal_message_view($message_building,$building['events'],$user,true);
             $building['notifications']=ideal_notice_view($message_building,$building['events'],$user,true);
@@ -248,7 +254,11 @@ function ideal_workspace($request){
             $manager=$admin || ideal_is_building_manager($building,$user);
             if (!$manager) {
                 $member_roles=ideal_active_roles($building,'app:'.$user);
-                if (in_array($p['type']??'',['space_cancel','message_send','message_read','notice_read','notice_preference','receipt_submit','attachment_read'],true)) {
+                $staff_roles=ideal_staff_roles($building,'app:'.$user);
+                $op=$p['type']??'';
+                if (($op==='staff_done'&&in_array('technician',$staff_roles,true))||($op==='guard_arrival'&&in_array('guard',$staff_roles,true))||($op==='attachment_read'&&in_array('technician',$staff_roles,true))) {
+                    // Record-level checks below, after loading building history.
+                } elseif (in_array($p['type']??'',['space_cancel','message_send','message_read','notice_read','notice_preference','receipt_submit','attachment_read'],true)) {
                     if (!$member_roles) return ideal_fail('دسترسی ندارید',403);
                 } elseif (!in_array($p['type']??'',['repair','rental_request','space_book'],true) || empty($member_roles[$p['unit']??''])) return ideal_fail('دسترسی ندارید',403);
             }
@@ -403,8 +413,8 @@ function ideal_workspace($request){
                 $member='app:'.$phone;
                 $unit=$p['unit']??'';
                 $role=$p['role']??'';
-                if (!$phone || !in_array($unit,array_column($building['units'],'id'),true)
-                    || !in_array($role,['owner','resident'],true) || !is_bool($p['grant']??null)) {
+                $staff_role=in_array($role,['accountant','guard','technician'],true);
+                if (!$phone || ($staff_role?$unit!==$id:(!in_array($unit,array_column($building['units'],'id'),true)||!in_array($role,['owner','resident'],true))) || !is_bool($p['grant']??null)) {
                     return ideal_fail('کاربر، واحد یا نقش نامعتبر است');
                 }
                 $invite='';
@@ -434,7 +444,7 @@ function ideal_workspace($request){
             if (($p['type']??'')==='attachment_read') {
                 $source=null;
                 foreach ($history as $event) if ($event['id']===($p['target']??'')) {$source=$event;break;}
-                if (!$source||!ideal_attachment_allowed($source,$roles,$actor,$manager)) return ideal_fail('تصویر در دسترس نیست.',404);
+                if (!$source||(!ideal_attachment_allowed($source,$roles,$actor,$manager)&&!(($source['type']??'')==='repair'&&!empty($source['has_image'])&&ideal_staff_can_repair($building,$history,$actor,$source['id'])))) return ideal_fail('تصویر در دسترس نیست.',404);
                 $table=ideal_attachment_table();
                 $image=$wpdb->get_var($wpdb->prepare("SELECT image FROM $table WHERE building=%s AND id=%s",$id,$source['id']));
                 if (!$image) return ideal_fail('تصویر در دسترس نیست.',404);
@@ -442,7 +452,9 @@ function ideal_workspace($request){
                 $response->header('Cache-Control','private, no-store, max-age=0');
                 return $response;
             }
-            if (in_array($p['type']??'',['receipt_submit','receipt_approve','receipt_reject'],true)) {
+            if (in_array($p['type']??'',['repair_assign','staff_done','guard_arrival'],true)) {
+                $entry=ideal_staff_entry($p,$building,$history,$actor,$manager);
+            } elseif (in_array($p['type']??'',['receipt_submit','receipt_approve','receipt_reject'],true)) {
                 $entry=ideal_receipt_entry($p,$building,$history,$actor,$manager,$roles);
             } elseif (in_array($p['type']??'',['notice_read','notice_preference','debt_reminder'],true)) {
                 $entry=ideal_notice_entry($p,$building,$history,$actor,$manager);
