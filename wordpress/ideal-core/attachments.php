@@ -21,7 +21,7 @@ function ideal_attachment_table() {
 /**
  * Install the private attachment schema.
  *
- * @return mixed Operation result or error, as applicable.
+ * @return void
  */
 function ideal_attachment_install() {
 	if ( get_option( 'ideal_private_images_schema' ) === '1' ) {
