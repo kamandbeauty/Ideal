@@ -25,7 +25,10 @@ function sample(){
   const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
   const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
-  return {id:String(k),name:'مجتمع '+name,units,events};
+  const floors=[{id:'f'+k,name:'طبقه همکف'}];
+  units.forEach(u=>u.floor=floors[0].id);
+  events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
+  return {id:String(k),name:'مجتمع '+name,units,floors,events,polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
  });
 }
 async function api(body){
@@ -114,9 +117,9 @@ function render(target=''){
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
- if(guest)html+='<p>اطلاعات آزمایشی · تغییرات با خروج پاک می‌شوند</p>';
- if(!guest&&(config.url||config.central))html+=button('building_create','ساختمان جدید');
- if(page==='building_create'&&!guest)html+=propertyForm(page,null,[]);
+ if(guest)html+='<p>شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.</p>';
+ if(guest||config.url||config.central)html+=button('building_create','ساختمان جدید');
+ if(page==='building_create')html+=propertyForm(page,null,[]);
  else if(!b)html+='<p>برای راه‌اندازی ساختمان، «ساختمان جدید» را انتخاب کنید. اگر مالک یا مستأجر هستید، پیوند دعوت مدیر را باز کنید.</p>';
  else{
   const invoices=b.events.filter(e=>e.type==='invoice');
@@ -138,21 +141,20 @@ function render(target=''){
    }
   }
   else if(page==='polls'){
-   if(guest)html+='<p>نظرخواهی در ساختمان واقعی در دسترس است.</p>';
-   if(canManage()&&!guest&&!readOnly())html+='<form><input type="hidden" name="kind" value="poll_create"><label>سؤال<input name="title" maxlength="160" required></label><label>گزینه‌ها، هر گزینه یک خط<textarea name="body" maxlength="1200" required></textarea></label><button>ایجاد نظرخواهی</button></form>';
+   if(canManage()&&!readOnly())html+='<form><input type="hidden" name="kind" value="poll_create"><label>سؤال<input name="title" maxlength="160" required></label><label>گزینه‌ها، هر گزینه یک خط<textarea name="body" maxlength="1200" required></textarea></label><button>ایجاد نظرخواهی</button></form>';
    for(const poll of b.polls||[]){
     let content=poll.closed?'<ul>'+poll.options.map((choice,i)=>'<li>'+esc(choice)+' · '+fmt(poll.counts[i])+' رأی</li>').join('')+'</ul>':'<p>رأی‌گیری باز است.</p>';
-    if(!poll.closed&&!guest&&poll.eligible.length){
+    if(!poll.closed&&poll.eligible.length){
      content+='<form><input type="hidden" name="kind" value="poll_vote"><input type="hidden" name="target" value="'+esc(poll.id)+'">'+
       '<label>واحد<select name="unit">'+poll.eligible.map(id=>'<option value="'+esc(id)+'">'+unit(id)+'</option>').join('')+'</select></label>'+
       '<label>گزینه<select name="choice">'+poll.options.map((choice,i)=>'<option value="'+i+'">'+esc(choice)+'</option>').join('')+'</select></label><button>ثبت رأی</button></form>';
     }
-    if(!poll.closed&&!guest&&canManage()&&!readOnly()){
+    if(!poll.closed&&canManage()&&!readOnly()){
      content+='<form><input type="hidden" name="kind" value="poll_publish"><input type="hidden" name="target" value="'+esc(poll.id)+'"><button>بستن رأی‌گیری و انتشار نتیجه</button></form>';
     }
     html+=row(esc(poll.title),content);
    }
-   if(!guest&&!b.polls?.length)html+='<p>نظرخواهی ثبت نشده است.</p>';
+   if(!b.polls?.length)html+='<p>نظرخواهی ثبت نشده است.</p>';
   }
   else if(page==='community'){
    if(canManage()&&!readOnly())html+='<form><label>نوع<select name="kind"><option value="announcement">اعلان</option><option value="rule">قانون</option></select></label><label>عنوان<input name="title" maxlength="160" required></label><label>متن<textarea name="body" maxlength="3000" rows="4" required></textarea></label><button>انتشار در این ساختمان</button></form>';
@@ -166,16 +168,16 @@ function render(target=''){
   else if(page==='list')html+=invoices.slice().reverse().map(invoice=>
    card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
   ).join('')||'هنوز صورتحساب ندارید.';
-  else if(page==='units_bulk'&&canManage()&&!guest&&!readOnly()){
+  else if(page==='units_bulk'&&canManage()&&!readOnly()){
    html+='<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
     '<label>شماره واحد و متراژ<textarea name="rows" required maxlength="6000" rows="8"></textarea></label>'+
     '<p>دو ستون شماره واحد و متراژ را بدون سرتیتر از Excel کپی کنید. حداکثر ۱۰۰ ردیف.</p><button>ثبت گروهی</button></form>';
   }
-  else if(['floor_save','unit_save'].includes(page)&&canManage()&&!guest){
+  else if(['floor_save','unit_save'].includes(page)&&canManage()){
    const entries=page==='floor_save'?b.floors:b.units;
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
   }
-  else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()&&!guest?button('unit_save','ویرایش واحد',u.id):''))).join('');
+  else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id):''))).join('');
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
   else if(page==='repair')html+=b.units.length?form(b,invoices,target):'<p>واحدی در دسترس نیست.</p>';
   else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').slice().reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),'<p>'+date(e.at)+'</p><p>'+esc(e.body||'')+'</p>'+(b.events.some(x=>x.type==='done'&&x.target===e.id)?'انجام شد':'در انتظار رسیدگی'+(canManage()?button('done','تکمیل درخواست',e.id):'')))).join('')||'درخواستی ثبت نشده است.';
@@ -197,12 +199,12 @@ function render(target=''){
    '<p>وضعیت '+esc(membershipStatus)+'</p>'+expiry+'<p>نرخ هر واحد '+price(plan.rate)+'</p><p>جمع هر '+esc(plan.period)+' '+price(plan.total)+'</p>'+
    '<p>اعتبار پیامک '+money(plan.balance)+'</p><p>ورود با بله رایگان است.</p><p>هر قطعه پیامک ورود '+price(plan.otp)+' · یادآوری '+price(plan.reminder)+'</p>');
  }
- if(b&&page==='units'&&canManage()&&!guest){
+ if(b&&page==='units'&&canManage()){
   html+='<h3>طبقات</h3>'+(b.floors||[]).map(f=>row(esc(f.name),button('floor_save','ویرایش طبقه',f.id))).join('');
   html+=button('floor_save','افزودن طبقه');
   if(b.floors?.length)html+=button('unit_save','افزودن واحد')+(!readOnly()?button('units_bulk','ورود گروهی واحدها'):'');
  }
- if(b&&page==='units'&&canManage()&&!guest)html+=button('membership','مدیریت دسترسی واحد');
+ if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
  root.innerHTML=html+'<p role="alert"></p>';
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
@@ -227,6 +229,11 @@ async function load(){
 }
 async function save(e){
  if(busy)return;
+ if(guest){
+  page='home';render();
+  root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
+  return;
+ }
  busy=true;
  try{
   const b=current();
@@ -254,7 +261,6 @@ async function save(e){
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
-   if(guest)throw Error('این عملیات فقط در ساختمان واقعی در دسترس است');
    const lines=e.rows.trim().split(/\r?\n/).filter(line=>line.trim());
    if(lines.length>100)throw Error('حداکثر ۱۰۰ واحد در هر نوبت');
    e.rows=lines.map(line=>{
@@ -264,11 +270,8 @@ async function save(e){
    });
   }
   if(e.type==='unit_save')e.area=Number(digits(e.area));
-  if(guest&&['building_create','floor_save','unit_save'].includes(e.type))throw Error('این عملیات در حالت مهمان در دسترس نیست');
-  if(guest){delete e.password;delete e.name;delete e.member}
   let invite='';
-  if(guest)b.events.push({...e,number:b.events.length+1,at:new Date().toISOString()});
-  else{
+  {
    const saved=await api(e);
    invite=saved.invite||'';
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
@@ -281,7 +284,7 @@ async function save(e){
    root.querySelector('[role=alert] input').select();
    return;
   }
-  root.querySelector('[role=alert]').textContent=guest?'ثبت موقت انجام شد':'ثبت شد';
+  root.querySelector('[role=alert]').textContent='ثبت شد';
  }catch(err){error(err)}finally{busy=false}
 }
 root.addEventListener('submit',async ev=>{
@@ -289,6 +292,7 @@ root.addEventListener('submit',async ev=>{
  if(busy)return;
  const data=Object.fromEntries(new FormData(ev.target));
  if(ev.target.matches('[data-online-payment]')){
+  if(guest){page='home';render();root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';return;}
   busy=true;
   try{
    const amount=Number(digits(data.amount));
