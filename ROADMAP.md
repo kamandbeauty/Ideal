@@ -132,6 +132,30 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Manual remediation: hardened session/gateway/admin inputs and output, prepared 21 dynamic table identifiers using WordPress 6.2+ %i placeholders, renamed nonstandard PHP variables; minimum WordPress version explicitly 6.2. Run 49297176817 verified 411 WPCS errors + 132 warnings (28 fixable), all 83 UI tests and 15 PHP contract suites passed; PHPStan reported three redundant type checks. Corrective commits `68900cf`, `7edcc47` removed redundant checks without bypassing WordPress sanitization or token validation.
 - Restored the legacy manager-workspace fixture with valid ledger records, WordPress error stubs and a corrupted-history regression; added it to the unified quality gate (`aab85a6`, `b90a691`). Latest run 49297470039 started; final results not yet verified when recording this checkpoint. Remaining WPCS findings include Yoda conditions, documentation, necessary transactional custom-table queries and specific security/formatting diagnostics. No blanket suppression, no production deployment.
 
+## Active v1 completion queue · 2026-12-14
+
+This queue supersedes the older execution order below; its detailed acceptance criteria remain applicable. No item is closed solely because source exists or mocked tests pass. Production on apartano.ir has not been verified from this branch. Latest fully verified plugin audit at `2d51e0f`, run [49304185166](https://github.com/kamandbeauty/Ideal/actions/runs/49304185166): WPCS 0 errors/114 warnings (109 direct-query/cache findings, 1 schema change, 4 JSON findings); PHPStan level 5 0 errors; 19 PHP suites, 4 standalone JS suites, 83 UI tests and PWA build passed. Full tracked-PHP audit remains open, including test fixtures and their isolated mock definitions. Prior verified formatting commit `7a787e0` reduced test WPCS findings from 8,970 to 387.
+
+### Release blockers (v1)
+- [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
+- [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).
+- [ ] Complete remaining financial edge cases: recurring charges/expenses, opening balances, prorated move-in/out, partial refunds, check reversals, manual bank matching, advance deduction permission, resident ledger visibility, paid booking cancellation, rental termination and role combinations. Validate integer totals and concurrent transactions (R10/R11/R17/R18/R30/R32).
+- [ ] Deliver reliable opt-in SMS reminders with a real provider, queue, consent recheck, deduplication, delivery status and wallet reconciliation; implement Web Push and due-date scheduling. Free OTP remains separate (R20/D3).
+- [ ] Finish independent downloadable Persian PDF, actual stamp/signature upload, authenticated QR lookup, filtered reports and private expense attachments (R21–R23/C4).
+- [ ] Complete standalone common-space reservation, recurring maintenance, building/public news and event history, messaging lifecycle and pagination (R18/R19/D1/D2).
+- [ ] Finish graphical Jalali date picker and consistent monthly periods, profile, mobile bottom navigation, guest parity, all control/detail/edit/retry/back paths (R13–R16/R26/R31).
+- [ ] Complete central administration, audit trail and backup/restore controls (B2).
+- [ ] Bound workspace and ledger reads, paginate, split JS, finish static analysis without blanket suppressions, test large histories and real WordPress database concurrency. Execute two-building/five-unit cross-role staging suite and device/browser matrix (R27–R29/R33).
+- [ ] Implement native Android flows, signed APK/AAB, safe upgrade, PWA and iPhone acceptance. Publish only tested version; verify deployment and rollback (R25/R26/F1/F2).
+
+### Implementation already present (acceptance still open)
+Eight charge formulas and editable preview; unit Excel import; ownership/tenancy periods; fund/check ledger; adjustments/advance credit and full compensating entries; meter bills; budgets and settled sale/purchase; scoped rental and reservation; repairs/staff; chat/polls; in-app notices and SMS outbox preparation; XLSX and print; private WebP repair/payment evidence; green RTL dashboard. Guest now displays one sample building with five units and example receipt/check/budget/booking (`c1cefe2`, regression `ed30f7f`, full run pending). Guest writes are prohibited.
+
+### Deferred by product decision
+- Online unit charge collection and its checkout/payout lifecycle (R07–R09/R12/E1–E2 where charge-specific) belong to v2. Retain safe handling of existing transactions; manual receipts are v1.
+- Paid membership and Bazaar Poolakey (R24/B1 paid portions) are not v1 requirements while the app is free. Keep entitlements disabled by default; do not activate billing without approval.
+- Earlier excluded comparison items 22–24 and other explicitly deferred extras remain outside this release.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
