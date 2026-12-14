@@ -49,6 +49,7 @@ function ideal_gateway_start($request) {
     $kind=$p['purpose']??'';
     if (!is_string($buildingId) || !wp_is_uuid($buildingId) || !in_array($kind,['membership','sms','charge'],true)) return ideal_fail('درخواست نامعتبر.');
     if ($kind==='membership') return ideal_fail('خرید عضویت فقط از نسخهٔ بازار انجام می‌شود.',409);
+    if ($kind==='charge') return ideal_fail('پرداخت آنلاین شارژ در نسخه بعدی فعال خواهد شد.',409);
     $pin=ideal_gateway_pin($kind);
     if (!$pin) return ideal_fail('درگاه این پرداخت هنوز فعال نشده است.',503);
     [$table,$events]=ideal_tables();
