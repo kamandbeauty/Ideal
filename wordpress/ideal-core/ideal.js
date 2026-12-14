@@ -380,6 +380,117 @@ function printInvoice(b,e,thermal){
  adjustmentBreakdown(e)+rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+'<p>شناسه سند: <span dir="ltr">'+esc(e.id)+'</span></p>'+invoiceQrMarkup(e.id)+'<p>'+esc(p.footer||'')+'</p>'+
  (thermal?'':'<div class="ideal-signatures"><div>محل مهر ساختمان</div><div>محل امضای صادرکننده</div></div>')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
+// PDF objects contain only ASCII syntax and JPEG image streams. No data leaves this device.
+function idealPdfBytes(pages){
+ if(!Array.isArray(pages)||!pages.length||pages.length>80)throw Error('تعداد صفحات PDF نامعتبر است.');
+ const encoder=new TextEncoder(),chunks=[],offsets=[0];let length=0;
+ const append=value=>{const bytes=typeof value==='string'?encoder.encode(value):value;chunks.push(bytes);length+=bytes.length;};
+ const object=(id,value)=>{offsets[id]=length;append(id+' 0 obj\n');for(const part of value)append(part);append('\nendobj\n');};
+ append('%PDF-1.4\n%');append(new Uint8Array([226,227,207,211,10]));
+ object(1,['<< /Type /Catalog /Pages 2 0 R >>']);
+ object(2,['<< /Type /Pages /Count '+pages.length+' /Kids [ '+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+' ] >>']);
+ for(const [i,p] of pages.entries()){
+  const {jpeg,width,height,ptWidth,ptHeight}=p;
+  if(!(jpeg instanceof Uint8Array)||jpeg.length<4||jpeg[0]!==255||jpeg[1]!==216||jpeg.at(-2)!==255||jpeg.at(-1)!==217||![width,height].every(x=>Number.isSafeInteger(x)&&x>0&&x<=4000)||![ptWidth,ptHeight].every(x=>Number.isFinite(x)&&x>0&&x<2000))throw Error('صفحه PDF نامعتبر است.');
+  const id=3+i*3,w=ptWidth.toFixed(2),h=ptHeight.toFixed(2);
+  object(id,['<< /Type /Page /Parent 2 0 R /MediaBox [0 0 '+w+' '+h+'] /Resources << /XObject << /Im0 '+(id+1)+' 0 R >> >> /Contents '+(id+2)+' 0 R >>']);
+  object(id+1,['<< /Type /XObject /Subtype /Image /Width '+width+' /Height '+height+' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+jpeg.length+' >>\nstream\n',jpeg,'\nendstream']);
+  const draw='q\n'+w+' 0 0 '+h+' 0 0 cm\n/Im0 Do\nQ\n';
+  object(id+2,['<< /Length '+encoder.encode(draw).length+' >>\nstream\n',draw,'endstream']);
+  if(length>40*1024*1024)throw Error('حجم PDF زیاد است؛ گزارش کوتاه‌تری انتخاب کنید.');
+ }
+ const xref=length,count=3+pages.length*3;
+ append('xref\n0 '+count+'\n0000000000 65535 f \n');
+ for(let i=1;i<count;i++)append(String(offsets[i]).padStart(10,'0')+' 00000 n \n');
+ append('trailer\n<< /Size '+count+' /Root 1 0 R >>\nstartxref\n'+xref+'\n%%EOF\n');
+ const out=new Uint8Array(length);let at=0;for(const chunk of chunks){out.set(chunk,at);at+=chunk.length;}return out;
+}
+function pdfWrap(ctx,text,width){
+ const lines=[];let line='';
+ for(const word of String(text).replace(/\s+/g,' ').trim().split(' ')){
+  if(!word)continue;
+  const candidate=line?line+' '+word:word;
+  if(ctx.measureText(candidate).width<=width){line=candidate;continue;}
+  if(line){lines.push(line);line='';}
+  if(ctx.measureText(word).width<=width){line=word;continue;}
+  for(const char of Array.from(word)){const next=line+char;if(line&&ctx.measureText(next).width>width){lines.push(line);line=char;}else line=next;}
+ }
+ if(line)lines.push(line);
+ return lines;
+}
+async function idealPdfPages(lines,{thermal=false,qr='',sample=false}={}){
+ const ptWidth=thermal?226.77:595.28,ptHeight=thermal?566.93:841.89;
+ const margin=thermal?12:32,bodySize=thermal?10:14,headingSize=thermal?13:18;
+ const pages=[];let canvas,ctx,y,pageNumber=0;
+ if(document.fonts?.load){try{await document.fonts.load('14px IdealFa','آپارتانو');await document.fonts.ready;}catch{}}
+ const setFont=(size,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+size+'px IdealFa, Tahoma, Arial, sans-serif';};
+ function begin(){
+  if(pages.length>=80)throw Error('گزارش بیش از ۸۰ صفحه است.');
+  canvas=document.createElement('canvas');canvas.width=Math.ceil(ptWidth*2);canvas.height=Math.ceil(ptHeight*2);
+  ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('ساخت PDF در این مرورگر در دسترس نیست.');
+  ctx.scale(canvas.width/ptWidth,canvas.height/ptHeight);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,ptWidth,ptHeight);
+  ctx.direction='rtl';ctx.textAlign='right';ctx.textBaseline='top';
+  ctx.fillStyle='#075e48';ctx.fillRect(0,0,ptWidth,thermal?30:42);
+  setFont(thermal?12:18,true);ctx.fillStyle='#ffffff';ctx.fillText('آپارتانو',ptWidth-margin,thermal?7:10);
+  y=thermal?40:54;pageNumber++;
+  if(sample){setFont(bodySize,true);ctx.fillStyle='#a83c20';ctx.fillText('نمونه آزمایشی، فاقد اعتبار مالی',ptWidth-margin,y);y+=bodySize+8;}
+ }
+ async function finish(){
+  ctx.fillStyle='#476158';setFont(thermal?9:10);ctx.fillText('صفحه '+fmt(pageNumber),ptWidth-margin,ptHeight-margin-10);
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
+  if(!blob)throw Error('تبدیل تصویر صفحه ناموفق بود.');
+  pages.push({jpeg:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height,ptWidth,ptHeight});
+  canvas.width=1;canvas.height=1;
+ }
+ begin();
+ for(const entry of lines){
+  const size=entry.heading?headingSize:bodySize;
+  setFont(size,!!entry.heading);
+  const wrapped=pdfWrap(ctx,entry.text,ptWidth-margin*2);
+  for(const line of wrapped){
+   if(y+size*1.7>ptHeight-margin-20){await finish();begin();setFont(size,!!entry.heading);}
+   ctx.fillStyle=entry.heading?'#075e48':'#1d2925';
+   ctx.fillText(line,ptWidth-margin,y);y+=size*1.55;
+  }
+  y+=entry.heading?6:3;
+ }
+ if(qr&&new TextEncoder().encode(qr).length<=53){
+  const matrix=idealInvoiceQr(qr),scale=thermal?3:4,side=37*scale;
+  if(y+side+16>ptHeight-margin-20){await finish();begin();}
+  const x=ptWidth-margin-side;
+  ctx.fillStyle='#ffffff';ctx.fillRect(x,y,side,side);
+  ctx.fillStyle='#000000';matrix.forEach((row,j)=>row.forEach((v,i)=>{if(v)ctx.fillRect(x+(i+4)*scale,y+(j+4)*scale,scale,scale);}));
+ }
+ await finish();return pages;
+}
+async function downloadPdf(target){
+ if(busy||staffOnly())return;
+ const b=current(),article=root.querySelector('article.ideal-print');
+ if(!b||!article)return error(Error('ابتدا پیش‌نمایش سند را باز کنید.'));
+ const invoice=target?b.events.find(e=>e.id===target&&e.type==='invoice'):null;
+ if(target&&!invoice)return error(Error('صورتحساب مجاز یافت نشد.'));
+ busy=true;
+ const status=root.querySelector('[role=alert]');if(status)status.textContent='در حال ساخت فایل PDF…';
+ try{
+  let lines;
+  if(invoice){
+   lines=Array.from(article.querySelectorAll('header strong,h2,h3,h4,p,tr,.ideal-signatures>div')).map(el=>({heading:/^H[2-4]$/.test(el.tagName),text:el.tagName==='TR'?Array.from(el.cells,c=>c.textContent.trim()).join(' · '):el.textContent.trim()})).filter(el=>el.text);
+  }else{
+   lines=[{heading:true,text:'گزارش مالی '+b.name},{text:date(Date.now())}];
+   for(const sheet of exportSheets(b)){
+    lines.push({heading:true,text:sheet.name});
+    const [headers,...rows]=sheet.rows;
+    if(!rows.length)lines.push({text:'رکوردی ثبت نشده است.'});
+    rows.forEach((row,i)=>lines.push({text:fmt(i+1)+' · '+row.map((v,j)=>headers[j]+': '+(typeof v==='number'?fmt(v):String(v??''))).join(' | ')}));
+   }
+  }
+  if(lines.length>10000)throw Error('گزارش بیش از حد بزرگ است.');
+  const pages=await idealPdfPages(lines,{thermal:page==='print_thermal',qr:invoice?'APARTANO:'+invoice.id:'',sample:guest});
+  const blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=document.createElement('a');
+  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  if(status)status.textContent='فایل PDF آماده شد.';
+ }catch(err){error(err)}finally{busy=false;}
+}
 function printReport(b){
  return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+exportSheets(b).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><tbody>'+sheet.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(typeof v==='number'?fmt(v):v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
@@ -899,9 +1010,9 @@ function render(target=''){
   html+=groupedNav(b)+'<h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(['print','print_thermal'].includes(page)){
    const invoice=invoices.find(i=>i.id===target);
-   if(invoice)html+=printInvoice(b,invoice,page==='print_thermal')+button('paper','چاپ یا ذخیره PDF')+button('print','قالب A4',invoice.id)+button('print_thermal','قالب حرارتی ۸۰ میلی‌متری',invoice.id)+button('list','بازگشت به صورتحساب‌ها');
+   if(invoice)html+=printInvoice(b,invoice,page==='print_thermal')+button('download_pdf','دانلود مستقیم PDF',invoice.id)+button('paper','چاپ یا ذخیره PDF')+button('print','قالب A4',invoice.id)+button('print_thermal','قالب حرارتی ۸۰ میلی‌متری',invoice.id)+button('list','بازگشت به صورتحساب‌ها');
   }
-  else if(page==='report_print')html+=printReport(b)+button('paper','چاپ یا ذخیره PDF')+button('reports','بازگشت به گزارش‌ها');
+  else if(page==='report_print')html+=printReport(b)+button('download_pdf','دانلود مستقیم PDF')+button('paper','چاپ یا ذخیره PDF')+button('reports','بازگشت به گزارش‌ها');
   else if(page==='reports')html+=reportView(b);
   else if(page==='advances')html+=advanceView(b);
   else if(page==='tenancies')html+=tenancyView(b);
@@ -1250,6 +1361,7 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'){try{downloadWorkbook(current());}catch(err){error(err)}return;}
+ if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();
