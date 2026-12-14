@@ -35,7 +35,7 @@ function ideal_directory_page() {
 		return;
 	}
 	[$buildings] = ideal_tables();
-	$rows        = $wpdb->get_results( "SELECT id,snapshot FROM $buildings ORDER BY id" );
+	$rows        = $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i ORDER BY id", $buildings ) );
 	?>
 	<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>
 	<p>دعوت در انتظار پس از پذیرش به دسترسی فعال تبدیل می‌شود.</p>
@@ -192,10 +192,10 @@ function ideal_poll_views( $polls, $roles = array() ) {
 	return $result;
 }
 
-function ideal_poll_update( $polls, $p, $canManage, $roles ) {
+function ideal_poll_update( $polls, $p, $can_manage, $roles ) {
 	$type = $p['type'];
 	if ( $type === 'poll_create' ) {
-		if ( ! $canManage ) {
+		if ( ! $can_manage ) {
 			return ideal_fail( 'فقط مدیر می‌تواند نظرخواهی ایجاد کند.', 403 );
 		}
 		if ( isset( $polls[ $p['id'] ] ) ) {
@@ -234,7 +234,7 @@ function ideal_poll_update( $polls, $p, $canManage, $roles ) {
 		return ideal_fail( 'نظرخواهی باز پیدا نشد.', 409 );
 	}
 	if ( $type === 'poll_publish' ) {
-		if ( ! $canManage ) {
+		if ( ! $can_manage ) {
 			return ideal_fail( 'فقط مدیر می‌تواند نتیجه را منتشر کند.', 403 );
 		}
 		$polls[ $id ]['closed'] = true;
