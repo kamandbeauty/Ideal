@@ -3,7 +3,11 @@
  * Plugin Name: آپارتانو | مدیریت آپارتمان
  * Version: 0.16.1
  * Requires PHP: 8.0
+ * Requires at least: 6.2
+ *
+ * @package Apartano
  */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/security.php';
 require_once __DIR__ . '/accounts.php';
@@ -69,11 +73,11 @@ add_action(
 		}
 		global $wpdb;
 		[, $events] = ideal_tables();
-		$existing   = $wpdb->get_var( "SHOW INDEX FROM $events WHERE Key_name='building_seq'" );
+		$existing   = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name='building_seq'", $events ) );
 		if ( $wpdb->last_error ) {
 			return;
 		}
-		if ( ! $existing && $wpdb->query( "ALTER TABLE $events ADD INDEX building_seq (building,seq)" ) === false ) {
+		if ( ! $existing && $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX building_seq (building,seq)", $events ) ) === false ) {
 			return;
 		}
 		update_option( 'ideal_event_index_schema', '1', false );
@@ -121,8 +125,8 @@ function ideal_fail( $message, $status = 400 ) {
 
 function ideal_active_roles( $building, $user ) {
 	$roles = $building['members'][ $user ] ?? array();
-	foreach ( $roles as $unit => $unitRoles ) {
-		$roles[ $unit ] = array_values( array_intersect( array( 'owner', 'resident' ), array_diff( $unitRoles, array_keys( $building['invites'][ $user ][ $unit ] ?? array() ) ) ) );
+	foreach ( $roles as $unit => $unit_roles ) {
+		$roles[ $unit ] = array_values( array_intersect( array( 'owner', 'resident' ), array_diff( $unit_roles, array_keys( $building['invites'][ $user ][ $unit ] ?? array() ) ) ) );
 		if ( ! $roles[ $unit ] ) {
 			unset( $roles[ $unit ] );
 		}
@@ -139,7 +143,7 @@ function ideal_member_workspace( $user ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
 	$items                = array();
-	foreach ( $wpdb->get_results( "SELECT id,snapshot FROM $buildings" ) as $row ) {
+	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i", $buildings ) ) as $row ) {
 		$snapshot = json_decode( $row->snapshot, true );
 		if ( ! is_array( $snapshot ) || ! is_array( $snapshot['units'] ?? null ) ) {
 			return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
@@ -149,7 +153,7 @@ function ideal_member_workspace( $user ) {
 			$message_building = $snapshot;
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			$snapshot['canManage'] = true;
-			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $row->id ) ) );
+			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
 			if ( is_wp_error( $snapshot['events'] ) ) {
 				return $snapshot['events'];
 			}
@@ -207,7 +211,7 @@ function ideal_member_workspace( $user ) {
 			},
 			$units
 		);
-		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $row->id ) ) );
+		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
 		if ( is_wp_error( $history ) ) {
 			return $history;
 		}
@@ -302,14 +306,14 @@ function ideal_workspace( $request ) {
 			return ideal_member_workspace( 'app:' . $user );
 		}
 		$items = array();
-		foreach ( $wpdb->get_results( "SELECT * FROM $buildings" ) as $row ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $buildings ) ) as $row ) {
 			$building = json_decode( $row->snapshot, true );
 			if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 				return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 			}
 			$message_building = $building;
 			unset( $building['members'], $building['invites'] );
-			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $row->id ) ) );
+			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
 			if ( is_wp_error( $building['events'] ) ) {
 				return $building['events'];
 			}
@@ -443,7 +447,7 @@ function ideal_workspace( $request ) {
 				return ideal_fail( 'شناسه نامعتبر' );
 			}
 			$id       = $p['building'];
-			$snapshot = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $buildings WHERE id=%s FOR UPDATE", $id ) );
+			$snapshot = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $buildings, $id ) );
 			if ( ! $snapshot ) {
 				return ideal_fail( 'دسترسی ندارید', 403 );
 			}
@@ -452,15 +456,15 @@ function ideal_workspace( $request ) {
 				return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 			}
 			if ( in_array( $p['type'] ?? '', array( 'poll_create', 'poll_vote', 'poll_publish' ), true ) ) {
-				$canManage = $admin || ideal_is_building_manager( $building, $user );
+				$can_manage = $admin || ideal_is_building_manager( $building, $user );
 				$roles     = $admin ? array() : ideal_active_roles( $building, 'app:' . $user );
-				if ( ! $canManage && ! $roles ) {
+				if ( ! $can_manage && ! $roles ) {
 					return ideal_fail( 'دسترسی ندارید', 403 );
 				}
-				if ( ! $admin && $canManage && $p['type'] !== 'poll_vote' && ideal_plan_summary( $building )['read_only'] ) {
+				if ( ! $admin && $can_manage && $p['type'] !== 'poll_vote' && ideal_plan_summary( $building )['read_only'] ) {
 					return ideal_fail( 'برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.', 403 );
 				}
-				$polls = ideal_poll_update( $building['polls'] ?? array(), $p, $canManage, $roles );
+				$polls = ideal_poll_update( $building['polls'] ?? array(), $p, $can_manage, $roles );
 				if ( is_wp_error( $polls ) ) {
 					return $polls;
 				}
@@ -512,7 +516,7 @@ function ideal_workspace( $request ) {
 				$role    = $p['role'] ?? '';
 				$period  = $p['rental_period'] ?? '';
 				$rental  = null;
-				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $id ) ) );
+				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $id ) ) );
 				if ( is_wp_error( $history ) ) {
 					return $history;
 				}
@@ -805,7 +809,7 @@ function ideal_workspace( $request ) {
 					'invite' => $invite,
 				);
 			}
-			$history = $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $id ) );
+			$history = $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $id ) );
 			if ( $wpdb->last_error ) {
 				return ideal_fail( 'خطای خواندن', 500 );
 			}
@@ -839,7 +843,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
 				$table = ideal_attachment_table();
-				$image = $wpdb->get_var( $wpdb->prepare( "SELECT image FROM $table WHERE building=%s AND id=%s", $id, $source['id'] ) );
+				$image = $wpdb->get_var( $wpdb->prepare( "SELECT image FROM %i WHERE building=%s AND id=%s", $table, $id, $source['id'] ) );
 				if ( ! $image ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
