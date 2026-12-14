@@ -18,7 +18,7 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',units:'واحدها',repairs:'تعمیرات'};
+const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',spaces:'رزرو مشاعات',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
@@ -33,6 +33,7 @@ function sample(){
   events.push({id:'approved'+k,type:'rental_approve',target:'rent'+k,at:new Date().toISOString()});
   events.push({id:'meter'+k,type:'meter_create',title:'آب مشترک',kind:'water',scope:'shared',reading:100,on:'2026-11-01'});
   events.push({id:'read'+k,type:'meter_read',target:'meter'+k,previous:100,reading:125,consumption:25,previous_on:'2026-11-01',on:'2026-12-01'});
+  events.push({id:'space'+k,type:'space_save',space_id:'space'+k,title:'سالن اجتماعات',opens:'08:00',closes:'22:00',days:[0,1,2,3,4,5,6],fee:150000,capacity:20,limit:2,active:true});
   const floors=[{id:'f'+k,name:'طبقه همکف'}];
   units.forEach(u=>u.floor=floors[0].id);
   events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
@@ -159,6 +160,49 @@ function meterForm(b,type,target){
  const m=state.meters.get(target);
  if(!m)return '<p>کنتور پیدا نشد.</p>';
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>عدد قبلی: '+fmt(m.current)+' · '+esc(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input name="title" required maxlength="160"></label>':'')+'<button>ثبت</button></form>';
+}
+const weekDays=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
+function spaceState(b){
+ if(!canManage())return b.spaces||{spaces:[],bookings:[],busy:[]};
+ const spaces=new Map(),bookings=new Map();
+ for(const e of b.events){
+  if(e.type==='space_save')spaces.set(e.space_id,e);
+  if(e.type==='space_book')bookings.set(e.id,{...e,status:'pending'});
+  if(['space_approve','space_reject','space_cancel'].includes(e.type)&&bookings.has(e.target)){
+   const r=bookings.get(e.target);r.status={space_approve:'approved',space_reject:'rejected',space_cancel:'cancelled'}[e.type];if(e.invoice)r.invoice=e.invoice;
+  }
+ }
+ const list=Array.from(bookings.values());
+ return {spaces:Array.from(spaces.values()),bookings:list,busy:list.filter(r=>['pending','approved'].includes(r.status))};
+}
+function spaceView(b){
+ const state=spaceState(b),manager=canManage();
+ const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+ return (manager?button('space_save','تعریف مشاعات'):'')+'<h3>فضاها و زمان‌بندی</h3>'+(state.spaces.map(s=>{
+  const busy=state.busy.filter(r=>r.space===s.space_id&&r.on>=today).sort((a,b)=>(a.on+a.start).localeCompare(b.on+b.start));
+  return row(esc(s.title)+' · '+(s.fee?money(s.fee):'رایگان')+' · '+(s.active?'فعال':'غیرفعال'),
+   '<p>ساعت '+esc(s.opens)+' تا '+esc(s.closes)+' · ظرفیت '+fmt(s.capacity)+' نفر · سقف رزرو فعال '+fmt(s.limit)+'</p><p>'+s.days.map(d=>weekDays[d]).join('، ')+'</p>'+
+   (manager?button('space_save','ویرایش فضا',s.space_id):'')+(s.active?button('space_book','درخواست رزرو',s.space_id):'')+
+   '<h4>بازه‌های رزرو شده</h4>'+(busy.map(r=>'<p>'+esc(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+'</p>').join('')||'<p>بازه‌ای ثبت نشده است.</p>'));
+ }).join('')||'<p>فضایی تعریف نشده است.</p>')+
+ '<h3>درخواست‌های رزرو</h3>'+(state.bookings.slice().reverse().map(r=>row(esc(r.title)+' · '+esc(r.on)+' · '+({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',cancelled:'لغو شده'}[r.status]),
+ '<p>'+esc(r.start)+' تا '+esc(r.end)+' · '+fmt(r.guests)+' نفر · '+money(r.fee)+'</p><p>'+unit(r.unit)+' · '+(r.role==='owner'?'مالک':'ساکن')+'</p>'+
+ (r.invoice?'<p>هزینه در صورتحساب واحد ثبت شده است.</p>'+button('list','مشاهده صورتحساب‌ها'):'')+
+ (manager&&r.status==='pending'?button('space_approve','تأیید رزرو',r.id)+button('space_reject','رد رزرو',r.id):'')+
+ (r.on>=today&&(r.status==='pending'||r.status==='approved'&&!r.fee)?button('space_cancel','لغو رزرو',r.id):'')
+ )).join('')||'<p>درخواستی ثبت نشده است.</p>');
+}
+function spaceForm(b,type,target){
+ const state=spaceState(b),s=state.spaces.find(x=>x.space_id===target);
+ if(type==='space_save'){
+  if(target&&!s)return '<p>فضا پیدا نشد.</p>';
+  const days=s?.days||[0,1,2,3,4,5,6];
+  return '<form><input type="hidden" name="target" value="'+esc(target||'')+'"><label>نام فضا<input name="title" maxlength="160" required value="'+esc(s?.title||'')+'"></label><label>شروع ساعت مجاز<input name="opens" type="time" required value="'+esc(s?.opens||'08:00')+'"></label><label>پایان ساعت مجاز<input name="closes" type="time" required value="'+esc(s?.closes||'22:00')+'"></label><fieldset><legend>روزهای مجاز</legend>'+weekDays.map((d,i)=>'<label><input type="checkbox" name="days" value="'+i+'" '+(days.includes(i)?'checked':'')+'>'+d+'</label>').join('')+'</fieldset><label>ظرفیت نفر<input name="capacity" inputmode="numeric" required value="'+esc(s?.capacity??10)+'"></label><label>سقف رزرو فعال هر واحد<input name="limit" inputmode="numeric" required value="'+esc(s?.limit??2)+'"></label><label>هزینه هر رزرو (تومان؛ صفر رایگان)<input name="fee" inputmode="numeric" required value="'+esc(s?.fee??0)+'"></label><label><input type="checkbox" name="active" '+(s?.active===false?'':'checked')+'>فضا فعال باشد</label><button>ذخیره تنظیمات مشاعات</button></form>';
+ }
+ if(!s||!s.active)return '<p>فضای فعال پیدا نشد.</p>';
+ const options=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).map(role=>'<option value="'+esc(u.id+':'+role)+'">'+unit(u.id)+' · '+(role==='owner'?'مالک':'ساکن')+'</option>')).join('');
+ if(!options)return '<p>حساب واحد برای رزرو در دسترس نیست.</p>';
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+esc(s.title)+' · '+money(s.fee)+' برای هر رزرو</p><label>حساب واحد<select name="booking_account" required>'+options+'</select></label><label>تاریخ رزرو (میلادی)<input name="on" type="date" required></label><label>ساعت شروع (تهران)<input name="start" type="time" required value="'+esc(s.opens)+'"></label><label>ساعت پایان (تهران)<input name="end" type="time" required></label><label>تعداد نفرات<input name="guests" inputmode="numeric" required value="1"></label><p>رزرو پس از تأیید مدیر قطعی می‌شود. در صورت پولی بودن، هزینه در حساب واحد ثبت می‌شود و پرداخت آنلاین لازم نیست.</p><button>ارسال درخواست رزرو</button></form>';
 }
 function rentalState(b){
  if(!canManage())return b.rentals||{assets:[],requests:[]};
@@ -325,7 +369,7 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+='<article><h2>'+esc(b.name)+'</h2><h3>'+esc(invoice.title)+' · '+unit(invoice.unit)+'</h3><p>شماره فاکتور '+fmt(invoice.number)+' · '+(invoice.role==='owner'?'مالک':'ساکن')+'</p><p>'+date(invoice.at)+'</p><p>مبلغ کل '+money(invoice.amount)+'</p>'+rentalBreakdown(invoice)+meterBreakdown(invoice)+payments(invoice.id).map(receipt).join('')+'<strong>مانده '+money(left(invoice))+'</strong>'+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>'+button('paper','چاپ یا ذخیره PDF')+button('list','بازگشت به صورتحساب‌ها');
@@ -382,6 +426,8 @@ function render(target=''){
   else if(['budget_save','purchase_doc','sale_doc'].includes(page)&&canManage())html+=financeForm(b,page);
   else if(page==='meters'&&canManage())html+=meterView(b);
   else if(['meter_create','meter_read','meter_replace','meter_bill'].includes(page)&&canManage())html+=meterForm(b,page,target);
+  else if(page==='spaces')html+=spaceView(b);
+  else if(page==='space_book'||(page==='space_save'&&canManage()))html+=spaceForm(b,page,target);
   else if(page==='rentals')html+=rentalView(b);
   else if(page==='rental_request'||(page==='rental_asset'&&canManage()))html+=rentalForm(b,page);
   else if(page==='funds'&&canManage())html+=fundView(b);
@@ -466,7 +512,7 @@ async function save(e){
     if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
    }
   }
-  if(!canManage()&&!['building_create','poll_vote','repair','rental_request'].includes(e.type))throw Error('این عملیات فقط در دسترس مدیر است');
+  if(!canManage()&&!['building_create','poll_vote','repair','rental_request','space_book','space_cancel'].includes(e.type))throw Error('این عملیات فقط در دسترس مدیر است');
   if(['meter_create','meter_read','meter_replace'].includes(e.type)){
    const raw=digits(e.reading.trim());if(!/^\d+$/.test(raw)||Number(raw)>1e9)throw Error('عدد کنتور نامعتبر است');e.reading=Number(raw);
   }
@@ -475,6 +521,13 @@ async function save(e){
    if(!raw.length||raw.length>100)throw Error('تعداد اقلام نامعتبر است.');
    e.lines=raw.map(line=>{const parts=line.split('|').map(v=>v.trim());if(parts.length!==3||!parts[0])throw Error('هر قلم باید عنوان، تعداد و قیمت داشته باشد.');const qty=digits(parts[1]),price=digits(parts[2]);if(!/^\d+$/.test(qty)||!/^\d+$/.test(price))throw Error('تعداد و قیمت نامعتبر است.');return {title:parts[0],qty:Number(qty),price:Number(price)};});
    delete e.items;
+  }
+  if(e.type==='space_save'){
+   for(const key of ['fee','capacity','limit']){const raw=digits(String(e[key]??'').trim());if(!/^\d+$/.test(raw))throw Error('مقدار عددی نامعتبر است.');e[key]=Number(raw);}
+  }
+  if(e.type==='space_book'){
+   [e.unit,e.role]=e.booking_account.split(':');delete e.booking_account;
+   const raw=digits(e.guests.trim());if(!/^\d+$/.test(raw))throw Error('تعداد نفرات نامعتبر است.');e.guests=Number(raw);
   }
   if(e.type==='poll_vote')e.choice=Number(e.choice);
   if(e.type==='membership'||e.type==='manager'||e.type==='manager_access')e.member=digits(e.member.trim());
@@ -501,7 +554,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
@@ -560,7 +613,7 @@ root.addEventListener('submit',async ev=>{
   }catch(err){error(err)}finally{busy=false}
   return;
  }
- if(ev.target.id!=='ideal-otp'){save({...data,type:['community','polls'].includes(page)?data.kind:page});return}
+ if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}save({...data,type:['community','polls'].includes(page)?data.kind:page});return}
  busy=true;
  try{
   if(otpDetails){
@@ -619,6 +672,7 @@ root.addEventListener('click',ev=>{
  if(next==='retry')return load();
  if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return save({type:next,target});}
  if(['rental_approve','rental_reject'].includes(next)){if(!guest&&!window.confirm('وضعیت درخواست نهایی شود؟'))return;return save({type:next,target});}
+ if(['space_approve','space_reject','space_cancel'].includes(next)){if(!guest&&!window.confirm('وضعیت رزرو تغییر کند؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
  page=next;render(target);
 });
