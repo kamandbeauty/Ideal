@@ -73,7 +73,7 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 		if ( ! $manager && ! in_array( $role, $roles[ $unit ] ?? array(), true ) ) {
 			return ideal_fail( 'دسترسی به این حساب ندارید.', 403 );
 		}
-		if ( ! ideal_check_date( $start ) || ! ideal_check_date( $end ) || $start > $end || $end > date( 'Y-m-d', strtotime( $start . ' +5 years' ) ) ) {
+		if ( ! ideal_check_date( $start ) || ! ideal_check_date( $end ) || $start > $end || $end > ( new DateTimeImmutable( $start, new DateTimeZone( 'UTC' ) ) )->modify( '+5 years' )->format( 'Y-m-d' ) ) {
 			return ideal_fail( 'بازه اجاره نامعتبر است.' );
 		}
 		if ( ! is_int( $amount ) || $amount < 1 || $amount > 1000000000000 ) {
@@ -128,8 +128,8 @@ function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 	$state    = ideal_rental_state( $history );
 	$requests = array();
 	foreach ( $state['requests'] as $entry ) {
-		if ( ( $entry['actor'] ?? null ) === $actor && ideal_tenancy_owns( $building, $entry, $actor, $roles )
-			|| ideal_tenancy_owns(
+		if ( ( ( $entry['actor'] ?? null ) === $actor && ideal_tenancy_owns( $building, $entry, $actor, $roles ) )
+			|| ( ideal_tenancy_owns(
 				$building,
 				array(
 					'unit'    => $entry['owner_unit'],
@@ -138,7 +138,7 @@ function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 				),
 				$actor,
 				$roles
-			) && 'approved' === $entry['status'] ) {
+			) && 'approved' === $entry['status'] ) ) {
 			unset( $entry['actor'], $entry['owner_unit'] );
 			// A lessor must not receive the identity of a different tenant account.
 			if ( ! isset( $roles[ $entry['unit'] ] ) ) {
