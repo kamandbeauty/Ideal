@@ -48,6 +48,12 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Purchases debit the chosen fund and sales credit it once; reports include ordinary expenses and receipts, and exclude internal transfers and opening balances from income/expense. Ordinary expenses can now carry a category. Existing records default to other.
 - Source commits `a1ce7d4`, `a97733f`, `bcc0c55`, `ce97da1`. Contract tests added in `79c7319`, not executed in this session. Live WordPress, UI and concurrency checks remain open. Dates and reporting periods are Gregorian; only immediately settled documents are supported. Credit purchases/sales, partial settlement, formal printable documents, reversals and Persian calendar remain open. No production deployment.
 
+### Shared-space reservation checkpoint · 2026-12-14
+
+- R18/D2: managers can create/edit common spaces, configure weekdays, hours, capacity, per-unit active booking limit, flat reservation fee and active status. Members request a slot for an authorized unit/account. Pending and approved reservations block overlapping slots under the existing building transaction; adjacent slots are allowed. Members see only their own reservation details and anonymized occupied slots.
+- Manager approval/rejection and cancellation of pending/free approved bookings are implemented. Paid approval creates a linked invoice atomically using the fee snapshot; no cash movement until receipt, no online payment. Approved paid cancellation is blocked pending financial reversal support.
+- Source commits `955dfdd`, `7e2e520`, `e80dec1`. Contract tests added in `7e0e5f4`, not executed in this session. Live WordPress, UI, concurrent bookings and financial rollback checks remain open. Dates are Gregorian with Asia/Tehran times, space usage is exclusive, fee is per booking. Standalone reservation portal, paid cancellation/refunds and notification delivery remain open. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
