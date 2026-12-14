@@ -42,6 +42,12 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - WordPress issues invoices and marks readings billed within the existing building transaction; repeated issuance is rejected. Invoice details and print views retain consumption period and scope. No cash movement is recorded until a payment is received.
 - Source: `83897e9`, `8429a39`, `c400b2a`; contract test file added in `c0e7003`. Tests added but not executed in this session. Live WordPress, UI and concurrency verification remain open. Dates are Gregorian, readings use whole register units, shared allocation is equal only; decimal readings, Persian calendar, additional allocation methods and recurring jobs remain open. No production deployment.
 
+### Budget and purchase/sale checkpoint · 2026-12-14
+
+- C3: monthly expense budgets by seven categories, append-only budget revisions, monthly/yearly cash performance and budget variance, itemized settled purchase/sale documents with counterparty, reference, date and fund. Server calculates line totals, rejects repeated document references and foreign funds, and writes under existing manager-only building transaction.
+- Purchases debit the chosen fund and sales credit it once; reports include ordinary expenses and receipts, and exclude internal transfers and opening balances from income/expense. Ordinary expenses can now carry a category. Existing records default to other.
+- Source commits `a1ce7d4`, `a97733f`, `bcc0c55`, `ce97da1`. Contract tests added in `79c7319`, not executed in this session. Live WordPress, UI and concurrency checks remain open. Dates and reporting periods are Gregorian; only immediately settled documents are supported. Credit purchases/sales, partial settlement, formal printable documents, reversals and Persian calendar remain open. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
