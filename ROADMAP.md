@@ -66,6 +66,13 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - SMS preference defaults off. Optional reminder outbox selects only active, consenting members of the invoiced unit and role. Outbox is preparation only; no provider delivery, SMS debit or push delivery is claimed. Provider integration, consent recheck at actual send time, reliable queue processing, delivery receipts, scheduled reminders and Web Push remain open.
 - Source commits `4fc7e38`, `23c1a5a`, `0e85c70`, `6f6dcc2`; contract tests added in `8c715cd`, not executed in this session. Live WordPress, UI and concurrency verification remain open. No production deployment.
 
+### Financial export and printing checkpoint · 2026-12-14
+
+- R21/R22: added building print identity settings (issuer, address, registration, phone and footer), captured on new invoices; A4 and 80mm thermal print layouts with charge breakdown, receipts, outstanding balance and a QR encoding only the invoice identifier. A4 includes physical stamp/signature spaces.
+- Genuine offline .xlsx generation using OOXML and ZIP storage, not renamed CSV/HTML. Resident exports include their authorized invoices and receipts; manager exports additionally include funds, expenses, settled purchase/sale documents and budget performance. Persian RTL worksheets, numeric toman cells and escaped literal text. Printable financial report uses the same scoped data.
+- Browser print dialog can save PDF where supported. Direct PDF generation, uploaded stamp/signature images, authenticated QR lookup, native thermal printer integration and full WordPress/browser/Excel acceptance tests remain open. No tax-authority certification is claimed.
+- Source: `11a7d85`, `00aa8f2`, `606449e`, `8a5c80e`, `1055b33`. Regression files `8bf3f0d`, `cff55fb`. JavaScript syntax checked against fetched source, generated sample XLSX ZIP directory and CRC checked, and sample QR decoded independently with OpenCV. Full regression suite not executed. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
