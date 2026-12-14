@@ -69,7 +69,13 @@ function ideal_gateway_start( $request ) {
 	if ( ! $session ) {
 		return ideal_fail( 'ورود لازم است.', 401 );
 	}
+	if ( strlen( $request->get_body() ) > 4096 ) {
+		return ideal_fail( 'حجم درخواست نامعتبر است.', 413 );
+	}
 	$p          = $request->get_json_params();
+	if ( ! is_array( $p ) ) {
+		return ideal_fail( 'درخواست نامعتبر است.' );
+	}
 	$buildingId = $p['building'] ?? null;
 	$kind       = $p['purpose'] ?? '';
 	if ( ! is_string( $buildingId ) || ! wp_is_uuid( $buildingId ) || ! in_array( $kind, array( 'membership', 'sms', 'charge' ), true ) ) {
@@ -87,16 +93,11 @@ function ideal_gateway_start( $request ) {
 	}
 	[$table, $events] = ideal_tables();
 	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s", $buildingId ) ) ?? '', true );
-	if ( ! $building ) {
+	if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 		return ideal_fail( 'ساختمان در دسترس نیست.', 404 );
 	}
-	$history = array_map(
-		static function ( $raw ) {
-			return json_decode( $raw, true );
-		},
-		$wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $buildingId ) )
-	);
-	if ( $wpdb->last_error ) {
+	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $buildingId ) ) );
+	if ( $wpdb->last_error || is_wp_error( $history ) ) {
 		return ideal_fail( 'خواندن صورتحساب ناموفق بود.', 500 );
 	}
 	$order = ideal_gateway_quote( $building, $history, $session['phone'], $p );
@@ -275,14 +276,14 @@ add_action(
 add_action(
 	'template_redirect',
 	static function () {
-		$id = $_GET['ideal_payment'] ?? null;
+		$id = isset( $_GET['ideal_payment'] ) && is_string( $_GET['ideal_payment'] ) ? sanitize_text_field( wp_unslash( $_GET['ideal_payment'] ) ) : '';
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) ) {
 			return;
 		}
-		$transid = $_POST['transid'] ?? null;
+		$transid = isset( $_POST['transid'] ) && is_string( $_POST['transid'] ) ? sanitize_text_field( wp_unslash( $_POST['transid'] ) ) : '';
 		$order   = get_option( 'ideal_order_' . $id );
 		$status  = 'unconfirmed';
-		if ( $order && is_string( $transid ) && $transid !== '' && hash_equals( $order['transid'], $transid ) ) {
+		if ( $order && preg_match( '/^[A-Za-z0-9_-]{1,120}$/D', $transid ) && hash_equals( $order['transid'], $transid ) ) {
 			$pin = ideal_gateway_pin( $order['purpose'] );
 			if ( $pin ) {
 				$result = ideal_gateway_call(
