@@ -165,7 +165,7 @@ function ideal_member_workspace($user) {
             if ($amount>0&&in_array($role,$roles[$unit]??[],true)) $rental_credits[]=['unit'=>$unit,'role'=>$role,'amount'=>$amount];
         }
         $staff=ideal_staff_view($snapshot,$history,$user);
-        $staff_units=$staff_roles?array_map(static function($u){return ['id'=>$u['id'],'number'=>$u['number']??''];},$snapshot['units']??[]):[];
+        $staff_units=$staff_roles?array_map(static function($u){return ['id'=>$u['id'],'number'=>$u['number']??''];},$snapshot['units']):[];
         $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'tenancy_periods'=>ideal_tenancy_view($snapshot,$user,false),'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user,$snapshot),'spaces'=>ideal_space_view($history,$roles,$user,$snapshot),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false,$snapshot),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
