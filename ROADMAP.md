@@ -36,6 +36,12 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Current implementation uses Gregorian dates/months and the same selected account role (owner or resident) for both sides. Mixed-role rental contracts, early termination/correction, Persian calendar controls and historical backfill still require work. A manager can explicitly omit rental offsets for supplementary charge issuance.
 - Source commits `d5023da`, `7f7f15a`, `81fba98`, `e7e1cca`, `a8714e3`, `f0d85d3`. Added PHP regression suite in `0a1c41f`; not executed. WordPress transaction, authorization, UI and device tests remain open. No production deployment.
 
+### Meter and utility billing checkpoint · 2026-12-14
+
+- C1: manager-only water, gas and electricity meter setup for common areas or individual units, integer register readings, chronological validation, consumption history and explicit replacement baseline. Bills can use actual total or a rate per consumed unit; shared bills are split equally with exact integer-toman totals and individual bills go to the associated unit. Owner/resident liability is selected at issuance.
+- WordPress issues invoices and marks readings billed within the existing building transaction; repeated issuance is rejected. Invoice details and print views retain consumption period and scope. No cash movement is recorded until a payment is received.
+- Source: `83897e9`, `8429a39`, `c400b2a`; contract test file added in `c0e7003`. Tests added but not executed in this session. Live WordPress, UI and concurrency verification remain open. Dates are Gregorian, readings use whole register units, shared allocation is equal only; decimal readings, Persian calendar, additional allocation methods and recurring jobs remain open. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
