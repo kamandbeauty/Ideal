@@ -102,7 +102,11 @@ function ideal_otp_daily_blocked() {
 }
 
 function ideal_app_request_code($request) {
+    if (strlen($request->get_body())>4096) return ideal_fail('درخواست نامعتبر است.',413);
+    $limited=ideal_otp_network_limit('send',$_SERVER['REMOTE_ADDR']??'');
+    if (is_wp_error($limited)) return $limited;
     $params=$request->get_json_params();
+    if (!is_array($params)) return ideal_fail('درخواست نامعتبر است.');
     $phone=ideal_phone($params['phone']??null);
     if (!$phone) return ideal_fail('شماره موبایل نامعتبر است');
     $invite=$params['invite']??'';
@@ -116,7 +120,7 @@ function ideal_app_request_code($request) {
         $key='ideal_otp_'.$phone;
         $limit='ideal_send_'.$phone;
         if (get_transient($limit)) return ideal_fail('برای درخواست مجدد یک دقیقه صبر کنید',429);
-        set_transient($limit,1,MINUTE_IN_SECONDS);
+        if (!set_transient($limit,1,MINUTE_IN_SECONDS)) return ideal_fail('کنترل درخواست ورود در دسترس نیست.',503);
         if (!$signup && !get_option('ideal_account_'.$phone) && !ideal_invite_read($invite,$phone)) {
             return ['ok'=>true];
         }
@@ -133,7 +137,11 @@ function ideal_app_request_code($request) {
 }
 
 function ideal_app_verify_code($request) {
+    if (strlen($request->get_body())>4096) return ideal_fail('درخواست نامعتبر است.',413);
+    $limited=ideal_otp_network_limit('verify',$_SERVER['REMOTE_ADDR']??'');
+    if (is_wp_error($limited)) return $limited;
     $params=$request->get_json_params();
+    if (!is_array($params)) return ideal_fail('درخواست نامعتبر است.');
     $phone=ideal_phone($params['phone']??null);
     $code=$params['code']??null;
     $invite=$params['invite']??'';
