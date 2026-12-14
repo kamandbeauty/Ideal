@@ -1,7 +1,23 @@
 <?php
+/**
+ * Apartano messages module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
 
+/**
+ * Derive a stable conversation identifier for a tenancy.
+ *
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ * @param string $member Member account identifier.
+ * @param string $tenancy Occupancy period identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_message_key( $unit, $role, $member, $tenancy = '' ) {
 	$identity = array( $unit, $role, $member );
 	if ( '' !== $tenancy ) {
@@ -10,7 +26,15 @@ function ideal_message_key( $unit, $role, $member, $tenancy = '' ) {
 	return hash( 'sha256', json_encode( $identity ) );
 }
 
-/** A conversation belongs to one named account, not all occupants of a unit. */
+/**
+ * List active contacts authorized for private messaging.
+ *
+ * @param array $building Building snapshot.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_message_contacts( $building, $actor, $manager ) {
 	$contacts = array();
 	$units    = array_column( $building['units'] ?? array(), 'number', 'id' );
@@ -46,6 +70,16 @@ function ideal_message_contacts( $building, $actor, $manager ) {
 	return $contacts;
 }
 
+/**
+ * Reconstruct private conversations and read positions.
+ *
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_message_threads( $building, $history, $actor, $manager ) {
 	$threads = ideal_message_contacts( $building, $actor, $manager );
 	foreach ( $threads as &$thread ) {
@@ -98,6 +132,16 @@ function ideal_message_threads( $building, $history, $actor, $manager ) {
 	return $threads;
 }
 
+/**
+ * Project messages visible to the requesting actor.
+ *
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_message_view( $building, $history, $actor, $manager ) {
 	$side   = $manager ? 'manager' : 'member';
 	$result = array();
@@ -119,6 +163,17 @@ function ideal_message_view( $building, $history, $actor, $manager ) {
 	return $result;
 }
 
+/**
+ * Validate a private message or read marker.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_message_entry( $p, $building, $history, $actor, $manager ) {
 	$type = $p['type'] ?? '';
 	$key  = $p['target'] ?? '';
