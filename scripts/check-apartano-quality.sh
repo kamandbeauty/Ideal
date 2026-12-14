@@ -29,6 +29,9 @@ run build npm run build
 run ui npm run test:ui
 if [ -x tools/wp-quality/vendor/bin/phpcs ]; then
   run phpcs tools/wp-quality/vendor/bin/phpcs --standard=tools/wp-quality/phpcs.xml.dist --report=json --report-file=.cache/apartano-quality/phpcs.json
+  if [ -f .cache/apartano-quality/phpcs.json ]; then
+    php -r '$report=json_decode(file_get_contents($argv[1]),true); echo "WPCS totals: ".json_encode($report["totals"]??[]).PHP_EOL;' .cache/apartano-quality/phpcs.json
+  fi
 else
   printf '%s\n' 'phpcs: unavailable' | tee -a .cache/apartano-quality/status.txt
   status=1
