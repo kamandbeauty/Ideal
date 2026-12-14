@@ -1,0 +1,44 @@
+name: Apartano WordPress quality
+on:
+  push:
+    branches:
+      - feat/apartano-wordpress-parity-20261214
+    paths:
+      - 'wordpress/ideal-core/**'
+      - 'tests/**'
+      - 'tools/wp-quality/**'
+      - 'scripts/**'
+      - '.github/workflows/apartano-quality.yml'
+      - 'package*.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install npm dependencies
+        run: npm ci
+      - name: Install development analysis tools
+        run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Run independent quality checks
+        run: bash scripts/check-apartano-quality.sh
+      - name: Preserve audit logs even if checks fail
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: apartano-quality-report
+          path: .cache/apartano-quality/
+          if-no-files-found: warn
