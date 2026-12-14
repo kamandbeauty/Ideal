@@ -73,6 +73,12 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Browser print dialog can save PDF where supported. Direct PDF generation, uploaded stamp/signature images, authenticated QR lookup, native thermal printer integration and full WordPress/browser/Excel acceptance tests remain open. No tax-authority certification is claimed.
 - Source: `11a7d85`, `00aa8f2`, `606449e`, `8a5c80e`, `1055b33`. Regression files `8bf3f0d`, `cff55fb`. JavaScript syntax checked against fetched source, generated sample XLSX ZIP directory and CRC checked, and sample QR decoded independently with OpenCV. Full regression suite not executed. No production deployment.
 
+### Private image and payment evidence checkpoint · 2026-12-14
+
+- R23: repair image and manual payment evidence upload, JPEG/PNG/WebP input limited to 2 MiB and bounded dimensions, server-side WebP conversion using GD, private InnoDB image storage separate from event metadata and no public media URL. Authenticated image retrieval checks building, current unit role and original submitter or manager.
+- Members report payment with image, invoice, amount and normalized bank reference. Manager reviews and approves to selected fund through existing payment pipeline or rejects. No balance change before approval, duplicate reference/review checks and atomic image/event storage. Guest writes remain blocked.
+- Source: `408a5dc`, `f054d72`, `0447103`, `f37bf41`, `9d65078`; regression tests `e374981`. JavaScript syntax checked; PHP/GD, DB installation, authorization, concurrency, receipt reconciliation and browser acceptance remain unverified. Only one image per submission; encryption at rest, attachment retention, file quotas and message attachments remain open. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
