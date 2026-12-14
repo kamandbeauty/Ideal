@@ -20,6 +20,7 @@ function ideal_reversal_entry($p,$building,$history,$actor) {
         if ($type==='invoice_adjust') {
             $entry['kind']=$source['kind'];
             if ($source['kind']==='late_fee'&&$amount>ideal_invoice_balance($history,$invoice)['due']) return ideal_fail('برگشت جریمه باعث اضافه پرداخت می‌شود.',409);
+            if ($source['kind']!=='late_fee'&&$amount>1000000000000-ideal_invoice_balance($history,$invoice)['gross']) return ideal_fail('مبلغ اصلاح‌شده بیش از سقف مجاز است.',409);
         }
     }
     if ($type==='advance_deposit') {
@@ -41,4 +42,16 @@ function ideal_reversal_entry($p,$building,$history,$actor) {
         if (in_array($type,['expense','purchase_doc'],true)) $entry['category']=$source['category']??'other';
     }
     return $entry;
+}
+
+/** Record a manager-observed cash/bank balance without silently changing the ledger. */
+function ideal_reconciliation_entry($p,$history,$actor) {
+    $fund=$p['fund']??null;$actual=$p['actual']??null;$reason=$p['reason']??'';
+    $funds=ideal_fund_state($history);
+    if (is_wp_error($funds)) return $funds;
+    if (!is_string($fund)||!isset($funds[$fund])||!is_int($actual)||abs($actual)>1000000000000||!is_string($reason)||strlen($reason)>2000) return ideal_fail('صندوق یا موجودی واقعی نامعتبر است.');
+    $expected=$funds[$fund]['balance'];
+    $reason=sanitize_text_field($reason);
+    if ($actual!==$expected&&trim($reason)==='') return ideal_fail('برای مغایرت توضیح وارد کنید.');
+    return ['id'=>$p['id'],'type'=>'fund_reconcile','fund'=>$fund,'expected'=>$expected,'actual'=>$actual,'difference'=>$actual-$expected,'reason'=>$reason,'actor'=>$actor,'at'=>gmdate('c'),'number'=>count($history)+1];
 }
