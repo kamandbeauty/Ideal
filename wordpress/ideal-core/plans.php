@@ -63,7 +63,7 @@ function ideal_validate_plans( $form ) {
 	}
 	$tiers    = array();
 	$previous = -1;
-	$lastRate = null;
+	$last_rate = null;
 	foreach ( $form['tiers'] ?? array() as $row ) {
 		$name = sanitize_text_field( $row['name'] ?? '' );
 		$min  = ideal_plan_number( $row['min'] ?? '', 1000000 );
@@ -72,10 +72,10 @@ function ideal_validate_plans( $form ) {
 			throw new InvalidArgumentException( 'پلن اول باید از صفر و رایگان باشد. شروع هر ردیف باید از قبلی بزرگ‌تر باشد.' );
 		}
 		if ( $tiers && $rate !== null ) {
-			if ( ! $rate || ( $lastRate !== null && $rate > $lastRate ) ) {
+			if ( ! $rate || ( $last_rate !== null && $rate > $last_rate ) ) {
 				throw new InvalidArgumentException( 'نرخ هر واحد باید مثبت و حداکثر برابر نرخ ردیف قبلی باشد.' );
 			}
-			$lastRate = $rate;
+			$last_rate = $rate;
 		}
 		$tiers[]  = compact( 'name', 'min', 'rate' );
 		$previous = $min;
@@ -116,8 +116,8 @@ function ideal_sms_cost( $settings, $kind, $parts ) {
 	return $settings[ $kind ] * $parts;
 }
 
-function ideal_membership_dates( $previousEnd, $days, $now ) {
-	$start = max( $previousEnd, $now );
+function ideal_membership_dates( $previous_end, $days, $now ) {
+	$start = max( $previous_end, $now );
 	return array(
 		'starts_at' => $start,
 		'ends_at'   => $start + $days * DAY_IN_SECONDS,
@@ -138,7 +138,7 @@ function ideal_membership_record( $form ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
-		$raw  = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $id ) );
+		$raw  = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $id ) );
 		$data = json_decode( $raw ?? '', true );
 		if ( ! $data ) {
 			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
@@ -197,7 +197,7 @@ function ideal_sms_record( $form ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
-		$data = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $id ) ) ?? '', true );
+		$data = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $id ) ) ?? '', true );
 		if ( ! $data ) {
 			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
 		}
@@ -356,7 +356,7 @@ function ideal_plans_page() {
 	$settings  = get_option( 'ideal_plans', ideal_default_plans() );
 	[$table]   = ideal_tables();
 	$buildings = array();
-	foreach ( $wpdb->get_results( "SELECT id,snapshot FROM $table ORDER BY id" ) as $row ) {
+	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i ORDER BY id", $table ) ) as $row ) {
 		$buildings[ $row->id ] = json_decode( $row->snapshot, true );
 	}
 	$labels = array(
