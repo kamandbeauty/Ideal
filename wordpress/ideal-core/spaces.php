@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__.'/tenancies.php';
 
 function ideal_space_state($history) {
     $spaces=[];$bookings=[];
@@ -52,7 +53,8 @@ function ideal_space_entry($p,$building,$history,$actor,$manager,$roles,$now=nul
             if ($b['unit']===$unit&&($b['on'].' '.$b['end'])>$now->format('Y-m-d H:i')) $count++;
         }
         if ($count>=$space['limit']) return ideal_fail('سقف رزرو فعال واحد تکمیل است.',409);
-        return $base+['space'=>$space['space_id'],'title'=>$space['title'],'unit'=>$unit,'role'=>$role,'on'=>$date,'start'=>$start,'end'=>$end,'guests'=>$guests,'fee'=>$space['fee']];
+        if (ideal_tenancy_managed($building,$unit,$role)&&!ideal_tenancy_id($building,$unit,$role)) return ideal_fail('حساب دوره فعال ندارد.',409);
+        return $base+['tenancy'=>ideal_tenancy_id($building,$unit,$role),'space'=>$space['space_id'],'title'=>$space['title'],'unit'=>$unit,'role'=>$role,'on'=>$date,'start'=>$start,'end'=>$end,'guests'=>$guests,'fee'=>$space['fee']];
     }
     $target=$p['target']??'';$booking=$state['bookings'][$target]??null;
     if (!$booking||!in_array($type,['space_approve','space_reject','space_cancel'],true)) return ideal_fail('رزرو پیدا نشد.',404);
@@ -68,11 +70,11 @@ function ideal_space_entry($p,$building,$history,$actor,$manager,$roles,$now=nul
 }
 
 /** Members see the catalogue and busy slots, but not other units or identities. */
-function ideal_space_view($history,$roles,$actor) {
+function ideal_space_view($history,$roles,$actor,$building=[]) {
     $state=ideal_space_state($history);$bookings=[];$busy=[];
     foreach ($state['bookings'] as $b) {
         if (in_array($b['status'],['pending','approved'],true)) $busy[]=array_intersect_key($b,array_flip(['space','on','start','end']));
-        if ($b['actor']===$actor&&in_array($b['role'],$roles[$b['unit']]??[],true)) {
+        if ($b['actor']===$actor&&ideal_tenancy_owns($building,$b,$actor,$roles)) {
             unset($b['actor']);$bookings[]=$b;
         }
     }
