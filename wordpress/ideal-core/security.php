@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Validate bounded REST payload structure before locking.
  *
- * @param array $p Operation payload.
+ * @param mixed $p Operation payload.
  *
  * @return mixed Operation result or error, as applicable.
  */
