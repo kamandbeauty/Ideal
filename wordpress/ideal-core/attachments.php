@@ -66,6 +66,9 @@ function ideal_receipt_view($history,$roles,$actor,$manager) {
             if ($e['type']==='payment') $items[$e['receipt_id']]['payment']=$e['id'];
         }
     }
+    $reversed=[];foreach ($history as $e) if (($e['type']??'')==='financial_reverse'&&$e['source_type']==='payment') $reversed[$e['reverses']]=true;
+    foreach ($items as &$item) if (isset($item['payment'],$reversed[$item['payment']])) $item['status']='reversed';
+    unset($item);
     return array_values($items);
 }
 
