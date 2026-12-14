@@ -29,7 +29,7 @@ it('opens guest manager forms without making any writes or changing sample data'
   expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
   click('نظرخواهی');
   expect(screen.getByText('زمان جلسه ساختمان')).toBeTruthy();
-  click('ایجاد نظرخواهی');
+  submit();
   expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
   click('تعمیرات');
   fireEvent.click(screen.getByText(/سرویس آسانسور/));
@@ -59,7 +59,7 @@ it('lets a member submit a repair and see status without manager completion cont
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  fireEvent.click(await screen.findByRole('button',{name:'درخواست تعمیر'}));
+  fireEvent.click((await screen.findAllByRole('button',{name:'درخواست تعمیر'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'آسانسور'}});
   fireEvent.change(screen.getByLabelText('توضیحات درخواست'),{target:{value:'نیاز به سرویس'}});
   fireEvent.submit(document.querySelector('form')!);
@@ -81,7 +81,7 @@ it('shows members their statements without manager actions',async()=>{
  }]})));
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByText(/شارژ واحد/);
+  await screen.findByText(/واحد ۱ · شارژ واحد · ساکن/);
   expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
   expect(screen.queryByRole('button',{name:/صندوق/})).toBeNull();
   expect(screen.getByRole('button',{name:'چاپ و PDF',hidden:true})).toBeTruthy();
@@ -165,7 +165,7 @@ it('previews a batch using WordPress, confirms edited amounts and reloads statem
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  fireEvent.click(await screen.findByRole('button',{name:'صدور گروهی شارژ'}));
+  fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'شارژ دی'}});
   fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
   fireEvent.submit(document.querySelector('[data-charge-preview]')!);
