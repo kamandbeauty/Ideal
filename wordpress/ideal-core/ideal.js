@@ -18,7 +18,7 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',units:'واحدها',repairs:'تعمیرات'};
+const names={receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
@@ -55,7 +55,7 @@ const invoiceAdjustments=id=>current().events.filter(e=>e.type==='invoice_adjust
 const invoiceGross=e=>e.amount+invoiceAdjustments(e.id).filter(a=>!reversalOf(a.id)).reduce((sum,a)=>sum+(a.kind==='late_fee'?a.amount:-a.amount),0);
 const appliedAdvance=id=>total(current().events.filter(e=>e.type==='advance_apply'&&e.target===id&&!reversalOf(e.id)));
 const left=e=>Math.max(0,invoiceGross(e)-total(activePayments(e.id))-appliedAdvance(e.id));
-const advanceBalance=(b,unitId,role)=>b.events.filter(e=>e.unit===unitId&&e.role===role).reduce((sum,e)=>sum+(e.type==='advance_deposit'?e.amount:e.type==='advance_apply'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_deposit'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_apply'?e.amount:0),0);
+const advanceBalance=(b,unitId,role,tenancy='')=>b.events.filter(e=>e.unit===unitId&&e.role===role&&(e.tenancy||'')===tenancy).reduce((sum,e)=>sum+(e.type==='advance_deposit'?e.amount:e.type==='advance_apply'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_deposit'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_apply'?e.amount:0),0);
 const adjustmentLabels={discount:'تخفیف',late_fee:'جریمه دیرکرد',correction:'اصلاح کاهشی'};
 function adjustmentBreakdown(e){
  const b=current(),adjustments=invoiceAdjustments(e.id),credit=appliedAdvance(e.id);
@@ -98,7 +98,7 @@ function rentalBreakdown(e){
 function card(e){
  const due=left(e);
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===invoiceGross(e)?'بدهکار':'پرداخت جزئی'),
- '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ اولیه '+money(e.amount)+' · مبلغ اصلاح‌شده '+money(invoiceGross(e))+' · مانده '+money(due)+'</p>'+adjustmentBreakdown(e)+rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+(due&&canManage()?button('payment','ثبت دریافت',e.id):'')+(canManage()?button('invoice_adjust','تخفیف / جریمه / اصلاح',e.id)+(due?button('installment_save','تنظیم اقساط',e.id)+button('advance_apply','مصرف پیش‌پرداخت',e.id):''):'')+((due>0)?button('receipt_submit','اعلام پرداخت با تصویر',e.id):'')+button('print','چاپ و PDF',e.id));
+ '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>'+esc(tenancyLabel(current(),e.tenancy||''))+'</p><p>مبلغ اولیه '+money(e.amount)+' · مبلغ اصلاح‌شده '+money(invoiceGross(e))+' · مانده '+money(due)+'</p>'+adjustmentBreakdown(e)+rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+(due&&canManage()?button('payment','ثبت دریافت',e.id):'')+(canManage()?button('invoice_adjust','تخفیف / جریمه / اصلاح',e.id)+(due?button('installment_save','تنظیم اقساط',e.id)+button('advance_apply','مصرف پیش‌پرداخت',e.id):''):'')+((due>0)?button('receipt_submit','اعلام پرداخت با تصویر',e.id):'')+button('print','چاپ و PDF',e.id));
 }
 const reversalTypes={payment:'دریافت',expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',invoice_adjust:'اصلاح صورتحساب'};
 function canReverse(e){return !!reversalTypes[e.type]&&!reversalOf(e.id)&&!e.settlement_iban&&!e.check_id&&!String(e.reference||'').startsWith('AQ-');}
@@ -115,11 +115,27 @@ function reversalForm(b,target){
  const cash=['payment','expense','purchase_doc','sale_doc','advance_deposit'].includes(e.type);
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+esc(reversalTypes[e.type])+' · '+money(e.amount)+'</p><label>دلیل برگشت<textarea name="reason" maxlength="500" required></textarea></label>'+(cash?'<p>صندوق اصلی سند: '+esc(fundName(b,e.fund))+'</p><label>شناسه یکتای سند اصلاحی یا استرداد<input name="reference" required maxlength="100"></label>':'')+'<p>برگشت کامل مبلغ با حفظ سابقه ثبت می‌شود.</p><button>ثبت نهایی سند معکوس</button></form>';
 }
+function tenancyLabel(b,id){
+ const p=(b.tenancy_periods||[]).find(t=>t.id===id);
+ return p?(p.end?'دوره پایان‌یافته':'دوره جاری')+' · '+p.start:'گردش قبل از تعریف دوره';
+}
+function tenancyView(b){
+ const periods=b.tenancy_periods||[];
+ return (canManage()?button('tenancy_change','ثبت تغییر مالک یا مستأجر'):'')+
+ '<p>تغییر دوره از امروز اعمال می‌شود. بدهی و اعتبار دوره قبلی منتقل نمی‌شود؛ مدیر سوابق قبلی را نگه می‌دارد.</p>'+
+ (periods.map(p=>row(unit(p.unit)+' · '+(p.role==='owner'?'مالک':'مستأجر')+' · '+(p.end?'پایان‌یافته':'جاری'),
+ '<p>شروع: '+esc(p.start)+' (میلادی) · پایان: '+esc(p.end||'ادامه دارد')+'</p>'+
+ (canManage()?'<p>شماره: '+esc(p.phone||'')+'</p>':'')+
+ '<p>مانده بدهی دوره: '+money(b.events.filter(e=>e.type==='invoice'&&e.tenancy===p.id).reduce((sum,e)=>sum+left(e),0))+' · اعتبار '+money(advanceBalance(b,p.unit,p.role,p.id))+'</p>')).join('')||'<p>هنوز دوره مشخصی ثبت نشده است.</p>');
+}
+function tenancyForm(b){
+ return '<form><label>واحد<select name="unit" required>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>حساب<select name="role"><option value="resident">مستأجر / ساکن</option><option value="owner">مالک</option></select></label><label>شماره موبایل شخص جدید (برای پایان دوره، خالی بگذارید)<input name="member" type="tel" maxlength="20"></label><p>از امروز دسترسی دوره قبلی لغو می‌شود. اسناد قبلی نزد مدیر باقی می‌مانند. شخص جدید باید دعوت را بپذیرد. قبل از تغییر، اجاره و رزروهای باز باید تعیین تکلیف شوند.</p><button>ثبت نهایی تغییر دوره</button></form>';
+}
 function advanceView(b){
- const accounts=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).map(role=>({unit:u.id,role})));
+ const accounts=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).flatMap(role=>{const periods=(b.tenancy_periods||[]).filter(p=>p.unit===u.id&&p.role===role);return [...(canManage()||!periods.length?[{unit:u.id,role,tenancy:''}]:[]),...periods.map(p=>({unit:u.id,role,tenancy:p.id}))];}));
  return (canManage()?button('advance_deposit','ثبت دریافت پیش‌پرداخت'):'')+'<p>پیش‌پرداخت از شارژ کیف پیامک جداست و فقط برای حساب همان واحد و نقش قابل مصرف است.</p>'+
- (accounts.map(a=>row(unit(a.unit)+' · '+(a.role==='owner'?'مالک':'ساکن')+' · '+money(advanceBalance(b,a.unit,a.role)),
- b.events.filter(e=>(['advance_deposit','advance_apply'].includes(e.type)||e.type==='financial_reverse'&&['advance_deposit','advance_apply'].includes(e.source_type))&&e.unit===a.unit&&e.role===a.role).map(e=>'<p>'+date(e.at)+' · '+(e.type==='financial_reverse'?'برگشت':e.type==='advance_deposit'?'دریافت':'مصرف')+' · '+money(e.amount)+'</p>').join('')||'<p>گردشی ثبت نشده است.</p>')).join('')||'<p>حساب واحدی وجود ندارد.</p>');
+ (accounts.map(a=>row(unit(a.unit)+' · '+(a.role==='owner'?'مالک':'ساکن')+' · '+money(advanceBalance(b,a.unit,a.role,a.tenancy))+' · '+esc(tenancyLabel(b,a.tenancy)),
+ b.events.filter(e=>(['advance_deposit','advance_apply'].includes(e.type)||e.type==='financial_reverse'&&['advance_deposit','advance_apply'].includes(e.source_type))&&e.unit===a.unit&&e.role===a.role&&(e.tenancy||'')===a.tenancy).map(e=>'<p>'+date(e.at)+' · '+(e.type==='financial_reverse'?'برگشت':e.type==='advance_deposit'?'دریافت':'مصرف')+' · '+money(e.amount)+'</p>').join('')||'<p>گردشی ثبت نشده است.</p>')).join('')||'<p>حساب واحدی وجود ندارد.</p>');
 }
 function adjustmentForm(b,type,target){
  if(type==='advance_deposit')return '<form><label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>حساب<select name="role"><option value="owner">مالک</option><option value="resident">ساکن</option></select></label><label>صندوق دریافت<select name="fund">'+fundOptions(b)+'</select></label><label>مبلغ تومان<input name="amount" inputmode="numeric" required></label><label>شناسه یکتای دریافت<input name="reference" required maxlength="100"></label><button>ثبت دریافت پیش‌پرداخت</button></form>';
@@ -127,7 +143,7 @@ function adjustmentForm(b,type,target){
  if(!e)return '<p>صورتحساب پیدا نشد.</p>';
  const head='<form><input type="hidden" name="target" value="'+esc(e.id)+'"><p>'+unit(e.unit)+' · '+esc(e.title)+' · مانده '+money(left(e))+'</p>';
  if(type==='invoice_adjust')return head+'<label>نوع اصلاح<select name="kind">'+Object.entries(adjustmentLabels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>مبلغ تومان<input name="amount" inputmode="numeric" required></label><label>علت اصلاح<textarea name="reason" maxlength="500" required></textarea></label><p>سند اصلی حذف نمی‌شود؛ اصلاح کاهشی نباید از بدهی باقی‌مانده بیشتر باشد.</p><button>ثبت اصلاح</button></form>';
- if(type==='advance_apply')return head+'<p>اعتبار قابل مصرف '+money(advanceBalance(b,e.unit,e.role))+'</p><label>مبلغ مصرفی تومان<input name="amount" inputmode="numeric" required></label><button>مصرف پیش‌پرداخت</button></form>';
+ if(type==='advance_apply')return head+'<p>اعتبار قابل مصرف '+money(advanceBalance(b,e.unit,e.role,e.tenancy||''))+'</p><label>مبلغ مصرفی تومان<input name="amount" inputmode="numeric" required></label><button>مصرف پیش‌پرداخت</button></form>';
  return head+'<label>اقساط (تاریخ میلادی YYYY-MM-DD | مبلغ تومان؛ هر قسط یک سطر)<textarea name="installments" rows="5" required></textarea></label><p>حداکثر ۲۴ قسط؛ جمع مبالغ باید برابر مانده باشد. دریافت‌های بعدی به ترتیب اقساط نمایش داده می‌شوند.</p><button>ذخیره برنامه اقساط</button></form>';
 }
 function imageInput(required=false){
@@ -239,7 +255,7 @@ function exportSheets(b){
  const number=id=>String(b.units.find(u=>u.id===id)?.number||'');
  const role=e=>e.role==='owner'?'مالک':'ساکن';
  const stamp=e=>e.at?date(e.at):'';
- const sheets=[{name:'صورتحساب‌ها',rows:[['شماره','واحد','حساب','عنوان','تاریخ شمسی','مبلغ اولیه تومان','مبلغ اصلاح‌شده تومان','پرداخت تومان','پیش‌پرداخت مصرفی تومان','مانده تومان','شناسه'],...invoices.map(e=>[e.number,number(e.unit),role(e),e.title,stamp(e),e.amount,invoiceGross(e),total(activePayments(e.id)),appliedAdvance(e.id),left(e),e.id])]},
+ const sheets=[{name:'صورتحساب‌ها',rows:[['شماره','واحد','حساب','عنوان','تاریخ شمسی','مبلغ اولیه تومان','مبلغ اصلاح‌شده تومان','پرداخت تومان','پیش‌پرداخت مصرفی تومان','مانده تومان','دوره سکونت','شناسه'],...invoices.map(e=>[e.number,number(e.unit),role(e),e.title,stamp(e),e.amount,invoiceGross(e),total(activePayments(e.id)),appliedAdvance(e.id),left(e),tenancyLabel(b,e.tenancy||''),e.id])]},
  {name:'دریافت‌ها',rows:[['شماره رسید','واحد','حساب','تاریخ شمسی','مبلغ تومان','روش','رهگیری','وضعیت'],...b.events.filter(e=>e.type==='payment'&&byId.has(e.target)).map(e=>[e.number,number(byId.get(e.target).unit),role(byId.get(e.target)),stamp(e),e.amount,e.method==='bank'?'بانکی':'نقدی',e.reference||'',reversalOf(e.id)?'برگشت‌خورده':'فعال'])]}];
  sheets.push({name:'پیش‌پرداخت و اصلاحات',rows:[['نوع','واحد','حساب','مبلغ تومان','تاریخ','علت'],...b.events.filter(e=>['advance_deposit','advance_apply','invoice_adjust'].includes(e.type)).map(e=>[e.type==='invoice_adjust'?adjustmentLabels[e.kind]:e.type==='advance_deposit'?'دریافت پیش‌پرداخت':'مصرف پیش‌پرداخت',number(e.unit),role(e),e.amount,stamp(e),e.reason||''])]});
  sheets.push({name:'اسناد معکوس',rows:[['نوع سند','شناسه اصلی','مبلغ تومان','تاریخ','علت'],...b.events.filter(e=>e.type==='financial_reverse').map(e=>[reversalTypes[e.source_type],e.reverses,e.amount,stamp(e),e.reason])]});
@@ -647,7 +663,7 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances'].includes(key)).map(([k,v])=>button(k,k==='notifications'&&(b.notifications||[]).some(n=>!n.read)?v+' · '+fmt(b.notifications.filter(n=>!n.read).length):v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances','tenancies'].includes(key)).map(([k,v])=>button(k,k==='notifications'&&(b.notifications||[]).some(n=>!n.read)?v+' · '+fmt(b.notifications.filter(n=>!n.read).length):v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(['print','print_thermal'].includes(page)){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+=printInvoice(b,invoice,page==='print_thermal')+button('paper','چاپ یا ذخیره PDF')+button('print','قالب A4',invoice.id)+button('print_thermal','قالب حرارتی ۸۰ میلی‌متری',invoice.id)+button('list','بازگشت به صورتحساب‌ها');
@@ -655,6 +671,8 @@ function render(target=''){
   else if(page==='report_print')html+=printReport(b)+button('paper','چاپ یا ذخیره PDF')+button('reports','بازگشت به گزارش‌ها');
   else if(page==='reports')html+=reportView(b);
   else if(page==='advances')html+=advanceView(b);
+  else if(page==='tenancies')html+=tenancyView(b);
+  else if(page==='tenancy_change'&&canManage())html+=tenancyForm(b);
   else if(page==='reversals'&&canManage())html+=reversalView(b);
   else if(page==='financial_reverse'&&canManage())html+=reversalForm(b,target);
   else if(['invoice_adjust','installment_save','advance_deposit','advance_apply'].includes(page)&&canManage())html+=adjustmentForm(b,page,target);
@@ -826,7 +844,7 @@ async function save(e){
    const raw=digits(e.guests.trim());if(!/^\d+$/.test(raw))throw Error('تعداد نفرات نامعتبر است.');e.guests=Number(raw);
   }
   if(e.type==='poll_vote')e.choice=Number(e.choice);
-  if(['membership','manager','manager_access','repair_assign'].includes(e.type))e.member=digits(e.member.trim());
+  if(['membership','manager','manager_access','repair_assign','tenancy_change'].includes(e.type))e.member=digits(e.member.trim());
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
@@ -848,6 +866,7 @@ async function save(e){
    delete e.installments;
   }
   if(e.type==='advance_deposit')e.reference=digits(e.reference.trim());
+  if(e.type==='tenancy_change'&&!window.confirm('تغییر دوره سکونت و لغو دسترسی قبلی را تأیید می‌کنید؟'))return;
   if(e.type==='fund_reconcile'){const raw=digits(e.actual.trim());if(!/^-?\d+$/.test(raw)||Math.abs(Number(raw))>1e12)throw Error('موجودی واقعی نامعتبر است.');e.actual=Number(raw);}
   if('image' in e){
    const image=await encodePrivateImage(e.image);
@@ -864,7 +883,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
   render(['message_send','message_read'].includes(e.type)?e.target:'');
   if(invite){
