@@ -53,6 +53,7 @@ function ideal_tenancy_change($p,$building,$history,$today=null) {
     $phone=($p['member']??'')===''?'':ideal_phone($p['member']);
     if (($p['member']??'')!==''&&!$phone) return ideal_fail('شماره موبایل نامعتبر است.');
     $periods=$building['tenancies'][$unit][$role]??[];
+    foreach ($building['tenancies']??[] as $accounts) foreach ($accounts as $previous) foreach ($previous as $period) if ($period['id']===$p['id']) return ideal_fail('شناسه دوره تکراری است.',409);
     $current=ideal_tenancy_current($building,$unit,$role);
     if ($current&&($current['start']>=$today||($phone&&$current['member']==='app:'.$phone))) return ideal_fail('دوره جاری از امروز شروع شده یا همان شخص انتخاب شده است.',409);
     if (!$current&&!$phone) return ideal_fail('دوره فعالی برای پایان وجود ندارد.',409);
