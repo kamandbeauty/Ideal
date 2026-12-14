@@ -30,10 +30,7 @@ function ideal_gateway_quote($building,$events,$phone,$data) {
         foreach ($events as $entry) {
             if ($entry['type']!=='invoice' || $entry['id']!==($data['target']??null)) continue;
             if (!in_array($entry['role'],$roles[$entry['unit']]??[],true)) break;
-            $due=$entry['amount'];
-            foreach ($events as $payment) {
-                if ($payment['type']==='payment' && $payment['target']===$entry['id']) $due-=$payment['amount'];
-            }
+            $due=ideal_invoice_balance($events,$entry)['due'];
             return $quote+['amount'=>$due,'target'=>$entry['id'],'iban'=>$building['settlement_iban'],'title'=>'شارژ ساختمان · '.$entry['title']];
         }
     }
