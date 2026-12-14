@@ -18,6 +18,47 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
+const persianParts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
+function isoToJalali(iso){
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return '';
+ const day=new Date(iso+'T12:00:00Z');
+ if(!Number.isFinite(day.getTime())||day.toISOString().slice(0,10)!==iso)return '';
+ const parts=Object.fromEntries(persianParts.formatToParts(day).filter(p=>['year','month','day'].includes(p.type)).map(p=>[p.type,p.value]));
+ return parts.year.padStart(4,'0')+'/'+parts.month.padStart(2,'0')+'/'+parts.day.padStart(2,'0');
+}
+function jalaliToIso(value){
+ const normalized=digits(String(value).trim()).replace(/-/g,'/');
+ const match=/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(normalized);
+ if(!match)throw Error('تاریخ شمسی را به صورت ۱۴۰۵/۰۹/۲۳ وارد کنید.');
+ const [,y,m,d]=match.map(Number);
+ if(y<1300||y>1578||m<1||m>12||d<1||d>31)throw Error('تاریخ شمسی نامعتبر است.');
+ const target=y*10000+m*100+d;
+ let lo=Math.floor(Date.UTC(y+621,2,18)/86400000),hi=lo+370;
+ while(lo<=hi){
+  const mid=Math.floor((lo+hi)/2),iso=new Date(mid*86400000).toISOString().slice(0,10);
+  const converted=Number(isoToJalali(iso).replace(/\//g,''));
+  if(converted===target)return iso;
+  if(converted<target)lo=mid+1;else hi=mid-1;
+ }
+ throw Error('روز انتخاب‌شده در تقویم شمسی وجود ندارد.');
+}
+function enhanceDateFields(){
+ for(const field of root.querySelectorAll('input[type=date]')){
+  const old=field.value;
+  field.type='text';field.inputMode='numeric';field.placeholder='۱۴۰۵/۰۹/۲۳';field.dir='ltr';field.dataset.jalali='1';
+  if(old)field.value=isoToJalali(old);
+  const label=field.closest('label');
+  if(label)for(const child of label.childNodes)if(child.nodeType===3)child.textContent=child.textContent.replace('میلادی','شمسی');
+ }
+}
+function normalizeDateFields(form,data){
+ for(const field of form.querySelectorAll('[data-jalali]')){
+  if(!field.value&&!field.required)continue;
+  try{data[field.name]=jalaliToIso(field.value);field.removeAttribute('aria-invalid');}
+  catch(err){field.setAttribute('aria-invalid','true');field.focus();throw err;}
+ }
+ return data;
+}
 const names={receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
@@ -144,7 +185,7 @@ function adjustmentForm(b,type,target){
  const head='<form><input type="hidden" name="target" value="'+esc(e.id)+'"><p>'+unit(e.unit)+' · '+esc(e.title)+' · مانده '+money(left(e))+'</p>';
  if(type==='invoice_adjust')return head+'<label>نوع اصلاح<select name="kind">'+Object.entries(adjustmentLabels).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>مبلغ تومان<input name="amount" inputmode="numeric" required></label><label>علت اصلاح<textarea name="reason" maxlength="500" required></textarea></label><p>سند اصلی حذف نمی‌شود؛ اصلاح کاهشی نباید از بدهی باقی‌مانده بیشتر باشد.</p><button>ثبت اصلاح</button></form>';
  if(type==='advance_apply')return head+'<p>اعتبار قابل مصرف '+money(advanceBalance(b,e.unit,e.role,e.tenancy||''))+'</p><label>مبلغ مصرفی تومان<input name="amount" inputmode="numeric" required></label><button>مصرف پیش‌پرداخت</button></form>';
- return head+'<label>اقساط (تاریخ میلادی YYYY-MM-DD | مبلغ تومان؛ هر قسط یک سطر)<textarea name="installments" rows="5" required></textarea></label><p>حداکثر ۲۴ قسط؛ جمع مبالغ باید برابر مانده باشد. دریافت‌های بعدی به ترتیب اقساط نمایش داده می‌شوند.</p><button>ذخیره برنامه اقساط</button></form>';
+ return head+'<label>اقساط (تاریخ شمسی YYYY/MM/DD | مبلغ تومان؛ هر قسط یک سطر)<textarea name="installments" rows="5" required></textarea></label><p>حداکثر ۲۴ قسط؛ جمع مبالغ باید برابر مانده باشد. دریافت‌های بعدی به ترتیب اقساط نمایش داده می‌شوند.</p><button>ذخیره برنامه اقساط</button></form>';
 }
 function imageInput(required=false){
  return '<label>تصویر (JPEG، PNG یا WebP؛ حداکثر ۲ مگابایت)<input type="file" name="image" accept="image/jpeg,image/png,image/webp" '+(required?'required':'')+'></label>';
@@ -948,7 +989,8 @@ function render(target=''){
  }
  if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
- root.innerHTML=html+'<p role="alert"></p>';
+ root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>';
+ enhanceDateFields();
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
 }
@@ -958,7 +1000,7 @@ async function authRequest(url,body){
  if(!result.ok)throw Error((await result.json()).message||'عملیات ناموفق بود');
 
 }
-function error(e){root.querySelector('[role=alert]').textContent=e.message}
+function error(e){const alert=root.querySelector('[role=alert]');if(alert){alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
 async function load(){
  if(!guest&&config.requestCode&&inviteToken){landing();return}
  if(!guest&&!config.url){landing();return}
@@ -1030,7 +1072,7 @@ async function save(e){
    for(const key of ['owner_phone','tenant_phone'])if(e[key])e[key]=digits(e[key].trim());
   }
   if(e.type==='installment_save'){
-   e.rows=e.installments.trim().split(/\r?\n/).filter(v=>v.trim()).map(line=>{const parts=line.split('|').map(v=>digits(v.trim()));if(parts.length!==2||!/^\d+$/.test(parts[1]))throw Error('تاریخ و مبلغ قسط نامعتبر است.');return {on:parts[0],amount:Number(parts[1])};});
+   e.rows=e.installments.trim().split(/\r?\n/).filter(v=>v.trim()).map(line=>{const parts=line.split('|').map(v=>digits(v.trim()));if(parts.length!==2||!/^\d+$/.test(parts[1]))throw Error('تاریخ و مبلغ قسط نامعتبر است.');return {on:jalaliToIso(parts[0]),amount:Number(parts[1])};});
    delete e.installments;
   }
   if(e.type==='advance_deposit')e.reference=digits(e.reference.trim());
@@ -1065,7 +1107,8 @@ async function save(e){
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
- const data=Object.fromEntries(new FormData(ev.target));
+ let data;
+ try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(ev.target.matches('[data-charge-preview]')){
   busy=true;
   try{
