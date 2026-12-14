@@ -48,18 +48,18 @@ function ideal_attachment_webp($raw) {
     } finally {imagedestroy($image);}
 }
 
-function ideal_attachment_allowed($source,$roles,$actor,$manager) {
+function ideal_attachment_allowed($source,$roles,$actor,$manager,$building=[]) {
     if (!in_array($source['type']??'',['repair','receipt_submit'],true)||empty($source['has_image'])) return false;
     if ($manager) return true;
     if (($source['actor']??null)!==$actor) return false;
     $unit_roles=$roles[$source['unit']??'']??[];
-    return $source['type']==='repair'?!empty($unit_roles):in_array($source['role']??'',$unit_roles,true);
+    return $source['type']==='repair'?!empty($unit_roles):ideal_tenancy_owns($building,$source,$actor,$roles);
 }
 
-function ideal_receipt_view($history,$roles,$actor,$manager) {
+function ideal_receipt_view($history,$roles,$actor,$manager,$building=[]) {
     $items=[];
     foreach ($history as $e) {
-        if (($e['type']??'')==='receipt_submit'&&ideal_attachment_allowed($e,$roles,$actor,$manager)) {
+        if (($e['type']??'')==='receipt_submit'&&ideal_attachment_allowed($e,$roles,$actor,$manager,$building)) {
             $items[$e['id']]=array_intersect_key($e,array_flip(['id','target','unit','role','amount','reference','at','has_image']))+['status'=>'pending'];
         }
         if (in_array($e['type']??'',['receipt_reject','payment'],true)&&isset($e['receipt_id'],$items[$e['receipt_id']])) {
