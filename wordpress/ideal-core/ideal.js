@@ -18,11 +18,11 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
-  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
+  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,occupants:i===4?0:i+1,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
   const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
   const floors=[{id:'f'+k,name:'طبقه همکف'}];
@@ -104,14 +104,39 @@ function settlements(building){
   (totals||'<p>وصولی ثبت نشده است.</p>')+'<h3>ریز تسویه ساختمان انتخابی</h3>'+rows;
 }
 
+const chargeMethods={fixed:'شارژ واحدی',area:'شارژ متراژی',people:'شارژ نفری',people_area:'نفر و متراژ',fixed_people:'واحد و نفر',fixed_area:'واحد و متراژ',fixed_people_area:'واحد، نفر و متراژ',people_times_area:'نفر × متراژ'};
+const chargeKeys={fixed:['fixed'],area:['area'],people:['people'],people_area:['people','area'],fixed_people:['fixed','people'],fixed_area:['fixed','area'],fixed_people_area:['fixed','people','area'],people_times_area:['product']};
+const rateLabels={fixed:'نرخ ثابت هر واحد',area:'نرخ هر متر مربع',people:'نرخ هر نفر',product:'نرخ نفر × متر مربع'};
+let chargeDraft=null;
+function chargeForm(b){
+ const previous=b.charge_settings||{},selected=previous.charge_method||'fixed';
+ return '<form data-charge-preview><label>عنوان شارژ<input name="title" maxlength="160" required></label><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>'+
+ '<label>روش محاسبه<select name="charge_method">'+Object.entries(chargeMethods).map(([key,label])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
+ '<label>واحد خالی<select name="vacancy"><option value="include">محاسبه طبق فرمول</option><option value="exclude" '+(previous.vacancy==='exclude'?'selected':'')+'>معاف از شارژ</option></select></label>'+
+ Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
+ '<p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button></form>';
+}
+function guestChargeQuote(b,data){
+ return {settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
+  const r=data.rates;
+  const calculated=data.vacancy==='exclude'&&u.occupants===0?0:(r.product??0)*u.occupants*u.area+(r.fixed??0)+(r.people??0)*u.occupants+(r.area??0)*u.area;
+  if(!Number.isSafeInteger(calculated)||calculated<0||calculated>1e12)throw Error('مبلغ محاسبه‌شده نامعتبر است.');
+  return {unit:u.id,amount:calculated,calculated};
+ })};
+}
+function displayChargeQuote(form,quote){
+ form.outerHTML='<form data-charge-confirm><p>مبلغ نهایی هر واحد قابل ویرایش است. مبلغ صفر یعنی عدم صدور.</p>'+quote.rows.map((item,i)=>'<label>'+unit(item.unit)+' · مبلغ محاسبه‌شده '+money(item.calculated)+'<input name="charge_'+i+'" inputmode="numeric" required value="'+item.amount+'"></label>').join('')+
+ '<p>جمع نهایی: <strong data-charge-total>'+money(quote.rows.reduce((sum,item)=>sum+item.amount,0))+'</strong></p><button>تأیید صدور گروهی</button>'+button('charge_batch','بازگشت به تنظیمات')+'</form>';
+}
 function propertyForm(type,entry,floors){
  const isUnit=type==='unit_save';
  const label={building_create:'نام ساختمان',floor_save:'عنوان طبقه',unit_save:'شماره واحد'}[type];
- const units=isUnit?'<label>طبقه<select name="floor" required>'+floors.map(f=>'<option value="'+esc(f.id)+'" '+(entry?.floor===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label><label>متراژ<input name="area" inputmode="numeric" required value="'+esc(entry?.area)+'"></label>':'';
+ const units=isUnit?'<label>طبقه<select name="floor" required>'+floors.map(f=>'<option value="'+esc(f.id)+'" '+(entry?.floor===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label><label>متراژ<input name="area" inputmode="numeric" required value="'+esc(entry?.area)+'"></label><label>تعداد ساکنان (صفر برای واحد خالی)<input name="occupants" inputmode="numeric" value="'+esc(entry?.occupants??'')+'"></label>':'';
  return '<form><input type="hidden" name="target" value="'+esc(entry?.id)+'"><label>'+label+'<input name="title" maxlength="160" required value="'+esc(entry?.name??entry?.number)+'"></label>'+units+'<button>ذخیره</button></form>';
 }
 
 function render(target=''){
+ chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
@@ -179,6 +204,7 @@ function render(target=''){
   }
   else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id):''))).join('');
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
+  else if(page==='charge_batch'&&canManage())html+=chargeForm(b);
   else if(page==='repair')html+=b.units.length?form(b,invoices,target):'<p>واحدی در دسترس نیست.</p>';
   else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').slice().reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),'<p>'+date(e.at)+'</p><p>'+esc(e.body||'')+'</p>'+(b.events.some(x=>x.type==='done'&&x.target===e.id)?'انجام شد':'در انتظار رسیدگی'+(canManage()?button('done','تکمیل درخواست',e.id):'')))).join('')||'درخواستی ثبت نشده است.';
   else if(page==='settlements'&&central())html+=settlements(b);
@@ -269,7 +295,11 @@ async function save(e){
     return {number:columns[0],area:Number(columns[1])};
    });
   }
-  if(e.type==='unit_save')e.area=Number(digits(e.area));
+  if(e.type==='unit_save'){
+   e.area=Number(digits(e.area));
+   if(e.occupants?.trim()){e.occupants=Number(digits(e.occupants));if(!Number.isInteger(e.occupants)||e.occupants<0||e.occupants>1000)throw Error('تعداد ساکنان نامعتبر است');}
+   else delete e.occupants;
+  }
   let invite='';
   {
    const saved=await api(e);
@@ -277,7 +307,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
@@ -291,6 +321,35 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
  const data=Object.fromEntries(new FormData(ev.target));
+ if(ev.target.matches('[data-charge-preview]')){
+  busy=true;
+  try{
+   const keys=chargeKeys[data.charge_method];
+   if(!keys||!data.title.trim())throw Error('عنوان و روش محاسبه لازم است.');
+   const rates=Object.fromEntries(keys.map(key=>{
+    const raw=digits(data['rate_'+key].trim());
+    if(!/^\d+$/.test(raw)||Number(raw)>1e9)throw Error('نرخ شارژ نامعتبر است.');
+    return [key,Number(raw)];
+   }));
+   const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role};
+   const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});
+   chargeDraft={...input,building:current().id,rows:quote.rows};
+   displayChargeQuote(ev.target,quote);
+  }catch(err){error(err)}finally{busy=false}
+  return;
+ }
+ if(ev.target.matches('[data-charge-confirm]')){
+  if(!chargeDraft||chargeDraft.building!==current()?.id)return error(Error('پیش‌نمایش معتبر نیست.'));
+  try{
+   const rows=chargeDraft.rows.map((item,i)=>{
+    const raw=digits(data['charge_'+i].trim());
+    if(!/^\d+$/.test(raw)||Number(raw)>1e12)throw Error('مبلغ نهایی نامعتبر است.');
+    return {...item,amount:Number(raw)};
+   });
+   await save({...chargeDraft,type:'charge_issue',rows});
+  }catch(err){error(err)}
+  return;
+ }
  if(ev.target.matches('[data-online-payment]')){
   if(guest){page='home';render();root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';return;}
   busy=true;
@@ -327,7 +386,14 @@ root.addEventListener('submit',async ev=>{
 root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}
+ if(el.name==='charge_method')el.form.querySelectorAll('[data-charge-rate]').forEach(label=>{label.hidden=!chargeKeys[el.value]?.includes(label.dataset.chargeRate)});
  if(el.name==='method'){const ref=el.form.elements.reference;ref.required=el.value==='bank';ref.disabled=!ref.required;ref.parentElement.hidden=ref.disabled}
+});
+root.addEventListener('input',ev=>{
+ if(!ev.target.form?.matches('[data-charge-confirm]'))return;
+ const fields=Array.from(ev.target.form.querySelectorAll('input'));
+ const values=fields.map(field=>Number(digits(field.value)));
+ ev.target.form.querySelector('[data-charge-total]').textContent=values.every(value=>Number.isSafeInteger(value)&&value>=0&&value<=1e12)?money(values.reduce((sum,value)=>sum+value,0)):'نامعتبر';
 });
 root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
