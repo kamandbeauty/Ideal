@@ -27,3 +27,30 @@
 #ideal-app summary{overflow-wrap:anywhere;line-height:2}
 @media(max-width:600px){#ideal-app nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#ideal-app nav button{padding:6px 2px;font-size:13px;margin:0}#ideal-app{margin:8px auto}}
 @media print{#ideal-app>:not(article),#adminmenumain,#wpadminbar,#wpfooter{display:none!important}#wpcontent{margin:0!important}#ideal-app article{border:0}.ideal-shell{background:white}}
+
+/* Financial documents remain readable on screen and on paper. */
+#ideal-app .ideal-print{background:#fff;color:#152e26;direction:rtl;border-radius:8px;max-width:210mm;margin:16px auto;padding:18px;overflow-wrap:anywhere}
+#ideal-app .ideal-print header{display:block;color:inherit;background:transparent;border-radius:0;border-bottom:2px solid #075e48;padding:0 0 10px;margin:0 0 12px}
+#ideal-app .ideal-print h2,#ideal-app .ideal-print h3{margin:8px 0}
+#ideal-app .ideal-print table{width:100%;border-collapse:collapse;table-layout:auto;font-size:12px}
+#ideal-app .ideal-print th,#ideal-app .ideal-print td{padding:7px;border:1px solid #b9c9c1;text-align:right;vertical-align:top}
+#ideal-app .ideal-print th{font-weight:bold;background:#edf5ef}
+#ideal-app .ideal-print section{margin:20px 0;overflow-x:auto}
+#ideal-app .ideal-signatures{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:22px 0}
+#ideal-app .ideal-signatures div{min-height:24mm;padding:8px;border:1px dashed #9aa8a0;text-align:center}
+#ideal-app .ideal-thermal{width:80mm;max-width:100%;font-size:11px;padding:4mm}
+#ideal-app .ideal-thermal h2{font-size:14px}
+#ideal-app .ideal-thermal h3{font-size:12px}
+#ideal-app .ideal-thermal th,#ideal-app .ideal-thermal td{font-size:10px;padding:4px}
+@media print{
+ body,html,.ideal-shell,#wpcontent,#wpbody,#wpbody-content{background:white!important;padding:0!important;margin:0!important;min-height:0!important}
+ #ideal-app{max-width:none!important;margin:0!important;padding:0!important;color:black!important}
+ #ideal-app .ideal-print{box-shadow:none;border:0!important;padding:5mm;margin:0 auto;overflow:visible}
+ #ideal-app .ideal-print header{display:block!important;background:none!important;color:black!important;border-bottom:1px solid #555}
+ #ideal-app .ideal-print section{overflow:visible}
+ #ideal-app .ideal-print tr{break-inside:avoid}
+ #ideal-app .ideal-print thead{display:table-header-group}
+ #ideal-app .ideal-print th{background:white}
+ #ideal-app .ideal-thermal{width:72mm;padding:0}
+ #ideal-app .ideal-signatures{break-inside:avoid}
+}
