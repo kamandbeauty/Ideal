@@ -105,7 +105,7 @@ function ideal_attachment_webp( $raw ) {
  * @param array $source Source ledger record.
  * @param array $roles Authorized unit roles.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  * @param array $building Building snapshot.
  *
  * @return mixed Operation result or error, as applicable.
@@ -130,7 +130,7 @@ function ideal_attachment_allowed( $source, $roles, $actor, $manager, $building 
  * @param array $history Building ledger events in sequence.
  * @param array $roles Authorized unit roles.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  * @param array $building Building snapshot.
  *
  * @return mixed Operation result or error, as applicable.
@@ -170,7 +170,7 @@ function ideal_receipt_view( $history, $roles, $actor, $manager, $building = arr
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  * @param array $roles Authorized unit roles.
  *
  * @return mixed Operation result or error, as applicable.

@@ -37,7 +37,7 @@ function ideal_notice_debt( $history, $invoice ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -126,7 +126,7 @@ function ideal_notice_view( $building, $history, $actor, $manager ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */

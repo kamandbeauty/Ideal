@@ -128,7 +128,7 @@ add_action(
  * Construct a REST error with an HTTP status.
  *
  * @param string $message Error message.
- * @param int $status HTTP status code.
+ * @param int    $status HTTP status code.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -139,7 +139,7 @@ function ideal_fail( $message, $status = 400 ) {
 /**
  * Resolve accepted unit-level roles for an actor.
  *
- * @param array $building Building snapshot.
+ * @param array  $building Building snapshot.
  * @param string $user Authenticated account identifier.
  *
  * @return mixed Operation result or error, as applicable.
@@ -158,7 +158,7 @@ function ideal_active_roles( $building, $user ) {
 /**
  * Check primary or additional manager access.
  *
- * @param array $building Building snapshot.
+ * @param array  $building Building snapshot.
  * @param string $phone Mobile number.
  *
  * @return mixed Operation result or error, as applicable.

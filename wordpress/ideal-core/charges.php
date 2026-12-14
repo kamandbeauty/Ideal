@@ -89,7 +89,7 @@ function ideal_charge_calculate( $building, $input ) {
  *
  * @param array $quote Calculated quote.
  * @param mixed $submitted Submitted allocation rows.
- * @param bool $allow_zero Whether zero-valued allocation rows are accepted.
+ * @param bool  $allow_zero Whether zero-valued allocation rows are accepted.
  *
  * @return mixed Operation result or error, as applicable.
  */

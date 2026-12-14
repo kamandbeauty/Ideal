@@ -72,9 +72,9 @@ function ideal_staff_assignments( $history ) {
 /**
  * Authorize a technician for the specified repair.
  *
- * @param array $building Building snapshot.
- * @param array $history Building ledger events in sequence.
- * @param mixed $actor Authenticated actor identifier.
+ * @param array  $building Building snapshot.
+ * @param array  $history Building ledger events in sequence.
+ * @param mixed  $actor Authenticated actor identifier.
  * @param string $target Target record identifier.
  *
  * @return mixed Operation result or error, as applicable.
@@ -90,7 +90,7 @@ function ideal_staff_can_repair( $building, $history, $actor, $target ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -159,7 +159,7 @@ function ideal_staff_view( $building, $history, $actor, $manager = false ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */

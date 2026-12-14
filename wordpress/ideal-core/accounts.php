@@ -43,7 +43,7 @@ function ideal_app_session() {
  * Create a phone-bound account if absent.
  *
  * @param string $phone Mobile number.
- * @param mixed $name Account name.
+ * @param mixed  $name Account name.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -131,7 +131,7 @@ function ideal_app_request( $request ) {
 /**
  * Validate the invitation token and expiry.
  *
- * @param array $snapshot Building snapshot.
+ * @param array  $snapshot Building snapshot.
  * @param string $phone Mobile number.
  * @param string $unit Unit identifier.
  * @param string $role Account role.
@@ -150,7 +150,7 @@ function ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) {
 /**
  * Resolve a pending invitation for the authenticated phone.
  *
- * @param mixed $invite Invitation payload.
+ * @param mixed  $invite Invitation payload.
  * @param string $phone Mobile number.
  *
  * @return mixed Operation result or error, as applicable.
@@ -218,7 +218,7 @@ function ideal_bale_send( $phone, $code ) {
 /**
  * Serialize OTP operations with a database lock.
  *
- * @param string $phone Mobile number.
+ * @param string   $phone Mobile number.
  * @param callable $callback Operation to execute under lock.
  *
  * @return mixed Operation result or error, as applicable.

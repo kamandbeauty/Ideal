@@ -247,7 +247,7 @@ function ideal_poll_views( $polls, $roles = array() ) {
  *
  * @param array $polls Stored polls.
  * @param array $p Validated operation payload.
- * @param bool $can_manage Whether the actor can manage polls.
+ * @param bool  $can_manage Whether the actor can manage polls.
  * @param array $roles Authorized unit roles.
  *
  * @return mixed Operation result or error, as applicable.

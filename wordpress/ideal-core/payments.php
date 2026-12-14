@@ -23,7 +23,7 @@ function ideal_gateway_pin( $purpose ) {
  * Submit a request to the configured payment provider.
  *
  * @param string $method Provider operation.
- * @param array $fields Provider request fields.
+ * @param array  $fields Provider request fields.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -50,10 +50,10 @@ function ideal_gateway_call( $method, $fields ) {
 /**
  * Validate the payment purpose and compute the amount.
  *
- * @param array $building Building snapshot.
- * @param array $events Building ledger events.
+ * @param array       $building Building snapshot.
+ * @param array       $events Building ledger events.
  * @param string|null $phone Mobile number.
- * @param array $data Operation data.
+ * @param array       $data Operation data.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -304,7 +304,7 @@ function ideal_gateway_post( $order ) {
 /**
  * Project gateway receipts for the requested account.
  *
- * @param array $building Building snapshot.
+ * @param array       $building Building snapshot.
  * @param string|null $phone Mobile number.
  *
  * @return mixed Operation result or error, as applicable.

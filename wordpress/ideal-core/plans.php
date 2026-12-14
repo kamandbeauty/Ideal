@@ -51,7 +51,7 @@ function ideal_default_plans() {
  * Validate a bounded integer plan value.
  *
  * @param mixed $input Input to validate.
- * @param int $max Maximum permitted integer.
+ * @param int   $max Maximum permitted integer.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -123,7 +123,7 @@ function ideal_validate_plans( $form ) {
  * Calculate a membership quote for a unit count.
  *
  * @param array $settings Configured pricing settings.
- * @param int $count Number of units.
+ * @param int   $count Number of units.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -146,9 +146,9 @@ function ideal_quote( $settings, $count ) {
 /**
  * Calculate SMS cost using configured rates.
  *
- * @param array $settings Configured pricing settings.
+ * @param array  $settings Configured pricing settings.
  * @param string $kind Operation category.
- * @param int $parts Number of SMS parts.
+ * @param int    $parts Number of SMS parts.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -163,7 +163,7 @@ function ideal_sms_cost( $settings, $kind, $parts ) {
  * Calculate the membership extension interval.
  *
  * @param mixed $previous_end Previous membership end.
- * @param int $days Extension duration in days.
+ * @param int   $days Extension duration in days.
  * @param mixed $now Reference time for calculation.
  *
  * @return mixed Operation result or error, as applicable.
@@ -385,8 +385,8 @@ function ideal_provider_quote( $form ) {
  * Aggregate membership activity over a reporting interval.
  *
  * @param array $buildings Building snapshots.
- * @param int $from Inclusive start timestamp.
- * @param int $until Exclusive end timestamp.
+ * @param int   $from Inclusive start timestamp.
+ * @param int   $until Exclusive end timestamp.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -422,7 +422,7 @@ function ideal_membership_report( $buildings, $from, $until ) {
 /**
  * Parse a report date or return its fallback.
  *
- * @param mixed $input Input to validate.
+ * @param mixed             $input Input to validate.
  * @param DateTimeImmutable $fallback Fallback date.
  *
  * @return mixed Operation result or error, as applicable.

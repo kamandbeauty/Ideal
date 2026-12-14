@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Find the currently active occupancy period.
  *
- * @param array $building Building snapshot.
+ * @param array  $building Building snapshot.
  * @param string $unit Unit identifier.
  * @param string $role Account role.
  *
@@ -28,7 +28,7 @@ function ideal_tenancy_current( $building, $unit, $role ) {
 /**
  * Check whether occupancy periods are managed for the account.
  *
- * @param array $building Building snapshot.
+ * @param array  $building Building snapshot.
  * @param string $unit Unit identifier.
  * @param string $role Account role.
  *
@@ -40,7 +40,7 @@ function ideal_tenancy_managed( $building, $unit, $role ) {
 /**
  * Return the active period identifier.
  *
- * @param array $building Building snapshot.
+ * @param array  $building Building snapshot.
  * @param string $unit Unit identifier.
  * @param string $role Account role.
  *
@@ -76,7 +76,7 @@ function ideal_tenancy_owns( $building, $source, $actor, $roles ) {
  *
  * @param array $building Building snapshot.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -105,9 +105,9 @@ function ideal_tenancy_view( $building, $actor, $manager ) {
 /**
  * Check unresolved rentals and reservations before changing occupancy.
  *
- * @param array $history Building ledger events in sequence.
- * @param string $unit Unit identifier.
- * @param string $role Account role.
+ * @param array       $history Building ledger events in sequence.
+ * @param string      $unit Unit identifier.
+ * @param string      $role Account role.
  * @param string|null $today Effective Gregorian date.
  *
  * @return mixed Operation result or error, as applicable.
@@ -146,9 +146,9 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 /**
  * Validate and apply an occupancy change and invitation.
  *
- * @param array $p Operation payload.
- * @param array $building Building snapshot.
- * @param array $history Building ledger events in sequence.
+ * @param array       $p Operation payload.
+ * @param array       $building Building snapshot.
+ * @param array       $history Building ledger events in sequence.
  * @param string|null $today Effective Gregorian date.
  *
  * @return mixed Operation result or error, as applicable.

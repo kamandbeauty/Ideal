@@ -113,7 +113,7 @@ function ideal_finance_entry( $p, $history, $actor ) {
 /**
  * Aggregate monthly budget and cash-flow totals.
  *
- * @param array $history Building ledger events in sequence.
+ * @param array  $history Building ledger events in sequence.
  * @param string $period Accounting period.
  *
  * @return mixed Operation result or error, as applicable.

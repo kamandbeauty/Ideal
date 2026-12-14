@@ -31,7 +31,7 @@ function ideal_message_key( $unit, $role, $member, $tenancy = '' ) {
  *
  * @param array $building Building snapshot.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -76,7 +76,7 @@ function ideal_message_contacts( $building, $actor, $manager ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -138,7 +138,7 @@ function ideal_message_threads( $building, $history, $actor, $manager ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -170,7 +170,7 @@ function ideal_message_view( $building, $history, $actor, $manager ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  *
  * @return mixed Operation result or error, as applicable.
  */

@@ -8,36 +8,44 @@ define( 'ABSPATH', __DIR__ . '/' );
 function add_action( ...$args ) {}
 function add_filter( ...$args ) {}
 function register_activation_hook( ...$args ) {}
-function rest_ensure_response( $value ) { return $value; }
-function get_option( $name, $default = false ) { return $default; }
+function rest_ensure_response( $value ) {
+	return $value; }
+function get_option( $name, $default = false ) {
+	return $default; }
 class WP_Error {
 	public function __construct( public $code, public $message, public $data = array() ) {}
 }
-function is_wp_error( $value ) { return $value instanceof WP_Error; }
+function is_wp_error( $value ) {
+	return $value instanceof WP_Error; }
 
 require __DIR__ . '/../wordpress/ideal-core/ideal-core.php';
 
 $wpdb = new class() {
-	public $prefix = 'wp_';
+	public $prefix     = 'wp_';
 	public $last_error = '';
-	public $events = array();
+	public $events     = array();
 
 	public $additional = array( 'co-manager' );
 
 	public function get_results( $query ) {
-		return array( (object) array(
-			'id' => 'building-1',
-			'snapshot' => json_encode( array(
-				'id' => 'building-1',
-				'app_manager' => 'manager',
-				'additional_managers' => $this->additional,
-				'units' => array(),
-				'settlement_iban' => 'private',
-			) ),
-		), (object) array(
-			'id' => 'building-2',
-			'snapshot' => '{"id":"building-2","app_manager":"other","units":[]}',
-		) );
+		return array(
+			(object) array(
+				'id'       => 'building-1',
+				'snapshot' => json_encode(
+					array(
+						'id'                  => 'building-1',
+						'app_manager'         => 'manager',
+						'additional_managers' => $this->additional,
+						'units'               => array(),
+						'settlement_iban'     => 'private',
+					)
+				),
+			),
+			(object) array(
+				'id'       => 'building-2',
+				'snapshot' => '{"id":"building-2","app_manager":"other","units":[]}',
+			),
+		);
 	}
 
 	public function prepare( $query, ...$args ) {
@@ -49,18 +57,41 @@ $wpdb = new class() {
 	}
 };
 
-$invoice = array( 'type' => 'invoice', 'id' => 'invoice-1', 'unit' => 'unit-1', 'role' => 'resident', 'amount' => 1000, 'title' => 'Charge', 'at' => '2026-12-14T10:00:00Z' );
-$payment = array( 'type' => 'payment', 'id' => 'payment-1', 'target' => 'invoice-1', 'amount' => 500, 'at' => '2026-12-14T11:00:00Z' );
+$invoice = array(
+	'type'   => 'invoice',
+	'id'     => 'invoice-1',
+	'unit'   => 'unit-1',
+	'role'   => 'resident',
+	'amount' => 1000,
+	'title'  => 'Charge',
+	'at'     => '2026-12-14T10:00:00Z',
+);
+$payment = array(
+	'type'   => 'payment',
+	'id'     => 'payment-1',
+	'target' => 'invoice-1',
+	'amount' => 500,
+	'at'     => '2026-12-14T11:00:00Z',
+);
 foreach ( array(
 	array( array(), array() ),
 	array( array( $invoice ), array( $invoice ) ),
 	array(
-		array( $invoice, $payment + array( 'settlement_iban' => 'private' ), array( 'type' => 'settlement', 'id' => 'settlement-1', 'target' => 'payment-1', 'amount' => 500 ) ),
+		array(
+			$invoice,
+			$payment + array( 'settlement_iban' => 'private' ),
+			array(
+				'type'   => 'settlement',
+				'id'     => 'settlement-1',
+				'target' => 'payment-1',
+				'amount' => 500,
+			),
+		),
 		array( $invoice, $payment ),
 	),
 ) as list( $history, $expected ) ) {
 	$wpdb->events = array_map( 'json_encode', $history );
-	$workspace = ideal_member_workspace( 'app:manager' );
+	$workspace    = ideal_member_workspace( 'app:manager' );
 	if ( $workspace[0]['events'] !== $expected || isset( $workspace[0]['settlement_iban'] ) ) {
 		throw new RuntimeException( 'Unexpected manager history or settlement details exposed.' );
 	}

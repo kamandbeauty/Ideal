@@ -43,7 +43,7 @@ function ideal_rental_state( $history ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  * @param array $roles Authorized unit roles.
  *
  * @return mixed Operation result or error, as applicable.
@@ -197,7 +197,7 @@ function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 /**
  * Return carried rental credit by unit and role.
  *
- * @param array $history Building ledger events in sequence.
+ * @param array  $history Building ledger events in sequence.
  * @param string $role Account role.
  *
  * @return mixed Operation result or error, as applicable.
@@ -217,9 +217,9 @@ function ideal_rental_balances( $history, $role ) {
 /**
  * Compute the period rental debits and credits.
  *
- * @param array $building Building snapshot.
- * @param array $history Building ledger events in sequence.
- * @param mixed $period Accounting period.
+ * @param array  $building Building snapshot.
+ * @param array  $history Building ledger events in sequence.
+ * @param mixed  $period Accounting period.
  * @param string $role Account role.
  *
  * @return mixed Operation result or error, as applicable.

@@ -61,7 +61,7 @@ function ideal_space_time( $value ) {
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
  * @param mixed $actor Authenticated actor identifier.
- * @param bool $manager Whether the actor has manager authority.
+ * @param bool  $manager Whether the actor has manager authority.
  * @param array $roles Authorized unit roles.
  * @param mixed $now Reference time for calculation.
  *

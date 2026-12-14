@@ -58,7 +58,7 @@ function ideal_invoice_balance( $history, $invoice ) {
 /**
  * Calculate unused credit for a unit, role and tenancy.
  *
- * @param array $history Building ledger events in sequence.
+ * @param array  $history Building ledger events in sequence.
  * @param string $unit Unit identifier.
  * @param string $role Account role.
  * @param string $tenancy Occupancy period identifier.
@@ -90,7 +90,7 @@ function ideal_advance_balance( $history, $unit, $role, $tenancy = '' ) {
 /**
  * Return the most recent installment schedule.
  *
- * @param array $history Building ledger events in sequence.
+ * @param array  $history Building ledger events in sequence.
  * @param string $id Record identifier.
  *
  * @return mixed Operation result or error, as applicable.
