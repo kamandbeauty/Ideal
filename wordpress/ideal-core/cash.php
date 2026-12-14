@@ -1,7 +1,19 @@
 <?php
+/**
+ * Apartano cash module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
-/** Event-sourced accounts. Historical receipts/expenses stay in the default account. */
+/**
+ * Reconstruct fund balances from ledger events.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_fund_state( $history ) {
 	$funds = array(
 		'default' => array(
@@ -45,6 +57,13 @@ function ideal_fund_state( $history ) {
 	return $funds;
 }
 
+/**
+ * Reconstruct check status from recorded events.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_check_state( $history ) {
 	$checks = array();
 	foreach ( $history as $entry ) {
@@ -63,6 +82,13 @@ function ideal_check_state( $history ) {
 	return $checks;
 }
 
+/**
+ * Validate a canonical Gregorian date.
+ *
+ * @param mixed $date Date to validate.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_check_date( $date ) {
 	if ( ! is_string( $date ) || ! preg_match( '/^[0-9]{4}-[0-9]{2}-[0-9]{2}$/D', $date ) ) {
 		return false;
@@ -71,6 +97,16 @@ function ideal_check_date( $date ) {
 	return $y >= 1900 && $y <= 2200 && checkdate( $m, $d, $y );
 }
 
+/**
+ * Validate fund operations and check lifecycle events.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_cash_entry( $p, $building, $history, $actor ) {
 	$type  = $p['type'] ?? '';
 	$funds = ideal_fund_state( $history );
