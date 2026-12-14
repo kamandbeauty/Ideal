@@ -1,7 +1,21 @@
 <?php
+/**
+ * Apartano adjustments module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
 
+/**
+ * Calculate invoice gross amount, payments, credits and due balance.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param array $invoice Invoice record.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_invoice_balance( $history, $invoice ) {
 	$gross  = $invoice['amount'];
 	$paid   = 0;
@@ -41,6 +55,16 @@ function ideal_invoice_balance( $history, $invoice ) {
 	);
 }
 
+/**
+ * Calculate unused credit for a unit, role and tenancy.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ * @param string $tenancy Occupancy period identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_advance_balance( $history, $unit, $role, $tenancy = '' ) {
 	$balance = 0;
 	foreach ( $history as $e ) {
@@ -63,6 +87,14 @@ function ideal_advance_balance( $history, $unit, $role, $tenancy = '' ) {
 	return $balance;
 }
 
+/**
+ * Return the most recent installment schedule.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param string $id Record identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_installment_plan( $history, $id ) {
 	$plan = array();
 	foreach ( $history as $e ) {
@@ -73,6 +105,16 @@ function ideal_installment_plan( $history, $id ) {
 	return $plan;
 }
 
+/**
+ * Validate an append-only invoice adjustment or advance event.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 	$type   = $p['type'] ?? '';
 	$target = $p['target'] ?? '';
