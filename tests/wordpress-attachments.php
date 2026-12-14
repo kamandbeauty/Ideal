@@ -102,4 +102,9 @@ if ( function_exists( 'imagecreatetruecolor' ) && function_exists( 'imagewebp' )
 } else {
 	echo "GD WebP conversion skipped: extension missing.\n";
 }
+foreach ( array( 'expense', 'purchase_doc' ) as $kind ) {
+	$evidence = array( 'type' => $kind, 'id' => 'proof', 'actor' => $a, 'unit' => 'u', 'has_image' => true );
+	verify( ideal_attachment_allowed( $evidence, array(), 'manager', true ), 'manager can preview expense evidence' );
+	verify( ! ideal_attachment_allowed( $evidence, $roles, $a, false ), 'resident cannot preview expense evidence' );
+}
 echo "Private attachment contract tests passed.\n";
