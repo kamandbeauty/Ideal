@@ -1,6 +1,7 @@
 <?php
 define('ABSPATH',__DIR__);
 function add_action(...$args) {}
+function is_wp_error($value) { return $value instanceof RuntimeException; }
 function sanitize_text_field($text) { return trim(strip_tags($text)); }
 function sanitize_textarea_field($text) { return sanitize_text_field($text); }
 function ideal_fail($message,$status=400) { return new RuntimeException($message,$status); }
