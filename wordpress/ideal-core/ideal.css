@@ -133,3 +133,8 @@
  @media(max-width:850px){#ideal-app nav.ideal-grouped-nav{grid-template-columns:1fr;gap:9px;padding:10px}#ideal-app .ideal-nav-group+ .ideal-nav-group{padding-top:8px;border-top:1px solid #e6eee9}}
  @media(max-width:480px){#ideal-app .ideal-nav-group>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#ideal-app .ideal-nav-group button{padding:6px 3px;white-space:normal}}
 }
+
+#ideal-app [aria-invalid=true]{border:2px solid #b42318!important}
+#ideal-app form[aria-busy=true]{cursor:progress}
+#ideal-app button:disabled{opacity:.55;cursor:not-allowed}
+#ideal-app [role=alert]:not(:empty){padding:10px 12px;border-inline-start:3px solid #277758;background:#f0f7f3;border-radius:6px;overflow-wrap:anywhere}
