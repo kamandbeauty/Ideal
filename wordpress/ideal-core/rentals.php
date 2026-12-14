@@ -1,8 +1,20 @@
 <?php
+/**
+ * Apartano rentals module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
 
-/** Rental assets and requests are immutable events in the existing building ledger. */
+/**
+ * Reconstruct the rental catalogue and request lifecycle.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_state( $history ) {
 	$assets   = array();
 	$requests = array();
@@ -24,6 +36,18 @@ function ideal_rental_state( $history ) {
 	);
 }
 
+/**
+ * Validate a rental asset or agreement operation.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ * @param array $roles Authorized unit roles.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles ) {
 	$type     = $p['type'] ?? '';
 	$state    = ideal_rental_state( $history );
@@ -123,7 +147,16 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 	return $base + array( 'target' => $target );
 }
 
-/** Only expose the member's own requests, plus the public building rental catalogue. */
+/**
+ * Project the catalogue and authorized rental requests.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param array $roles Authorized unit roles.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 	$state    = ideal_rental_state( $history );
 	$requests = array();
@@ -161,6 +194,14 @@ function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 	);
 }
 
+/**
+ * Return carried rental credit by unit and role.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param string $role Account role.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_balances( $history, $role ) {
 	$balances = array();
 	foreach ( $history as $event ) {
@@ -173,6 +214,16 @@ function ideal_rental_balances( $history, $role ) {
 	return $balances;
 }
 
+/**
+ * Compute the period rental debits and credits.
+ *
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param string $period Accounting period.
+ * @param string $role Account role.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_quote( $building, $history, $period, $role ) {
 	if ( ! is_string( $period ) || ! preg_match( '/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $period ) || ! ideal_check_date( $period . '-01' ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
 		return ideal_fail( 'ماه و حساب معتبر انتخاب کنید.' );
@@ -226,7 +277,14 @@ function ideal_rental_quote( $building, $history, $period, $role ) {
 	);
 }
 
-/** User may edit base charge only. Paired rental amounts and carry are server-calculated. */
+/**
+ * Apply rental offsets to the base charge allocation.
+ *
+ * @param array $quote Calculated quote.
+ * @param array $base_rows Base allocation rows.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_rental_net( $quote, $base_rows ) {
 	$by_unit = array_column( $quote['rows'], null, 'unit' );
 	$result  = array();
