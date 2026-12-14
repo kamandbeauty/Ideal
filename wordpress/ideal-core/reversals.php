@@ -16,7 +16,7 @@ function ideal_reversal_entry($p,$building,$history,$actor) {
     if (in_array($type,['payment','advance_apply','invoice_adjust'],true)) {
         $invoice=array_column($history,null,'id')[$source['target']]??[];
         if (($invoice['type']??'')!=='invoice') return ideal_fail('صورتحساب مرتبط پیدا نشد.',409);
-        $entry+=['target'=>$invoice['id'],'unit'=>$invoice['unit'],'role'=>$invoice['role']];
+        $entry+=['target'=>$invoice['id'],'unit'=>$invoice['unit'],'role'=>$invoice['role'],'tenancy'=>$invoice['tenancy']??''];
         if ($type==='invoice_adjust') {
             $entry['kind']=$source['kind'];
             if ($source['kind']==='late_fee'&&$amount>ideal_invoice_balance($history,$invoice)['due']) return ideal_fail('برگشت جریمه باعث اضافه پرداخت می‌شود.',409);
@@ -24,8 +24,8 @@ function ideal_reversal_entry($p,$building,$history,$actor) {
         }
     }
     if ($type==='advance_deposit') {
-        if ($amount>ideal_advance_balance($history,$source['unit'],$source['role'])) return ideal_fail('ابتدا پیش‌پرداخت مصرف‌شده را آزاد کنید.',409);
-        $entry+=['unit'=>$source['unit'],'role'=>$source['role']];
+        if ($amount>ideal_advance_balance($history,$source['unit'],$source['role'],$source['tenancy']??'')) return ideal_fail('ابتدا پیش‌پرداخت مصرف‌شده را آزاد کنید.',409);
+        $entry+=['unit'=>$source['unit'],'role'=>$source['role'],'tenancy'=>$source['tenancy']??''];
     }
     if (in_array($type,['payment','expense','purchase_doc','sale_doc','advance_deposit'],true)) {
         $fund=$source['fund']??'default';$funds=ideal_fund_state($history);
