@@ -23,7 +23,10 @@ function wp_generate_uuid4() {
 	return 'doc-' . ++$count;
 }
 function ideal_entry( $draft, $building, $history, $actor ) {
-	return $draft + array( 'actor' => $actor, 'number' => count( $history ) + 1 );
+	return $draft + array(
+		'actor'  => $actor,
+		'number' => count( $history ) + 1,
+	);
 }
 require __DIR__ . '/../wordpress/ideal-core/charges.php';
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
@@ -34,12 +37,39 @@ function verify( $condition, $message ) {
 		throw new RuntimeException( $message );
 	}
 }
-$building = array( 'units' => array( array( 'id' => 'u1', 'area' => 80, 'occupants' => 2 ), array( 'id' => 'u2', 'area' => 100, 'occupants' => 0 ) ) );
-$input = array( 'type' => 'recurring_save', 'id' => 'r1', 'kind' => 'charge', 'title' => 'Monthly', 'on' => '2026-12-31', 'role' => 'resident', 'charge_method' => 'fixed', 'rates' => array( 'fixed' => 100 ), 'vacancy' => 'exclude' );
-$result = ideal_recurring_prepare( $input, $building, array(), 1, '2026-12-14' );
+$building = array(
+	'units' => array(
+		array(
+			'id'        => 'u1',
+			'area'      => 80,
+			'occupants' => 2,
+		),
+		array(
+			'id'        => 'u2',
+			'area'      => 100,
+			'occupants' => 0,
+		),
+	),
+);
+$input    = array(
+	'type'          => 'recurring_save',
+	'id'            => 'r1',
+	'kind'          => 'charge',
+	'title'         => 'Monthly',
+	'on'            => '2026-12-31',
+	'role'          => 'resident',
+	'charge_method' => 'fixed',
+	'rates'         => array( 'fixed' => 100 ),
+	'vacancy'       => 'exclude',
+);
+$result   = ideal_recurring_prepare( $input, $building, array(), 1, '2026-12-14' );
 verify( ! is_wp_error( $result ), 'valid schedule' );
 $history = array( $result['entry'] );
-$run = array( 'type' => 'recurring_run', 'id' => 'run1', 'target' => 'r1' );
+$run     = array(
+	'type'   => 'recurring_run',
+	'id'     => 'run1',
+	'target' => 'r1',
+);
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-30' ) ), 'before due date' );
 $result = ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-31' );
 verify( count( $result['documents'] ) === 1, 'vacancy excluded' );
@@ -48,22 +78,63 @@ verify( $result['entry']['number'] === 3, 'sequential document numbers' );
 $history = array_merge( $history, $result['documents'], array( $result['entry'] ) );
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-31' ) ), 'same month duplicate' );
 $run['id'] = 'run2';
-$result = ideal_recurring_prepare( $run, $building, $history, 1, '2027-02-28' );
+$result    = ideal_recurring_prepare( $run, $building, $history, 1, '2027-02-28' );
 verify( $result['entry']['due'] === '2027-02-28', 'clamp to last day of shorter month' );
-$stop = ideal_recurring_prepare( array( 'type' => 'recurring_stop', 'id' => 'stop1', 'target' => 'r1' ), $building, $history, 1, '2027-02-28' );
+$stop      = ideal_recurring_prepare(
+	array(
+		'type'   => 'recurring_stop',
+		'id'     => 'stop1',
+		'target' => 'r1',
+	),
+	$building,
+	$history,
+	1,
+	'2027-02-28'
+);
 $history[] = $stop['entry'];
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2027-03-31' ) ), 'stopped rule blocked' );
-$expense = array( 'type' => 'recurring_save', 'id' => 'r2', 'kind' => 'expense', 'title' => 'Cleaning', 'on' => '2026-12-14', 'amount' => 50, 'fund' => 'default', 'category' => 'cleaning' );
-$result = ideal_recurring_prepare( $expense, $building, array(), 1, '2026-12-14' );
+$expense = array(
+	'type'     => 'recurring_save',
+	'id'       => 'r2',
+	'kind'     => 'expense',
+	'title'    => 'Cleaning',
+	'on'       => '2026-12-14',
+	'amount'   => 50,
+	'fund'     => 'default',
+	'category' => 'cleaning',
+);
+$result  = ideal_recurring_prepare( $expense, $building, array(), 1, '2026-12-14' );
 verify( $result['documents'] === array(), 'rule does not create expense' );
-$run = array( 'type' => 'recurring_run', 'id' => 'run3', 'target' => 'r2' );
+$run    = array(
+	'type'   => 'recurring_run',
+	'id'     => 'run3',
+	'target' => 'r2',
+);
 $result = ideal_recurring_prepare( $run, $building, array( $result['entry'] ), 1, '2026-12-14' );
 verify( $result['documents'][0]['type'] === 'expense', 'confirmed expense' );
 verify( $result['documents'][0]['fund'] === 'default', 'fund retained' );
 $expense['fund'] = 'foreign';
 verify( is_wp_error( ideal_recurring_prepare( $expense, $building, array(), 1, '2026-12-14' ) ), 'unknown fund blocked' );
-$repair = array( 'type' => 'recurring_save', 'id' => 'r3', 'kind' => 'repair', 'title' => 'Service', 'on' => '2026-12-14', 'unit' => 'u1', 'body' => '<b>Inspect</b>' );
+$repair = array(
+	'type'  => 'recurring_save',
+	'id'    => 'r3',
+	'kind'  => 'repair',
+	'title' => 'Service',
+	'on'    => '2026-12-14',
+	'unit'  => 'u1',
+	'body'  => '<b>Inspect</b>',
+);
 $result = ideal_recurring_prepare( $repair, $building, array(), 1, '2026-12-14' );
-$result = ideal_recurring_prepare( array( 'type' => 'recurring_run', 'id' => 'run4', 'target' => 'r3' ), $building, array( $result['entry'] ), 1, '2026-12-14' );
+$result = ideal_recurring_prepare(
+	array(
+		'type'   => 'recurring_run',
+		'id'     => 'run4',
+		'target' => 'r3',
+	),
+	$building,
+	array( $result['entry'] ),
+	1,
+	'2026-12-14'
+);
 verify( $result['documents'][0]['body'] === 'Inspect', 'repair body sanitized' );
 echo "13 recurring cycle checks passed.\n";

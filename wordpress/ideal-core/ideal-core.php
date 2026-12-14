@@ -911,9 +911,9 @@ function ideal_workspace( $request ) {
 					if ( ! $wpdb->insert(
 						$events,
 						array(
-							'building' => $id,
+							'building'   => $id,
 							'request_id' => $document['id'],
-							'payload' => wp_json_encode( $document ),
+							'payload'    => wp_json_encode( $document ),
 						)
 					) ) {
 						return ideal_fail( 'صدور دوره ناموفق بود؛ هیچ سندی ثبت نشد.', 409 );
