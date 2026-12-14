@@ -1,8 +1,11 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__.'/tenancies.php';
 
-function ideal_message_key($unit,$role,$member) {
-    return hash('sha256',json_encode([$unit,$role,$member]));
+function ideal_message_key($unit,$role,$member,$tenancy='') {
+    $identity=[$unit,$role,$member];
+    if ($tenancy!=='') $identity[]=$tenancy;
+    return hash('sha256',json_encode($identity));
 }
 
 /** A conversation belongs to one named account, not all occupants of a unit. */
@@ -16,8 +19,10 @@ function ideal_message_contacts($building,$actor,$manager) {
             if (!array_key_exists($unit,$units)) continue;
             foreach ($roles as $role) {
                 if (!in_array($role,['owner','resident'],true)) continue;
-                $key=ideal_message_key($unit,$role,$member);
-                $contacts[$key]=['id'=>$key,'unit'=>$unit,'role'=>$role,'member'=>$member,'active'=>true];
+                $tenancy=ideal_tenancy_id($building,$unit,$role);
+                if (ideal_tenancy_managed($building,$unit,$role)&&(!$tenancy||ideal_tenancy_current($building,$unit,$role)['member']!==$member)) continue;
+                $key=ideal_message_key($unit,$role,$member,$tenancy);
+                $contacts[$key]=['id'=>$key,'unit'=>$unit,'role'=>$role,'member'=>$member,'tenancy'=>$tenancy,'active'=>true];
             }
         }
     }
@@ -34,7 +39,7 @@ function ideal_message_threads($building,$history,$actor,$manager) {
         if (!isset($threads[$key])) {
             // Managers may audit former members; revoked members never see old conversations.
             if (!$manager||$e['type']!=='message_send') continue;
-            $threads[$key]=['id'=>$key,'unit'=>$e['unit'],'role'=>$e['role'],'member'=>$e['member'],'active'=>false,'messages'=>[],'read'=>['manager'=>0,'member'=>0]];
+            $threads[$key]=['id'=>$key,'unit'=>$e['unit'],'role'=>$e['role'],'member'=>$e['member'],'tenancy'=>$e['tenancy']??'','active'=>false,'messages'=>[],'read'=>['manager'=>0,'member'=>0]];
         }
         if ($e['type']==='message_send') {
             $threads[$key]['messages'][]=['id'=>$e['id'],'body'=>$e['body'],'side'=>$e['side'],'at'=>$e['at'],'seq'=>$index+1];
@@ -76,7 +81,7 @@ function ideal_message_entry($p,$building,$history,$actor,$manager) {
         if (!is_string($body)||strlen($body)>12000) return ideal_fail('متن پیام نامعتبر است.');
         $body=trim(sanitize_textarea_field($body));
         if ($body==='') return ideal_fail('متن پیام را وارد کنید.');
-        return $entry+['unit'=>$thread['unit'],'role'=>$thread['role'],'member'=>$thread['member'],'body'=>$body];
+        return $entry+['unit'=>$thread['unit'],'role'=>$thread['role'],'member'=>$thread['member'],'tenancy'=>$thread['tenancy']??'','body'=>$body];
     }
     if ($type==='message_read') {
         $through=0;
