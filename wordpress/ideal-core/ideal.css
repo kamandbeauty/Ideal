@@ -54,3 +54,7 @@
  #ideal-app .ideal-thermal{width:72mm;padding:0}
  #ideal-app .ideal-signatures{break-inside:avoid}
 }
+
+#ideal-app .ideal-invoice-qr{text-align:center;margin:10px auto;break-inside:avoid}
+#ideal-app .ideal-invoice-qr svg{display:block;width:28mm;height:28mm;margin:auto;background:white}
+#ideal-app .ideal-invoice-qr p{font-size:10px;margin:2px 0}
