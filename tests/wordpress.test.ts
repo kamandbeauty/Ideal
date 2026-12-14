@@ -15,6 +15,8 @@ it('opens guest manager forms without making any writes or changing sample data'
   const submit=()=>fireEvent.submit(document.querySelector('form')!);
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
+  expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(1);
+  expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
   for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){
    click(name);
    expect(document.querySelector('form')).toBeTruthy();
