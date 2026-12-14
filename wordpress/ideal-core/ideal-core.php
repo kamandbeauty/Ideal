@@ -20,6 +20,7 @@ require_once __DIR__.'/notifications.php';
 require_once __DIR__.'/attachments.php';
 require_once __DIR__.'/staff.php';
 require_once __DIR__.'/adjustments.php';
+require_once __DIR__.'/reversals.php';
 add_action('init','ideal_attachment_install',5);
 
 function ideal_tables() {
@@ -134,8 +135,8 @@ function ideal_member_workspace($user) {
         }
         $visible=[];
         foreach ($history as $entry) {
-            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (in_array($entry['type']??'',['payment','invoice_adjust','advance_apply','installment_save'],true) && isset($invoices[$entry['target']??'']))
-                || (($entry['type']??'')==='advance_deposit' && in_array($entry['role'],$roles[$entry['unit']]??[],true))
+            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (in_array($entry['type']??'',['payment','invoice_adjust','advance_apply','installment_save','financial_reverse'],true) && isset($invoices[$entry['target']??'']))
+                || ((($entry['type']??'')==='advance_deposit'||(($entry['type']??'')==='financial_reverse'&&$entry['source_type']==='advance_deposit')) && in_array($entry['role'],$roles[$entry['unit']]??[],true))
                 || (($entry['type']??'')==='repair' && isset($own_repairs[$entry['id']]))
                 || (($entry['type']??'')==='done' && isset($own_repairs[$entry['target']??'']))) {
                 unset($entry['actor'],$entry['settlement_iban']);
@@ -454,7 +455,9 @@ function ideal_workspace($request){
                 $response->header('Cache-Control','private, no-store, max-age=0');
                 return $response;
             }
-            if (in_array($p['type']??'',['invoice_adjust','installment_save','advance_deposit','advance_apply'],true)) {
+            if (($p['type']??'')==='financial_reverse') {
+                $entry=ideal_reversal_entry($p,$building,$history,$actor);
+            } elseif (in_array($p['type']??'',['invoice_adjust','installment_save','advance_deposit','advance_apply'],true)) {
                 $entry=ideal_adjustment_entry($p,$building,$history,$actor);
             } elseif (in_array($p['type']??'',['repair_assign','staff_done','guard_arrival'],true)) {
                 $entry=ideal_staff_entry($p,$building,$history,$actor,$manager);
