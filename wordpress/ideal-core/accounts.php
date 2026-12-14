@@ -338,7 +338,7 @@ add_action(
 				$settings = ideal_bale_settings();
 				if ( isset( $_POST['ideal_save'] ) ) {
 					check_admin_referer( 'ideal_bale_save' );
-					$key       = isset( $_POST['access_key'] ) && is_string( $_POST['access_key'] ) ? trim( wp_unslash( $_POST['access_key'] ) ) : '';
+					$key       = isset( $_POST['access_key'] ) && is_string( $_POST['access_key'] ) ? trim( wp_unslash( $_POST['access_key'] ) ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Opaque provider credential; strict printable ASCII validation immediately below preserves its exact bytes.
 					$valid_key = strlen( $key ) <= 512 && ! preg_match( '/[^\x21-\x7e]/', $key );
 					$bot_raw   = isset( $_POST['bot'] ) && is_string( $_POST['bot'] ) ? sanitize_text_field( wp_unslash( $_POST['bot'] ) ) : '';
 					$bot       = filter_var( $bot_raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
@@ -366,7 +366,7 @@ add_action(
 				?>
 		<form method="post">
 				<?php wp_nonce_field( 'ideal_bale_save' ); ?>
-		<p><label>شناسه بازو <input required name="bot" type="number" min="1" value="<?php echo esc_attr( $settings['bot'] ?: '' ); ?>"></label></p>
+		<p><label>شناسه بازو <input required name="bot" type="number" min="1" value="<?php echo esc_attr( $settings['bot'] ? $settings['bot'] : '' ); ?>"></label></p>
 		<p><label>کلید دسترسی سفیر <input type="password" name="access_key" autocomplete="new-password"></label></p>
 				<?php
 				if ( $settings['key'] ) {
