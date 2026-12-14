@@ -384,9 +384,9 @@ function ideal_plans_page() {
 		$readonly = $i === 0 ? 'readonly' : '';
 		?>
 		<tr><td><input required aria-label="نام پلن" name="<?php echo esc_attr( $prefix ); ?>[name]" value="<?php echo esc_attr( $tier['name'] ); ?>"></td>
-		<td><input required aria-label="شروع بازه" type="number" min="0" max="1000000" <?php echo $readonly; ?> name="<?php echo esc_attr( $prefix ); ?>[min]" value="<?php echo (int) $tier['min']; ?>"></td>
+		<td><input required aria-label="شروع بازه" type="number" min="0" max="1000000" <?php echo esc_attr( $readonly ); ?> name="<?php echo esc_attr( $prefix ); ?>[min]" value="<?php echo (int) $tier['min']; ?>"></td>
 		<td><?php echo isset( $settings['tiers'][ $i + 1 ] ) ? (int) $settings['tiers'][ $i + 1 ]['min'] - 1 : 'بدون سقف'; ?></td>
-		<td><input aria-label="نرخ واحد" inputmode="numeric" placeholder="تعیین نشده" <?php echo $readonly; ?> name="<?php echo esc_attr( $prefix ); ?>[rate]" value="<?php echo esc_attr( $tier['rate'] ?? '' ); ?>"></td></tr>
+		<td><input aria-label="نرخ واحد" inputmode="numeric" placeholder="تعیین نشده" <?php echo esc_attr( $readonly ); ?> name="<?php echo esc_attr( $prefix ); ?>[rate]" value="<?php echo esc_attr( $tier['rate'] ?? '' ); ?>"></td></tr>
 	<?php } ?>
 	</tbody></table></div>
 	<p><label><input type="checkbox" name="require_membership" value="1" <?php checked( ! empty( $settings['require_membership'] ) ); ?>> ساختمان‌های دارای تعرفهٔ قطعی و بدون عضویت فعال فقط خواندنی باشند</label></p>
@@ -412,8 +412,8 @@ function ideal_plans_page() {
 	<h2>گزارش عضویت و مبالغ ثبت‌شده</h2>
 	<?php
 	$today    = new DateTimeImmutable( 'today', new DateTimeZone( 'Asia/Tehran' ) );
-	$from     = ideal_report_day( $_GET['from'] ?? null, $today->modify( 'first day of this month' ) );
-	$to       = ideal_report_day( $_GET['to'] ?? null, $today );
+	$from     = ideal_report_day( isset( $_GET['from'] ) && is_string( $_GET['from'] ) ? sanitize_text_field( wp_unslash( $_GET['from'] ) ) : null, $today->modify( 'first day of this month' ) );
+	$to       = ideal_report_day( isset( $_GET['to'] ) && is_string( $_GET['to'] ) ? sanitize_text_field( wp_unslash( $_GET['to'] ) ) : null, $today );
 	$report   = ideal_membership_report( $buildings, $from->getTimestamp(), $to->modify( '+1 day' )->getTimestamp() );
 	$statuses = array(
 		'free'     => 'رایگان',
@@ -445,7 +445,7 @@ function ideal_plans_page() {
 	foreach ( $buildings as $building ) {
 		$quote = ideal_plan_summary( $building );
 		?>
-		<tr><td><?php echo esc_html( $building['name'] ); ?></td><td><?php echo $quote['units']; ?></td>
+		<tr><td><?php echo esc_html( $building['name'] ); ?></td><td><?php echo (int) $quote['units']; ?></td>
 		<td><?php echo esc_html( $quote['name'] ); ?></td>
 		<td><?php echo esc_html( $statuses[ $quote['rate'] === null && $quote['status'] === 'pending' ? 'unpriced' : $quote['status'] ] ); ?></td>
 		<td><?php echo $quote['ends_at'] && $quote['status'] !== 'free' ? esc_html( wp_date( 'Y/m/d H:i', $quote['ends_at'] ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
