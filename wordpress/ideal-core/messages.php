@@ -4,7 +4,7 @@ require_once __DIR__ . '/tenancies.php';
 
 function ideal_message_key( $unit, $role, $member, $tenancy = '' ) {
 	$identity = array( $unit, $role, $member );
-	if ( $tenancy !== '' ) {
+	if ( '' !== $tenancy ) {
 		$identity[] = $tenancy;
 	}
 	return hash( 'sha256', json_encode( $identity ) );
@@ -65,7 +65,7 @@ function ideal_message_threads( $building, $history, $actor, $manager ) {
 		$key = $e['thread'] ?? '';
 		if ( ! isset( $threads[ $key ] ) ) {
 			// Managers may audit former members; revoked members never see old conversations.
-			if ( ! $manager || $e['type'] !== 'message_send' ) {
+			if ( ! $manager || 'message_send' !== $e['type'] ) {
 				continue;
 			}
 			$threads[ $key ] = array(
@@ -82,7 +82,7 @@ function ideal_message_threads( $building, $history, $actor, $manager ) {
 				),
 			);
 		}
-		if ( $e['type'] === 'message_send' ) {
+		if ( 'message_send' === $e['type'] ) {
 			$threads[ $key ]['messages'][] = array(
 				'id'   => $e['id'],
 				'body' => $e['body'],
@@ -140,13 +140,13 @@ function ideal_message_entry( $p, $building, $history, $actor, $manager ) {
 		'at'     => gmdate( 'c' ),
 		'number' => count( $history ) + 1,
 	);
-	if ( $type === 'message_send' ) {
+	if ( 'message_send' === $type ) {
 		$body = $p['body'] ?? null;
 		if ( ! is_string( $body ) || strlen( $body ) > 12000 ) {
 			return ideal_fail( 'متن پیام نامعتبر است.' );
 		}
 		$body = trim( sanitize_textarea_field( $body ) );
-		if ( $body === '' ) {
+		if ( '' === $body ) {
 			return ideal_fail( 'متن پیام را وارد کنید.' );
 		}
 		return $entry + array(
@@ -157,7 +157,7 @@ function ideal_message_entry( $p, $building, $history, $actor, $manager ) {
 			'body'    => $body,
 		);
 	}
-	if ( $type === 'message_read' ) {
+	if ( 'message_read' === $type ) {
 		$through = 0;
 		foreach ( $thread['messages'] as $message ) {
 			if ( $message['side'] !== $side ) {

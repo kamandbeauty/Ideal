@@ -34,7 +34,7 @@ function ideal_charge_calculate( $building, $input ) {
 		return ideal_fail( 'حداکثر ۵۰۰ واحد در هر صدور پشتیبانی می‌شود.' );
 	}
 	$rows         = array();
-	$needs_people = isset( $rates['people'] ) || isset( $rates['product'] ) || $vacancy === 'exclude';
+	$needs_people = isset( $rates['people'] ) || isset( $rates['product'] ) || 'exclude' === $vacancy;
 	foreach ( $units as $unit ) {
 		$area   = $unit['area'] ?? null;
 		$people = $unit['occupants'] ?? null;
@@ -44,7 +44,7 @@ function ideal_charge_calculate( $building, $input ) {
 		if ( ( isset( $rates['area'] ) || isset( $rates['product'] ) ) && ( ! is_int( $area ) || $area < 1 || $area > 1000000 ) ) {
 			return ideal_fail( 'متراژ واحد نامعتبر است.' );
 		}
-		if ( $vacancy === 'exclude' && $people === 0 ) {
+		if ( 'exclude' === $vacancy && 0 === $people ) {
 			$amount = 0;
 		} else {
 			$amount = ( $rates['fixed'] ?? 0 ) + ( $rates['area'] ?? 0 ) * (int) $area + ( $rates['people'] ?? 0 ) * (int) $people;

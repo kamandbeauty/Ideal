@@ -47,7 +47,7 @@ function ideal_plan_number( $input, $max = 1000000000 ) {
 			str_split( '01234567890123456789' )
 		)
 	);
-	if ( $value === '' ) {
+	if ( '' === $value ) {
 		return null;
 	}
 	if ( ! preg_match( '/^[0-9]+$/D', $value ) || (int) $value > $max ) {
@@ -58,21 +58,21 @@ function ideal_plan_number( $input, $max = 1000000000 ) {
 
 function ideal_validate_plans( $form ) {
 	$period = sanitize_text_field( $form['period'] ?? '' );
-	if ( $period === '' ) {
+	if ( '' === $period ) {
 		throw new InvalidArgumentException( 'عنوان دوره را مشخص کنید.' );
 	}
-	$tiers    = array();
-	$previous = -1;
+	$tiers     = array();
+	$previous  = -1;
 	$last_rate = null;
 	foreach ( $form['tiers'] ?? array() as $row ) {
 		$name = sanitize_text_field( $row['name'] ?? '' );
 		$min  = ideal_plan_number( $row['min'] ?? '', 1000000 );
 		$rate = ideal_plan_number( $row['rate'] ?? '' );
-		if ( ! $name || $min === null || $min <= $previous || ( ! $tiers && ( $min !== 0 || $rate !== 0 ) ) ) {
+		if ( ! $name || null === $min || $min <= $previous || ( ! $tiers && ( 0 !== $min || 0 !== $rate ) ) ) {
 			throw new InvalidArgumentException( 'پلن اول باید از صفر و رایگان باشد. شروع هر ردیف باید از قبلی بزرگ‌تر باشد.' );
 		}
-		if ( $tiers && $rate !== null ) {
-			if ( ! $rate || ( $last_rate !== null && $rate > $last_rate ) ) {
+		if ( $tiers && null !== $rate ) {
+			if ( ! $rate || ( null !== $last_rate && $rate > $last_rate ) ) {
 				throw new InvalidArgumentException( 'نرخ هر واحد باید مثبت و حداکثر برابر نرخ ردیف قبلی باشد.' );
 			}
 			$last_rate = $rate;
@@ -86,7 +86,7 @@ function ideal_validate_plans( $form ) {
 	$result = compact( 'tiers', 'period' ) + array( 'require_membership' => ( $form['require_membership'] ?? '' ) === '1' );
 	foreach ( array( 'otp', 'reminder' ) as $type ) {
 		$result[ $type ] = ideal_plan_number( $form[ $type ] ?? '' );
-		if ( $result[ $type ] === 0 ) {
+		if ( 0 === $result[ $type ] ) {
 			throw new InvalidArgumentException( 'نرخ پیامک باید مثبت باشد یا خالی بماند.' );
 		}
 	}
@@ -105,12 +105,12 @@ function ideal_quote( $settings, $count ) {
 	return $selected + array(
 		'units'  => $count,
 		'period' => $settings['period'],
-		'total'  => $selected['rate'] === null ? null : $selected['rate'] * $count,
+		'total'  => null === $selected['rate'] ? null : $selected['rate'] * $count,
 	);
 }
 
 function ideal_sms_cost( $settings, $kind, $parts ) {
-	if ( ! in_array( $kind, array( 'otp', 'reminder' ), true ) || $settings[ $kind ] === null || ! $parts ) {
+	if ( ! in_array( $kind, array( 'otp', 'reminder' ), true ) || null === $settings[ $kind ] || ! $parts ) {
 		throw new InvalidArgumentException( 'تعرفه و تعداد قطعات صورتحساب ملی‌پیامک لازم است.' );
 	}
 	return $settings[ $kind ] * $parts;
@@ -131,14 +131,14 @@ function ideal_membership_record( $form ) {
 	$reference = sanitize_text_field( $form['reference'] ?? '' );
 	$days      = ideal_plan_number( $form['days'] ?? '', 366 );
 	$paid      = ideal_plan_number( $form['paid'] ?? '' );
-	if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! $days || $paid === null || $reference === '' ) {
+	if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! $days || null === $paid || '' === $reference ) {
 		throw new InvalidArgumentException( 'ساختمان، مدت، مبلغ و شناسه سند را بررسی کنید.' );
 	}
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
-		$raw  = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $id ) );
+		$raw  = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $id ) );
 		$data = json_decode( $raw ?? '', true );
 		if ( ! $data ) {
 			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
@@ -165,7 +165,7 @@ function ideal_membership_record( $form ) {
 }
 
 function ideal_membership_read_only( $settings, $quote, $end, $now ) {
-	return ! empty( $settings['require_membership'] ) && $quote['rate'] !== null
+	return ! empty( $settings['require_membership'] ) && null !== $quote['rate']
 		&& $quote['rate'] > 0 && $end <= $now;
 }
 
@@ -176,7 +176,7 @@ function ideal_plan_summary( $building ) {
 	return $quote + array(
 		'ends_at'   => $end,
 		'read_only' => ideal_membership_read_only( $settings, $quote, $end, time() ),
-		'status'    => $quote['rate'] === 0 ? 'free' : ( $end > time() ? 'active' : ( $end ? 'expired' : 'pending' ) ),
+		'status'    => 0 === $quote['rate'] ? 'free' : ( $end > time() ? 'active' : ( $end ? 'expired' : 'pending' ) ),
 		'balance'   => $building['sms_balance'] ?? 0,
 		'otp'       => $settings['otp'],
 		'reminder'  => $settings['reminder'],
@@ -189,15 +189,15 @@ function ideal_sms_record( $form ) {
 	$id       = $form['building'] ?? '';
 	$ref      = sanitize_text_field( $form['reference'] ?? '' );
 	$kind     = $form['kind'] ?? '';
-	$quantity = ideal_plan_number( $form['quantity'] ?? '', $kind === 'credit' ? 1000000000 : 100000 );
-	if ( ! wp_is_uuid( $id ) || ! $quantity || $ref === '' ) {
+	$quantity = ideal_plan_number( $form['quantity'] ?? '', 'credit' === $kind ? 1000000000 : 100000 );
+	if ( ! wp_is_uuid( $id ) || ! $quantity || '' === $ref ) {
 		throw new InvalidArgumentException( 'ساختمان، مقدار مثبت و شناسه سند لازم است.' );
 	}
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
-		$data = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $id ) ) ?? '', true );
+		$data = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $id ) ) ?? '', true );
 		if ( ! $data ) {
 			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
 		}
@@ -206,7 +206,7 @@ function ideal_sms_record( $form ) {
 			throw new InvalidArgumentException( 'این سند قبلاً ثبت شده است.' );
 		}
 		$settings = get_option( 'ideal_plans', ideal_default_plans() );
-		$amount   = $kind === 'credit' ? $quantity : -ideal_sms_cost( $settings, $kind, $quantity );
+		$amount   = 'credit' === $kind ? $quantity : -ideal_sms_cost( $settings, $kind, $quantity );
 		$balance  = ( $data['sms_balance'] ?? 0 ) + $amount;
 		if ( $balance < 0 ) {
 			throw new InvalidArgumentException( 'اعتبار پیامک کافی نیست.' );
@@ -233,7 +233,7 @@ add_action(
 );
 
 function ideal_price_label( $amount ) {
-	return $amount === null ? 'تعیین نشده' : number_format( $amount ) . ' تومان';
+	return null === $amount ? 'تعیین نشده' : number_format( $amount ) . ' تومان';
 }
 
 function ideal_provider_quote( $form ) {
@@ -299,7 +299,7 @@ function ideal_membership_report( $buildings, $from, $until ) {
 			continue;
 		}
 		$plan   = ideal_plan_summary( $building );
-		$status = $plan['rate'] === null && $plan['status'] === 'pending' ? 'unpriced' : $plan['status'];
+		$status = null === $plan['rate'] && 'pending' === $plan['status'] ? 'unpriced' : $plan['status'];
 		++$result[ $status ];
 		foreach ( $building['membership_log'] ?? array() as $record ) {
 			$at = $record['recorded_at'] ?? 0;
@@ -332,19 +332,19 @@ function ideal_plans_page() {
 		check_admin_referer( 'ideal_plans' );
 		$form = wp_unslash( $_POST );
 		try {
-			if ( $form['ideal_action'] === 'rates' ) {
+			if ( 'rates' === $form['ideal_action'] ) {
 				$next = ideal_validate_plans( $form );
 				update_option( 'ideal_plans', $next, false );
 				if ( get_option( 'ideal_plans' ) !== $next ) {
 					throw new RuntimeException( 'نرخ‌ها ذخیره نشدند.' );
 				}
 				$notice = 'نرخ‌ها ذخیره شدند.';
-			} elseif ( $form['ideal_action'] === 'quote' ) {
+			} elseif ( 'quote' === $form['ideal_action'] ) {
 				$notice = ideal_provider_quote( $form );
-			} elseif ( $form['ideal_action'] === 'membership' ) {
+			} elseif ( 'membership' === $form['ideal_action'] ) {
 				ideal_membership_record( $form );
 				$notice = 'عضویت ثبت شد.';
-			} elseif ( $form['ideal_action'] === 'sms' ) {
+			} elseif ( 'sms' === $form['ideal_action'] ) {
 				ideal_sms_record( $form );
 				$notice = 'گردش پیامک ثبت شد.';
 			}
@@ -356,7 +356,7 @@ function ideal_plans_page() {
 	$settings  = get_option( 'ideal_plans', ideal_default_plans() );
 	[$table]   = ideal_tables();
 	$buildings = array();
-	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i ORDER BY id", $table ) ) as $row ) {
+	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $table ) ) as $row ) {
 		$buildings[ $row->id ] = json_decode( $row->snapshot, true );
 	}
 	$labels = array(
@@ -381,7 +381,7 @@ function ideal_plans_page() {
 	<?php
 	foreach ( $settings['tiers'] as $i => $tier ) {
 		$prefix   = 'tiers[' . $i . ']';
-		$readonly = $i === 0 ? 'readonly' : '';
+		$readonly = 0 === $i ? 'readonly' : '';
 		?>
 		<tr><td><input required aria-label="نام پلن" name="<?php echo esc_attr( $prefix ); ?>[name]" value="<?php echo esc_attr( $tier['name'] ); ?>"></td>
 		<td><input required aria-label="شروع بازه" type="number" min="0" max="1000000" <?php echo esc_attr( $readonly ); ?> name="<?php echo esc_attr( $prefix ); ?>[min]" value="<?php echo (int) $tier['min']; ?>"></td>
@@ -447,8 +447,8 @@ function ideal_plans_page() {
 		?>
 		<tr><td><?php echo esc_html( $building['name'] ); ?></td><td><?php echo (int) $quote['units']; ?></td>
 		<td><?php echo esc_html( $quote['name'] ); ?></td>
-		<td><?php echo esc_html( $statuses[ $quote['rate'] === null && $quote['status'] === 'pending' ? 'unpriced' : $quote['status'] ] ); ?></td>
-		<td><?php echo $quote['ends_at'] && $quote['status'] !== 'free' ? esc_html( wp_date( 'Y/m/d H:i', $quote['ends_at'] ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
+		<td><?php echo esc_html( $statuses[ null === $quote['rate'] && 'pending' === $quote['status'] ? 'unpriced' : $quote['status'] ] ); ?></td>
+		<td><?php echo $quote['ends_at'] && 'free' !== $quote['status'] ? esc_html( wp_date( 'Y/m/d H:i', $quote['ends_at'] ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
 		<td><?php echo esc_html( ideal_price_label( $quote['balance'] ) ); ?></td></tr>
 	<?php } ?>
 	</tbody></table>

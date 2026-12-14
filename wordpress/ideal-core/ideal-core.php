@@ -77,7 +77,7 @@ add_action(
 		if ( $wpdb->last_error ) {
 			return;
 		}
-		if ( ! $existing && $wpdb->query( $wpdb->prepare( "ALTER TABLE %i ADD INDEX building_seq (building,seq)", $events ) ) === false ) {
+		if ( ! $existing && $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD INDEX building_seq (building,seq)', $events ) ) === false ) {
 			return;
 		}
 		update_option( 'ideal_event_index_schema', '1', false );
@@ -101,7 +101,7 @@ add_action(
 add_action(
 	'admin_enqueue_scripts',
 	function ( $hook ) {
-		if ( $hook !== 'toplevel_page_ideal-core' ) {
+		if ( 'toplevel_page_ideal-core' !== $hook ) {
 			return;
 		}
 		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.1' );
@@ -135,7 +135,7 @@ function ideal_active_roles( $building, $user ) {
 }
 
 function ideal_is_building_manager( $building, $phone ) {
-	return $phone !== '' && ( ( $building['app_manager'] ?? '' ) === $phone
+	return '' !== $phone && ( ( $building['app_manager'] ?? '' ) === $phone
 		|| in_array( $phone, $building['additional_managers'] ?? array(), true ) );
 }
 
@@ -143,7 +143,7 @@ function ideal_member_workspace( $user ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
 	$items                = array();
-	foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i", $buildings ) ) as $row ) {
+	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) ) as $row ) {
 		$snapshot = json_decode( $row->snapshot, true );
 		if ( ! is_array( $snapshot ) || ! is_array( $snapshot['units'] ?? null ) ) {
 			return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
@@ -153,7 +153,7 @@ function ideal_member_workspace( $user ) {
 			$message_building = $snapshot;
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			$snapshot['canManage'] = true;
-			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
+			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $snapshot['events'] ) ) {
 				return $snapshot['events'];
 			}
@@ -211,7 +211,7 @@ function ideal_member_workspace( $user ) {
 			},
 			$units
 		);
-		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
+		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 		if ( is_wp_error( $history ) ) {
 			return $history;
 		}
@@ -234,7 +234,7 @@ function ideal_member_workspace( $user ) {
 		$visible = array();
 		foreach ( $history as $entry ) {
 			if ( in_array( $entry['type'] ?? '', array( 'announcement', 'rule' ), true ) || isset( $invoices[ $entry['id'] ] ) || ( in_array( $entry['type'] ?? '', array( 'payment', 'invoice_adjust', 'advance_apply', 'installment_save', 'financial_reverse' ), true ) && isset( $invoices[ $entry['target'] ?? '' ] ) )
-				|| ( ( ( $entry['type'] ?? '' ) === 'advance_deposit' || ( ( $entry['type'] ?? '' ) === 'financial_reverse' && $entry['source_type'] === 'advance_deposit' ) ) && ideal_tenancy_owns( $snapshot, $entry, $user, $roles ) )
+				|| ( ( ( $entry['type'] ?? '' ) === 'advance_deposit' || ( ( $entry['type'] ?? '' ) === 'financial_reverse' && 'advance_deposit' === $entry['source_type'] ) ) && ideal_tenancy_owns( $snapshot, $entry, $user, $roles ) )
 				|| ( ( $entry['type'] ?? '' ) === 'repair' && isset( $own_repairs[ $entry['id'] ] ) )
 				|| ( ( $entry['type'] ?? '' ) === 'done' && isset( $own_repairs[ $entry['target'] ?? '' ] ) ) ) {
 				unset( $entry['actor'], $entry['settlement_iban'] );
@@ -306,14 +306,14 @@ function ideal_workspace( $request ) {
 			return ideal_member_workspace( 'app:' . $user );
 		}
 		$items = array();
-		foreach ( $wpdb->get_results( $wpdb->prepare( "SELECT * FROM %i", $buildings ) ) as $row ) {
+		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', $buildings ) ) as $row ) {
 			$building = json_decode( $row->snapshot, true );
 			if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 				return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 			}
 			$message_building = $building;
 			unset( $building['members'], $building['invites'] );
-			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $row->id ) ) );
+			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $building['events'] ) ) {
 				return $building['events'];
 			}
@@ -370,7 +370,7 @@ function ideal_workspace( $request ) {
 		if ( ( $p['type'] ?? '' ) === 'building_create' ) {
 			$id   = $p['id'] ?? '';
 			$name = sanitize_text_field( $p['title'] ?? '' );
-			if ( ! wp_is_uuid( $id ) || $name === '' ) {
+			if ( ! wp_is_uuid( $id ) || '' === $name ) {
 				return ideal_fail( 'نام ساختمان را وارد کنید' );
 			}
 			$building = array(
@@ -447,7 +447,7 @@ function ideal_workspace( $request ) {
 				return ideal_fail( 'شناسه نامعتبر' );
 			}
 			$id       = $p['building'];
-			$snapshot = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $buildings, $id ) );
+			$snapshot = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $buildings, $id ) );
 			if ( ! $snapshot ) {
 				return ideal_fail( 'دسترسی ندارید', 403 );
 			}
@@ -457,11 +457,11 @@ function ideal_workspace( $request ) {
 			}
 			if ( in_array( $p['type'] ?? '', array( 'poll_create', 'poll_vote', 'poll_publish' ), true ) ) {
 				$can_manage = $admin || ideal_is_building_manager( $building, $user );
-				$roles     = $admin ? array() : ideal_active_roles( $building, 'app:' . $user );
+				$roles      = $admin ? array() : ideal_active_roles( $building, 'app:' . $user );
 				if ( ! $can_manage && ! $roles ) {
 					return ideal_fail( 'دسترسی ندارید', 403 );
 				}
-				if ( ! $admin && $can_manage && $p['type'] !== 'poll_vote' && ideal_plan_summary( $building )['read_only'] ) {
+				if ( ! $admin && $can_manage && 'poll_vote' !== $p['type'] && ideal_plan_summary( $building )['read_only'] ) {
 					return ideal_fail( 'برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.', 403 );
 				}
 				$polls = ideal_poll_update( $building['polls'] ?? array(), $p, $can_manage, $roles );
@@ -480,7 +480,7 @@ function ideal_workspace( $request ) {
 				$member_roles = ideal_active_roles( $building, 'app:' . $user );
 				$staff_roles  = ideal_staff_roles( $building, 'app:' . $user );
 				$op           = $p['type'] ?? '';
-				if ( ( $op === 'staff_done' && in_array( 'technician', $staff_roles, true ) ) || ( $op === 'guard_arrival' && in_array( 'guard', $staff_roles, true ) ) || ( $op === 'attachment_read' && in_array( 'technician', $staff_roles, true ) ) ) {
+				if ( ( 'staff_done' === $op && in_array( 'technician', $staff_roles, true ) ) || ( 'guard_arrival' === $op && in_array( 'guard', $staff_roles, true ) ) || ( 'attachment_read' === $op && in_array( 'technician', $staff_roles, true ) ) ) {
 					// Record-level checks below, after loading building history.
 				} elseif ( in_array( $p['type'] ?? '', array( 'space_cancel', 'message_send', 'message_read', 'notice_read', 'notice_preference', 'receipt_submit', 'attachment_read' ), true ) ) {
 					if ( ! $member_roles ) {
@@ -516,32 +516,32 @@ function ideal_workspace( $request ) {
 				$role    = $p['role'] ?? '';
 				$period  = $p['rental_period'] ?? '';
 				$rental  = null;
-				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $id ) ) );
+				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
 				if ( is_wp_error( $history ) ) {
 					return $history;
 				}
 				if ( $wpdb->last_error ) {
 					return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
 				}
-				if ( $period !== '' ) {
+				if ( '' !== $period ) {
 					$rental = ideal_rental_quote( $building, $history, $period, $role );
 					if ( is_wp_error( $rental ) ) {
 						return $rental;
 					}
 					$quote['rental'] = $rental;
 				}
-				if ( $p['type'] === 'charge_preview' ) {
+				if ( 'charge_preview' === $p['type'] ) {
 					return $quote;
 				}
-				$rows = ideal_charge_confirm( $quote, $p['rows'] ?? null, $rental !== null );
+				$rows = ideal_charge_confirm( $quote, $p['rows'] ?? null, null !== $rental );
 				if ( is_wp_error( $rows ) ) {
 					return $rows;
 				}
 				$title = sanitize_text_field( $p['title'] ?? '' );
-				if ( $title === '' || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
+				if ( '' === $title || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
 					return ideal_fail( 'عنوان و حساب معتبر لازم است.' );
 				}
-				if ( $rental !== null ) {
+				if ( null !== $rental ) {
 					if ( ( $p['rental_token'] ?? null ) !== $rental['token'] ) {
 						return ideal_fail( 'پیش‌نمایش اجاره تغییر کرده است؛ دوباره محاسبه کنید.', 409 );
 					}
@@ -557,10 +557,10 @@ function ideal_workspace( $request ) {
 				}
 				$count = 0;
 				foreach ( $rows as $row ) {
-					if ( $row['amount'] === 0 ) {
+					if ( 0 === $row['amount'] ) {
 						continue;
 					}
-					$invoice_id = $rental === null && $count === 0 ? $p['id'] : wp_generate_uuid4();
+					$invoice_id = null === $rental && 0 === $count ? $p['id'] : wp_generate_uuid4();
 					$entry      = ideal_entry(
 						array(
 							'type'   => 'invoice',
@@ -579,7 +579,7 @@ function ideal_workspace( $request ) {
 					}
 					$entry['batch_id']        = $p['id'];
 					$entry['charge_snapshot'] = $quote['settings'] + array( 'calculated' => $row['calculated'] );
-					if ( $rental !== null ) {
+					if ( null !== $rental ) {
 						$entry['rental_breakdown'] = array_intersect_key( $row, array_flip( array( 'base', 'debit', 'credit', 'prior_credit', 'carry' ) ) ) + array( 'period' => $period );
 					}
 					if ( ! $wpdb->insert(
@@ -595,7 +595,7 @@ function ideal_workspace( $request ) {
 					$history[] = $entry;
 					++$count;
 				}
-				if ( $rental !== null ) {
+				if ( null !== $rental ) {
 					$cycle = array(
 						'id'     => $p['id'],
 						'type'   => 'rental_cycle',
@@ -642,18 +642,18 @@ function ideal_workspace( $request ) {
 			if ( in_array( $p['type'] ?? '', array( 'floor_save', 'unit_save' ), true ) ) {
 				$name   = trim( sanitize_text_field( $p['title'] ?? '' ) );
 				$target = $p['target'] ?? '';
-				if ( $name === '' ) {
+				if ( '' === $name ) {
 					return ideal_fail( 'عنوان لازم است' );
 				}
-				$is_floor = $p['type'] === 'floor_save';
+				$is_floor = 'floor_save' === $p['type'];
 				$key      = $is_floor ? 'floors' : 'units';
 				$items    = $building[ $key ] ?? array();
 				$entry_id = $target ?: $p['id'];
 				$position = array_search( $entry_id, array_column( $items, 'id' ), true );
-				if ( $target && $position === false ) {
+				if ( $target && false === $position ) {
 					return ideal_fail( 'رکورد پیدا نشد', 404 );
 				}
-				$entry = $position === false ? array( 'id' => $entry_id ) : $items[ $position ];
+				$entry = false === $position ? array( 'id' => $entry_id ) : $items[ $position ];
 				if ( $is_floor ) {
 					$entry['name'] = $name;
 				} else {
@@ -685,7 +685,7 @@ function ideal_workspace( $request ) {
 							return ideal_fail( 'شماره واحد در این طبقه و بلوک تکراری است', 409 );
 						}
 					}
-					if ( $position === false && count( $items ) >= 500 ) {
+					if ( false === $position && count( $items ) >= 500 ) {
 						return ideal_fail( 'سقف ۵۰۰ واحد در ساختمان تکمیل است.' );
 					}
 					$entry           = array_replace( $entry, $details );
@@ -694,7 +694,7 @@ function ideal_workspace( $request ) {
 					$entry['floor']  = $floor;
 					$entry['people'] = $entry['people'] ?? array();
 				}
-				if ( $position === false ) {
+				if ( false === $position ) {
 					$items[] = $entry;
 				} else {
 					$items[ $position ] = $entry;
@@ -809,7 +809,7 @@ function ideal_workspace( $request ) {
 					'invite' => $invite,
 				);
 			}
-			$history = $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $id ) );
+			$history = $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) );
 			if ( $wpdb->last_error ) {
 				return ideal_fail( 'خطای خواندن', 500 );
 			}
@@ -843,7 +843,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
 				$table = ideal_attachment_table();
-				$image = $wpdb->get_var( $wpdb->prepare( "SELECT image FROM %i WHERE building=%s AND id=%s", $table, $id, $source['id'] ) );
+				$image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', $table, $id, $source['id'] ) );
 				if ( ! $image ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
@@ -872,7 +872,7 @@ function ideal_workspace( $request ) {
 				$entry = ideal_message_entry( $p, $building, $history, $actor, $manager );
 			} elseif ( in_array( $p['type'] ?? '', array( 'space_save', 'space_book', 'space_approve', 'space_reject', 'space_cancel' ), true ) ) {
 				$entry = ideal_space_entry( $p, $building, $history, $actor, $manager, $admin ? array() : ideal_active_roles( $building, 'app:' . $user ) );
-				if ( ! is_wp_error( $entry ) && $p['type'] === 'space_approve' ) {
+				if ( ! is_wp_error( $entry ) && 'space_approve' === $p['type'] ) {
 					$booking = ideal_space_state( $history )['bookings'][ $entry['target'] ];
 					if ( $booking['fee'] > 0 ) {
 						$invoice_id = wp_generate_uuid4();
@@ -916,7 +916,7 @@ function ideal_workspace( $request ) {
 					return $bill;
 				}
 				foreach ( $bill['rows'] as $row ) {
-					if ( $row['amount'] === 0 ) {
+					if ( 0 === $row['amount'] ) {
 						continue;
 					}
 					$invoice_id = wp_generate_uuid4();
@@ -1014,7 +1014,7 @@ function ideal_valid_iban( $iban ) {
 	foreach ( str_split( $digits ) as $digit ) {
 		$remainder = ( $remainder * 10 + (int) $digit ) % 97;
 	}
-	return $remainder === 1;
+	return 1 === $remainder;
 }
 
 function ideal_entry( $p, $building, $history, $actor = null ) {
@@ -1022,7 +1022,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		return ideal_community_entry( $p, $actor ?? get_current_user_id() );
 	}
 	$type = $p['type'] ?? '';
-	if ( $type === 'settlement' ) {
+	if ( 'settlement' === $type ) {
 		$target    = $p['target'] ?? '';
 		$reference = sanitize_text_field( $p['reference'] ?? '' );
 		if ( ! $reference ) {
@@ -1030,10 +1030,10 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		}
 		$payment = null;
 		foreach ( $history as $row ) {
-			if ( $row['id'] === $target && $row['type'] === 'payment' && ! empty( $row['settlement_iban'] ) ) {
+			if ( $row['id'] === $target && 'payment' === $row['type'] && ! empty( $row['settlement_iban'] ) ) {
 				$payment = $row;
 			}
-			if ( $row['type'] === 'settlement' && $row['target'] === $target ) {
+			if ( 'settlement' === $row['type'] && $row['target'] === $target ) {
 				return ideal_fail( 'این دریافت قبلاً تسویه شده است', 409 );
 			}
 		}
@@ -1052,7 +1052,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 			'actor'           => $actor,
 		);
 	}
-	$collected = $type === 'collected_payment';
+	$collected = 'collected_payment' === $type;
 	if ( $collected ) {
 		if ( ! ideal_valid_iban( $building['settlement_iban'] ?? '' ) ) {
 			return ideal_fail( 'ابتدا شبای مقصد را ثبت کنید' );
@@ -1078,7 +1078,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		'actor'  => $actor ?? get_current_user_id(),
 		'title'  => $label,
 	);
-	if ( in_array( $type, array( 'invoice', 'expense', 'repair' ), true ) && $label === '' ) {
+	if ( in_array( $type, array( 'invoice', 'expense', 'repair' ), true ) && '' === $label ) {
 		return ideal_fail( 'عنوان لازم است' );
 	}
 	if ( in_array( $type, array( 'invoice', 'repair' ), true ) ) {
@@ -1087,14 +1087,14 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		}
 		$entry['unit'] = $p['unit'];
 	}
-	if ( $type === 'repair' ) {
+	if ( 'repair' === $type ) {
 		$body = $p['body'] ?? '';
 		if ( ! is_string( $body ) || strlen( $body ) > 12000 ) {
 			return ideal_fail( 'توضیحات درخواست نامعتبر است' );
 		}
 		$entry['body'] = sanitize_textarea_field( $body );
 	}
-	if ( $type === 'invoice' ) {
+	if ( 'invoice' === $type ) {
 		if ( ! in_array( $p['role'] ?? '', array( 'owner', 'resident' ), true ) ) {
 			return ideal_fail( 'حساب نامعتبر' );
 		}
@@ -1106,7 +1106,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		$entry['print_profile']  = $building['print_profile'] ?? array();
 		$entry['print_building'] = $building['name'] ?? '';
 	}
-	if ( $type === 'expense' && isset( $p['category'] ) ) {
+	if ( 'expense' === $type && isset( $p['category'] ) ) {
 		if ( ! in_array( $p['category'], ideal_finance_categories(), true ) ) {
 			return ideal_fail( 'دسته هزینه نامعتبر است.' );
 		}
@@ -1122,7 +1122,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 		}
 		$entry['fund'] = $p['fund'];
 	}
-	if ( $type === 'payment' || $type === 'done' ) {
+	if ( 'payment' === $type || 'done' === $type ) {
 		$target    = $p['target'] ?? '';
 		$source    = null;
 		$paid      = 0;
@@ -1138,31 +1138,31 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 				$source = $row;
 			}
 			if ( ( $row['target'] ?? null ) === $target ) {
-				if ( $row['type'] === 'done' ) {
+				if ( 'done' === $row['type'] ) {
 					return ideal_fail( 'قبلاً انجام شده', 409 );
 				}
-				if ( $row['type'] === 'payment' ) {
+				if ( 'payment' === $row['type'] ) {
 					$paid += $row['amount'] ?? 0;
 				}
 			}
-			if ( $reference !== '' && ( $row['reference'] ?? '' ) === $reference ) {
+			if ( '' !== $reference && ( $row['reference'] ?? '' ) === $reference ) {
 				return ideal_fail( 'رهگیری تکراری', 409 );
 			}
 		}
-		if ( ! $source || $source['type'] !== ( $type === 'done' ? 'repair' : 'invoice' ) ) {
+		if ( ! $source || $source['type'] !== ( 'done' === $type ? 'repair' : 'invoice' ) ) {
 			return ideal_fail( 'سند مرتبط نامعتبر' );
 		}
 		$entry['target'] = $target;
-		if ( $type === 'payment' ) {
+		if ( 'payment' === $type ) {
 			if ( $value > ideal_invoice_balance( $history, $source )['due'] ) {
 				return ideal_fail( 'بیشتر از مانده فاکتور', 409 );
 			}
 			$method = $p['method'] ?? '';
-			if ( ! in_array( $method, array( 'cash', 'bank' ), true ) || ( $method === 'bank' && $reference === '' ) ) {
+			if ( ! in_array( $method, array( 'cash', 'bank' ), true ) || ( 'bank' === $method && '' === $reference ) ) {
 				return ideal_fail( 'روش یا رهگیری نامعتبر' );
 			}
 			$entry['method']    = $method;
-			$entry['reference'] = $method === 'bank' ? $reference : '';
+			$entry['reference'] = 'bank' === $method ? $reference : '';
 		}
 	}
 	if ( $collected ) {
@@ -1225,7 +1225,7 @@ add_action(
 add_action(
 	'template_redirect',
 	static function () {
-		if ( ! isset( $_GET['ideal_app'] ) || $_GET['ideal_app'] !== '1' ) {
+		if ( ! isset( $_GET['ideal_app'] ) || '1' !== $_GET['ideal_app'] ) {
 			return;
 		}
 		nocache_headers();

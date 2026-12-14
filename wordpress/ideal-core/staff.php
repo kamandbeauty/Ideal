@@ -83,7 +83,7 @@ function ideal_staff_view( $building, $history, $actor, $manager = false ) {
 	}
 	if ( in_array( 'guard', $roles, true ) ) {
 		foreach ( ideal_space_state( $history )['bookings'] as $b ) {
-			if ( $b['status'] !== 'approved' ) {
+			if ( 'approved' !== $b['status'] ) {
 				continue;
 			}
 			$view['bookings'][] = array_intersect_key( $b, array_flip( array( 'id', 'title', 'unit', 'on', 'start', 'end', 'guests' ) ) ) + array( 'arrived' => isset( $arrived[ $b['id'] ] ) );
@@ -116,7 +116,7 @@ function ideal_staff_entry( $p, $building, $history, $actor, $manager ) {
 		'at'     => gmdate( 'c' ),
 		'number' => count( $history ) + 1,
 	);
-	if ( $type === 'repair_assign' ) {
+	if ( 'repair_assign' === $type ) {
 		if ( ! $manager ) {
 			return ideal_fail( 'فقط مدیر می‌تواند تعمیرکار تعیین کند.', 403 );
 		}
@@ -135,7 +135,7 @@ function ideal_staff_entry( $p, $building, $history, $actor, $manager ) {
 		}
 		return $base + array( 'member' => $member );
 	}
-	if ( $type === 'staff_done' ) {
+	if ( 'staff_done' === $type ) {
 		if ( ! $manager && ! ideal_staff_can_repair( $building, $history, $actor, $target ) ) {
 			return ideal_fail( 'این تعمیر به شما واگذار نشده است.', 403 );
 		}
@@ -150,13 +150,13 @@ function ideal_staff_entry( $p, $building, $history, $actor, $manager ) {
 			$actor
 		);
 	}
-	if ( $type === 'guard_arrival' ) {
+	if ( 'guard_arrival' === $type ) {
 		if ( ! $manager && ! in_array( 'guard', ideal_staff_roles( $building, $actor ), true ) ) {
 			return ideal_fail( 'دسترسی ندارید.', 403 );
 		}
 		$booking = ideal_space_state( $history )['bookings'][ $target ] ?? null;
 		$today   = ( new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) ) )->format( 'Y-m-d' );
-		if ( ! $booking || $booking['status'] !== 'approved' || $booking['on'] !== $today ) {
+		if ( ! $booking || 'approved' !== $booking['status'] || $booking['on'] !== $today ) {
 			return ideal_fail( 'رزرو تأییدشده امروز پیدا نشد.', 409 );
 		}
 		foreach ( $history as $e ) {

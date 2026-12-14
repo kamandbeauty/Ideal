@@ -8,7 +8,7 @@ function ideal_meter_state( $history ) {
 	$billed   = array();
 	foreach ( $history as $e ) {
 		$type = $e['type'] ?? '';
-		if ( $type === 'meter_create' ) {
+		if ( 'meter_create' === $type ) {
 			$meters[ $e['id'] ] = $e + array(
 				'current' => $e['reading'],
 				'date'    => $e['on'],
@@ -17,11 +17,11 @@ function ideal_meter_state( $history ) {
 		if ( in_array( $type, array( 'meter_read', 'meter_replace' ), true ) && isset( $meters[ $e['target'] ] ) ) {
 			$meters[ $e['target'] ]['current'] = $e['reading'];
 			$meters[ $e['target'] ]['date']    = $e['on'];
-			if ( $type === 'meter_read' ) {
+			if ( 'meter_read' === $type ) {
 				$readings[ $e['id'] ] = $e;
 			}
 		}
-		if ( $type === 'meter_bill' ) {
+		if ( 'meter_bill' === $type ) {
 			$billed[ $e['target'] ] = true;
 		}
 	}
@@ -47,15 +47,15 @@ function ideal_meter_entry( $p, $building, $history, $actor ) {
 	if ( ! is_int( $value ) || $value < 0 || $value > 1000000000 || ! ideal_check_date( $date ) ) {
 		return ideal_fail( 'عدد کنتور یا تاریخ نامعتبر است.' );
 	}
-	if ( $type === 'meter_create' ) {
+	if ( 'meter_create' === $type ) {
 		$title = sanitize_text_field( $p['title'] ?? '' );
 		$kind  = $p['kind'] ?? '';
 		$scope = $p['scope'] ?? '';
 		$unit  = $p['unit'] ?? '';
-		if ( $title === '' || ! in_array( $kind, array( 'water', 'gas', 'electricity' ), true ) || ! in_array( $scope, array( 'shared', 'unit' ), true ) ) {
+		if ( '' === $title || ! in_array( $kind, array( 'water', 'gas', 'electricity' ), true ) || ! in_array( $scope, array( 'shared', 'unit' ), true ) ) {
 			return ideal_fail( 'مشخصات کنتور نامعتبر است.' );
 		}
-		if ( $scope === 'unit' && ! in_array( $unit, array_column( $building['units'] ?? array(), 'id' ), true ) ) {
+		if ( 'unit' === $scope && ! in_array( $unit, array_column( $building['units'] ?? array(), 'id' ), true ) ) {
 			return ideal_fail( 'واحد نامعتبر است.' );
 		}
 		if ( count( $state['meters'] ) >= 500 ) {
@@ -70,7 +70,7 @@ function ideal_meter_entry( $p, $building, $history, $actor ) {
 			'title'   => $title,
 			'kind'    => $kind,
 			'scope'   => $scope,
-			'unit'    => $scope === 'unit' ? $unit : '',
+			'unit'    => 'unit' === $scope ? $unit : '',
 			'reading' => $value,
 			'on'      => $date,
 		);
@@ -83,7 +83,7 @@ function ideal_meter_entry( $p, $building, $history, $actor ) {
 	if ( $date <= $meter['date'] ) {
 		return ideal_fail( 'تاریخ باید بعد از آخرین ثبت کنتور باشد.', 409 );
 	}
-	if ( $type === 'meter_read' && $value < $meter['current'] ) {
+	if ( 'meter_read' === $type && $value < $meter['current'] ) {
 		return ideal_fail( 'عدد جدید کمتر از قبلی است؛ در صورت تعویض کنتور، عملیات تعویض را انتخاب کنید.', 409 );
 	}
 	$entry = $base + array(
@@ -93,11 +93,11 @@ function ideal_meter_entry( $p, $building, $history, $actor ) {
 		'previous'    => $meter['current'],
 		'previous_on' => $meter['date'],
 	);
-	if ( $type === 'meter_read' ) {
+	if ( 'meter_read' === $type ) {
 		$entry['consumption'] = $value - $meter['current'];
 	} else {
 		$reason = sanitize_text_field( $p['title'] ?? '' );
-		if ( $reason === '' ) {
+		if ( '' === $reason ) {
 			return ideal_fail( 'علت تعویض کنتور لازم است.' );
 		}
 		$entry['title'] = $reason;
@@ -123,12 +123,12 @@ function ideal_meter_bill( $p, $building, $history, $actor ) {
 	if ( ! in_array( $role, array( 'owner', 'resident' ), true ) || ! in_array( $method, array( 'actual', 'rate' ), true ) || ! is_int( $amount ) || $amount < 1 || $amount > 1000000000000 ) {
 		return ideal_fail( 'مبلغ یا روش صدور نامعتبر است.' );
 	}
-	$total = $method === 'rate' ? $reading['consumption'] * $amount : $amount;
+	$total = 'rate' === $method ? $reading['consumption'] * $amount : $amount;
 	if ( ! is_int( $total ) || $total < 1 || $total > 1000000000000 ) {
 		return ideal_fail( 'مبلغ قبض خارج از محدوده است.' );
 	}
 	$units = $building['units'] ?? array();
-	if ( $meter['scope'] === 'unit' ) {
+	if ( 'unit' === $meter['scope'] ) {
 		$units = array_values(
 			array_filter(
 				$units,

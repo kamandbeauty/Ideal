@@ -7,10 +7,10 @@ function ideal_space_state( $history ) {
 	$bookings = array();
 	foreach ( $history as $e ) {
 		$type = $e['type'] ?? '';
-		if ( $type === 'space_save' ) {
+		if ( 'space_save' === $type ) {
 			$spaces[ $e['space_id'] ] = $e;
 		}
-		if ( $type === 'space_book' ) {
+		if ( 'space_book' === $type ) {
 			$bookings[ $e['id'] ] = $e + array( 'status' => 'pending' );
 		}
 		if ( in_array( $type, array( 'space_approve', 'space_reject', 'space_cancel' ), true ) && isset( $bookings[ $e['target'] ] ) ) {
@@ -45,15 +45,15 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 		'at'     => gmdate( 'c' ),
 		'actor'  => $actor,
 	);
-	if ( $type === 'space_save' ) {
+	if ( 'space_save' === $type ) {
 		if ( ! $manager ) {
 			return ideal_fail( 'فقط مدیر می‌تواند مشاعات را تنظیم کند.', 403 );
 		}
 		$target = $p['target'] ?? '';
-		if ( $target !== '' && ! isset( $state['spaces'][ $target ] ) ) {
+		if ( '' !== $target && ! isset( $state['spaces'][ $target ] ) ) {
 			return ideal_fail( 'فضا پیدا نشد.', 404 );
 		}
-		if ( $target === '' && count( $state['spaces'] ) >= 100 ) {
+		if ( '' === $target && count( $state['spaces'] ) >= 100 ) {
 			return ideal_fail( 'سقف تعداد فضاها تکمیل است.' );
 		}
 		$title    = sanitize_text_field( $p['title'] ?? '' );
@@ -64,7 +64,7 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 		$capacity = $p['capacity'] ?? null;
 		$limit    = $p['limit'] ?? null;
 		$active   = $p['active'] ?? null;
-		if ( $title === '' || ! ideal_space_time( $open ) || ! ideal_space_time( $close ) || $open >= $close || ! is_array( $days ) || ! $days || count( $days ) > 7 || ! is_int( $fee ) || $fee < 0 || $fee > 1000000000000 || ! is_int( $capacity ) || $capacity < 1 || $capacity > 10000 || ! is_int( $limit ) || $limit < 1 || $limit > 100 || ! is_bool( $active ) ) {
+		if ( '' === $title || ! ideal_space_time( $open ) || ! ideal_space_time( $close ) || $open >= $close || ! is_array( $days ) || ! $days || count( $days ) > 7 || ! is_int( $fee ) || $fee < 0 || $fee > 1000000000000 || ! is_int( $capacity ) || $capacity < 1 || $capacity > 10000 || ! is_int( $limit ) || $limit < 1 || $limit > 100 || ! is_bool( $active ) ) {
 			return ideal_fail( 'نام، ساعت، روزها، ظرفیت یا هزینه نامعتبر است.' );
 		}
 		foreach ( $days as $day ) {
@@ -89,7 +89,7 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 			'active'   => $active,
 		);
 	}
-	if ( $type === 'space_book' ) {
+	if ( 'space_book' === $type ) {
 		$space  = $state['spaces'][ $p['target'] ?? '' ] ?? null;
 		$unit   = $p['unit'] ?? '';
 		$role   = $p['role'] ?? '';
@@ -146,21 +146,21 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 	if ( ! $booking || ! in_array( $type, array( 'space_approve', 'space_reject', 'space_cancel' ), true ) ) {
 		return ideal_fail( 'رزرو پیدا نشد.', 404 );
 	}
-	if ( ! $manager && ( $type !== 'space_cancel' || $booking['actor'] !== $actor || ! ideal_tenancy_owns( $building, $booking, $actor, $roles ) ) ) {
+	if ( ! $manager && ( 'space_cancel' !== $type || $booking['actor'] !== $actor || ! ideal_tenancy_owns( $building, $booking, $actor, $roles ) ) ) {
 		return ideal_fail( 'دسترسی به این رزرو ندارید.', 403 );
 	}
-	if ( $type === 'space_cancel' ) {
+	if ( 'space_cancel' === $type ) {
 		if ( ! in_array( $booking['status'], array( 'pending', 'approved' ), true ) || ( $booking['on'] . ' ' . $booking['start'] ) <= $now->format( 'Y-m-d H:i' ) ) {
 			return ideal_fail( 'این رزرو قابل لغو نیست.', 409 );
 		}
-		if ( $booking['status'] === 'approved' && $booking['fee'] > 0 ) {
+		if ( 'approved' === $booking['status'] && $booking['fee'] > 0 ) {
 			return ideal_fail( 'رزرو دارای صورتحساب است؛ ابتدا اصلاح مالی آن لازم است.', 409 );
 		}
 	} else {
-		if ( $booking['status'] !== 'pending' ) {
+		if ( 'pending' !== $booking['status'] ) {
 			return ideal_fail( 'درخواست قبلاً بررسی شده است.', 409 );
 		}
-		if ( $type === 'space_approve' && ( $booking['on'] . ' ' . $booking['start'] ) <= $now->format( 'Y-m-d H:i' ) ) {
+		if ( 'space_approve' === $type && ( $booking['on'] . ' ' . $booking['start'] ) <= $now->format( 'Y-m-d H:i' ) ) {
 			return ideal_fail( 'زمان رزرو گذشته است.', 409 );
 		}
 	}

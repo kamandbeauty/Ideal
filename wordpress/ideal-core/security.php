@@ -25,13 +25,13 @@ function ideal_workspace_payload( $p ) {
 			}
 			return true;
 		}
-		return $v === null || is_bool( $v ) || is_int( $v ) || is_float( $v ) || is_string( $v ) && strlen( $v ) <= 12000;
+		return null === $v || is_bool( $v ) || is_int( $v ) || is_float( $v ) || ( is_string( $v ) && strlen( $v ) <= 12000 );
 	};
 	foreach ( $p as $key => $value ) {
 		if ( ! is_string( $key ) || strlen( $key ) > 60 ) {
 			return ideal_fail( 'درخواست نامعتبر است.' );
 		}
-		if ( $key === 'image' ) {
+		if ( 'image' === $key ) {
 			if ( ! is_string( $value ) || strlen( $value ) > 2800000 ) {
 				return ideal_fail( 'حجم تصویر بیش از حد مجاز است.', 413 );
 			}
@@ -83,7 +83,7 @@ function ideal_otp_network_limit( $action, $address ) {
 		$key,
 		static function () use ( $key, $action ) {
 			$count = (int) get_transient( $key );
-			$limit = $action === 'send' ? 30 : 120;
+			$limit = 'send' === $action ? 30 : 120;
 			if ( $count >= $limit ) {
 				return ideal_fail( 'تعداد درخواست ورود بیش از حد مجاز است.', 429 );
 			}

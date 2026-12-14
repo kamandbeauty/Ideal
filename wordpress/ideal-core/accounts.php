@@ -7,7 +7,7 @@ function ideal_phone( $value ) {
 
 function ideal_app_session() {
 	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
-	if ( ! is_string( $token ) || ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
+	if ( ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		return null;
 	}
 	$phone = get_transient( 'ideal_s_' . hash( 'sha256', $token ) );
@@ -29,7 +29,7 @@ function ideal_account_create( $phone, $name ) {
 		return false;
 	}
 	$name = sanitize_text_field( $name );
-	return $name !== '' && add_option( 'ideal_account_' . $phone, array( 'name' => $name ), '', false );
+	return '' !== $name && add_option( 'ideal_account_' . $phone, array( 'name' => $name ), '', false );
 }
 
 function ideal_start_session( $phone ) {
@@ -58,7 +58,7 @@ function ideal_start_session( $phone ) {
 
 function ideal_app_signout() {
 	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
-	if ( is_string( $token ) && preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
+	if ( preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		delete_transient( 'ideal_s_' . hash( 'sha256', $token ) );
 	}
 	setcookie(
@@ -105,7 +105,7 @@ function ideal_invite_read( $invite, $phone ) {
 		return false;
 	}
 	[$table]  = ideal_tables();
-	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s", $table, $building ) ) ?? '', true );
+	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building ) ) ?? '', true );
 	return ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ? $parts : false;
 }
 
@@ -187,7 +187,7 @@ function ideal_app_request_code( $request ) {
 	if ( ! is_string( $invite ) ) {
 		return ideal_fail( 'دعوت نامعتبر است' );
 	}
-	$signup = ( $params['signup'] ?? false ) === true && $invite === '';
+	$signup = ( $params['signup'] ?? false ) === true && '' === $invite;
 	if ( $signup && ( ! is_string( $params['name'] ?? null ) || ! trim( $params['name'] ) ) ) {
 		return ideal_fail( 'نام را وارد کنید' );
 	}
@@ -281,7 +281,7 @@ function ideal_app_verify_code( $request ) {
 				if ( ! ideal_account_create( $phone, $params['name'] ?? null ) ) {
 					return ideal_fail( 'ثبت حساب ناموفق بود', 500 );
 				}
-			} elseif ( $invite !== '' ) {
+			} elseif ( '' !== $invite ) {
 				$parts = ideal_invite_read( $invite, $phone );
 				if ( ! $parts ) {
 					return ideal_fail( 'دعوت نامعتبر است', 403 );
@@ -292,7 +292,7 @@ function ideal_app_verify_code( $request ) {
 					return ideal_fail( 'ثبت حساب ناموفق بود', 500 );
 				}
 				try {
-					$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $building ) ) ?? '', true );
+					$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $building ) ) ?? '', true );
 					if ( ! ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ) {
 						return ideal_fail( 'دعوت نامعتبر است', 403 );
 					}
@@ -338,15 +338,15 @@ add_action(
 				$settings = ideal_bale_settings();
 				if ( isset( $_POST['ideal_save'] ) ) {
 					check_admin_referer( 'ideal_bale_save' );
-					$key = isset( $_POST['access_key'] ) && is_string( $_POST['access_key'] ) ? trim( wp_unslash( $_POST['access_key'] ) ) : '';
+					$key       = isset( $_POST['access_key'] ) && is_string( $_POST['access_key'] ) ? trim( wp_unslash( $_POST['access_key'] ) ) : '';
 					$valid_key = strlen( $key ) <= 512 && ! preg_match( '/[^\x21-\x7e]/', $key );
-					$bot_raw = isset( $_POST['bot'] ) && is_string( $_POST['bot'] ) ? sanitize_text_field( wp_unslash( $_POST['bot'] ) ) : '';
-					$bot = filter_var( $bot_raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
-					if ( $bot && ( $key !== '' || $settings['key'] ) && $valid_key ) {
+					$bot_raw   = isset( $_POST['bot'] ) && is_string( $_POST['bot'] ) ? sanitize_text_field( wp_unslash( $_POST['bot'] ) ) : '';
+					$bot       = filter_var( $bot_raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+					if ( $bot && ( '' !== $key || $settings['key'] ) && $valid_key ) {
 						update_option(
 							'ideal_bale_settings',
 							array(
-								'key' => $key !== '' ? $key : $settings['key'],
+								'key' => '' !== $key ? $key : $settings['key'],
 								'bot' => $bot,
 							),
 							false

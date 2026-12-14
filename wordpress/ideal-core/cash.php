@@ -14,7 +14,7 @@ function ideal_fund_state( $history ) {
 	);
 	foreach ( $history as $entry ) {
 		$type = $entry['type'] ?? '';
-		if ( $type === 'fund_create' ) {
+		if ( 'fund_create' === $type ) {
 			$funds[ $entry['id'] ] = array(
 				'id'      => $entry['id'],
 				'title'   => $entry['title'],
@@ -28,13 +28,13 @@ function ideal_fund_state( $history ) {
 				return ideal_fail( 'صندوق سند مالی پیدا نشد.', 500 );
 			}
 			$funds[ $id ]['balance'] += ( in_array( $type, array( 'payment', 'sale_doc', 'advance_deposit' ), true ) ? 1 : -1 ) * $entry['amount'];
-		} elseif ( $type === 'financial_reverse' && isset( $entry['cash_delta'] ) ) {
+		} elseif ( 'financial_reverse' === $type && isset( $entry['cash_delta'] ) ) {
 			$id = $entry['fund'];
 			if ( ! isset( $funds[ $id ] ) ) {
 				return ideal_fail( 'صندوق سند برگشتی پیدا نشد.', 500 );
 			}
 			$funds[ $id ]['balance'] += $entry['cash_delta'];
-		} elseif ( $type === 'fund_transfer' ) {
+		} elseif ( 'fund_transfer' === $type ) {
 			if ( ! isset( $funds[ $entry['from'] ], $funds[ $entry['to'] ] ) ) {
 				return ideal_fail( 'صندوق انتقال پیدا نشد.', 500 );
 			}
@@ -55,7 +55,7 @@ function ideal_check_state( $history ) {
 			if ( in_array( $entry['type'], array( 'payment', 'expense' ), true ) ) {
 				$checks[ $entry['check_id'] ]['status'] = 'cleared';
 			}
-			if ( $entry['type'] === 'check_return' ) {
+			if ( 'check_return' === $entry['type'] ) {
 				$checks[ $entry['check_id'] ]['status'] = 'returned';
 			}
 		}
@@ -91,13 +91,13 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 	);
 	$amount = $p['amount'] ?? null;
 	if ( in_array( $type, array( 'fund_create', 'fund_transfer', 'check_create' ), true )
-		&& ( ! is_int( $amount ) || $amount < ( $type === 'fund_create' ? 0 : 1 ) || $amount > 1000000000000 ) ) {
+		&& ( ! is_int( $amount ) || $amount < ( 'fund_create' === $type ? 0 : 1 ) || $amount > 1000000000000 ) ) {
 		return ideal_fail( 'مبلغ نامعتبر است.' );
 	}
-	if ( $type === 'fund_create' ) {
+	if ( 'fund_create' === $type ) {
 		$name = sanitize_text_field( $p['title'] ?? '' );
 		$kind = $p['kind'] ?? '';
-		if ( $name === '' || ! in_array( $kind, array( 'cash', 'bank' ), true ) || count( $funds ) >= 100 ) {
+		if ( '' === $name || ! in_array( $kind, array( 'cash', 'bank' ), true ) || count( $funds ) >= 100 ) {
 			return ideal_fail( 'نام یا نوع صندوق نامعتبر است.' );
 		}
 		foreach ( $funds as $fund ) {
@@ -111,7 +111,7 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 			'amount' => $amount,
 		);
 	}
-	if ( $type === 'fund_transfer' ) {
+	if ( 'fund_transfer' === $type ) {
 		$from = $p['from'] ?? null;
 		$to   = $p['to'] ?? null;
 		if ( ! is_string( $from ) || ! is_string( $to ) || $from === $to || ! isset( $funds[ $from ], $funds[ $to ] ) ) {
@@ -125,14 +125,14 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 		);
 	}
 	$checks = ideal_check_state( $history );
-	if ( $type === 'check_create' ) {
+	if ( 'check_create' === $type ) {
 		$direction = $p['direction'] ?? '';
 		$serial    = sanitize_text_field( $p['reference'] ?? '' );
 		$bank      = sanitize_text_field( $p['bank'] ?? '' );
 		$party     = sanitize_text_field( $p['party'] ?? '' );
 		$fund      = $p['fund'] ?? null;
 		$due       = $p['due'] ?? null;
-		if ( ! in_array( $direction, array( 'received', 'issued' ), true ) || $serial === '' || $bank === '' || ! is_string( $fund ) || ! isset( $funds[ $fund ] ) || ! ideal_check_date( $due ) ) {
+		if ( ! in_array( $direction, array( 'received', 'issued' ), true ) || '' === $serial || '' === $bank || ! is_string( $fund ) || ! isset( $funds[ $fund ] ) || ! ideal_check_date( $due ) ) {
 			return ideal_fail( 'اطلاعات چک نامعتبر است.' );
 		}
 		foreach ( $checks as $check ) {
@@ -141,7 +141,7 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 			}
 		}
 		$target = '';
-		if ( $direction === 'received' ) {
+		if ( 'received' === $direction ) {
 			$target  = $p['target'] ?? '';
 			$invoice = null;
 			foreach ( $history as $event ) {
@@ -170,23 +170,23 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 		return ideal_fail( 'چک پیدا نشد.', 404 );
 	}
 	$check = $checks[ $id ];
-	if ( $check['status'] !== 'pending' ) {
+	if ( 'pending' !== $check['status'] ) {
 		return ideal_fail( 'وضعیت چک قبلاً نهایی شده است.', 409 );
 	}
-	if ( $type === 'check_return' ) {
+	if ( 'check_return' === $type ) {
 		return $base + array( 'check_id' => $id );
 	}
-	if ( $type !== 'check_clear' ) {
+	if ( 'check_clear' !== $type ) {
 		return ideal_fail( 'نوع عملیات نامعتبر است.' );
 	}
 	$draft = array(
 		'id'     => $p['id'],
-		'type'   => $check['direction'] === 'received' ? 'payment' : 'expense',
+		'type'   => 'received' === $check['direction'] ? 'payment' : 'expense',
 		'amount' => $check['amount'],
 		'fund'   => $check['fund'],
 		'title'  => 'وصول / پرداخت چک ' . $check['reference'],
 	);
-	if ( $check['direction'] === 'received' ) {
+	if ( 'received' === $check['direction'] ) {
 		$draft['target'] = $check['target'];
 		$draft['method'] = 'bank';
 		// Stable distinct reference, tied to the stored check, not submitted by the client.

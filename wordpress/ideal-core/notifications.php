@@ -30,10 +30,10 @@ function ideal_notice_view( $building, $history, $actor, $manager ) {
 		$owns   = static function ( $source ) use ( $building, $actor, $roles ) {
 			return ideal_tenancy_owns( $building, $source, $actor, $roles );
 		};
-		if ( ! $manager && $type === 'invoice' && $owns( $e ) ) {
+		if ( ! $manager && 'invoice' === $type && $owns( $e ) ) {
 			$title = 'صورتحساب جدید: ' . $e['title'];
 			$page  = 'list';}
-		if ( ! $manager && $type === 'payment' && isset( $sources[ $e['target'] ] ) && $owns( $sources[ $e['target'] ] ) ) {
+		if ( ! $manager && 'payment' === $type && isset( $sources[ $e['target'] ] ) && $owns( $sources[ $e['target'] ] ) ) {
 			$title = 'دریافت ثبت شد';
 			$page  = 'list';}
 		if ( in_array( $type, array( 'announcement', 'rule' ), true ) ) {
@@ -53,7 +53,7 @@ function ideal_notice_view( $building, $history, $actor, $manager ) {
 		}
 		if ( ! $manager && in_array( $type, array( 'done', 'rental_approve', 'rental_reject', 'space_approve', 'space_reject', 'space_cancel' ), true ) ) {
 			$s = $sources[ $e['target'] ?? '' ] ?? array();
-			if ( ( $s['actor'] ?? null ) === $actor && ( $type === 'done' ? ! empty( $roles[ $s['unit'] ?? '' ] ) : $owns( $s ) ) ) {
+			if ( ( $s['actor'] ?? null ) === $actor && ( 'done' === $type ? ! empty( $roles[ $s['unit'] ?? '' ] ) : $owns( $s ) ) ) {
 				$title = array(
 					'done'           => 'تعمیر انجام شد',
 					'rental_approve' => 'اجاره تأیید شد',
@@ -62,20 +62,20 @@ function ideal_notice_view( $building, $history, $actor, $manager ) {
 					'space_reject'   => 'رزرو رد شد',
 					'space_cancel'   => 'رزرو لغو شد',
 				)[ $type ];
-				$page  = $type === 'done' ? 'repairs' : ( str_starts_with( $type, 'rental_' ) ? 'rentals' : 'spaces' );
+				$page  = 'done' === $type ? 'repairs' : ( str_starts_with( $type, 'rental_' ) ? 'rentals' : 'spaces' );
 			}
 		}
-		if ( $type === 'message_send' ) {
-			if ( $manager && $e['side'] === 'member' || ! $manager && $e['side'] === 'manager' && $e['member'] === $actor && $owns( $e ) ) {
+		if ( 'message_send' === $type ) {
+			if ( ( $manager && 'member' === $e['side'] ) || ( ! $manager && 'manager' === $e['side'] && $e['member'] === $actor && $owns( $e ) ) ) {
 				$title  = 'پیام خصوصی جدید';
 				$page   = 'message_thread';
 				$target = $e['thread'];
 			}
 		}
-		if ( ! $manager && $type === 'debt_reminder' && $owns( $e ) ) {
+		if ( ! $manager && 'debt_reminder' === $type && $owns( $e ) ) {
 			$title = 'یادآوری بدهی شارژ؛ مانده در زمان ارسال: ' . number_format( $e['amount'] ) . ' تومان';
 			$page  = 'list';}
-		if ( $title !== null ) {
+		if ( null !== $title ) {
 			$items[] = array(
 				'id'     => $e['id'],
 				'title'  => $title,
@@ -100,7 +100,7 @@ function ideal_notice_entry( $p, $building, $history, $actor, $manager ) {
 		'actor'  => $actor,
 		'target' => $target,
 	);
-	if ( $type === 'notice_read' ) {
+	if ( 'notice_read' === $type ) {
 		foreach ( ideal_notice_view( $building, $history, $actor, $manager ) as $notice ) {
 			if ( $notice['id'] === $target && ! $notice['read'] ) {
 				return $base + array( 'reader' => ideal_notice_actor( $actor ) );
@@ -108,13 +108,13 @@ function ideal_notice_entry( $p, $building, $history, $actor, $manager ) {
 		}
 		return ideal_fail( 'اعلان خوانده‌نشده در دسترس نیست.', 403 );
 	}
-	if ( $type === 'notice_preference' ) {
+	if ( 'notice_preference' === $type ) {
 		if ( $manager || ! ideal_active_roles( $building, $actor ) || ! is_bool( $p['sms'] ?? null ) ) {
 			return ideal_fail( 'تنظیم نامعتبر است.', 403 );
 		}
 		return $base + array( 'sms' => $p['sms'] );
 	}
-	if ( $type !== 'debt_reminder' || ! $manager ) {
+	if ( 'debt_reminder' !== $type || ! $manager ) {
 		return ideal_fail( 'دسترسی ندارید.', 403 );
 	}
 	$invoice = null;

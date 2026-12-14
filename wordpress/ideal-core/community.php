@@ -4,11 +4,11 @@ defined( 'ABSPATH' ) || exit;
 function ideal_community_entry( $request, $actor ) {
 	$raw   = $request['body'] ?? null;
 	$title = sanitize_text_field( $request['title'] ?? '' );
-	if ( ! is_string( $raw ) || strlen( $raw ) > 12000 || $title === '' ) {
+	if ( ! is_string( $raw ) || strlen( $raw ) > 12000 || '' === $title ) {
 		return ideal_fail( 'عنوان و متن معتبر وارد کنید.' );
 	}
 	$body = sanitize_textarea_field( $raw );
-	if ( $body === '' ) {
+	if ( '' === $body ) {
 		return ideal_fail( 'متن را وارد کنید.' );
 	}
 	return array(
@@ -35,7 +35,7 @@ function ideal_directory_page() {
 		return;
 	}
 	[$buildings] = ideal_tables();
-	$rows        = $wpdb->get_results( $wpdb->prepare( "SELECT id,snapshot FROM %i ORDER BY id", $buildings ) );
+	$rows        = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $buildings ) );
 	?>
 	<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>
 	<p>دعوت در انتظار پس از پذیرش به دسترسی فعال تبدیل می‌شود.</p>
@@ -121,7 +121,7 @@ function ideal_unit_details( $row ) {
 			return ideal_fail( 'اطلاعات واحد نامعتبر است.' );
 		}
 		$value = sanitize_text_field( $row[ $key ] );
-		if ( str_ends_with( $key, '_phone' ) && $value !== '' ) {
+		if ( str_ends_with( $key, '_phone' ) && '' !== $value ) {
 			$value = ideal_phone( $value );
 			if ( ! $value ) {
 				return ideal_fail( 'شماره موبایل نامعتبر است.' );
@@ -194,7 +194,7 @@ function ideal_poll_views( $polls, $roles = array() ) {
 
 function ideal_poll_update( $polls, $p, $can_manage, $roles ) {
 	$type = $p['type'];
-	if ( $type === 'poll_create' ) {
+	if ( 'poll_create' === $type ) {
 		if ( ! $can_manage ) {
 			return ideal_fail( 'فقط مدیر می‌تواند نظرخواهی ایجاد کند.', 403 );
 		}
@@ -211,7 +211,7 @@ function ideal_poll_update( $polls, $p, $can_manage, $roles ) {
 				array_filter(
 					array_map( 'sanitize_text_field', preg_split( '/\R/', $raw ) ),
 					static function ( $option ) {
-						return $option !== '';
+						return '' !== $option;
 					}
 				)
 			)
@@ -233,7 +233,7 @@ function ideal_poll_update( $polls, $p, $can_manage, $roles ) {
 	if ( ! $poll || $poll['closed'] ) {
 		return ideal_fail( 'نظرخواهی باز پیدا نشد.', 409 );
 	}
-	if ( $type === 'poll_publish' ) {
+	if ( 'poll_publish' === $type ) {
 		if ( ! $can_manage ) {
 			return ideal_fail( 'فقط مدیر می‌تواند نتیجه را منتشر کند.', 403 );
 		}

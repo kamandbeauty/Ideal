@@ -44,17 +44,17 @@ function ideal_reversal_entry( $p, $building, $history, $actor ) {
 			'role'    => $invoice['role'],
 			'tenancy' => $invoice['tenancy'] ?? '',
 		);
-		if ( $type === 'invoice_adjust' ) {
+		if ( 'invoice_adjust' === $type ) {
 			$entry['kind'] = $source['kind'];
-			if ( $source['kind'] === 'late_fee' && $amount > ideal_invoice_balance( $history, $invoice )['due'] ) {
+			if ( 'late_fee' === $source['kind'] && $amount > ideal_invoice_balance( $history, $invoice )['due'] ) {
 				return ideal_fail( 'برگشت جریمه باعث اضافه پرداخت می‌شود.', 409 );
 			}
-			if ( $source['kind'] !== 'late_fee' && $amount > 1000000000000 - ideal_invoice_balance( $history, $invoice )['gross'] ) {
+			if ( 'late_fee' !== $source['kind'] && $amount > 1000000000000 - ideal_invoice_balance( $history, $invoice )['gross'] ) {
 				return ideal_fail( 'مبلغ اصلاح‌شده بیش از سقف مجاز است.', 409 );
 			}
 		}
 	}
-	if ( $type === 'advance_deposit' ) {
+	if ( 'advance_deposit' === $type ) {
 		if ( $amount > ideal_advance_balance( $history, $source['unit'], $source['role'], $source['tenancy'] ?? '' ) ) {
 			return ideal_fail( 'ابتدا پیش‌پرداخت مصرف‌شده را آزاد کنید.', 409 );
 		}

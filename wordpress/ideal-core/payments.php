@@ -2,7 +2,7 @@
 defined( 'ABSPATH' ) || exit;
 
 function ideal_gateway_pin( $purpose ) {
-	$key = $purpose === 'charge' ? 'IDEAL_AQAYEPARDAKHT_CHARGE_PIN' : 'IDEAL_AQAYEPARDAKHT_PIN';
+	$key = 'charge' === $purpose ? 'IDEAL_AQAYEPARDAKHT_CHARGE_PIN' : 'IDEAL_AQAYEPARDAKHT_PIN';
 	return defined( $key ) ? (string) constant( $key ) : '';
 }
 
@@ -33,19 +33,19 @@ function ideal_gateway_quote( $building, $events, $phone, $data ) {
 		'phone'   => $phone,
 	);
 	$manager = ( $building['app_manager'] ?? '' ) === $phone;
-	if ( $kind === 'membership' ) {
+	if ( 'membership' === $kind ) {
 		return ideal_fail( 'خرید عضویت فقط از نسخهٔ بازار انجام می‌شود.', 409 );
 	}
-	if ( $kind === 'sms' && $manager ) {
+	if ( 'sms' === $kind && $manager ) {
 		return $quote + array(
 			'amount' => $data['amount'] ?? null,
 			'title'  => 'شارژ کیف پول پیامک',
 		);
 	}
-	if ( $kind === 'charge' && ideal_valid_iban( $building['settlement_iban'] ?? '' ) ) {
+	if ( 'charge' === $kind && ideal_valid_iban( $building['settlement_iban'] ?? '' ) ) {
 		$roles = ideal_active_roles( $building, 'app:' . $phone );
 		foreach ( $events as $entry ) {
-			if ( $entry['type'] !== 'invoice' || $entry['id'] !== ( $data['target'] ?? null ) ) {
+			if ( 'invoice' !== $entry['type'] || $entry['id'] !== ( $data['target'] ?? null ) ) {
 				continue;
 			}
 			if ( ! ideal_tenancy_owns( $building, $entry, 'app:' . $phone, $roles ) ) {
@@ -72,19 +72,19 @@ function ideal_gateway_start( $request ) {
 	if ( strlen( $request->get_body() ) > 4096 ) {
 		return ideal_fail( 'حجم درخواست نامعتبر است.', 413 );
 	}
-	$p          = $request->get_json_params();
+	$p = $request->get_json_params();
 	if ( ! is_array( $p ) ) {
 		return ideal_fail( 'درخواست نامعتبر است.' );
 	}
 	$building_id = $p['building'] ?? null;
-	$kind       = $p['purpose'] ?? '';
+	$kind        = $p['purpose'] ?? '';
 	if ( ! is_string( $building_id ) || ! wp_is_uuid( $building_id ) || ! in_array( $kind, array( 'membership', 'sms', 'charge' ), true ) ) {
 		return ideal_fail( 'درخواست نامعتبر.' );
 	}
-	if ( $kind === 'membership' ) {
+	if ( 'membership' === $kind ) {
 		return ideal_fail( 'خرید عضویت فقط از نسخهٔ بازار انجام می‌شود.', 409 );
 	}
-	if ( $kind === 'charge' ) {
+	if ( 'charge' === $kind ) {
 		return ideal_fail( 'پرداخت آنلاین شارژ در نسخه بعدی فعال خواهد شد.', 409 );
 	}
 	$pin = ideal_gateway_pin( $kind );
@@ -92,11 +92,11 @@ function ideal_gateway_start( $request ) {
 		return ideal_fail( 'درگاه این پرداخت هنوز فعال نشده است.', 503 );
 	}
 	[$table, $events] = ideal_tables();
-	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s", $table, $building_id ) ) ?? '', true );
+	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building_id ) ) ?? '', true );
 	if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 		return ideal_fail( 'ساختمان در دسترس نیست.', 404 );
 	}
-	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $building_id ) ) );
+	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $building_id ) ) );
 	if ( $wpdb->last_error || is_wp_error( $history ) ) {
 		return ideal_fail( 'خواندن صورتحساب ناموفق بود.', 500 );
 	}
@@ -153,7 +153,7 @@ function ideal_gateway_apply( $order, $building, $history, $now ) {
 	$at     = gmdate( 'c', $now );
 	$entry  = null;
 	$status = 'posted';
-	if ( $order['purpose'] === 'membership' ) {
+	if ( 'membership' === $order['purpose'] ) {
 		$dates                      = ideal_membership_dates( $building['membership_end'] ?? 0, $order['days'], $now );
 		$building['membership_end'] = $dates['ends_at'];
 		$building['membership_log'][ hash( 'sha256', 'gateway:' . $id ) ] = array(
@@ -164,7 +164,7 @@ function ideal_gateway_apply( $order, $building, $history, $now ) {
 			'recorded_at' => $now,
 			'actor'       => 'gateway',
 		) + $dates;
-	} elseif ( $order['purpose'] === 'sms' ) {
+	} elseif ( 'sms' === $order['purpose'] ) {
 		$building['sms_balance']                                   = ( $building['sms_balance'] ?? 0 ) + $amount;
 		$building['sms_log'][ hash( 'sha256', 'gateway:' . $id ) ] = array(
 			'ref'      => $order['transid'],
@@ -218,14 +218,14 @@ function ideal_gateway_post( $order ) {
 		return false;
 	}
 	try {
-		$building = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $order['building'] ) ) ?? '', true );
+		$building = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $order['building'] ) ) ?? '', true );
 		if ( ! $building ) {
 			return false;
 		}
 		if ( isset( $building['online_receipts'][ $order['id'] ] ) ) {
 			return true;
 		}
-		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $order['building'] ) ) );
+		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $order['building'] ) ) );
 		if ( $wpdb->last_error || is_wp_error( $history ) ) {
 			return false;
 		}
@@ -249,7 +249,7 @@ function ideal_gateway_post( $order ) {
 function ideal_gateway_receipts( $building, $phone = null ) {
 	$result = array();
 	foreach ( $building['online_receipts'] ?? array() as $receipt ) {
-		if ( $phone !== null && $receipt['phone'] !== $phone ) {
+		if ( null !== $phone && $receipt['phone'] !== $phone ) {
 			continue;
 		}
 		unset( $receipt['phone'] );
@@ -277,7 +277,7 @@ add_action(
 	'template_redirect',
 	static function () {
 		$id = sanitize_text_field( wp_unslash( $_GET['ideal_payment'] ?? '' ) );
-		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) ) {
+		if ( ! wp_is_uuid( $id ) ) {
 			return;
 		}
 		$transid = isset( $_POST['transid'] ) && is_string( $_POST['transid'] ) ? sanitize_text_field( wp_unslash( $_POST['transid'] ) ) : '';

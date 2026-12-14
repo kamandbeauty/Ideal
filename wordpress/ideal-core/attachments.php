@@ -35,7 +35,7 @@ function ideal_attachment_webp( $raw ) {
 		return ideal_fail( 'حجم تصویر بیش از ۲ مگابایت است.', 413 );
 	}
 	$bytes = base64_decode( $raw, true );
-	if ( $bytes === false || strlen( $bytes ) > 2097152 ) {
+	if ( false === $bytes || strlen( $bytes ) > 2097152 ) {
 		return ideal_fail( 'تصویر نامعتبر است.' );
 	}
 	$info = @getimagesizefromstring( $bytes );
@@ -89,7 +89,7 @@ function ideal_attachment_allowed( $source, $roles, $actor, $manager, $building 
 		return false;
 	}
 	$unit_roles = $roles[ $source['unit'] ?? '' ] ?? array();
-	return $source['type'] === 'repair' ? ! empty( $unit_roles ) : ideal_tenancy_owns( $building, $source, $actor, $roles );
+	return 'repair' === $source['type'] ? ! empty( $unit_roles ) : ideal_tenancy_owns( $building, $source, $actor, $roles );
 }
 
 function ideal_receipt_view( $history, $roles, $actor, $manager, $building = array() ) {
@@ -99,15 +99,15 @@ function ideal_receipt_view( $history, $roles, $actor, $manager, $building = arr
 			$items[ $e['id'] ] = array_intersect_key( $e, array_flip( array( 'id', 'target', 'unit', 'role', 'amount', 'reference', 'at', 'has_image' ) ) ) + array( 'status' => 'pending' );
 		}
 		if ( in_array( $e['type'] ?? '', array( 'receipt_reject', 'payment' ), true ) && isset( $e['receipt_id'], $items[ $e['receipt_id'] ] ) ) {
-			$items[ $e['receipt_id'] ]['status'] = $e['type'] === 'payment' ? 'approved' : 'rejected';
-			if ( $e['type'] === 'payment' ) {
+			$items[ $e['receipt_id'] ]['status'] = 'payment' === $e['type'] ? 'approved' : 'rejected';
+			if ( 'payment' === $e['type'] ) {
 				$items[ $e['receipt_id'] ]['payment'] = $e['id'];
 			}
 		}
 	}
 	$reversed = array();
 	foreach ( $history as $e ) {
-		if ( ( $e['type'] ?? '' ) === 'financial_reverse' && $e['source_type'] === 'payment' ) {
+		if ( ( $e['type'] ?? '' ) === 'financial_reverse' && 'payment' === $e['source_type'] ) {
 			$reversed[ $e['reverses'] ] = true;
 		}
 	}
@@ -124,7 +124,7 @@ function ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles 
 	$type   = $p['type'] ?? '';
 	$by_id  = array_column( $history, null, 'id' );
 	$target = $p['target'] ?? '';
-	if ( $type === 'receipt_submit' ) {
+	if ( 'receipt_submit' === $type ) {
 		$invoice = $by_id[ $target ] ?? array();
 		if ( ( $invoice['type'] ?? '' ) !== 'invoice' || ( ! $manager && ! ideal_tenancy_owns( $building, $invoice, $actor, $roles ) ) ) {
 			return ideal_fail( 'دسترسی به صورتحساب ندارید.', 403 );
@@ -137,7 +137,7 @@ function ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles 
 				str_split( '01234567890123456789' )
 			)
 		);
-		if ( ! is_int( $amount ) || $amount < 1 || $amount > ideal_notice_debt( $history, $invoice ) || $reference === '' || empty( $p['image'] ) ) {
+		if ( ! is_int( $amount ) || $amount < 1 || $amount > ideal_notice_debt( $history, $invoice ) || '' === $reference || empty( $p['image'] ) ) {
 			return ideal_fail( 'مبلغ، شماره رهگیری یا تصویر معتبر لازم است.' );
 		}
 		foreach ( $history as $e ) {
@@ -172,7 +172,7 @@ function ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles 
 			return ideal_fail( 'رسید قبلاً بررسی شده است.', 409 );
 		}
 	}
-	if ( $type === 'receipt_reject' ) {
+	if ( 'receipt_reject' === $type ) {
 		return array(
 			'id'         => $p['id'],
 			'type'       => $type,
@@ -182,7 +182,7 @@ function ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles 
 			'number'     => count( $history ) + 1,
 		);
 	}
-	if ( $type !== 'receipt_approve' ) {
+	if ( 'receipt_approve' !== $type ) {
 		return ideal_fail( 'عملیات نامعتبر است.' );
 	}
 	// Exclude only the receipt's own reserved reference from the existing payment validation.

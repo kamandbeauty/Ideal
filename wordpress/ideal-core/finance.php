@@ -18,7 +18,7 @@ function ideal_finance_entry( $p, $history, $actor ) {
 	if ( ! in_array( $category, ideal_finance_categories(), true ) ) {
 		return ideal_fail( 'دسته مالی نامعتبر است.' );
 	}
-	if ( $type === 'budget_save' ) {
+	if ( 'budget_save' === $type ) {
 		$period = $p['period'] ?? '';
 		$amount = $p['amount'] ?? null;
 		if ( ! is_string( $period ) || ! preg_match( '/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $period ) || ! ideal_check_date( $period . '-01' ) || ! is_int( $amount ) || $amount < 0 || $amount > 1000000000000 ) {
@@ -42,7 +42,7 @@ function ideal_finance_entry( $p, $history, $actor ) {
 	if ( is_wp_error( $funds ) ) {
 		return $funds;
 	}
-	if ( $title === '' || $party === '' || $reference === '' || ! ideal_check_date( $on ) || ! is_string( $fund ) || ! isset( $funds[ $fund ] ) ) {
+	if ( '' === $title || '' === $party || '' === $reference || ! ideal_check_date( $on ) || ! is_string( $fund ) || ! isset( $funds[ $fund ] ) ) {
 		return ideal_fail( 'عنوان، طرف حساب، شماره سند، تاریخ و صندوق معتبر لازم است.' );
 	}
 	foreach ( $history as $e ) {
@@ -63,7 +63,7 @@ function ideal_finance_entry( $p, $history, $actor ) {
 		$name  = sanitize_text_field( $line['title'] ?? '' );
 		$qty   = $line['qty'] ?? null;
 		$price = $line['price'] ?? null;
-		if ( $name === '' || ! is_int( $qty ) || $qty < 1 || $qty > 1000000 || ! is_int( $price ) || $price < 1 || $price > 1000000000000 ) {
+		if ( '' === $name || ! is_int( $qty ) || $qty < 1 || $qty > 1000000 || ! is_int( $price ) || $price < 1 || $price > 1000000000000 ) {
 			return ideal_fail( 'عنوان، تعداد یا قیمت قلم نامعتبر است.' );
 		}
 		$subtotal = $qty * $price;
@@ -97,7 +97,7 @@ function ideal_finance_report( $history, $period ) {
 	$income   = 0;
 	foreach ( $history as $e ) {
 		$type = $e['type'] ?? '';
-		if ( $type === 'budget_save' ) {
+		if ( 'budget_save' === $type ) {
 			if ( str_starts_with( $e['period'], $period ) ) {
 				$budget[ $e['period'] ][ $e['category'] ] = $e['amount'];
 			}
@@ -114,7 +114,7 @@ function ideal_finance_report( $history, $period ) {
 		if ( in_array( $type, array( 'payment', 'sale_doc', 'advance_deposit' ), true ) ) {
 			$income += $e['amount'];
 		}
-		if ( $type === 'financial_reverse' && isset( $e['cash_delta'] ) ) {
+		if ( 'financial_reverse' === $type && isset( $e['cash_delta'] ) ) {
 			if ( $e['cash_delta'] < 0 ) {
 				$income += $e['cash_delta'];
 			} else {

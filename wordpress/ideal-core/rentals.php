@@ -8,14 +8,14 @@ function ideal_rental_state( $history ) {
 	$requests = array();
 	foreach ( $history as $entry ) {
 		$type = $entry['type'] ?? '';
-		if ( $type === 'rental_asset' ) {
+		if ( 'rental_asset' === $type ) {
 			$assets[ $entry['id'] ] = $entry;
 		}
-		if ( $type === 'rental_request' ) {
+		if ( 'rental_request' === $type ) {
 			$requests[ $entry['id'] ] = $entry + array( 'status' => 'pending' );
 		}
 		if ( in_array( $type, array( 'rental_approve', 'rental_reject' ), true ) && isset( $requests[ $entry['target'] ] ) ) {
-			$requests[ $entry['target'] ]['status'] = $type === 'rental_approve' ? 'approved' : 'rejected';
+			$requests[ $entry['target'] ]['status'] = 'rental_approve' === $type ? 'approved' : 'rejected';
 		}
 	}
 	return array(
@@ -35,14 +35,14 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 		'number' => count( $history ) + 1,
 		'at'     => gmdate( 'c' ),
 	);
-	if ( $type === 'rental_asset' ) {
+	if ( 'rental_asset' === $type ) {
 		if ( ! $manager ) {
 			return ideal_fail( 'فقط مدیر می‌تواند فضای قابل اجاره تعریف کند.', 403 );
 		}
 		$kind  = $p['kind'] ?? '';
 		$owner = $p['unit'] ?? '';
 		$title = sanitize_text_field( $p['title'] ?? '' );
-		if ( ! in_array( $kind, array( 'parking', 'storage' ), true ) || ! in_array( $owner, $unit_ids, true ) || $title === '' ) {
+		if ( ! in_array( $kind, array( 'parking', 'storage' ), true ) || ! in_array( $owner, $unit_ids, true ) || '' === $title ) {
 			return ideal_fail( 'نوع، شماره و واحد مالک معتبر لازم است.' );
 		}
 		if ( count( $state['assets'] ) >= 500 ) {
@@ -59,7 +59,7 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 			'title' => $title,
 		);
 	}
-	if ( $type === 'rental_request' ) {
+	if ( 'rental_request' === $type ) {
 		$asset_id = $p['target'] ?? '';
 		$asset    = $state['assets'][ $asset_id ] ?? null;
 		$unit     = $p['unit'] ?? '';
@@ -105,12 +105,12 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 	}
 	$target  = $p['target'] ?? '';
 	$request = $state['requests'][ $target ] ?? null;
-	if ( ! $request || $request['status'] !== 'pending' || ! in_array( $type, array( 'rental_approve', 'rental_reject' ), true ) ) {
+	if ( ! $request || 'pending' !== $request['status'] || ! in_array( $type, array( 'rental_approve', 'rental_reject' ), true ) ) {
 		return ideal_fail( 'درخواست در انتظار بررسی پیدا نشد.', 409 );
 	}
-	if ( $type === 'rental_approve' ) {
+	if ( 'rental_approve' === $type ) {
 		foreach ( $state['requests'] as $other ) {
-			if ( $other['status'] === 'approved' && $other['asset'] === $request['asset'] && $other['start'] <= $request['end'] && $other['end'] >= $request['start'] ) {
+			if ( 'approved' === $other['status'] && $other['asset'] === $request['asset'] && $other['start'] <= $request['end'] && $other['end'] >= $request['start'] ) {
 				return ideal_fail( 'این فضا در بازه انتخابی اجاره داده شده است.', 409 );
 			}
 		}
@@ -138,7 +138,7 @@ function ideal_rental_view( $history, $roles, $actor, $building = array() ) {
 				),
 				$actor,
 				$roles
-			) && $entry['status'] === 'approved' ) {
+			) && 'approved' === $entry['status'] ) {
 			unset( $entry['actor'], $entry['owner_unit'] );
 			// A lessor must not receive the identity of a different tenant account.
 			if ( ! isset( $roles[ $entry['unit'] ] ) ) {
@@ -196,7 +196,7 @@ function ideal_rental_quote( $building, $history, $period, $role ) {
 		);
 	}
 	foreach ( ideal_rental_state( $history )['requests'] as $r ) {
-		if ( $r['status'] !== 'approved' || $r['role'] !== $role ) {
+		if ( 'approved' !== $r['status'] || $r['role'] !== $role ) {
 			continue;
 		}
 		$start = max( $r['start'], $first->format( 'Y-m-d' ) );

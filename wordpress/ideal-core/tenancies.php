@@ -56,10 +56,10 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 		if ( $r['role'] !== $role || ( $r['unit'] !== $unit && $r['owner_unit'] !== $unit ) ) {
 			continue;
 		}
-		if ( $r['status'] === 'pending' ) {
+		if ( 'pending' === $r['status'] ) {
 			return false;
 		}
-		if ( $r['status'] !== 'approved' ) {
+		if ( 'approved' !== $r['status'] ) {
 			continue;
 		}
 		$closed = false;
@@ -76,7 +76,7 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 		return false;
 	}
 	foreach ( ideal_space_state( $history )['bookings'] as $b ) {
-		if ( $b['unit'] === $unit && $b['role'] === $role && ( $b['status'] === 'pending' || ( $b['status'] === 'approved' && $b['on'] >= $today ) ) ) {
+		if ( $b['unit'] === $unit && $b['role'] === $role && ( 'pending' === $b['status'] || ( 'approved' === $b['status'] && $b['on'] >= $today ) ) ) {
 			return false;
 		}
 	}

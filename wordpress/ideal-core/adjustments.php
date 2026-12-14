@@ -12,7 +12,7 @@ function ideal_invoice_balance( $history, $invoice ) {
 		}
 		switch ( $e['type'] ?? '' ) {
 			case 'invoice_adjust':
-				$gross += ( $e['kind'] === 'late_fee' ? 1 : -1 ) * $e['amount'];
+				$gross += ( 'late_fee' === $e['kind'] ? 1 : -1 ) * $e['amount'];
 				break;
 			case 'payment':
 				$paid += $e['amount'];
@@ -21,14 +21,14 @@ function ideal_invoice_balance( $history, $invoice ) {
 				$credit += $e['amount'];
 				break;
 			case 'financial_reverse':
-				if ( $e['source_type'] === 'payment' ) {
+				if ( 'payment' === $e['source_type'] ) {
 					$paid -= $e['amount'];
 				}
-				if ( $e['source_type'] === 'advance_apply' ) {
+				if ( 'advance_apply' === $e['source_type'] ) {
 					$credit -= $e['amount'];
 				}
-				if ( $e['source_type'] === 'invoice_adjust' ) {
-					$gross += ( $e['kind'] === 'late_fee' ? -1 : 1 ) * $e['amount'];
+				if ( 'invoice_adjust' === $e['source_type'] ) {
+					$gross += ( 'late_fee' === $e['kind'] ? -1 : 1 ) * $e['amount'];
 				}
 				break;
 		}
@@ -47,16 +47,16 @@ function ideal_advance_balance( $history, $unit, $role, $tenancy = '' ) {
 		if ( ( $e['unit'] ?? null ) !== $unit || ( $e['role'] ?? null ) !== $role || ( $e['tenancy'] ?? '' ) !== $tenancy ) {
 			continue;
 		}
-		if ( $e['type'] === 'advance_deposit' ) {
+		if ( 'advance_deposit' === $e['type'] ) {
 			$balance += $e['amount'];
 		}
-		if ( $e['type'] === 'advance_apply' ) {
+		if ( 'advance_apply' === $e['type'] ) {
 			$balance -= $e['amount'];
 		}
-		if ( $e['type'] === 'financial_reverse' && $e['source_type'] === 'advance_deposit' ) {
+		if ( 'financial_reverse' === $e['type'] && 'advance_deposit' === $e['source_type'] ) {
 			$balance -= $e['amount'];
 		}
-		if ( $e['type'] === 'financial_reverse' && $e['source_type'] === 'advance_apply' ) {
+		if ( 'financial_reverse' === $e['type'] && 'advance_apply' === $e['source_type'] ) {
 			$balance += $e['amount'];
 		}
 	}
@@ -84,7 +84,7 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 		'actor'  => $actor,
 	);
 	$amount = $p['amount'] ?? null;
-	if ( $type === 'advance_deposit' ) {
+	if ( 'advance_deposit' === $type ) {
 		$unit  = $p['unit'] ?? '';
 		$role  = $p['role'] ?? '';
 		$fund  = $p['fund'] ?? '';
@@ -129,7 +129,7 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 		'role'    => $invoice['role'],
 		'tenancy' => $invoice['tenancy'] ?? '',
 	);
-	if ( $type === 'installment_save' ) {
+	if ( 'installment_save' === $type ) {
 		$rows = $p['rows'] ?? null;
 		if ( ! is_array( $rows ) || ! $rows || count( $rows ) > 24 || ! $balance['due'] ) {
 			return ideal_fail( 'اقساط نامعتبر است.' );
@@ -160,13 +160,13 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 	if ( ! is_int( $amount ) || $amount < 1 || $amount > 1000000000000 ) {
 		return ideal_fail( 'مبلغ نامعتبر است.' );
 	}
-	if ( $type === 'advance_apply' ) {
+	if ( 'advance_apply' === $type ) {
 		if ( $amount > $balance['due'] || $amount > ideal_advance_balance( $history, $invoice['unit'], $invoice['role'], $invoice['tenancy'] ?? '' ) ) {
 			return ideal_fail( 'مانده بدهی یا پیش‌پرداخت کافی نیست.', 409 );
 		}
 		return $base + array( 'amount' => $amount );
 	}
-	if ( $type !== 'invoice_adjust' ) {
+	if ( 'invoice_adjust' !== $type ) {
 		return ideal_fail( 'نوع عملیات نامعتبر است.' );
 	}
 	$kind   = $p['kind'] ?? '';
@@ -174,7 +174,7 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 	if ( ! in_array( $kind, array( 'discount', 'late_fee', 'correction' ), true ) || ! is_string( $reason ) || strlen( $reason ) > 2000 || trim( sanitize_text_field( $reason ) ) === '' ) {
 		return ideal_fail( 'نوع و دلیل اصلاح لازم است.' );
 	}
-	if ( ( $kind === 'late_fee' && $amount > 1000000000000 - $balance['gross'] ) || ( $kind !== 'late_fee' && $amount > $balance['due'] ) ) {
+	if ( ( 'late_fee' === $kind && $amount > 1000000000000 - $balance['gross'] ) || ( 'late_fee' !== $kind && $amount > $balance['due'] ) ) {
 		return ideal_fail( 'اصلاح خارج از مانده مجاز است.', 409 );
 	}
 	return $base + array(
