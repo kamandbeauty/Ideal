@@ -5,7 +5,7 @@ defined('ABSPATH') || exit;
 function ideal_workspace_payload($p) {
     if (!is_array($p)||!is_string($p['type']??null)||!preg_match('/^[a-z_]{1,40}$/D',$p['type'])||count($p)>80) return ideal_fail('درخواست نامعتبر است.');
     $arrays=['rows','rates','days','lines','items'];
-    $numbers=['amount','actual','area','occupants','parking','storage','reading','rate','fee','capacity','limit','guests'];
+    $numbers=['amount','actual','area','occupants','parking','storage','reading','rate','fee','capacity','limit','guests','choice'];
     $booleans=['grant','active','sms'];
     $count=0;
     $walk=static function($v,$depth=0) use (&$walk,&$count) {
@@ -26,7 +26,7 @@ function ideal_workspace_payload($p) {
         if (in_array($key,$arrays,true)) {
             if (!is_array($value)||!$walk($value)) return ideal_fail('ساختار فهرست نامعتبر است.');
         } elseif (in_array($key,$numbers,true)) {
-            if (!is_int($value)&&!is_string($value)) return ideal_fail('مقدار عددی نامعتبر است.');
+            if (!is_int($value)&&(!is_string($value)||strlen($value)>100)) return ideal_fail('مقدار عددی نامعتبر است.');
         } elseif (in_array($key,$booleans,true)) {
             if (!is_bool($value)) return ideal_fail('مقدار منطقی نامعتبر است.');
         } elseif (!is_string($value)||strlen($value)>12000) {
