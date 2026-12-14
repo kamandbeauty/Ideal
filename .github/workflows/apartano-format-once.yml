@@ -31,6 +31,14 @@ jobs:
           coverage: none
       - run: npm ci
       - run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Normalize reported strict comparisons
+        run: |
+          mkdir -p .cache/apartano-quality
+          set +e
+          tools/wp-quality/vendor/bin/phpcs --standard=tools/wp-quality/phpcs.xml.dist --report=json --report-file=.cache/apartano-quality/before.json
+          set -e
+          test -s .cache/apartano-quality/before.json
+          node scripts/fix-apartano-conditions.mjs .cache/apartano-quality/before.json
       - name: Apply WPCS mechanical fixes
         shell: bash
         run: |
@@ -57,7 +65,7 @@ jobs:
           for check in php-lint js-lint build ui phpstan; do
             grep -Fx "$check: exit=0" "$report" >/dev/null
           done
-          php -r '$r=json_decode(file_get_contents(".cache/apartano-quality/phpcs.json"),true); if(!isset($r["totals"]["errors"],$r["totals"]["warnings"])||$r["totals"]["errors"]+$r["totals"]["warnings"]>=20735) exit(1); echo "Validated WPCS totals: ".json_encode($r["totals"]).PHP_EOL;'
+          php -r '$r=json_decode(file_get_contents(".cache/apartano-quality/phpcs.json"),true); if(!isset($r["totals"]["errors"],$r["totals"]["warnings"])||$r["totals"]["errors"]+$r["totals"]["warnings"]>=541) exit(1); echo "Validated WPCS totals: ".json_encode($r["totals"]).PHP_EOL;'
       - name: Commit only validated PHP changes to the development branch
         shell: bash
         run: |
@@ -66,7 +74,7 @@ jobs:
           if git diff --cached --quiet; then echo "No formatting changes"; exit 0; fi
           git config user.name "apartano-quality[bot]"
           git config user.email "apartano-quality[bot]@users.noreply.github.com"
-          git commit -m "Apply verified WPCS automated fixes across WordPress plugin"
+          git commit -m "Normalize verified strict conditions and sanitized input checks"
           git push origin HEAD:refs/heads/feat/apartano-wordpress-parity-20261214
           git rev-parse HEAD
       - name: Preserve verification report
