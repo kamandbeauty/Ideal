@@ -8,10 +8,10 @@ function ideal_fund_state($history) {
         $type=$entry['type']??'';
         if ($type==='fund_create') {
             $funds[$entry['id']]=['id'=>$entry['id'],'title'=>$entry['title'],'kind'=>$entry['kind'],'opening'=>$entry['amount'],'balance'=>$entry['amount']];
-        } elseif ($type==='payment'||$type==='expense') {
+        } elseif (in_array($type,['payment','expense','purchase_doc','sale_doc'],true)) {
             $id=$entry['fund']??'default';
             if (!isset($funds[$id])) return ideal_fail('صندوق سند مالی پیدا نشد.',500);
-            $funds[$id]['balance']+=($type==='payment'?1:-1)*$entry['amount'];
+            $funds[$id]['balance']+=(in_array($type,['payment','sale_doc'],true)?1:-1)*$entry['amount'];
         } elseif ($type==='fund_transfer') {
             if (!isset($funds[$entry['from']],$funds[$entry['to']])) return ideal_fail('صندوق انتقال پیدا نشد.',500);
             $funds[$entry['from']]['balance']-=$entry['amount'];
