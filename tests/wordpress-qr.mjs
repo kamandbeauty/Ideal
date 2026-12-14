@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
+const start=source.indexOf('function idealInvoiceQr(value)'),end=source.indexOf('\nfunction invoiceQrMarkup',start);
+assert.ok(start>=0&&end>start);
+const make=runInNewContext(source.slice(start,end)+';idealInvoiceQr',{TextEncoder});
+const matrix=make('APARTANO:12345678-1234-1234-1234-123456789abc');
+assert.equal(matrix.length,29);
+assert.ok(matrix.every(row=>row.length===29&&row.every(v=>v===0||v===1)));
+assert.equal(matrix[0].join(''),'11111110001000011111101111111');
+assert.equal(matrix[28].join(''),'11111110101011000110110001011');
+assert.throws(()=>make('x'.repeat(54)));
+assert.notEqual(make('APARTANO:another').map(row=>row.join('')).join(''),matrix.map(row=>row.join('')).join(''));
+console.log('QR matrix checks passed.');
