@@ -39,11 +39,11 @@ function ideal_directory_page() {
             if (!$phone) continue;
             foreach ($units as $unit=>$roles) {
                 foreach ($roles as $role) {
-                    if (!in_array($role,['owner','resident'],true)) continue;
+                    if (!in_array($role,['owner','resident','accountant','guard','technician'],true)) continue;
                     $pending=$building['invites'][$member][$unit][$role]??null;
                     $status=$pending?(($pending['expires']??0)>time()?'در انتظار پذیرش':'دعوت منقضی شده'):'فعال';
                     echo '<tr>';
-                    foreach ([$phone,$numbers[$unit]??'—',$role==='owner'?'مالک':'ساکن / مستأجر',$status] as $value) {
+                    foreach ([$phone,$numbers[$unit]??'کل ساختمان',['owner'=>'مالک','resident'=>'ساکن / مستأجر','accountant'=>'حسابدار','guard'=>'نگهبان','technician'=>'تعمیرکار'][$role],$status] as $value) {
                         echo '<td>'.esc_html((string)$value).'</td>';
                     }
                     echo '</tr>';
