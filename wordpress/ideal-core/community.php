@@ -1,6 +1,20 @@
 <?php
+/**
+ * Apartano community module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Validate a building announcement or rule.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_community_entry( $request, $actor ) {
 	$raw   = $request['body'] ?? null;
 	$title = sanitize_text_field( $request['title'] ?? '' );
@@ -29,6 +43,11 @@ add_action(
 	20
 );
 
+/**
+ * Render the administrator membership directory.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_directory_page() {
 	global $wpdb;
 	if ( ! current_user_can( 'manage_options' ) ) {
@@ -91,6 +110,13 @@ function ideal_directory_page() {
 	<?php
 }
 
+/**
+ * Normalize and validate a numeric unit identifier.
+ *
+ * @param mixed $number Unit number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_unit_number( $number ) {
 	if ( ! is_string( $number ) ) {
 		return '';
@@ -101,6 +127,13 @@ function ideal_unit_number( $number ) {
 	}
 	return ltrim( $number, '0' );
 }
+/**
+ * Validate extended unit details.
+ *
+ * @param array $row Unit data.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_unit_details( $row ) {
 	$out = array();
 	foreach ( array( 'occupants', 'parking', 'storage' ) as $key ) {
@@ -131,6 +164,15 @@ function ideal_unit_details( $row ) {
 	}
 	return $out;
 }
+/**
+ * Validate all import rows before constructing a new unit list.
+ *
+ * @param array $building Building snapshot.
+ * @param string $floor Floor identifier.
+ * @param array $rows Submitted rows.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_bulk_units( $building, $floor, $rows ) {
 	if ( ! is_string( $floor ) || ! in_array( $floor, array_column( $building['floors'] ?? array(), 'id' ), true )
 		|| ! is_array( $rows ) || ! $rows || count( $rows ) > 100 ) {
@@ -175,6 +217,14 @@ function ideal_bulk_units( $building, $floor, $rows ) {
 	return $units;
 }
 
+/**
+ * Project poll options and vote visibility.
+ *
+ * @param array $polls Stored polls.
+ * @param array $roles Authorized unit roles.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_poll_views( $polls, $roles = array() ) {
 	$result = array();
 	foreach ( $polls as $poll ) {
@@ -192,6 +242,16 @@ function ideal_poll_views( $polls, $roles = array() ) {
 	return $result;
 }
 
+/**
+ * Apply an authorized poll creation or vote.
+ *
+ * @param array $polls Stored polls.
+ * @param array $p Validated operation payload.
+ * @param bool $can_manage Whether the actor can manage polls.
+ * @param array $roles Authorized unit roles.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_poll_update( $polls, $p, $can_manage, $roles ) {
 	$type = $p['type'];
 	if ( 'poll_create' === $type ) {
