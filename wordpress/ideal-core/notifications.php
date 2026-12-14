@@ -68,11 +68,29 @@ function ideal_notice_entry($p,$building,$history,$actor,$manager) {
     if (!$amount) return ideal_fail('صورتحساب تسویه شده است.',409);
     $day=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran')))->format('Y-m-d');
     foreach ($history as $e) if (($e['type']??'')==='debt_reminder'&&$e['target']===$target&&$e['day']===$day) return ideal_fail('امروز برای این صورتحساب یادآوری ثبت شده است.',409);
-    return $base+['unit'=>$invoice['unit'],'role'=>$invoice['role'],'amount'=>$amount,'day'=>$day];
+    $entry=$base+['unit'=>$invoice['unit'],'role'=>$invoice['role'],'amount'=>$amount,'day'=>$day];
+    if (($p['sms']??false)===true) {
+        $recipients=[];
+        foreach ($building['members']??[] as $member=>$units) {
+            if (!str_starts_with($member,'app:')||!ideal_notice_sms_consent($history,$member)) continue;
+            if (in_array($invoice['role'],ideal_active_roles($building,$member)[$invoice['unit']]??[],true)) $recipients[]=substr($member,4);
+        }
+        $entry['sms_outbox']=['status'=>'awaiting_provider','recipients'=>array_values(array_unique($recipients))];
+    }
+    return $entry;
 }
 
 function ideal_notice_sms_consent($history,$actor) {
     $enabled=false;
     foreach ($history as $e) if (($e['type']??'')==='notice_preference'&&$e['actor']===$actor) $enabled=$e['sms'];
     return $enabled;
+}
+
+/** Outbox is an operator-only preparation record, not a delivery receipt or a debit. */
+function ideal_notice_outbox($history) {
+    $items=[];
+    foreach ($history as $e) if (($e['type']??'')==='debt_reminder'&&isset($e['sms_outbox'])) {
+        $items[]=['id'=>$e['id'],'invoice'=>$e['target'],'at'=>$e['at'],'count'=>count($e['sms_outbox']['recipients']),'status'=>$e['sms_outbox']['status']];
+    }
+    return array_reverse($items);
 }
