@@ -1,373 +1,533 @@
 <?php
-defined('ABSPATH') || exit;
+defined( 'ABSPATH' ) || exit;
 
 function ideal_default_plans() {
-    return [
-        'period'=>'ماه',
-        'tiers'=>[
-            ['min'=>0,'name'=>'رایگان','rate'=>0],
-            ['min'=>5,'name'=>'پایه','rate'=>null],
-            ['min'=>10,'name'=>'استاندارد','rate'=>null],
-            ['min'=>30,'name'=>'حرفه‌ای','rate'=>null],
-            ['min'=>101,'name'=>'پلاتینیوم','rate'=>7000],
-        ],
-        'otp'=>null,'reminder'=>null
-    ];
+	return array(
+		'period'   => 'ماه',
+		'tiers'    => array(
+			array(
+				'min'  => 0,
+				'name' => 'رایگان',
+				'rate' => 0,
+			),
+			array(
+				'min'  => 5,
+				'name' => 'پایه',
+				'rate' => null,
+			),
+			array(
+				'min'  => 10,
+				'name' => 'استاندارد',
+				'rate' => null,
+			),
+			array(
+				'min'  => 30,
+				'name' => 'حرفه‌ای',
+				'rate' => null,
+			),
+			array(
+				'min'  => 101,
+				'name' => 'پلاتینیوم',
+				'rate' => 7000,
+			),
+		),
+		'otp'      => null,
+		'reminder' => null,
+	);
 }
 
-function ideal_plan_number($input,$max=1000000000) {
-    if (!is_scalar($input)) return null;
-    $value=strtr(trim((string)$input),array_combine(
-        preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')
-    ));
-    if ($value==='') return null;
-    if (!preg_match('/^[0-9]+$/D',$value) || (int)$value>$max) throw new InvalidArgumentException('عدد صحیح در محدوده مجاز وارد کنید.');
-    return (int)$value;
+function ideal_plan_number( $input, $max = 1000000000 ) {
+	if ( ! is_scalar( $input ) ) {
+		return null;
+	}
+	$value = strtr(
+		trim( (string) $input ),
+		array_combine(
+			preg_split( '//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY ),
+			str_split( '01234567890123456789' )
+		)
+	);
+	if ( $value === '' ) {
+		return null;
+	}
+	if ( ! preg_match( '/^[0-9]+$/D', $value ) || (int) $value > $max ) {
+		throw new InvalidArgumentException( 'عدد صحیح در محدوده مجاز وارد کنید.' );
+	}
+	return (int) $value;
 }
 
-function ideal_validate_plans($form) {
-    $period=sanitize_text_field($form['period']??'');
-    if ($period==='') throw new InvalidArgumentException('عنوان دوره را مشخص کنید.');
-    $tiers=[];
-    $previous=-1;
-    $lastRate=null;
-    foreach ($form['tiers']??[] as $row) {
-        $name=sanitize_text_field($row['name']??'');
-        $min=ideal_plan_number($row['min']??'',1000000);
-        $rate=ideal_plan_number($row['rate']??'');
-        if (!$name || $min===null || $min<=$previous || (!$tiers && ($min!==0 || $rate!==0))) {
-            throw new InvalidArgumentException('پلن اول باید از صفر و رایگان باشد. شروع هر ردیف باید از قبلی بزرگ‌تر باشد.');
-        }
-        if ($tiers && $rate!==null) {
-            if (!$rate || ($lastRate!==null && $rate>$lastRate)) throw new InvalidArgumentException('نرخ هر واحد باید مثبت و حداکثر برابر نرخ ردیف قبلی باشد.');
-            $lastRate=$rate;
-        }
-        $tiers[]=compact('name','min','rate');
-        $previous=$min;
-    }
-    if (count($tiers)!==5) throw new InvalidArgumentException('پنج ردیف لازم است.');
-    $result=compact('tiers','period')+['require_membership'=>($form['require_membership']??'')==='1'];
-    foreach (['otp','reminder'] as $type) {
-        $result[$type]=ideal_plan_number($form[$type]??'');
-        if ($result[$type]===0) throw new InvalidArgumentException('نرخ پیامک باید مثبت باشد یا خالی بماند.');
-    }
-    return $result;
+function ideal_validate_plans( $form ) {
+	$period = sanitize_text_field( $form['period'] ?? '' );
+	if ( $period === '' ) {
+		throw new InvalidArgumentException( 'عنوان دوره را مشخص کنید.' );
+	}
+	$tiers    = array();
+	$previous = -1;
+	$lastRate = null;
+	foreach ( $form['tiers'] ?? array() as $row ) {
+		$name = sanitize_text_field( $row['name'] ?? '' );
+		$min  = ideal_plan_number( $row['min'] ?? '', 1000000 );
+		$rate = ideal_plan_number( $row['rate'] ?? '' );
+		if ( ! $name || $min === null || $min <= $previous || ( ! $tiers && ( $min !== 0 || $rate !== 0 ) ) ) {
+			throw new InvalidArgumentException( 'پلن اول باید از صفر و رایگان باشد. شروع هر ردیف باید از قبلی بزرگ‌تر باشد.' );
+		}
+		if ( $tiers && $rate !== null ) {
+			if ( ! $rate || ( $lastRate !== null && $rate > $lastRate ) ) {
+				throw new InvalidArgumentException( 'نرخ هر واحد باید مثبت و حداکثر برابر نرخ ردیف قبلی باشد.' );
+			}
+			$lastRate = $rate;
+		}
+		$tiers[]  = compact( 'name', 'min', 'rate' );
+		$previous = $min;
+	}
+	if ( count( $tiers ) !== 5 ) {
+		throw new InvalidArgumentException( 'پنج ردیف لازم است.' );
+	}
+	$result = compact( 'tiers', 'period' ) + array( 'require_membership' => ( $form['require_membership'] ?? '' ) === '1' );
+	foreach ( array( 'otp', 'reminder' ) as $type ) {
+		$result[ $type ] = ideal_plan_number( $form[ $type ] ?? '' );
+		if ( $result[ $type ] === 0 ) {
+			throw new InvalidArgumentException( 'نرخ پیامک باید مثبت باشد یا خالی بماند.' );
+		}
+	}
+	return $result;
 }
 
-function ideal_quote($settings,$count) {
-    $tiers = $settings['tiers'] ?: ideal_default_plans()['tiers'];
-    $selected = $tiers[0];
-    foreach ($tiers as $tier) {
-        if ($count<$tier['min']) break;
-        $selected=$tier;
-    }
-    return $selected+['units'=>$count,'period'=>$settings['period'],
-        'total'=>$selected['rate']===null?null:$selected['rate']*$count];
+function ideal_quote( $settings, $count ) {
+	$tiers    = $settings['tiers'] ?: ideal_default_plans()['tiers'];
+	$selected = $tiers[0];
+	foreach ( $tiers as $tier ) {
+		if ( $count < $tier['min'] ) {
+			break;
+		}
+		$selected = $tier;
+	}
+	return $selected + array(
+		'units'  => $count,
+		'period' => $settings['period'],
+		'total'  => $selected['rate'] === null ? null : $selected['rate'] * $count,
+	);
 }
 
-function ideal_sms_cost($settings,$kind,$parts) {
-    if (!in_array($kind,['otp','reminder'],true) || $settings[$kind]===null || !$parts) {
-        throw new InvalidArgumentException('تعرفه و تعداد قطعات صورتحساب ملی‌پیامک لازم است.');
-    }
-    return $settings[$kind]*$parts;
+function ideal_sms_cost( $settings, $kind, $parts ) {
+	if ( ! in_array( $kind, array( 'otp', 'reminder' ), true ) || $settings[ $kind ] === null || ! $parts ) {
+		throw new InvalidArgumentException( 'تعرفه و تعداد قطعات صورتحساب ملی‌پیامک لازم است.' );
+	}
+	return $settings[ $kind ] * $parts;
 }
 
-function ideal_membership_dates($previousEnd,$days,$now) {
-    $start=max($previousEnd,$now);
-    return ['starts_at'=>$start,'ends_at'=>$start+$days*DAY_IN_SECONDS];
+function ideal_membership_dates( $previousEnd, $days, $now ) {
+	$start = max( $previousEnd, $now );
+	return array(
+		'starts_at' => $start,
+		'ends_at'   => $start + $days * DAY_IN_SECONDS,
+	);
 }
 
-function ideal_membership_record($form) {
-    global $wpdb;
-    [$table]=ideal_tables();
-    $id=$form['building']??'';
-    $reference=sanitize_text_field($form['reference']??'');
-    $days=ideal_plan_number($form['days']??'',366);
-    $paid=ideal_plan_number($form['paid']??'');
-    if (!is_string($id) || !wp_is_uuid($id) || !$days || $paid===null || $reference==='') {
-        throw new InvalidArgumentException('ساختمان، مدت، مبلغ و شناسه سند را بررسی کنید.');
-    }
-    if ($wpdb->query('START TRANSACTION')===false) throw new RuntimeException('شروع تراکنش ناموفق بود.');
-    try {
-        $raw=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$id));
-        $data=json_decode($raw??'',true);
-        if (!$data) throw new InvalidArgumentException('ساختمان پیدا نشد.');
-        $key=hash('sha256',$reference);
-        if (isset($data['membership_log'][$key])) throw new InvalidArgumentException('این سند قبلاً برای ساختمان ثبت شده است.');
-        $quote=ideal_quote(get_option('ideal_plans',ideal_default_plans()),count($data['units']));
-        if (!$quote['rate']) throw new InvalidArgumentException('ساختمان رایگان است یا تعرفهٔ پلن تعیین نشده است.');
-        $dates=ideal_membership_dates($data['membership_end']??0,$days,time());
-        $data['membership_end']=$dates['ends_at'];
-        $data['membership_log'][$key]=compact('reference','paid','days','quote')+$dates+[
-            'actor'=>get_current_user_id(),'recorded_at'=>time()
-        ];
-        if ($wpdb->update($table,['snapshot'=>wp_json_encode($data)],['id'=>$id])!==1 || $wpdb->query('COMMIT')===false) {
-            throw new RuntimeException('ثبت عضویت ناموفق بود.');
-        }
-    } finally { $wpdb->query('ROLLBACK'); }
+function ideal_membership_record( $form ) {
+	global $wpdb;
+	[$table]   = ideal_tables();
+	$id        = $form['building'] ?? '';
+	$reference = sanitize_text_field( $form['reference'] ?? '' );
+	$days      = ideal_plan_number( $form['days'] ?? '', 366 );
+	$paid      = ideal_plan_number( $form['paid'] ?? '' );
+	if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! $days || $paid === null || $reference === '' ) {
+		throw new InvalidArgumentException( 'ساختمان، مدت، مبلغ و شناسه سند را بررسی کنید.' );
+	}
+	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
+		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
+	}
+	try {
+		$raw  = $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $id ) );
+		$data = json_decode( $raw ?? '', true );
+		if ( ! $data ) {
+			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
+		}
+		$key = hash( 'sha256', $reference );
+		if ( isset( $data['membership_log'][ $key ] ) ) {
+			throw new InvalidArgumentException( 'این سند قبلاً برای ساختمان ثبت شده است.' );
+		}
+		$quote = ideal_quote( get_option( 'ideal_plans', ideal_default_plans() ), count( $data['units'] ) );
+		if ( ! $quote['rate'] ) {
+			throw new InvalidArgumentException( 'ساختمان رایگان است یا تعرفهٔ پلن تعیین نشده است.' );
+		}
+		$dates                          = ideal_membership_dates( $data['membership_end'] ?? 0, $days, time() );
+		$data['membership_end']         = $dates['ends_at'];
+		$data['membership_log'][ $key ] = compact( 'reference', 'paid', 'days', 'quote' ) + $dates + array(
+			'actor'       => get_current_user_id(),
+			'recorded_at' => time(),
+		);
+		if ( $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $data ) ), array( 'id' => $id ) ) !== 1 || $wpdb->query( 'COMMIT' ) === false ) {
+			throw new RuntimeException( 'ثبت عضویت ناموفق بود.' );
+		}
+	} finally {
+		$wpdb->query( 'ROLLBACK' ); }
 }
 
-function ideal_membership_read_only($settings,$quote,$end,$now) {
-    return !empty($settings['require_membership']) && $quote['rate']!==null
-        && $quote['rate']>0 && $end<=$now;
+function ideal_membership_read_only( $settings, $quote, $end, $now ) {
+	return ! empty( $settings['require_membership'] ) && $quote['rate'] !== null
+		&& $quote['rate'] > 0 && $end <= $now;
 }
 
-function ideal_plan_summary($building) {
-    $settings=get_option('ideal_plans',ideal_default_plans());
-    $quote=ideal_quote($settings,count($building['units']));
-    $end=$building['membership_end']??0;
-    return $quote+[
-        'ends_at'=>$end,
-        'read_only'=>ideal_membership_read_only($settings,$quote,$end,time()),
-        'status'=>$quote['rate']===0?'free':($end>time()?'active':($end?'expired':'pending')),
-        'balance'=>$building['sms_balance']??0,'otp'=>$settings['otp'],'reminder'=>$settings['reminder']
-    ];
+function ideal_plan_summary( $building ) {
+	$settings = get_option( 'ideal_plans', ideal_default_plans() );
+	$quote    = ideal_quote( $settings, count( $building['units'] ) );
+	$end      = $building['membership_end'] ?? 0;
+	return $quote + array(
+		'ends_at'   => $end,
+		'read_only' => ideal_membership_read_only( $settings, $quote, $end, time() ),
+		'status'    => $quote['rate'] === 0 ? 'free' : ( $end > time() ? 'active' : ( $end ? 'expired' : 'pending' ) ),
+		'balance'   => $building['sms_balance'] ?? 0,
+		'otp'       => $settings['otp'],
+		'reminder'  => $settings['reminder'],
+	);
 }
 
-function ideal_sms_record($form) {
-    global $wpdb;
-    [$table]=ideal_tables();
-    $id=$form['building']??'';
-    $ref=sanitize_text_field($form['reference']??'');
-    $kind=$form['kind']??'';
-    $quantity=ideal_plan_number($form['quantity']??'', $kind==='credit'?1000000000:100000);
-    if (!wp_is_uuid($id) || !$quantity || $ref==='') throw new InvalidArgumentException('ساختمان، مقدار مثبت و شناسه سند لازم است.');
-    if ($wpdb->query('START TRANSACTION')===false) throw new RuntimeException('شروع تراکنش ناموفق بود.');
-    try {
-        $data=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$id))??'',true);
-        if (!$data) throw new InvalidArgumentException('ساختمان پیدا نشد.');
-        $key=hash('sha256',$ref);
-        if (isset($data['sms_log'][$key])) throw new InvalidArgumentException('این سند قبلاً ثبت شده است.');
-        $settings=get_option('ideal_plans',ideal_default_plans());
-        $amount=$kind==='credit'?$quantity:-ideal_sms_cost($settings,$kind,$quantity);
-        $balance=($data['sms_balance']??0)+$amount;
-        if ($balance<0) throw new InvalidArgumentException('اعتبار پیامک کافی نیست.');
-        $data['sms_balance']=$balance;
-        $data['sms_log'][$key]=compact('ref','kind','quantity','amount','balance')+[
-            'rate'=>$settings[$kind]??null,'at'=>gmdate('c'),'actor'=>get_current_user_id()
-        ];
-        if ($wpdb->update($table,['snapshot'=>wp_json_encode($data)],['id'=>$id])!==1 || $wpdb->query('COMMIT')===false) {
-            throw new RuntimeException('ذخیره گردش ناموفق بود.');
-        }
-    } finally { $wpdb->query('ROLLBACK'); }
+function ideal_sms_record( $form ) {
+	global $wpdb;
+	[$table]  = ideal_tables();
+	$id       = $form['building'] ?? '';
+	$ref      = sanitize_text_field( $form['reference'] ?? '' );
+	$kind     = $form['kind'] ?? '';
+	$quantity = ideal_plan_number( $form['quantity'] ?? '', $kind === 'credit' ? 1000000000 : 100000 );
+	if ( ! wp_is_uuid( $id ) || ! $quantity || $ref === '' ) {
+		throw new InvalidArgumentException( 'ساختمان، مقدار مثبت و شناسه سند لازم است.' );
+	}
+	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
+		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
+	}
+	try {
+		$data = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $id ) ) ?? '', true );
+		if ( ! $data ) {
+			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
+		}
+		$key = hash( 'sha256', $ref );
+		if ( isset( $data['sms_log'][ $key ] ) ) {
+			throw new InvalidArgumentException( 'این سند قبلاً ثبت شده است.' );
+		}
+		$settings = get_option( 'ideal_plans', ideal_default_plans() );
+		$amount   = $kind === 'credit' ? $quantity : -ideal_sms_cost( $settings, $kind, $quantity );
+		$balance  = ( $data['sms_balance'] ?? 0 ) + $amount;
+		if ( $balance < 0 ) {
+			throw new InvalidArgumentException( 'اعتبار پیامک کافی نیست.' );
+		}
+		$data['sms_balance']     = $balance;
+		$data['sms_log'][ $key ] = compact( 'ref', 'kind', 'quantity', 'amount', 'balance' ) + array(
+			'rate'  => $settings[ $kind ] ?? null,
+			'at'    => gmdate( 'c' ),
+			'actor' => get_current_user_id(),
+		);
+		if ( $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $data ) ), array( 'id' => $id ) ) !== 1 || $wpdb->query( 'COMMIT' ) === false ) {
+			throw new RuntimeException( 'ذخیره گردش ناموفق بود.' );
+		}
+	} finally {
+		$wpdb->query( 'ROLLBACK' ); }
 }
 
-add_action('admin_menu',static function(){
-    add_submenu_page('ideal-core','پلن‌های عضویت','عضویت و پیامک','manage_options','ideal-plans','ideal_plans_page');
-},20);
+add_action(
+	'admin_menu',
+	static function () {
+		add_submenu_page( 'ideal-core', 'پلن‌های عضویت', 'عضویت و پیامک', 'manage_options', 'ideal-plans', 'ideal_plans_page' );
+	},
+	20
+);
 
-function ideal_price_label($amount) {
-    return $amount===null?'تعیین نشده':number_format($amount).' تومان';
+function ideal_price_label( $amount ) {
+	return $amount === null ? 'تعیین نشده' : number_format( $amount ) . ' تومان';
 }
 
-function ideal_provider_quote($form) {
-    if (!defined('IDEAL_MELI_USER') || !defined('IDEAL_MELI_PASSWORD') || !defined('IDEAL_MELI_FROM') || !class_exists('SoapClient')) {
-        throw new RuntimeException('برای استعلام، تنظیمات ملی‌پیامک روی سرور و افزونه SOAP لازم است.');
-    }
-    $text=sanitize_textarea_field($form['sample']??'');
-    $first=ideal_plan_number($form['irancell']??'',100000);
-    $second=ideal_plan_number($form['mtn']??'',100000);
-    if (!$text || !($first+$second)) throw new InvalidArgumentException('متن نمونه و تعداد گیرندگان را وارد کنید.');
-    try {
-        $endpoint='https://api.payamak-panel.com/post/send.asmx';
-        $client=new SoapClient($endpoint.'?wsdl',[
-            'location'=>$endpoint,'connection_timeout'=>6,'exceptions'=>true,
-            'stream_context'=>stream_context_create(['http'=>['timeout'=>8,'follow_location'=>0]])
-        ]);
-        $answer=$client->GetSmsPrice([
-            'username'=>IDEAL_MELI_USER,'password'=>IDEAL_MELI_PASSWORD,
-            'from'=>IDEAL_MELI_FROM,'text'=>$text,'irancellCount'=>(int)$first,'mtnCount'=>(int)$second
-        ]);
-        $price=$answer->GetSmsPriceResult??null;
-        if (!is_numeric($price) || $price<=0) throw new RuntimeException();
-        return 'برآورد کل نمونه در واحد حساب ملی‌پیامک — '.$price.'؛ واحد پول را پیش از ثبت تعرفه بررسی کنید.';
-    } catch (Throwable $e) {
-        throw new RuntimeException('استعلام ملی‌پیامک ناموفق بود. تنظیمات و دسترسی سرویس را بررسی کنید.');
-    }
+function ideal_provider_quote( $form ) {
+	if ( ! defined( 'IDEAL_MELI_USER' ) || ! defined( 'IDEAL_MELI_PASSWORD' ) || ! defined( 'IDEAL_MELI_FROM' ) || ! class_exists( 'SoapClient' ) ) {
+		throw new RuntimeException( 'برای استعلام، تنظیمات ملی‌پیامک روی سرور و افزونه SOAP لازم است.' );
+	}
+	$text   = sanitize_textarea_field( $form['sample'] ?? '' );
+	$first  = ideal_plan_number( $form['irancell'] ?? '', 100000 );
+	$second = ideal_plan_number( $form['mtn'] ?? '', 100000 );
+	if ( ! $text || ! ( $first + $second ) ) {
+		throw new InvalidArgumentException( 'متن نمونه و تعداد گیرندگان را وارد کنید.' );
+	}
+	try {
+		$endpoint = 'https://api.payamak-panel.com/post/send.asmx';
+		$client   = new SoapClient(
+			$endpoint . '?wsdl',
+			array(
+				'location'           => $endpoint,
+				'connection_timeout' => 6,
+				'exceptions'         => true,
+				'stream_context'     => stream_context_create(
+					array(
+						'http' => array(
+							'timeout'         => 8,
+							'follow_location' => 0,
+						),
+					)
+				),
+			)
+		);
+		$answer   = $client->GetSmsPrice(
+			array(
+				'username'      => IDEAL_MELI_USER,
+				'password'      => IDEAL_MELI_PASSWORD,
+				'from'          => IDEAL_MELI_FROM,
+				'text'          => $text,
+				'irancellCount' => (int) $first,
+				'mtnCount'      => (int) $second,
+			)
+		);
+		$price    = $answer->GetSmsPriceResult ?? null;
+		if ( ! is_numeric( $price ) || $price <= 0 ) {
+			throw new RuntimeException();
+		}
+		return 'برآورد کل نمونه در واحد حساب ملی‌پیامک — ' . $price . '؛ واحد پول را پیش از ثبت تعرفه بررسی کنید.';
+	} catch ( Throwable $e ) {
+		throw new RuntimeException( 'استعلام ملی‌پیامک ناموفق بود. تنظیمات و دسترسی سرویس را بررسی کنید.' );
+	}
 }
 
-function ideal_membership_report($buildings,$from,$until) {
-    $result=['payments'=>0,'revenue'=>0,'free'=>0,'active'=>0,'expired'=>0,'pending'=>0,'unpriced'=>0];
-    foreach ($buildings as $building) {
-        if (!is_array($building) || !isset($building['units'])) continue;
-        $plan=ideal_plan_summary($building);
-        $status=$plan['rate']===null && $plan['status']==='pending'?'unpriced':$plan['status'];
-        $result[$status]++;
-        foreach ($building['membership_log']??[] as $record) {
-            $at=$record['recorded_at']??0;
-            if ($at<$from || $at>=$until || !isset($record['paid'])) continue;
-            $result['payments']++;
-            $result['revenue']+=(int)$record['paid'];
-        }
-    }
-    return $result;
+function ideal_membership_report( $buildings, $from, $until ) {
+	$result = array(
+		'payments' => 0,
+		'revenue'  => 0,
+		'free'     => 0,
+		'active'   => 0,
+		'expired'  => 0,
+		'pending'  => 0,
+		'unpriced' => 0,
+	);
+	foreach ( $buildings as $building ) {
+		if ( ! is_array( $building ) || ! isset( $building['units'] ) ) {
+			continue;
+		}
+		$plan   = ideal_plan_summary( $building );
+		$status = $plan['rate'] === null && $plan['status'] === 'pending' ? 'unpriced' : $plan['status'];
+		++$result[ $status ];
+		foreach ( $building['membership_log'] ?? array() as $record ) {
+			$at = $record['recorded_at'] ?? 0;
+			if ( $at < $from || $at >= $until || ! isset( $record['paid'] ) ) {
+				continue;
+			}
+			++$result['payments'];
+			$result['revenue'] += (int) $record['paid'];
+		}
+	}
+	return $result;
 }
 
-function ideal_report_day($input,$fallback) {
-    if (!is_string($input) || !preg_match('/^\d{4}-\d{2}-\d{2}$/D',$input)) return $fallback;
-    $parsed=DateTimeImmutable::createFromFormat('!Y-m-d',$input,$fallback->getTimezone());
-    return $parsed && $parsed->format('Y-m-d')===$input?$parsed:$fallback;
+function ideal_report_day( $input, $fallback ) {
+	if ( ! is_string( $input ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input ) ) {
+		return $fallback;
+	}
+	$parsed = DateTimeImmutable::createFromFormat( '!Y-m-d', $input, $fallback->getTimezone() );
+	return $parsed && $parsed->format( 'Y-m-d' ) === $input ? $parsed : $fallback;
 }
 
 function ideal_plans_page() {
-    global $wpdb;
-    if (!current_user_can('manage_options')) return;
-    $notice='';
-    $error=false;
-    if (isset($_POST['ideal_action'])) {
-        check_admin_referer('ideal_plans');
-        $form=wp_unslash($_POST);
-        try {
-            if ($form['ideal_action']==='rates') {
-                $next=ideal_validate_plans($form);
-                update_option('ideal_plans',$next,false);
-                if (get_option('ideal_plans')!==$next) throw new RuntimeException('نرخ‌ها ذخیره نشدند.');
-                $notice='نرخ‌ها ذخیره شدند.';
-            } elseif ($form['ideal_action']==='quote') {
-                $notice=ideal_provider_quote($form);
-            } elseif ($form['ideal_action']==='membership') {
-                ideal_membership_record($form);
-                $notice='عضویت ثبت شد.';
-            } elseif ($form['ideal_action']==='sms') {
-                ideal_sms_record($form);
-                $notice='گردش پیامک ثبت شد.';
-            }
-        } catch (Exception $exception) {
-            $notice=$exception->getMessage();
-            $error=true;
-        }
-    }
-    $settings=get_option('ideal_plans',ideal_default_plans());
-    [$table]=ideal_tables();
-    $buildings=[];
-    foreach ($wpdb->get_results("SELECT id,snapshot FROM $table ORDER BY id") as $row) {
-        $buildings[$row->id]=json_decode($row->snapshot,true);
-    }
-    $labels=['credit'=>'شارژ تأییدشده','otp'=>'کد ورود پیامکی','reminder'=>'یادآوری پرداخت شارژ'];
-    ?>
-    <div class="wrap" dir="rtl">
-    <h1>پلن‌های عضویت و اعتبار پیامک</h1>
-    <?php if ($notice) { ?><div class="notice <?php echo $error?'notice-error':'notice-success'; ?>"><p><?php echo esc_html($notice); ?></p></div><?php } ?>
-    <form method="post">
-    <?php wp_nonce_field('ideal_plans'); ?>
-    <input type="hidden" name="ideal_action" value="rates">
-    <p><label>دوره محاسبه <input name="period" required maxlength="40" value="<?php echo esc_attr($settings['period']); ?>"></label></p>
-    <p>شروع هر ردیف، پایان ردیف قبلی را تعیین می‌کند. نرخ هر ردیف در کل تعداد واحدها ضرب می‌شود. همهٔ پلن‌ها به تمام امکانات دسترسی دارند.</p>
-    <div style="overflow:auto"><table class="widefat striped">
-    <thead><tr><th>نام پلن</th><th>از چند واحد</th><th>تا چند واحد</th><th>تومان برای هر واحد در دوره</th></tr></thead><tbody>
-    <?php foreach ($settings['tiers'] as $i=>$tier) {
-        $prefix='tiers['.$i.']';
-        $readonly=$i===0?'readonly':'';
-        ?>
-        <tr><td><input required aria-label="نام پلن" name="<?php echo esc_attr($prefix); ?>[name]" value="<?php echo esc_attr($tier['name']); ?>"></td>
-        <td><input required aria-label="شروع بازه" type="number" min="0" max="1000000" <?php echo $readonly; ?> name="<?php echo esc_attr($prefix); ?>[min]" value="<?php echo (int)$tier['min']; ?>"></td>
-        <td><?php echo isset($settings['tiers'][$i+1])?(int)$settings['tiers'][$i+1]['min']-1:'بدون سقف'; ?></td>
-        <td><input aria-label="نرخ واحد" inputmode="numeric" placeholder="تعیین نشده" <?php echo $readonly; ?> name="<?php echo esc_attr($prefix); ?>[rate]" value="<?php echo esc_attr($tier['rate']??''); ?>"></td></tr>
-    <?php } ?>
-    </tbody></table></div>
-    <p><label><input type="checkbox" name="require_membership" value="1" <?php checked(!empty($settings['require_membership'])); ?>> ساختمان‌های دارای تعرفهٔ قطعی و بدون عضویت فعال فقط خواندنی باشند</label></p>
-    <h2>تعرفه ملی‌پیامک</h2>
-    <p>نرخ نهایی هر قطعه را به تومان از قرارداد یا صورتحساب ملی‌پیامک وارد کنید. برای نرخ نامشخص فیلد را خالی بگذارید. ورود از طریق بله فعلاً رایگان است و از اعتبار پیامک کسر نمی‌شود.</p>
-    <?php foreach (['otp','reminder'] as $kind) { ?>
-        <p><label><?php echo esc_html($labels[$kind]); ?> <input inputmode="numeric" name="<?php echo esc_attr($kind); ?>" value="<?php echo esc_attr($settings[$kind]??''); ?>"></label></p>
-    <?php }
-    submit_button('ذخیره پلن‌ها و تعرفه‌ها'); ?>
-    </form>
-    <details><summary>استعلام پیش از ارسال از ملی‌پیامک</summary>
-    <p>فقط از متن نمونه بدون اطلاعات شخصی استفاده کنید. نرخ پترن را از صورتحساب سرویس بررسی کنید.</p>
-    <form method="post">
-    <?php wp_nonce_field('ideal_plans'); ?>
-    <input type="hidden" name="ideal_action" value="quote">
-    <label>متن نمونه <textarea name="sample" required maxlength="1000"></textarea></label>
-    <label>irancellCount <input type="number" min="0" name="irancell" value="1"></label>
-    <label>mtnCount <input type="number" min="0" name="mtn" value="0"></label>
-    <?php submit_button('استعلام هزینه','secondary'); ?>
-    </form></details>
-    <h2>گزارش عضویت و مبالغ ثبت‌شده</h2>
-    <?php
-    $today=new DateTimeImmutable('today',new DateTimeZone('Asia/Tehran'));
-    $from=ideal_report_day($_GET['from']??null,$today->modify('first day of this month'));
-    $to=ideal_report_day($_GET['to']??null,$today);
-    $report=ideal_membership_report($buildings,$from->getTimestamp(),$to->modify('+1 day')->getTimestamp());
-    $statuses=['free'=>'رایگان','active'=>'فعال','expired'=>'منقضی','pending'=>'در انتظار ثبت','unpriced'=>'بدون تعرفه'];
-    ?>
-    <form method="get">
-        <input type="hidden" name="page" value="ideal-plans">
-        <label>از تاریخ میلادی <input type="date" name="from" value="<?php echo esc_attr($from->format('Y-m-d')); ?>"></label>
-        <label>تا تاریخ میلادی <input type="date" name="to" value="<?php echo esc_attr($to->format('Y-m-d')); ?>"></label>
-        <?php submit_button('نمایش گزارش','secondary','filter',false); ?>
-    </form>
-    <?php if ($to<$from) { ?><p role="alert">تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.</p><?php } else { ?>
-    <p>مبلغ ثبت‌شده در بازه <?php echo esc_html(ideal_price_label($report['revenue'])); ?> · تعداد اسناد <?php echo (int)$report['payments']; ?></p>
-    <?php } ?>
-    <p>وضعیت فعلی ساختمان‌ها</p>
-    <ul><?php foreach ($statuses as $key=>$label) { ?>
-        <li><?php echo esc_html($label); ?> · <?php echo (int)$report[$key]; ?></li>
-    <?php } ?></ul>
-    <h2>برآورد دوره جاری</h2>
-    <table class="widefat striped"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>وضعیت</th><th>پایان اعتبار</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
-    <?php foreach ($buildings as $building) {
-        $quote=ideal_plan_summary($building);
-        ?>
-        <tr><td><?php echo esc_html($building['name']); ?></td><td><?php echo $quote['units']; ?></td>
-        <td><?php echo esc_html($quote['name']); ?></td>
-        <td><?php echo esc_html($statuses[$quote['rate']===null && $quote['status']==='pending'?'unpriced':$quote['status']]); ?></td>
-        <td><?php echo $quote['ends_at'] && $quote['status']!=='free'?esc_html(wp_date('Y/m/d H:i',$quote['ends_at'])):'—'; ?></td><td><?php echo esc_html(ideal_price_label($quote['total'])); ?></td>
-        <td><?php echo esc_html(ideal_price_label($quote['balance'])); ?></td></tr>
-    <?php } ?>
-    </tbody></table>
-    <h2>ثبت و تمدید دستی عضویت</h2>
-    <p>تمدید عضویت فعال از پایان اعتبار فعلی محاسبه می‌شود.</p>
-    <form method="post">
-    <?php wp_nonce_field('ideal_plans'); ?>
-    <input type="hidden" name="ideal_action" value="membership">
-    <label>ساختمان <select name="building" required><option value="">انتخاب کنید</option>
-    <?php foreach ($buildings as $id=>$building) { ?>
-        <option value="<?php echo esc_attr($id); ?>"><?php echo esc_html($building['name'].' · '.substr($id,0,8)); ?></option>
-    <?php } ?></select></label>
-    <label>مدت اعتبار به روز <input required name="days" type="number" min="1" max="366"></label>
-    <label>مبلغ ثبت‌شده به تومان <input required name="paid" inputmode="numeric"></label>
-    <label>شناسه یکتای سند <input required name="reference" maxlength="100"></label>
-    <?php submit_button('ثبت عضویت','secondary'); ?>
-    </form>
-    <?php foreach ($buildings as $building) {
-        if (empty($building['membership_log'])) continue;
-        echo '<details><summary>'.esc_html($building['name'].' · پایان اعتبار '.wp_date('Y/m/d H:i',$building['membership_end'])).'</summary>';
-        foreach (array_reverse($building['membership_log']) as $row) {
-            echo '<p>'.esc_html(implode(' · ',[
-                $row['reference'],$row['quote']['name'],$row['days'].' روز',ideal_price_label($row['paid']),
-                'پایان '.wp_date('Y/m/d H:i',$row['ends_at'])
-            ])).'</p>';
-        }
-        echo '</details>';
-    } ?>
-    <h2>ثبت دستی شارژ و مصرف</h2>
-    <form method="post">
-    <?php wp_nonce_field('ideal_plans'); ?>
-    <input type="hidden" name="ideal_action" value="sms">
-    <label>ساختمان <select name="building" required><option value="">انتخاب کنید</option>
-    <?php foreach ($buildings as $id=>$building) { ?>
-    <option value="<?php echo esc_attr($id); ?>"><?php echo esc_html($building['name'].' · '.substr($id,0,8)); ?></option>
-    <?php } ?></select></label>
-    <label>نوع <select name="kind"><?php foreach ($labels as $key=>$label) { ?>
-    <option value="<?php echo esc_attr($key); ?>"><?php echo esc_html($label); ?></option>
-    <?php } ?></select></label>
-    <p><label>مبلغ شارژ به تومان یا تعداد قطعات مصرفی <input required name="quantity" inputmode="numeric"></label>
-    <label>شناسه یکتای سند <input required name="reference" maxlength="100"></label></p>
-    <?php submit_button('ثبت گردش پیامک','secondary'); ?>
-    </form>
-    <?php foreach ($buildings as $building) {
-        if (empty($building['sms_log'])) continue;
-        echo '<details><summary>'.esc_html('گردش پیامک '.$building['name']).'</summary>';
-        foreach (array_reverse($building['sms_log']) as $row) {
-            echo '<p>'.esc_html(implode(' · ',[
-                wp_date('Y/m/d H:i',strtotime($row['at'])),$row['ref'],$labels[$row['kind']],
-                $row['rate']?$row['quantity'].' × '.$row['rate']:'شارژ',
-                ideal_price_label($row['amount']),'مانده '.ideal_price_label($row['balance'])
-            ])).'</p>';
-        }
-        echo '</details>';
-    } ?>
-    </div>
-    <?php
+	global $wpdb;
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$notice = '';
+	$error  = false;
+	if ( isset( $_POST['ideal_action'] ) ) {
+		check_admin_referer( 'ideal_plans' );
+		$form = wp_unslash( $_POST );
+		try {
+			if ( $form['ideal_action'] === 'rates' ) {
+				$next = ideal_validate_plans( $form );
+				update_option( 'ideal_plans', $next, false );
+				if ( get_option( 'ideal_plans' ) !== $next ) {
+					throw new RuntimeException( 'نرخ‌ها ذخیره نشدند.' );
+				}
+				$notice = 'نرخ‌ها ذخیره شدند.';
+			} elseif ( $form['ideal_action'] === 'quote' ) {
+				$notice = ideal_provider_quote( $form );
+			} elseif ( $form['ideal_action'] === 'membership' ) {
+				ideal_membership_record( $form );
+				$notice = 'عضویت ثبت شد.';
+			} elseif ( $form['ideal_action'] === 'sms' ) {
+				ideal_sms_record( $form );
+				$notice = 'گردش پیامک ثبت شد.';
+			}
+		} catch ( Exception $exception ) {
+			$notice = $exception->getMessage();
+			$error  = true;
+		}
+	}
+	$settings  = get_option( 'ideal_plans', ideal_default_plans() );
+	[$table]   = ideal_tables();
+	$buildings = array();
+	foreach ( $wpdb->get_results( "SELECT id,snapshot FROM $table ORDER BY id" ) as $row ) {
+		$buildings[ $row->id ] = json_decode( $row->snapshot, true );
+	}
+	$labels = array(
+		'credit'   => 'شارژ تأییدشده',
+		'otp'      => 'کد ورود پیامکی',
+		'reminder' => 'یادآوری پرداخت شارژ',
+	);
+	?>
+	<div class="wrap" dir="rtl">
+	<h1>پلن‌های عضویت و اعتبار پیامک</h1>
+	<?php
+	if ( $notice ) {
+		?>
+		<div class="notice <?php echo $error ? 'notice-error' : 'notice-success'; ?>"><p><?php echo esc_html( $notice ); ?></p></div><?php } ?>
+	<form method="post">
+	<?php wp_nonce_field( 'ideal_plans' ); ?>
+	<input type="hidden" name="ideal_action" value="rates">
+	<p><label>دوره محاسبه <input name="period" required maxlength="40" value="<?php echo esc_attr( $settings['period'] ); ?>"></label></p>
+	<p>شروع هر ردیف، پایان ردیف قبلی را تعیین می‌کند. نرخ هر ردیف در کل تعداد واحدها ضرب می‌شود. همهٔ پلن‌ها به تمام امکانات دسترسی دارند.</p>
+	<div style="overflow:auto"><table class="widefat striped">
+	<thead><tr><th>نام پلن</th><th>از چند واحد</th><th>تا چند واحد</th><th>تومان برای هر واحد در دوره</th></tr></thead><tbody>
+	<?php
+	foreach ( $settings['tiers'] as $i => $tier ) {
+		$prefix   = 'tiers[' . $i . ']';
+		$readonly = $i === 0 ? 'readonly' : '';
+		?>
+		<tr><td><input required aria-label="نام پلن" name="<?php echo esc_attr( $prefix ); ?>[name]" value="<?php echo esc_attr( $tier['name'] ); ?>"></td>
+		<td><input required aria-label="شروع بازه" type="number" min="0" max="1000000" <?php echo $readonly; ?> name="<?php echo esc_attr( $prefix ); ?>[min]" value="<?php echo (int) $tier['min']; ?>"></td>
+		<td><?php echo isset( $settings['tiers'][ $i + 1 ] ) ? (int) $settings['tiers'][ $i + 1 ]['min'] - 1 : 'بدون سقف'; ?></td>
+		<td><input aria-label="نرخ واحد" inputmode="numeric" placeholder="تعیین نشده" <?php echo $readonly; ?> name="<?php echo esc_attr( $prefix ); ?>[rate]" value="<?php echo esc_attr( $tier['rate'] ?? '' ); ?>"></td></tr>
+	<?php } ?>
+	</tbody></table></div>
+	<p><label><input type="checkbox" name="require_membership" value="1" <?php checked( ! empty( $settings['require_membership'] ) ); ?>> ساختمان‌های دارای تعرفهٔ قطعی و بدون عضویت فعال فقط خواندنی باشند</label></p>
+	<h2>تعرفه ملی‌پیامک</h2>
+	<p>نرخ نهایی هر قطعه را به تومان از قرارداد یا صورتحساب ملی‌پیامک وارد کنید. برای نرخ نامشخص فیلد را خالی بگذارید. ورود از طریق بله فعلاً رایگان است و از اعتبار پیامک کسر نمی‌شود.</p>
+	<?php foreach ( array( 'otp', 'reminder' ) as $kind ) { ?>
+		<p><label><?php echo esc_html( $labels[ $kind ] ); ?> <input inputmode="numeric" name="<?php echo esc_attr( $kind ); ?>" value="<?php echo esc_attr( $settings[ $kind ] ?? '' ); ?>"></label></p>
+		<?php
+	}
+	submit_button( 'ذخیره پلن‌ها و تعرفه‌ها' );
+	?>
+	</form>
+	<details><summary>استعلام پیش از ارسال از ملی‌پیامک</summary>
+	<p>فقط از متن نمونه بدون اطلاعات شخصی استفاده کنید. نرخ پترن را از صورتحساب سرویس بررسی کنید.</p>
+	<form method="post">
+	<?php wp_nonce_field( 'ideal_plans' ); ?>
+	<input type="hidden" name="ideal_action" value="quote">
+	<label>متن نمونه <textarea name="sample" required maxlength="1000"></textarea></label>
+	<label>irancellCount <input type="number" min="0" name="irancell" value="1"></label>
+	<label>mtnCount <input type="number" min="0" name="mtn" value="0"></label>
+	<?php submit_button( 'استعلام هزینه', 'secondary' ); ?>
+	</form></details>
+	<h2>گزارش عضویت و مبالغ ثبت‌شده</h2>
+	<?php
+	$today    = new DateTimeImmutable( 'today', new DateTimeZone( 'Asia/Tehran' ) );
+	$from     = ideal_report_day( $_GET['from'] ?? null, $today->modify( 'first day of this month' ) );
+	$to       = ideal_report_day( $_GET['to'] ?? null, $today );
+	$report   = ideal_membership_report( $buildings, $from->getTimestamp(), $to->modify( '+1 day' )->getTimestamp() );
+	$statuses = array(
+		'free'     => 'رایگان',
+		'active'   => 'فعال',
+		'expired'  => 'منقضی',
+		'pending'  => 'در انتظار ثبت',
+		'unpriced' => 'بدون تعرفه',
+	);
+	?>
+	<form method="get">
+		<input type="hidden" name="page" value="ideal-plans">
+		<label>از تاریخ میلادی <input type="date" name="from" value="<?php echo esc_attr( $from->format( 'Y-m-d' ) ); ?>"></label>
+		<label>تا تاریخ میلادی <input type="date" name="to" value="<?php echo esc_attr( $to->format( 'Y-m-d' ) ); ?>"></label>
+		<?php submit_button( 'نمایش گزارش', 'secondary', 'filter', false ); ?>
+	</form>
+	<?php
+	if ( $to < $from ) {
+		?>
+		<p role="alert">تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.</p><?php } else { ?>
+	<p>مبلغ ثبت‌شده در بازه <?php echo esc_html( ideal_price_label( $report['revenue'] ) ); ?> · تعداد اسناد <?php echo (int) $report['payments']; ?></p>
+	<?php } ?>
+	<p>وضعیت فعلی ساختمان‌ها</p>
+	<ul><?php foreach ( $statuses as $key => $label ) { ?>
+		<li><?php echo esc_html( $label ); ?> · <?php echo (int) $report[ $key ]; ?></li>
+	<?php } ?></ul>
+	<h2>برآورد دوره جاری</h2>
+	<table class="widefat striped"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>وضعیت</th><th>پایان اعتبار</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
+	<?php
+	foreach ( $buildings as $building ) {
+		$quote = ideal_plan_summary( $building );
+		?>
+		<tr><td><?php echo esc_html( $building['name'] ); ?></td><td><?php echo $quote['units']; ?></td>
+		<td><?php echo esc_html( $quote['name'] ); ?></td>
+		<td><?php echo esc_html( $statuses[ $quote['rate'] === null && $quote['status'] === 'pending' ? 'unpriced' : $quote['status'] ] ); ?></td>
+		<td><?php echo $quote['ends_at'] && $quote['status'] !== 'free' ? esc_html( wp_date( 'Y/m/d H:i', $quote['ends_at'] ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
+		<td><?php echo esc_html( ideal_price_label( $quote['balance'] ) ); ?></td></tr>
+	<?php } ?>
+	</tbody></table>
+	<h2>ثبت و تمدید دستی عضویت</h2>
+	<p>تمدید عضویت فعال از پایان اعتبار فعلی محاسبه می‌شود.</p>
+	<form method="post">
+	<?php wp_nonce_field( 'ideal_plans' ); ?>
+	<input type="hidden" name="ideal_action" value="membership">
+	<label>ساختمان <select name="building" required><option value="">انتخاب کنید</option>
+	<?php foreach ( $buildings as $id => $building ) { ?>
+		<option value="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $building['name'] . ' · ' . substr( $id, 0, 8 ) ); ?></option>
+	<?php } ?></select></label>
+	<label>مدت اعتبار به روز <input required name="days" type="number" min="1" max="366"></label>
+	<label>مبلغ ثبت‌شده به تومان <input required name="paid" inputmode="numeric"></label>
+	<label>شناسه یکتای سند <input required name="reference" maxlength="100"></label>
+	<?php submit_button( 'ثبت عضویت', 'secondary' ); ?>
+	</form>
+	<?php
+	foreach ( $buildings as $building ) {
+		if ( empty( $building['membership_log'] ) ) {
+			continue;
+		}
+		echo '<details><summary>' . esc_html( $building['name'] . ' · پایان اعتبار ' . wp_date( 'Y/m/d H:i', $building['membership_end'] ) ) . '</summary>';
+		foreach ( array_reverse( $building['membership_log'] ) as $row ) {
+			echo '<p>' . esc_html(
+				implode(
+					' · ',
+					array(
+						$row['reference'],
+						$row['quote']['name'],
+						$row['days'] . ' روز',
+						ideal_price_label( $row['paid'] ),
+						'پایان ' . wp_date( 'Y/m/d H:i', $row['ends_at'] ),
+					)
+				)
+			) . '</p>';
+		}
+		echo '</details>';
+	}
+	?>
+	<h2>ثبت دستی شارژ و مصرف</h2>
+	<form method="post">
+	<?php wp_nonce_field( 'ideal_plans' ); ?>
+	<input type="hidden" name="ideal_action" value="sms">
+	<label>ساختمان <select name="building" required><option value="">انتخاب کنید</option>
+	<?php foreach ( $buildings as $id => $building ) { ?>
+	<option value="<?php echo esc_attr( $id ); ?>"><?php echo esc_html( $building['name'] . ' · ' . substr( $id, 0, 8 ) ); ?></option>
+	<?php } ?></select></label>
+	<label>نوع <select name="kind"><?php foreach ( $labels as $key => $label ) { ?>
+	<option value="<?php echo esc_attr( $key ); ?>"><?php echo esc_html( $label ); ?></option>
+	<?php } ?></select></label>
+	<p><label>مبلغ شارژ به تومان یا تعداد قطعات مصرفی <input required name="quantity" inputmode="numeric"></label>
+	<label>شناسه یکتای سند <input required name="reference" maxlength="100"></label></p>
+	<?php submit_button( 'ثبت گردش پیامک', 'secondary' ); ?>
+	</form>
+	<?php
+	foreach ( $buildings as $building ) {
+		if ( empty( $building['sms_log'] ) ) {
+			continue;
+		}
+		echo '<details><summary>' . esc_html( 'گردش پیامک ' . $building['name'] ) . '</summary>';
+		foreach ( array_reverse( $building['sms_log'] ) as $row ) {
+			echo '<p>' . esc_html(
+				implode(
+					' · ',
+					array(
+						wp_date( 'Y/m/d H:i', strtotime( $row['at'] ) ),
+						$row['ref'],
+						$labels[ $row['kind'] ],
+						$row['rate'] ? $row['quantity'] . ' × ' . $row['rate'] : 'شارژ',
+						ideal_price_label( $row['amount'] ),
+						'مانده ' . ideal_price_label( $row['balance'] ),
+					)
+				)
+			) . '</p>';
+		}
+		echo '</details>';
+	}
+	?>
+	</div>
+	<?php
 }

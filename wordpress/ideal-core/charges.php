@@ -1,61 +1,108 @@
 <?php
-defined('ABSPATH') || exit;
+defined( 'ABSPATH' ) || exit;
 
 /** Calculate integer-toman charge rows from a trusted building snapshot. */
-function ideal_charge_calculate($building, $input) {
-    $method=$input['charge_method']??'';
-    $modes=[
-        'fixed'=>['fixed'], 'area'=>['area'], 'people'=>['people'],
-        'people_area'=>['people','area'], 'fixed_people'=>['fixed','people'],
-        'fixed_area'=>['fixed','area'], 'fixed_people_area'=>['fixed','people','area'],
-        'people_times_area'=>['product']
-    ];
-    if (!is_string($method) || !isset($modes[$method])) return ideal_fail('روش محاسبه نامعتبر است.');
-    $vacancy=$input['vacancy']??'include';
-    if (!in_array($vacancy,['include','exclude'],true)) return ideal_fail('سیاست واحد خالی نامعتبر است.');
-    $rates=[];
-    foreach ($modes[$method] as $key) {
-        $value=$input['rates'][$key]??null;
-        if (!is_int($value) || $value<0 || $value>1000000000) return ideal_fail('نرخ شارژ نامعتبر است.');
-        $rates[$key]=$value;
-    }
-    $units=$building['units']??[];
-    if (!$units || count($units)>500) return ideal_fail('حداکثر ۵۰۰ واحد در هر صدور پشتیبانی می‌شود.');
-    $rows=[];
-    $needs_people=isset($rates['people']) || isset($rates['product']) || $vacancy==='exclude';
-    foreach ($units as $unit) {
-        $area=$unit['area']??null;
-        $people=$unit['occupants']??null;
-        if ($needs_people && (!is_int($people)||$people<0||$people>1000)) return ideal_fail('تعداد ساکنان همه واحدها را تکمیل کنید.');
-        if ((isset($rates['area'])||isset($rates['product'])) && (!is_int($area)||$area<1||$area>1000000)) return ideal_fail('متراژ واحد نامعتبر است.');
-        if ($vacancy==='exclude' && $people===0) {
-            $amount=0;
-        } else {
-            $amount=($rates['fixed']??0)+($rates['area']??0)*(int)$area+($rates['people']??0)*(int)$people;
-            if (isset($rates['product'])) $amount=$rates['product']*$people*$area;
-        }
-        if ($amount<0||$amount>1000000000000) return ideal_fail('مبلغ محاسبه‌شده خارج از محدوده است.');
-        $rows[]=['unit'=>$unit['id'],'calculated'=>$amount,'amount'=>$amount];
-    }
-    return ['settings'=>['charge_method'=>$method,'rates'=>$rates,'vacancy'=>$vacancy],'rows'=>$rows];
+function ideal_charge_calculate( $building, $input ) {
+	$method = $input['charge_method'] ?? '';
+	$modes  = array(
+		'fixed'             => array( 'fixed' ),
+		'area'              => array( 'area' ),
+		'people'            => array( 'people' ),
+		'people_area'       => array( 'people', 'area' ),
+		'fixed_people'      => array( 'fixed', 'people' ),
+		'fixed_area'        => array( 'fixed', 'area' ),
+		'fixed_people_area' => array( 'fixed', 'people', 'area' ),
+		'people_times_area' => array( 'product' ),
+	);
+	if ( ! is_string( $method ) || ! isset( $modes[ $method ] ) ) {
+		return ideal_fail( 'روش محاسبه نامعتبر است.' );
+	}
+	$vacancy = $input['vacancy'] ?? 'include';
+	if ( ! in_array( $vacancy, array( 'include', 'exclude' ), true ) ) {
+		return ideal_fail( 'سیاست واحد خالی نامعتبر است.' );
+	}
+	$rates = array();
+	foreach ( $modes[ $method ] as $key ) {
+		$value = $input['rates'][ $key ] ?? null;
+		if ( ! is_int( $value ) || $value < 0 || $value > 1000000000 ) {
+			return ideal_fail( 'نرخ شارژ نامعتبر است.' );
+		}
+		$rates[ $key ] = $value;
+	}
+	$units = $building['units'] ?? array();
+	if ( ! $units || count( $units ) > 500 ) {
+		return ideal_fail( 'حداکثر ۵۰۰ واحد در هر صدور پشتیبانی می‌شود.' );
+	}
+	$rows         = array();
+	$needs_people = isset( $rates['people'] ) || isset( $rates['product'] ) || $vacancy === 'exclude';
+	foreach ( $units as $unit ) {
+		$area   = $unit['area'] ?? null;
+		$people = $unit['occupants'] ?? null;
+		if ( $needs_people && ( ! is_int( $people ) || $people < 0 || $people > 1000 ) ) {
+			return ideal_fail( 'تعداد ساکنان همه واحدها را تکمیل کنید.' );
+		}
+		if ( ( isset( $rates['area'] ) || isset( $rates['product'] ) ) && ( ! is_int( $area ) || $area < 1 || $area > 1000000 ) ) {
+			return ideal_fail( 'متراژ واحد نامعتبر است.' );
+		}
+		if ( $vacancy === 'exclude' && $people === 0 ) {
+			$amount = 0;
+		} else {
+			$amount = ( $rates['fixed'] ?? 0 ) + ( $rates['area'] ?? 0 ) * (int) $area + ( $rates['people'] ?? 0 ) * (int) $people;
+			if ( isset( $rates['product'] ) ) {
+				$amount = $rates['product'] * $people * $area;
+			}
+		}
+		if ( $amount < 0 || $amount > 1000000000000 ) {
+			return ideal_fail( 'مبلغ محاسبه‌شده خارج از محدوده است.' );
+		}
+		$rows[] = array(
+			'unit'       => $unit['id'],
+			'calculated' => $amount,
+			'amount'     => $amount,
+		);
+	}
+	return array(
+		'settings' => array(
+			'charge_method' => $method,
+			'rates'         => $rates,
+			'vacancy'       => $vacancy,
+		),
+		'rows'     => $rows,
+	);
 }
 
 /** Reject stale previews and arbitrary cross-building unit IDs. */
-function ideal_charge_confirm($quote,$submitted,$allow_zero=false) {
-    if (!is_array($submitted)||count($submitted)!==count($quote['rows'])) return ideal_fail('پیش‌نمایش تغییر کرده است؛ دوباره محاسبه کنید.',409);
-    $indexed=[];
-    foreach ($submitted as $row) {
-        if (!is_array($row)||!is_string($row['unit']??null)||isset($indexed[$row['unit']])) return ideal_fail('واحد تکراری یا نامعتبر است.');
-        $indexed[$row['unit']]=$row;
-    }
-    $rows=[];
-    foreach ($quote['rows'] as $expected) {
-        $row=$indexed[$expected['unit']]??[];
-        if (($row['calculated']??null)!==$expected['calculated']) return ideal_fail('پیش‌نمایش قدیمی است؛ دوباره محاسبه کنید.',409);
-        $amount=$row['amount']??null;
-        if (!is_int($amount)||$amount<0||$amount>1000000000000) return ideal_fail('مبلغ نهایی واحد نامعتبر است.');
-        if ($amount>0 || $allow_zero) $rows[]=['unit'=>$expected['unit'],'calculated'=>$expected['calculated'],'amount'=>$amount];
-    }
-    if (!$rows) return ideal_fail('حداقل یک مبلغ مثبت لازم است.');
-    return $rows;
+function ideal_charge_confirm( $quote, $submitted, $allow_zero = false ) {
+	if ( ! is_array( $submitted ) || count( $submitted ) !== count( $quote['rows'] ) ) {
+		return ideal_fail( 'پیش‌نمایش تغییر کرده است؛ دوباره محاسبه کنید.', 409 );
+	}
+	$indexed = array();
+	foreach ( $submitted as $row ) {
+		if ( ! is_array( $row ) || ! is_string( $row['unit'] ?? null ) || isset( $indexed[ $row['unit'] ] ) ) {
+			return ideal_fail( 'واحد تکراری یا نامعتبر است.' );
+		}
+		$indexed[ $row['unit'] ] = $row;
+	}
+	$rows = array();
+	foreach ( $quote['rows'] as $expected ) {
+		$row = $indexed[ $expected['unit'] ] ?? array();
+		if ( ( $row['calculated'] ?? null ) !== $expected['calculated'] ) {
+			return ideal_fail( 'پیش‌نمایش قدیمی است؛ دوباره محاسبه کنید.', 409 );
+		}
+		$amount = $row['amount'] ?? null;
+		if ( ! is_int( $amount ) || $amount < 0 || $amount > 1000000000000 ) {
+			return ideal_fail( 'مبلغ نهایی واحد نامعتبر است.' );
+		}
+		if ( $amount > 0 || $allow_zero ) {
+			$rows[] = array(
+				'unit'       => $expected['unit'],
+				'calculated' => $expected['calculated'],
+				'amount'     => $amount,
+			);
+		}
+	}
+	if ( ! $rows ) {
+		return ideal_fail( 'حداقل یک مبلغ مثبت لازم است.' );
+	}
+	return $rows;
 }
