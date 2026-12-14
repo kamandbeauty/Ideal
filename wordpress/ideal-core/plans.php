@@ -94,7 +94,7 @@ function ideal_validate_plans( $form ) {
 }
 
 function ideal_quote( $settings, $count ) {
-	$tiers    = $settings['tiers'] ?: ideal_default_plans()['tiers'];
+	$tiers    = $settings['tiers'] ? $settings['tiers'] : ideal_default_plans()['tiers'];
 	$selected = $tiers[0];
 	foreach ( $tiers as $tier ) {
 		if ( $count < $tier['min'] ) {
