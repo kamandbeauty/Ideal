@@ -2,6 +2,7 @@
 // Run: php tests/wordpress-unit-details.php
 define('ABSPATH',__DIR__);
 class UnitTestError {}
+function add_action(...$args){}
 function ideal_fail($m,$s=400){return new UnitTestError();}
 function is_wp_error($v){return $v instanceof UnitTestError;}
 function sanitize_text_field($v){return trim(strip_tags((string)$v));}
