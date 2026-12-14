@@ -1,0 +1,70 @@
+<?php
+defined('ABSPATH') || exit;
+
+/** Meter readings use integer register units; reset requires an explicit replacement. */
+function ideal_meter_state($history) {
+    $meters=[];$readings=[];$billed=[];
+    foreach ($history as $e) {
+        $type=$e['type']??'';
+        if ($type==='meter_create') $meters[$e['id']]=$e+['current'=>$e['reading'],'date'=>$e['on']];
+        if (in_array($type,['meter_read','meter_replace'],true) && isset($meters[$e['target']])) {
+            $meters[$e['target']]['current']=$e['reading'];
+            $meters[$e['target']]['date']=$e['on'];
+            if ($type==='meter_read') $readings[$e['id']]=$e;
+        }
+        if ($type==='meter_bill') $billed[$e['target']]=true;
+    }
+    return ['meters'=>$meters,'readings'=>$readings,'billed'=>$billed];
+}
+
+function ideal_meter_entry($p,$building,$history,$actor) {
+    $type=$p['type']??'';
+    $state=ideal_meter_state($history);
+    $base=['id'=>$p['id'],'type'=>$type,'number'=>count($history)+1,'at'=>gmdate('c'),'actor'=>$actor];
+    $value=$p['reading']??null;$date=$p['on']??null;
+    if (!is_int($value)||$value<0||$value>1000000000||!ideal_check_date($date)) return ideal_fail('عدد کنتور یا تاریخ نامعتبر است.');
+    if ($type==='meter_create') {
+        $title=sanitize_text_field($p['title']??'');
+        $kind=$p['kind']??'';$scope=$p['scope']??'';$unit=$p['unit']??'';
+        if ($title===''||!in_array($kind,['water','gas','electricity'],true)||!in_array($scope,['shared','unit'],true)) return ideal_fail('مشخصات کنتور نامعتبر است.');
+        if ($scope==='unit'&&!in_array($unit,array_column($building['units']??[],'id'),true)) return ideal_fail('واحد نامعتبر است.');
+        if (count($state['meters'])>=500) return ideal_fail('سقف تعداد کنتورها تکمیل شده است.');
+        foreach ($state['meters'] as $m) if ($m['title']===$title) return ideal_fail('نام کنتور تکراری است.',409);
+        return $base+['title'=>$title,'kind'=>$kind,'scope'=>$scope,'unit'=>$scope==='unit'?$unit:'','reading'=>$value,'on'=>$date];
+    }
+    $target=$p['target']??'';
+    $meter=$state['meters'][$target]??null;
+    if (!$meter||!in_array($type,['meter_read','meter_replace'],true)) return ideal_fail('کنتور پیدا نشد.',404);
+    if ($date<=$meter['date']) return ideal_fail('تاریخ باید بعد از آخرین ثبت کنتور باشد.',409);
+    if ($type==='meter_read'&&$value<$meter['current']) return ideal_fail('عدد جدید کمتر از قبلی است؛ در صورت تعویض کنتور، عملیات تعویض را انتخاب کنید.',409);
+    $entry=$base+['target'=>$target,'reading'=>$value,'on'=>$date,'previous'=>$meter['current'],'previous_on'=>$meter['date']];
+    if ($type==='meter_read') $entry['consumption']=$value-$meter['current'];
+    else {
+        $reason=sanitize_text_field($p['title']??'');
+        if ($reason==='') return ideal_fail('علت تعویض کنتور لازم است.');
+        $entry['title']=$reason;
+    }
+    return $entry;
+}
+
+/** Allocate a real bill exactly, preserving integer toman totals and historical reading data. */
+function ideal_meter_bill($p,$building,$history,$actor) {
+    $state=ideal_meter_state($history);
+    $target=$p['target']??'';
+    $reading=$state['readings'][$target]??null;
+    if (!$reading||isset($state['billed'][$target])) return ideal_fail('قرائت قابل صدور قبض نیست یا قبلاً صادر شده است.',409);
+    $meter=$state['meters'][$reading['target']]??null;
+    if (!$meter) return ideal_fail('کنتور پیدا نشد.',404);
+    $role=$p['role']??'';$method=$p['billing_mode']??'';$amount=$p['amount']??null;
+    if (!in_array($role,['owner','resident'],true)||!in_array($method,['actual','rate'],true)||!is_int($amount)||$amount<1||$amount>1000000000000) return ideal_fail('مبلغ یا روش صدور نامعتبر است.');
+    $total=$method==='rate'?$reading['consumption']*$amount:$amount;
+    if (!is_int($total)||$total<1||$total>1000000000000) return ideal_fail('مبلغ قبض خارج از محدوده است.');
+    $units=$building['units']??[];
+    if ($meter['scope']==='unit') $units=array_values(array_filter($units,static function($u)use($meter){return $u['id']===$meter['unit'];}));
+    if (!$units||count($units)>500) return ideal_fail('واحدهای قابل صدور قبض نامعتبرند.');
+    usort($units,static function($a,$b){return strcmp($a['id'],$b['id']);});
+    $base=intdiv($total,count($units));$remainder=$total%count($units);
+    $rows=[];
+    foreach ($units as $i=>$unit) $rows[]=['unit'=>$unit['id'],'amount'=>$base+($i<$remainder?1:0)];
+    return ['id'=>$p['id'],'type'=>'meter_bill','target'=>$target,'meter'=>$meter['id'],'title'=>$meter['title'],'kind'=>$meter['kind'],'scope'=>$meter['scope'],'role'=>$role,'consumption'=>$reading['consumption'],'previous_on'=>$reading['previous_on'],'on'=>$reading['on'],'billing_mode'=>$method,'input_amount'=>$amount,'amount'=>$total,'rows'=>$rows,'actor'=>$actor,'at'=>gmdate('c')];
+}
