@@ -8,6 +8,15 @@ Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acce
 
 Work from the first open item. If blocked, record the dependency and continue with the next independent item. Reuse earlier work after checking it against the current entry points. Keep deferred items out of the active queue until requested. Update this file in the same change as the work. Check a box only after recording the commit, test result and deployed version where applicable.
 
+## Migration checkpoint · 2026-12-14
+
+Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer local-only work was not available for inspection. Do not merge until the newer development history is reconciled. No production deployment or database migration was performed.
+
+- R18 / D2: resident repair request form, sanitized descriptions, server-side building and unit membership checks, private requester-only history and manager-only completion. Source commits `1b7b027` and `56487da`. Assignment, recurring maintenance and other facilities still open.
+- R13 / D4: guest can open existing manager setup, edit, invoice, repair and poll forms; save actions return to home with a read-only notice and no data mutation or API call. Source `cf1136a`. Regression tests updated in `307b0f0`; not executed yet.
+- Online unit charge checkout is deferred to version two: disabled in app configuration and payment-start API (`06fa041`). Existing callback handling, manual receipts and SMS top-ups preserved.
+- No legacy sample records need to be imported. Preserve live data, existing financial history and backups. Full migration, PHP/JS tests, live WordPress permissions testing and release approval remain open.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
