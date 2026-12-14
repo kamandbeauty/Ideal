@@ -144,6 +144,12 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Daily date inputs now have a Jalali calendar selector with Persian month names, Saturday-first grid, current date, leap-year handling and validation. The API still receives ISO dates. Monthly financial period conversion is not yet complete.
 - Source commits `253f5ba`, `588fb12`, `3ca64b8`, `59981e1`, `6ab2f59`, `0270d0b`, `4f50cf4`, `7b83ce3`, `acdf7c7`, `a62a52f`, `10151e5`, `b144f09`. Run [49383853804](https://github.com/kamandbeauty/Ideal/actions/runs/49383853804) verified 83 UI tests, recurring and PDF tests, PHPStan zero; WPCS 13 errors/131 warnings, 29 fixable. Calendar-enhanced run 49384118567 pending at this checkpoint. No production deployment.
 
+### Login form and deployed pricing parity
+
+- R16: WordPress web login displays the approved horizontal logo. Validate Persian/Arabic digits locally, focus the invalid field, keep submitted values on server failure, and disable duplicate requests while in flight. Moving to the OTP step focuses the code field. Backend OTP and permissions are unchanged.
+- Carry the live 0.16.2 private calculator into this branch: 1–4 free; 5–9 at 15,000, 10–19 at 13,000, 20–49 at 10,000, and 50+ at 8,000 toman per unit per month. No data is sent or saved by the estimator; it does not modify existing billing settings. Online unit-charge payment remains disabled.
+- Local WordPress UI contract tests use a mocked transport. Real Bale sending, live WordPress testing and the deployment backup gate remain open.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).

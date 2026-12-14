@@ -9,9 +9,11 @@ let signup=false;
 function landing(){
  const fields=otpDetails
   ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
-  : '<label>شماره موبایل<input name="phone" type="tel" autocomplete="tel" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
- const login=config.requestCode?'<form id="ideal-otp">'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
- root.innerHTML='<section class="ideal-login"><h1>'+(inviteToken?'پذیرش دعوت ساختمان':'آپارتانو')+'</h1>'+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p role="alert"></p></section>';
+  : '<label>شماره موبایل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
+ const login=config.requestCode?'<form id="ideal-otp" novalidate>'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
+ const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" decoding="async">':'';
+ const heading=inviteToken?logo+'<h1>پذیرش دعوت ساختمان</h1>':'<h1>'+(logo||'آپارتانو')+'</h1>';
+ root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p id="ideal-otp-status" role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -940,6 +942,20 @@ function downloadUnitTemplate(){
  const href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
  const a=document.createElement('a');a.href=href;a.download='apartano-units.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
+function monthlyMembershipQuote(value){
+ const normalized=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16));
+ if(!/^\d{1,8}$/.test(normalized))return null;
+ const units=Number(normalized);
+ if(units<1)return null;
+ const rate=units<5?0:units<10?15000:units<20?13000:units<50?10000:8000;
+ return {units,rate,total:units*rate};
+}
+function membershipQuoteMarkup(){
+ return '<section class="ideal-membership-quote" aria-labelledby="ideal-quote-title"><h3 id="ideal-quote-title">برآورد اشتراک ماهانه</h3>'+
+ '<label for="ideal-quote-units">تعداد کل واحدهای ساختمان</label><input id="ideal-quote-units" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="مثلاً ۱۲" aria-describedby="ideal-quote-info">'+
+ '<p id="ideal-quote-info">این تعداد فقط برای محاسبه در همین صفحه است؛ ارسال یا ذخیره نمی‌شود.</p>'+
+ '<p data-ideal-quote-result role="status" aria-live="polite" aria-atomic="true"></p></section>';
+}
 function propertyForm(type,entry,floors){
  const isUnit=type==='unit_save';
  const label={building_create:'نام ساختمان',floor_save:'عنوان طبقه',unit_save:'شماره واحد'}[type];
@@ -1043,7 +1059,7 @@ function render(target=''){
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
  if(guest)html+='<p>شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.</p>';
  if(guest||config.url||config.central)html+=button('building_create','ساختمان جدید');
- if(page==='building_create')html+=propertyForm(page,null,[]);
+ if(page==='building_create')html+=propertyForm(page,null,[])+membershipQuoteMarkup();
  else if(!b)html+='<p>برای راه‌اندازی ساختمان، «ساختمان جدید» را انتخاب کنید. اگر مالک یا مستأجر هستید، پیوند دعوت مدیر را باز کنید.</p>';
  else{
   if(staffOnly()&&!['home','staff'].includes(page))page='staff';
@@ -1175,7 +1191,10 @@ function render(target=''){
 function accountFields(){return '<label>شماره موبایل<input required name="member" type="tel"></label><label>نام کاربر جدید<input name="name"></label>'}
 async function authRequest(url,body){
  const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
- if(!result.ok)throw Error((await result.json()).message||'عملیات ناموفق بود');
+ if(!result.ok){
+  const payload=await result.json().catch(()=>null);
+  throw Error(typeof payload?.message==='string'&&payload.message?payload.message:'ارتباط برقرار نشد. دوباره امتحان کنید.');
+ }
 
 }
 function error(e){const alert=root.querySelector('[role=alert]');if(alert){alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
@@ -1293,7 +1312,23 @@ async function save(e){
  }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
-root.addEventListener('input',ev=>{ev.target.removeAttribute?.('aria-invalid');});
+root.addEventListener('input',ev=>{
+ const el=ev.target;
+ el.removeAttribute?.('aria-invalid');
+ if(el.getAttribute?.('aria-describedby')==='ideal-otp-status'){el.removeAttribute('aria-describedby');root.querySelector('#ideal-otp-status').textContent='';}
+ if(el.id!=='ideal-quote-units')return;
+ const output=root.querySelector('[data-ideal-quote-result]');
+ if(!output)return;
+ const quote=monthlyMembershipQuote(el.value);
+ if(!quote){
+  output.textContent=el.value.trim()?'تعداد واحدها را به صورت یک عدد صحیح بزرگ‌تر از صفر وارد کنید.':'';
+  if(el.value.trim())el.setAttribute('aria-invalid','true');
+  return;
+ }
+ output.textContent=quote.rate
+  ? 'نرخ هر واحد: '+money(quote.rate)+' در ماه؛ جمع اشتراک '+fmt(quote.units)+' واحد: '+money(quote.total)+' در ماه'
+  : 'اشتراک ماهانه برای '+fmt(quote.units)+' واحد رایگان است.';
+});
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
@@ -1345,21 +1380,37 @@ root.addEventListener('submit',async ev=>{
   return;
  }
  if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page});return}
+ const form=ev.target;
+ const field=form.elements[otpDetails?'code':'phone'];
+ const value=digits(field.value.trim());
+ const invalid=otpDetails?!/^\d{6}$/.test(value):!/^09\d{9}$/.test(value);
+ const name=form.elements.name;
+ const badField=invalid?field:name&&!name.value.trim()?name:null;
+ if(badField){
+  badField.setAttribute('aria-invalid','true');badField.setAttribute('aria-describedby','ideal-otp-status');badField.focus();
+  error(Error(badField===name?'نام و نام خانوادگی را وارد کنید.':otpDetails?'کد ۶ رقمی بله را وارد کنید.':'شمارهٔ موبایل را با ۰۹ و به‌صورت ۱۱ رقمی وارد کنید.'));
+  return;
+ }
  busy=true;
+ const submit=form.querySelector('button:not([type]),button[type=submit]');
+ form.setAttribute('aria-busy','true');if(submit)submit.disabled=true;
+ root.querySelector('#ideal-otp-status').textContent=otpDetails?'در حال بررسی کد…':'در حال درخواست کد…';
  try{
   if(otpDetails){
-   await authRequest(config.verifyCode,{...otpDetails,code:digits(data.code)});
+   await authRequest(config.verifyCode,{...otpDetails,code:value});
    history.replaceState(null,'',location.pathname+location.search);
    location.reload();
   }else{
-   const details={phone:digits(data.phone.trim()),invite:inviteToken,name:data.name||''};
+   const details={phone:value,invite:inviteToken,name:name?.value.trim()||''};
    if(signup)details.signup=true;
    await authRequest(config.requestCode,details);
    otpDetails=details;
    landing();
    root.querySelector('[role=alert]').textContent='اگر این شماره مجاز باشد، کد در پیام‌رسان بله به آن ارسال می‌شود.';
+   root.querySelector('[name=code]')?.focus();
   }
- }catch(err){error(err)}finally{busy=false}
+ }catch(err){error(err)}finally{busy=false;form.removeAttribute('aria-busy');if(submit)submit.disabled=false}
+
 });
 root.addEventListener('change',ev=>{
  const el=ev.target;

@@ -19,6 +19,7 @@
 #ideal-app nav button[aria-current]{background:#075e48;color:white}
 #ideal-app article,.ideal-login{background:white;border:1px solid #cfe6dc;border-radius:22px;padding:24px}
 .ideal-login{max-width:430px;margin:12vh auto;display:grid;gap:14px;text-align:center;box-shadow:0 12px 40px #0946330a}
+.ideal-login-logo{display:block;width:clamp(128px,48vw,176px);max-width:100%;height:auto;margin:0 auto 4px}
 .ideal-login strong{color:#066449;font-size:19px}
 .ideal-login h1,.ideal-login p{margin:0}
 .ideal-login a{background:#076649;color:white!important;border-radius:12px;padding:12px}
@@ -153,3 +154,10 @@
  #ideal-app .ideal-jalali-grid button[aria-pressed=true]{background:#075e48;color:#fff}
 }
 @media print{#ideal-app .ideal-jalali-picker{display:none!important}}
+#ideal-app .ideal-membership-quote{margin:12px 0;padding:16px;border:1px solid #b5d8ca;border-radius:16px;background:#eff9f4}
+#ideal-app .ideal-membership-quote h3{margin:0 0 8px}
+#ideal-app .ideal-membership-quote label{margin-bottom:4px}
+#ideal-app .ideal-membership-quote input{max-width:16rem}
+#ideal-app .ideal-membership-quote p{margin:8px 0 0}
+#ideal-app .ideal-membership-quote [data-ideal-quote-result]{font-weight:700;overflow-wrap:anywhere}
+#ideal-app .ideal-membership-quote [data-ideal-quote-result]:empty{margin:0}
