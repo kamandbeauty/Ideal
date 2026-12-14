@@ -1,6 +1,22 @@
 <?php
+/**
+ * Apartano reversals module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Validate a compensating financial event without deleting history.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_reversal_entry( $p, $building, $history, $actor ) {
 	$target = $p['target'] ?? '';
 	$source = array_column( $history, null, 'id' )[ $target ] ?? array();
@@ -96,7 +112,15 @@ function ideal_reversal_entry( $p, $building, $history, $actor ) {
 	return $entry;
 }
 
-/** Record a manager-observed cash/bank balance without silently changing the ledger. */
+/**
+ * Record observed and expected fund balances without changing cash.
+ *
+ * @param array $p Operation payload.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_reconciliation_entry( $p, $history, $actor ) {
 	$fund   = $p['fund'] ?? null;
 	$actual = $p['actual'] ?? null;
