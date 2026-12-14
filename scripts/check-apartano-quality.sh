@@ -17,7 +17,7 @@ run() {
 : > .cache/apartano-quality/status.txt
 run php-lint bash -c 'find wordpress/ideal-core -name "*.php" -print0 | xargs -0 -n1 php -l'
 run js-lint node --check wordpress/ideal-core/ideal.js
-for file in tests/charges.php tests/manager-workspace.php tests/wordpress-*.php; do
+for file in tests/charges.php tests/community.php tests/manager-workspace.php tests/payments.php tests/plans.php tests/wordpress-*.php; do
   [ -f "$file" ] || continue
   run "$(basename "$file" .php)" php -d error_reporting=E_ALL "$file"
 done
