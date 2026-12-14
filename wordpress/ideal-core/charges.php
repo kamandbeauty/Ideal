@@ -34,7 +34,7 @@ function ideal_charge_calculate($building, $input) {
             $amount=($rates['fixed']??0)+($rates['area']??0)*(int)$area+($rates['people']??0)*(int)$people;
             if (isset($rates['product'])) $amount=$rates['product']*$people*$area;
         }
-        if (!is_int($amount)||$amount<0||$amount>1000000000000) return ideal_fail('مبلغ محاسبه‌شده خارج از محدوده است.');
+        if ($amount<0||$amount>1000000000000) return ideal_fail('مبلغ محاسبه‌شده خارج از محدوده است.');
         $rows[]=['unit'=>$unit['id'],'calculated'=>$amount,'amount'=>$amount];
     }
     return ['settings'=>['charge_method'=>$method,'rates'=>$rates,'vacancy'=>$vacancy],'rows'=>$rows];
