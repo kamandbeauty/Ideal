@@ -58,7 +58,7 @@ function ideal_space_entry($p,$building,$history,$actor,$manager,$roles,$now=nul
     }
     $target=$p['target']??'';$booking=$state['bookings'][$target]??null;
     if (!$booking||!in_array($type,['space_approve','space_reject','space_cancel'],true)) return ideal_fail('رزرو پیدا نشد.',404);
-    if (!$manager&&($type!=='space_cancel'||$booking['actor']!==$actor||!in_array($booking['role'],$roles[$booking['unit']]??[],true))) return ideal_fail('دسترسی به این رزرو ندارید.',403);
+    if (!$manager&&($type!=='space_cancel'||$booking['actor']!==$actor||!ideal_tenancy_owns($building,$booking,$actor,$roles))) return ideal_fail('دسترسی به این رزرو ندارید.',403);
     if ($type==='space_cancel') {
         if (!in_array($booking['status'],['pending','approved'],true)||($booking['on'].' '.$booking['start'])<=$now->format('Y-m-d H:i')) return ideal_fail('این رزرو قابل لغو نیست.',409);
         if ($booking['status']==='approved'&&$booking['fee']>0) return ideal_fail('رزرو دارای صورتحساب است؛ ابتدا اصلاح مالی آن لازم است.',409);
