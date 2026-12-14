@@ -219,7 +219,7 @@ function ideal_rental_balances( $history, $role ) {
  *
  * @param array $building Building snapshot.
  * @param array $history Building ledger events in sequence.
- * @param string $period Accounting period.
+ * @param mixed $period Accounting period.
  * @param string $role Account role.
  *
  * @return mixed Operation result or error, as applicable.
