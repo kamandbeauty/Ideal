@@ -1,10 +1,30 @@
 <?php
+/**
+ * Apartano finance module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Return supported budget categories.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_finance_categories() {
 	return array( 'utilities', 'maintenance', 'cleaning', 'staff', 'insurance', 'supplies', 'other' );
 }
 
+/**
+ * Validate a budget revision or settled purchase or sale.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_finance_entry( $p, $history, $actor ) {
 	$type     = $p['type'] ?? '';
 	$base     = array(
@@ -90,7 +110,14 @@ function ideal_finance_entry( $p, $history, $actor ) {
 	);
 }
 
-/** Latest budget revision per month/category, actual cash flows only. */
+/**
+ * Aggregate monthly budget and cash-flow totals.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param string $period Accounting period.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_finance_report( $history, $period ) {
 	$budget   = array();
 	$expenses = array();
