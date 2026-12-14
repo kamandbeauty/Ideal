@@ -29,7 +29,7 @@ function ideal_gateway_quote($building,$events,$phone,$data) {
         $roles=ideal_active_roles($building,'app:'.$phone);
         foreach ($events as $entry) {
             if ($entry['type']!=='invoice' || $entry['id']!==($data['target']??null)) continue;
-            if (!in_array($entry['role'],$roles[$entry['unit']]??[],true)) break;
+            if (!ideal_tenancy_owns($building,$entry,'app:'.$phone,$roles)) break;
             $due=ideal_invoice_balance($events,$entry)['due'];
             return $quote+['amount'=>$due,'target'=>$entry['id'],'iban'=>$building['settlement_iban'],'title'=>'شارژ ساختمان · '.$entry['title']];
         }
