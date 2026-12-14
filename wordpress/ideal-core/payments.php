@@ -76,9 +76,9 @@ function ideal_gateway_start( $request ) {
 	if ( ! is_array( $p ) ) {
 		return ideal_fail( 'درخواست نامعتبر است.' );
 	}
-	$buildingId = $p['building'] ?? null;
+	$building_id = $p['building'] ?? null;
 	$kind       = $p['purpose'] ?? '';
-	if ( ! is_string( $buildingId ) || ! wp_is_uuid( $buildingId ) || ! in_array( $kind, array( 'membership', 'sms', 'charge' ), true ) ) {
+	if ( ! is_string( $building_id ) || ! wp_is_uuid( $building_id ) || ! in_array( $kind, array( 'membership', 'sms', 'charge' ), true ) ) {
 		return ideal_fail( 'درخواست نامعتبر.' );
 	}
 	if ( $kind === 'membership' ) {
@@ -92,11 +92,11 @@ function ideal_gateway_start( $request ) {
 		return ideal_fail( 'درگاه این پرداخت هنوز فعال نشده است.', 503 );
 	}
 	[$table, $events] = ideal_tables();
-	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s", $buildingId ) ) ?? '', true );
+	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s", $table, $building_id ) ) ?? '', true );
 	if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 		return ideal_fail( 'ساختمان در دسترس نیست.', 404 );
 	}
-	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $buildingId ) ) );
+	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $building_id ) ) );
 	if ( $wpdb->last_error || is_wp_error( $history ) ) {
 		return ideal_fail( 'خواندن صورتحساب ناموفق بود.', 500 );
 	}
@@ -114,7 +114,7 @@ function ideal_gateway_start( $request ) {
 	$id     = wp_generate_uuid4();
 	$order += array(
 		'id'       => $id,
-		'building' => $buildingId,
+		'building' => $building_id,
 		'transid'  => '',
 	);
 	if ( ! add_option( 'ideal_order_' . $id, $order, '', false ) ) {
@@ -218,14 +218,14 @@ function ideal_gateway_post( $order ) {
 		return false;
 	}
 	try {
-		$building = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $order['building'] ) ) ?? '', true );
+		$building = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $order['building'] ) ) ?? '', true );
 		if ( ! $building ) {
 			return false;
 		}
 		if ( isset( $building['online_receipts'][ $order['id'] ] ) ) {
 			return true;
 		}
-		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM $events WHERE building=%s ORDER BY seq", $order['building'] ) ) );
+		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( "SELECT payload FROM %i WHERE building=%s ORDER BY seq", $events, $order['building'] ) ) );
 		if ( $wpdb->last_error || is_wp_error( $history ) ) {
 			return false;
 		}
