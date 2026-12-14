@@ -55,18 +55,29 @@ function ideal_attachment_webp( $raw ) {
 	if ( ! is_string( $raw ) || strlen( $raw ) > 2800000 ) {
 		return ideal_fail( 'حجم تصویر بیش از ۲ مگابایت است.', 413 );
 	}
+	// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decode bounded binary raster input; never evaluate or execute it.
 	$bytes = base64_decode( $raw, true );
 	if ( false === $bytes || strlen( $bytes ) > 2097152 ) {
 		return ideal_fail( 'تصویر نامعتبر است.' );
 	}
-	$info = @getimagesizefromstring( $bytes );
+	set_error_handler( static function () { return true; }, E_WARNING | E_NOTICE );
+	try {
+		$info = getimagesizefromstring( $bytes );
+	} finally {
+		restore_error_handler();
+	}
 	if ( ! $info || ! in_array( $info['mime'], array( 'image/jpeg', 'image/png', 'image/webp' ), true ) || $info[0] < 1 || $info[1] < 1 || $info[0] > 5000 || $info[1] > 5000 || $info[0] * $info[1] > 12000000 ) {
 		return ideal_fail( 'فقط تصویر JPEG، PNG یا WebP با ابعاد مجاز پذیرفته می‌شود.' );
 	}
 	if ( ! function_exists( 'imagecreatefromstring' ) || ! function_exists( 'imagewebp' ) || ! function_exists( 'imagescale' ) ) {
 		return ideal_fail( 'تبدیل WebP در سرور فعال نیست.', 503 );
 	}
-	$image = @imagecreatefromstring( $bytes );
+	set_error_handler( static function () { return true; }, E_WARNING | E_NOTICE );
+	try {
+		$image = imagecreatefromstring( $bytes );
+	} finally {
+		restore_error_handler();
+	}
 	if ( ! $image ) {
 		return ideal_fail( 'خواندن تصویر ناموفق بود.' );
 	}
@@ -94,6 +105,7 @@ function ideal_attachment_webp( $raw ) {
 		if ( ! $ok || ! is_string( $webp ) || strlen( $webp ) > 2097152 || substr( $webp, 0, 4 ) !== 'RIFF' || substr( $webp, 8, 4 ) !== 'WEBP' ) {
 			return ideal_fail( 'تبدیل تصویر ناموفق بود.' );
 		}
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Store verified WebP binary as a private image payload.
 		return base64_encode( $webp );
 	} finally {
 		imagedestroy( $image );}
