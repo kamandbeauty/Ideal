@@ -152,7 +152,7 @@ function ideal_member_workspace($user) {
         }
         $staff=ideal_staff_view($snapshot,$history,$user);
         $staff_units=$staff_roles?array_map(static function($u){return ['id'=>$u['id'],'number'=>$u['number']??''];},$snapshot['units']??[]):[];
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'tenancy_periods'=>ideal_tenancy_view($snapshot,$user,false),'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'tenancy_periods'=>ideal_tenancy_view($snapshot,$user,false),'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user,$snapshot),'spaces'=>ideal_space_view($history,$roles,$user,$snapshot),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false,$snapshot),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -459,7 +459,7 @@ function ideal_workspace($request){
             if (($p['type']??'')==='attachment_read') {
                 $source=null;
                 foreach ($history as $event) if ($event['id']===($p['target']??'')) {$source=$event;break;}
-                if (!$source||(!ideal_attachment_allowed($source,$roles,$actor,$manager)&&!(($source['type']??'')==='repair'&&!empty($source['has_image'])&&ideal_staff_can_repair($building,$history,$actor,$source['id'])))) return ideal_fail('تصویر در دسترس نیست.',404);
+                if (!$source||(!ideal_attachment_allowed($source,$roles,$actor,$manager,$building)&&!(($source['type']??'')==='repair'&&!empty($source['has_image'])&&ideal_staff_can_repair($building,$history,$actor,$source['id'])))) return ideal_fail('تصویر در دسترس نیست.',404);
                 $table=ideal_attachment_table();
                 $image=$wpdb->get_var($wpdb->prepare("SELECT image FROM $table WHERE building=%s AND id=%s",$id,$source['id']));
                 if (!$image) return ideal_fail('تصویر در دسترس نیست.',404);
@@ -490,6 +490,7 @@ function ideal_workspace($request){
                         $invoice=ideal_entry(['type'=>'invoice','id'=>$invoice_id,'title'=>'رزرو '.$booking['title'],'role'=>$booking['role'],'unit'=>$booking['unit'],'amount'=>$booking['fee']],$building,$history,$actor);
                         if (is_wp_error($invoice)) return $invoice;
                         $invoice['reservation_id']=$booking['id'];
+                        $invoice['tenancy']=$booking['tenancy']??'';
                         if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$invoice_id,'payload'=>wp_json_encode($invoice)])) return ideal_fail('صدور صورتحساب رزرو ناموفق بود.',409);
                         $entry['invoice']=$invoice_id;
                         $entry['number']++;
