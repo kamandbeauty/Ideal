@@ -17,6 +17,13 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Online unit charge checkout is deferred to version two: disabled in app configuration and payment-start API (`06fa041`). Existing callback handling, manual receipts and SMS top-ups preserved.
 - No legacy sample records need to be imported. Preserve live data, existing financial history and backups. Full migration, PHP/JS tests, live WordPress permissions testing and release approval remain open.
 
+### Group charge checkpoint · 2026-12-14
+
+- R17/R30/C1: added all eight integer-toman calculation methods, explicit occupancy count, optional vacancy exemption, server-calculated preview with editable per-unit amounts, final total, and owner/resident selection for the batch. Zero amounts skip invoice creation. Rates and vacancy policy persist per building upon issuance; issued invoices retain calculation snapshots.
+- Batch issuance reuses the invoice pipeline under the existing building lock and transaction. It validates the current preview, rejects foreign/duplicate units and repeated batch IDs, and rolls back on failed inserts. Source commits `8dbbc87`, `09bf7cb`, `f08202d`.
+- PHP syntax and 25 formula/confirmation assertions passed for the exact Git blobs `64a7b4d8c6cd480c266ded2d7d3fc55a6622da18` and `78dfe32f2521bc27690bb3c11245920c393b2b53` (tests `13feefa`). Mocked UI test added in `27aa0ba`, not executed. Real WordPress transaction, concurrent request, role isolation, historical snapshot and UI verification remain required. Existing units with unknown occupants must be updated before using occupancy-based methods or vacancy exemption. R30 remains open for full acceptance.
+- Still to port: accounting funds and checks, rental offsets, meters, budgets, purchase/sale documents, facilities, messaging, notifications, exports and attachment access. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
