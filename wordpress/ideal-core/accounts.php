@@ -6,7 +6,7 @@ function ideal_phone( $value ) {
 }
 
 function ideal_app_session() {
-	$token = isset( $_COOKIE['ideal_session'] ) && is_string( $_COOKIE['ideal_session'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ) ) : '';
+	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
 	if ( ! is_string( $token ) || ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		return null;
 	}
@@ -57,7 +57,7 @@ function ideal_start_session( $phone ) {
 }
 
 function ideal_app_signout() {
-	$token = isset( $_COOKIE['ideal_session'] ) && is_string( $_COOKIE['ideal_session'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ) ) : '';
+	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
 	if ( is_string( $token ) && preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		delete_transient( 'ideal_s_' . hash( 'sha256', $token ) );
 	}
