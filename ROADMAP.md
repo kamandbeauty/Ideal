@@ -60,6 +60,12 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Server validates and sanitizes message body, records unread state by conversation side, and filters raw message events out of workspace history. UI supports inbox, history, send, explicit mark read and manual refresh; guest uses a read-only sample. Existing building lock and request uniqueness apply.
 - Source commits `07355ef`, `d5f8117`, `c125b61`; contract tests added in `d506690`, not executed in this session. Live WordPress authorization, concurrent sends, UI regression, pagination, push/SMS notification and private attachments remain open. No production deployment.
 
+### Notifications and debt reminders checkpoint · 2026-12-14
+
+- R20: in-app notification inbox derived from authorized financial, community, repair, rental, reservation and private messaging events. Per-actor read receipts and unread badge, links to relevant pages, manual refresh. Managers can record a debt reminder using server-calculated outstanding invoice balance; one reminder per invoice per Tehran calendar day. Guest sample remains non-persistent.
+- SMS preference defaults off. Optional reminder outbox selects only active, consenting members of the invoiced unit and role. Outbox is preparation only; no provider delivery, SMS debit or push delivery is claimed. Provider integration, consent recheck at actual send time, reliable queue processing, delivery receipts, scheduled reminders and Web Push remain open.
+- Source commits `4fc7e38`, `23c1a5a`, `0e85c70`, `6f6dcc2`; contract tests added in `8c715cd`, not executed in this session. Live WordPress, UI and concurrency verification remain open. No production deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
