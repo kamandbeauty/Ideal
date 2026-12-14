@@ -1,0 +1,122 @@
+<?php
+defined('ABSPATH') || exit;
+
+/** Rental assets and requests are immutable events in the existing building ledger. */
+function ideal_rental_state($history) {
+    $assets=[];$requests=[];
+    foreach ($history as $entry) {
+        $type=$entry['type']??'';
+        if ($type==='rental_asset') $assets[$entry['id']]=$entry;
+        if ($type==='rental_request') $requests[$entry['id']]=$entry+['status'=>'pending'];
+        if (in_array($type,['rental_approve','rental_reject'],true) && isset($requests[$entry['target']])) {
+            $requests[$entry['target']]['status']=$type==='rental_approve'?'approved':'rejected';
+        }
+    }
+    return ['assets'=>$assets,'requests'=>$requests];
+}
+
+function ideal_rental_entry($p,$building,$history,$actor,$manager,$roles) {
+    $type=$p['type']??'';
+    $state=ideal_rental_state($history);
+    $unit_ids=array_column($building['units']??[],'id');
+    $base=['id'=>$p['id'],'type'=>$type,'actor'=>$actor,'number'=>count($history)+1,'at'=>gmdate('c')];
+    if ($type==='rental_asset') {
+        if (!$manager) return ideal_fail('فقط مدیر می‌تواند فضای قابل اجاره تعریف کند.',403);
+        $kind=$p['kind']??'';$owner=$p['unit']??'';
+        $title=sanitize_text_field($p['title']??'');
+        if (!in_array($kind,['parking','storage'],true)||!in_array($owner,$unit_ids,true)||$title==='') return ideal_fail('نوع، شماره و واحد مالک معتبر لازم است.');
+        if (count($state['assets'])>=500) return ideal_fail('سقف تعداد فضاها تکمیل است.');
+        foreach ($state['assets'] as $asset) if ($asset['kind']===$kind&&$asset['title']===$title) return ideal_fail('شماره فضا تکراری است.',409);
+        return $base+['kind'=>$kind,'unit'=>$owner,'title'=>$title];
+    }
+    if ($type==='rental_request') {
+        $asset_id=$p['target']??'';
+        $asset=$state['assets'][$asset_id]??null;
+        $unit=$p['unit']??'';$role=$p['role']??'';
+        $start=$p['start']??'';$end=$p['end']??'';$amount=$p['amount']??null;
+        if (!$asset||!in_array($unit,$unit_ids,true)||$unit===$asset['unit']||!in_array($role,['owner','resident'],true)) return ideal_fail('فضا و حساب اجاره‌گیرنده معتبر نیست.');
+        if (!$manager&&!in_array($role,$roles[$unit]??[],true)) return ideal_fail('دسترسی به این حساب ندارید.',403);
+        if (!ideal_check_date($start)||!ideal_check_date($end)||$start>$end||$end>date('Y-m-d',strtotime($start.' +5 years'))) return ideal_fail('بازه اجاره نامعتبر است.');
+        if (!is_int($amount)||$amount<1||$amount>1000000000000) return ideal_fail('مبلغ ماهانه نامعتبر است.');
+        if (count($state['requests'])>=5000) return ideal_fail('سقف تعداد درخواست‌ها تکمیل است.');
+        return $base+['asset'=>$asset_id,'unit'=>$unit,'owner_unit'=>$asset['unit'],'role'=>$role,'start'=>$start,'end'=>$end,'amount'=>$amount];
+    }
+    if (!$manager) return ideal_fail('تأیید یا رد فقط در اختیار مدیر است.',403);
+    $target=$p['target']??'';
+    $request=$state['requests'][$target]??null;
+    if (!$request||$request['status']!=='pending'||!in_array($type,['rental_approve','rental_reject'],true)) return ideal_fail('درخواست در انتظار بررسی پیدا نشد.',409);
+    if ($type==='rental_approve') {
+        foreach ($state['requests'] as $other) {
+            if ($other['status']==='approved'&&$other['asset']===$request['asset']&&$other['start']<=$request['end']&&$other['end']>=$request['start']) return ideal_fail('این فضا در بازه انتخابی اجاره داده شده است.',409);
+        }
+        foreach ($history as $event) {
+            if (($event['type']??'')==='rental_cycle'&&$event['role']===$request['role']&&$event['period']>=substr($request['start'],0,7)) return ideal_fail('بازه اجاره با دوره شارژ بسته‌شده تداخل دارد.',409);
+        }
+    }
+    return $base+['target'=>$target];
+}
+
+/** Only expose the member's own requests, plus the public building rental catalogue. */
+function ideal_rental_view($history,$roles,$actor) {
+    $state=ideal_rental_state($history);
+    $requests=[];
+    foreach ($state['requests'] as $entry) {
+        if (($entry['actor']??null)===$actor&&in_array($entry['role'],$roles[$entry['unit']]??[],true)
+            || in_array($entry['role'],$roles[$entry['owner_unit']]??[],true)&&$entry['status']==='approved') {
+            unset($entry['actor'],$entry['owner_unit']);
+            // A lessor must not receive the identity of a different tenant account.
+            if (!isset($roles[$entry['unit']])) unset($entry['unit']);
+            $requests[]=$entry;
+        }
+    }
+    $assets=[];
+    foreach ($state['assets'] as $asset) $assets[]=['id'=>$asset['id'],'kind'=>$asset['kind'],'title'=>$asset['title']];
+    return ['assets'=>$assets,'requests'=>$requests];
+}
+
+function ideal_rental_balances($history,$role) {
+    $balances=[];
+    foreach ($history as $event) if (($event['type']??'')==='rental_cycle'&&$event['role']===$role) {
+        foreach ($event['rows'] as $row) $balances[$row['unit']]=$row['carry'];
+    }
+    return $balances;
+}
+
+function ideal_rental_quote($building,$history,$period,$role) {
+    if (!is_string($period)||!preg_match('/^[0-9]{4}-(0[1-9]|1[0-2])$/D',$period)||!ideal_check_date($period.'-01')||!in_array($role,['owner','resident'],true)) return ideal_fail('ماه و حساب معتبر انتخاب کنید.');
+    foreach ($history as $event) if (($event['type']??'')==='rental_cycle'&&$event['role']===$role&&$event['period']>=$period) return ideal_fail('این دوره یا دوره‌ای بعد از آن قبلاً ثبت شده است.',409);
+    $first=new DateTimeImmutable($period.'-01',new DateTimeZone('UTC'));
+    $last=$first->modify('last day of this month');
+    $days=(int)$last->format('j');
+    $carry=ideal_rental_balances($history,$role);
+    $rows=[];
+    foreach ($building['units']??[] as $unit) $rows[$unit['id']]=['unit'=>$unit['id'],'debit'=>0,'credit'=>0,'prior_credit'=>$carry[$unit['id']]??0];
+    foreach (ideal_rental_state($history)['requests'] as $r) {
+        if ($r['status']!=='approved'||$r['role']!==$role) continue;
+        $start=max($r['start'],$first->format('Y-m-d'));
+        $end=min($r['end'],$last->format('Y-m-d'));
+        if ($start>$end) continue;
+        if (!isset($rows[$r['unit']],$rows[$r['owner_unit']])) return ideal_fail('یکی از واحدهای اجاره در ساختمان یافت نشد.',409);
+        $active=(new DateTimeImmutable($start))->diff(new DateTimeImmutable($end))->days+1;
+        $amount=intdiv($r['amount']*$active+intdiv($days,2),$days);
+        $rows[$r['unit']]['debit']+=$amount;
+        $rows[$r['owner_unit']]['credit']+=$amount;
+    }
+    foreach ($rows as $row) if (max($row['debit'],$row['credit'],$row['prior_credit'])>1000000000000) return ideal_fail('جمع تعدیلات اجاره خارج از محدوده است.');
+    $rows=array_values($rows);
+    return ['period'=>$period,'role'=>$role,'rows'=>$rows,'token'=>hash('sha256',json_encode([$period,$role,$rows]))];
+}
+
+/** User may edit base charge only. Paired rental amounts and carry are server-calculated. */
+function ideal_rental_net($quote,$base_rows) {
+    $by_unit=array_column($quote['rows'],null,'unit');
+    $result=[];
+    foreach ($base_rows as $row) {
+        $r=$by_unit[$row['unit']]??null;
+        if (!$r) return ideal_fail('پیش‌نمایش اجاره معتبر نیست.',409);
+        $net=$row['amount']+$r['debit']-$r['credit']-$r['prior_credit'];
+        if ($net>1000000000000||$net<-1000000000000) return ideal_fail('مانده نهایی خارج از محدوده است.');
+        $result[]=$r+['base'=>$row['amount'],'calculated'=>$row['calculated'],'amount'=>max(0,$net),'carry'=>max(0,-$net)];
+    }
+    return $result;
+}
