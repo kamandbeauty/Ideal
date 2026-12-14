@@ -99,6 +99,7 @@ function ideal_member_workspace($user) {
     $items=[];
     foreach ($wpdb->get_results("SELECT id,snapshot FROM $buildings") as $row) {
         $snapshot=json_decode($row->snapshot,true);
+        if (!is_array($snapshot)||!is_array($snapshot['units']??null)) return ideal_fail('اطلاعات ساختمان نیاز به بررسی دارد.',500);
         $roles=ideal_active_roles($snapshot,$user);
         if (str_starts_with($user, 'app:') && ideal_is_building_manager($snapshot, substr($user, 4))) {
             $message_building=$snapshot;
@@ -184,6 +185,7 @@ function ideal_workspace($request){
         $items=[];
         foreach ($wpdb->get_results("SELECT * FROM $buildings") as $row){
             $building=json_decode($row->snapshot,true);
+            if (!is_array($building)||!is_array($building['units']??null)) return ideal_fail('اطلاعات ساختمان نیاز به بررسی دارد.',500);
             $message_building=$building;
             unset($building['members'],$building['invites']);
             $building['events']=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
