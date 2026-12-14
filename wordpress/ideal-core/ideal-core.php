@@ -138,7 +138,7 @@ function ideal_member_workspace($user) {
         foreach (['owner','resident'] as $role) foreach (ideal_rental_balances($history,$role) as $unit=>$amount) {
             if ($amount>0&&in_array($role,$roles[$unit]??[],true)) $rental_credits[]=['unit'=>$unit,'role'=>$role,'amount'=>$amount];
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'rental_credits'=>$rental_credits,'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -250,6 +250,17 @@ function ideal_workspace($request){
             }
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
+            }
+            if (($p['type']??'')==='print_profile_save') {
+                $profile=[];
+                foreach (['issuer','address','registration','phone','footer'] as $key) {
+                    $raw=$p[$key]??'';
+                    if (!is_string($raw)||strlen($raw)>2000) return ideal_fail('اطلاعات چاپ نامعتبر است.');
+                    $profile[$key]=sanitize_text_field($raw);
+                }
+                $building['print_profile']=$profile;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false||$wpdb->query('COMMIT')===false) return ideal_fail('ذخیره تنظیمات چاپ ناموفق بود.',500);
+                return ['saved'=>true];
             }
             if (in_array($p['type']??'',['charge_preview','charge_issue'],true)) {
                 $quote=ideal_charge_calculate($building,$p);
@@ -519,6 +530,8 @@ function ideal_entry($p,$building,$history,$actor=null){
     if ($type==='invoice'){
         if (!in_array($p['role']??'',['owner','resident'],true)) return ideal_fail('حساب نامعتبر');
         $entry['role']=$p['role'];
+        $entry['print_profile']=$building['print_profile']??[];
+        $entry['print_building']=$building['name']??'';
     }
     if ($type==='expense' && isset($p['category'])) {
         if (!in_array($p['category'],ideal_finance_categories(),true)) return ideal_fail('دسته هزینه نامعتبر است.');
