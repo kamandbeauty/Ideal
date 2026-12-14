@@ -107,7 +107,7 @@ function ideal_tenancy_change( $p, $building, $history, $today = null ) {
 		}
 	}
 	$current = ideal_tenancy_current( $building, $unit, $role );
-	if ( $current && ( $current['start'] >= $today || ( $phone && $current['member'] === 'app:' . $phone ) ) ) {
+	if ( $current && ( $current['start'] >= $today || ( $phone && ( 'app:' . $phone ) === $current['member'] ) ) ) {
 		return ideal_fail( 'دوره جاری از امروز شروع شده یا همان شخص انتخاب شده است.', 409 );
 	}
 	if ( ! $current && ! $phone ) {
