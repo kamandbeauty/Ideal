@@ -357,16 +357,18 @@ function ideal_workspace($request){
                     $floor=$p['floor']??'';
                     $area=filter_var($p['area']??null,FILTER_VALIDATE_INT,['options'=>['min_range'=>1,'max_range'=>1000000]]);
                     if (!$area || !in_array($floor,array_column($building['floors']??[],'id'),true)) return ideal_fail('طبقه یا متراژ نامعتبر است');
+                    $number=ideal_unit_number($name);
+                    if (!$number) return ideal_fail('شماره واحد باید عدد مثبت باشد.');
+                    $details=ideal_unit_details($p);
+                    if (is_wp_error($details)) return $details;
+                    $block=$details['block']??($entry['block']??'');
                     foreach ($items as $item) {
-                        if ($item['id']!==$entry_id && ($item['floor']??'')===$floor && (string)$item['number']===$name) return ideal_fail('شماره واحد در این طبقه تکراری است',409);
+                        if ($item['id']!==$entry_id && ($item['floor']??'')===$floor && ($item['block']??'')===$block && ideal_unit_number((string)$item['number'])===$number) return ideal_fail('شماره واحد در این طبقه و بلوک تکراری است',409);
                     }
-                    $entry['number']=$name;
+                    if ($position===false&&count($items)>=500) return ideal_fail('سقف ۵۰۰ واحد در ساختمان تکمیل است.');
+                    $entry=array_replace($entry,$details);
+                    $entry['number']=$number;
                     $entry['area']=$area;
-                    if (array_key_exists('occupants',$p)) {
-                        $occupants=$p['occupants'];
-                        if (!is_int($occupants)||$occupants<0||$occupants>1000) return ideal_fail('تعداد ساکنان نامعتبر است.');
-                        $entry['occupants']=$occupants;
-                    }
                     $entry['floor']=$floor;
                     $entry['people']=$entry['people']??[];
                 }
