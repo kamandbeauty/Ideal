@@ -27,6 +27,10 @@ function sample(){
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
   events.push({id:'bank'+k,type:'fund_create',title:'حساب بانکی',kind:'bank',amount:0,at:new Date().toISOString()});
   events.push({id:'parking'+k,type:'rental_asset',kind:'parking',title:'پارکینگ ۱',unit:units[0].id,at:new Date().toISOString()});
+  const month=new Date().toISOString().slice(0,7);
+  const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
+  events.push({id:'rent'+k,type:'rental_request',asset:'parking'+k,unit:units[1].id,owner_unit:units[0].id,role:'resident',start:month+'-01',end:month+'-'+String(last).padStart(2,'0'),amount:200000,at:new Date().toISOString()});
+  events.push({id:'approved'+k,type:'rental_approve',target:'rent'+k,at:new Date().toISOString()});
   const floors=[{id:'f'+k,name:'طبقه همکف'}];
   units.forEach(u=>u.floor=floors[0].id);
   events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
@@ -188,19 +192,33 @@ const rateLabels={fixed:'نرخ ثابت هر واحد',area:'نرخ هر متر
 let chargeDraft=null;
 function chargeForm(b){
  const previous=b.charge_settings||{},selected=previous.charge_method||'fixed';
+ const defaultPeriod=rentalState(b).requests.some(r=>r.status==='approved')||rentalCredits(b).length?new Date().toISOString().slice(0,7):'';
  return '<form data-charge-preview><label>عنوان شارژ<input name="title" maxlength="160" required></label><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>'+
  '<label>روش محاسبه<select name="charge_method">'+Object.entries(chargeMethods).map(([key,label])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
  '<label>واحد خالی<select name="vacancy"><option value="include">محاسبه طبق فرمول</option><option value="exclude" '+(previous.vacancy==='exclude'?'selected':'')+'>معاف از شارژ</option></select></label>'+
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
- '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button></form>';
+ '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button></form>';
 }
 function guestChargeQuote(b,data){
- return {settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
+ const quote={settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
   const r=data.rates;
   const calculated=data.vacancy==='exclude'&&u.occupants===0?0:(r.product??0)*u.occupants*u.area+(r.fixed??0)+(r.people??0)*u.occupants+(r.area??0)*u.area;
   if(!Number.isSafeInteger(calculated)||calculated<0||calculated>1e12)throw Error('مبلغ محاسبه‌شده نامعتبر است.');
   return {unit:u.id,amount:calculated,calculated};
  })};
+ if(data.rental_period){
+  const rows=new Map(b.units.map(u=>[u.id,{unit:u.id,debit:0,credit:0,prior_credit:0}]));
+  const first=data.rental_period+'-01',days=new Date(Date.UTC(Number(first.slice(0,4)),Number(first.slice(5,7)),0)).getUTCDate(),last=data.rental_period+'-'+String(days).padStart(2,'0');
+  for(const r of rentalState(b).requests){
+   if(r.status!=='approved'||r.role!==data.role)continue;
+   const start=r.start>first?r.start:first,end=r.end<last?r.end:last;
+   if(start>end)continue;
+   const amount=Math.round(r.amount*((Date.parse(end)-Date.parse(start))/86400000+1)/days);
+   rows.get(r.unit).debit+=amount;rows.get(r.owner_unit).credit+=amount;
+  }
+  quote.rental={rows:Array.from(rows.values()),token:'guest-preview'};
+ }
+ return quote;
 }
 function displayChargeQuote(form,quote){
  const offsets=new Map((quote.rental?.rows||[]).map(r=>[r.unit,r]));
