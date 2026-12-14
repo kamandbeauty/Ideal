@@ -276,7 +276,7 @@ add_action(
 add_action(
 	'template_redirect',
 	static function () {
-		$id = isset( $_GET['ideal_payment'] ) && is_string( $_GET['ideal_payment'] ) ? sanitize_text_field( wp_unslash( $_GET['ideal_payment'] ) ) : '';
+		$id = sanitize_text_field( wp_unslash( $_GET['ideal_payment'] ?? '' ) );
 		if ( ! is_string( $id ) || ! wp_is_uuid( $id ) ) {
 			return;
 		}
