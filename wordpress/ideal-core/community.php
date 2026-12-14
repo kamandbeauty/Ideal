@@ -10,7 +10,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Validate a building announcement or rule.
  *
- * @param WP_REST_Request $request REST request.
+ * @param array $request REST request.
  * @param mixed $actor Authenticated actor identifier.
  *
  * @return mixed Operation result or error, as applicable.
@@ -168,8 +168,8 @@ function ideal_unit_details( $row ) {
  * Validate all import rows before constructing a new unit list.
  *
  * @param array $building Building snapshot.
- * @param string $floor Floor identifier.
- * @param array $rows Submitted rows.
+ * @param mixed $floor Floor identifier.
+ * @param mixed $rows Submitted rows.
  *
  * @return mixed Operation result or error, as applicable.
  */
