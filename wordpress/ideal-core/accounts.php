@@ -1,10 +1,28 @@
 <?php
+/**
+ * Apartano accounts module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Validate an Iranian mobile number.
+ *
+ * @param mixed $value Value to validate.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_phone( $value ) {
 	return is_string( $value ) && preg_match( '/^09[0-9]{9}$/D', $value ) ? $value : '';
 }
 
+/**
+ * Resolve an unexpired authenticated app session.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_app_session() {
 	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
 	if ( ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
@@ -21,6 +39,14 @@ function ideal_app_session() {
 	) : null;
 }
 
+/**
+ * Create a phone-bound account if absent.
+ *
+ * @param string $phone Mobile number.
+ * @param mixed $name Account name.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_account_create( $phone, $name ) {
 	if ( get_option( 'ideal_account_' . $phone ) ) {
 		return true;
@@ -32,6 +58,13 @@ function ideal_account_create( $phone, $name ) {
 	return '' !== $name && add_option( 'ideal_account_' . $phone, array( 'name' => $name ), '', false );
 }
 
+/**
+ * Rotate the session and set a protected cookie.
+ *
+ * @param string $phone Mobile number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_start_session( $phone ) {
 	ideal_app_signout();
 	$token = bin2hex( random_bytes( 32 ) );
@@ -56,6 +89,11 @@ function ideal_start_session( $phone ) {
 	return array( 'ok' => true );
 }
 
+/**
+ * Revoke the current session and expire its cookie.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_app_signout() {
 	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
 	if ( preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
@@ -75,6 +113,13 @@ function ideal_app_signout() {
 	return array( 'ok' => true );
 }
 
+/**
+ * Check the app request header and origin.
+ *
+ * @param WP_REST_Request $request REST request.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_app_request( $request ) {
 	// A cross-origin call can never mutate app state, even with a permissive CORS configuration.
 	$origin      = $request->get_header( 'origin' );
@@ -83,6 +128,17 @@ function ideal_app_request( $request ) {
 	return $request->get_header( 'x-ideal-app' ) === '1' && $origin === $site_origin;
 }
 
+/**
+ * Validate the invitation token and expiry.
+ *
+ * @param array $snapshot Building snapshot.
+ * @param string $phone Mobile number.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ * @param string $token Invitation token.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) {
 	$member = 'app:' . $phone;
 	$record = $snapshot['invites'][ $member ][ $unit ][ $role ] ?? null;
@@ -91,6 +147,14 @@ function ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) {
 		&& in_array( $role, $snapshot['members'][ $member ][ $unit ] ?? array(), true );
 }
 
+/**
+ * Resolve a pending invitation for the authenticated phone.
+ *
+ * @param mixed $invite Invitation payload.
+ * @param string $phone Mobile number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_invite_read( $invite, $phone ) {
 	global $wpdb;
 	if ( ! is_string( $invite ) || strlen( $invite ) > 200 ) {
@@ -109,6 +173,14 @@ function ideal_invite_read( $invite, $phone ) {
 	return ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ? $parts : false;
 }
 
+/**
+ * Send a verification code through the configured Bale provider.
+ *
+ * @param string $phone Mobile number.
+ * @param string $code Verification code.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_bale_send( $phone, $code ) {
 	$settings = ideal_bale_settings();
 	if ( ! $settings['key'] || ! $settings['bot'] ) {
@@ -143,6 +215,14 @@ function ideal_bale_send( $phone, $code ) {
 	return ! empty( $body['message_id'] ) && empty( $body['error_data'] );
 }
 
+/**
+ * Serialize OTP operations with a database lock.
+ *
+ * @param string $phone Mobile number.
+ * @param callable $callback Operation to execute under lock.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_otp_lock( $phone, $callback ) {
 	global $wpdb;
 	$lock = 'ideal_' . substr( hash( 'sha256', $wpdb->options . ':' . $phone ), 0, 48 );
@@ -154,6 +234,13 @@ function ideal_otp_lock( $phone, $callback ) {
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) ); }
 }
 
+/**
+ * Read the current phone-specific daily OTP window.
+ *
+ * @param string $phone Mobile number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_otp_daily_window( $phone ) {
 	$now = new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) );
 	return array(
@@ -162,10 +249,22 @@ function ideal_otp_daily_window( $phone ) {
 	);
 }
 
+/**
+ * Return the daily OTP quota error.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_otp_daily_blocked() {
 	return ideal_fail( 'به دلیل پنج تلاش ناموفق، ورود تا فردا مسدود است.', 429 );
 }
 
+/**
+ * Validate and issue a rate-limited login code.
+ *
+ * @param WP_REST_Request $request REST request.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_app_request_code( $request ) {
 	if ( strlen( $request->get_body() ) > 4096 ) {
 		return ideal_fail( 'درخواست نامعتبر است.', 413 );
@@ -232,6 +331,13 @@ function ideal_app_request_code( $request ) {
 	);
 }
 
+/**
+ * Verify a code and accept a valid invitation.
+ *
+ * @param WP_REST_Request $request REST request.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_app_verify_code( $request ) {
 	if ( strlen( $request->get_body() ) > 4096 ) {
 		return ideal_fail( 'درخواست نامعتبر است.', 413 );
@@ -314,6 +420,11 @@ function ideal_app_verify_code( $request ) {
 	);
 }
 
+/**
+ * Read the configured Bale credentials.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_bale_settings() {
 	$settings = get_option( 'ideal_bale_settings', array() );
 	return array(
