@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__.'/tenancies.php';
 
 /** Rental assets and requests are immutable events in the existing building ledger. */
 function ideal_rental_state($history) {
@@ -39,7 +40,11 @@ function ideal_rental_entry($p,$building,$history,$actor,$manager,$roles) {
         if (!ideal_check_date($start)||!ideal_check_date($end)||$start>$end||$end>date('Y-m-d',strtotime($start.' +5 years'))) return ideal_fail('بازه اجاره نامعتبر است.');
         if (!is_int($amount)||$amount<1||$amount>1000000000000) return ideal_fail('مبلغ ماهانه نامعتبر است.');
         if (count($state['requests'])>=5000) return ideal_fail('سقف تعداد درخواست‌ها تکمیل است.');
-        return $base+['asset'=>$asset_id,'unit'=>$unit,'owner_unit'=>$asset['unit'],'role'=>$role,'start'=>$start,'end'=>$end,'amount'=>$amount];
+        foreach ([$unit,$asset['unit']] as $account_unit) {
+            $active=ideal_tenancy_current($building,$account_unit,$role);
+            if (ideal_tenancy_managed($building,$account_unit,$role)&&(!$active||$start<$active['start'])) return ideal_fail('بازه اجاره خارج از دوره سکونت فعال است.',409);
+        }
+        return $base+['tenancy'=>ideal_tenancy_id($building,$unit,$role),'owner_tenancy'=>ideal_tenancy_id($building,$asset['unit'],$role),'asset'=>$asset_id,'unit'=>$unit,'owner_unit'=>$asset['unit'],'role'=>$role,'start'=>$start,'end'=>$end,'amount'=>$amount];
     }
     if (!$manager) return ideal_fail('تأیید یا رد فقط در اختیار مدیر است.',403);
     $target=$p['target']??'';
@@ -57,12 +62,12 @@ function ideal_rental_entry($p,$building,$history,$actor,$manager,$roles) {
 }
 
 /** Only expose the member's own requests, plus the public building rental catalogue. */
-function ideal_rental_view($history,$roles,$actor) {
+function ideal_rental_view($history,$roles,$actor,$building=[]) {
     $state=ideal_rental_state($history);
     $requests=[];
     foreach ($state['requests'] as $entry) {
-        if (($entry['actor']??null)===$actor&&in_array($entry['role'],$roles[$entry['unit']]??[],true)
-            || in_array($entry['role'],$roles[$entry['owner_unit']]??[],true)&&$entry['status']==='approved') {
+        if (($entry['actor']??null)===$actor&&ideal_tenancy_owns($building,$entry,$actor,$roles)
+            || ideal_tenancy_owns($building,['unit'=>$entry['owner_unit'],'role'=>$entry['role'],'tenancy'=>$entry['owner_tenancy']??''],$actor,$roles)&&$entry['status']==='approved') {
             unset($entry['actor'],$entry['owner_unit']);
             // A lessor must not receive the identity of a different tenant account.
             if (!isset($roles[$entry['unit']])) unset($entry['unit']);
