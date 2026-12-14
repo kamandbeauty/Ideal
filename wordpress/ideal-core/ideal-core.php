@@ -21,6 +21,7 @@ require_once __DIR__.'/attachments.php';
 require_once __DIR__.'/staff.php';
 require_once __DIR__.'/adjustments.php';
 require_once __DIR__.'/reversals.php';
+require_once __DIR__.'/tenancies.php';
 add_action('init','ideal_attachment_install',5);
 
 function ideal_tables() {
@@ -93,6 +94,8 @@ function ideal_member_workspace($user) {
             $snapshot['canManage']=true;
             $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $snapshot['tenancy_periods']=ideal_tenancy_view($message_building,$user,true);
+            unset($snapshot['tenancies']);
             $snapshot['staff']=ideal_staff_view($message_building,$snapshot['events'],$user,true);
             $snapshot['payment_receipts']=ideal_receipt_view($snapshot['events'],[],$user,true);
             $snapshot['messages']=ideal_message_view($message_building,$snapshot['events'],$user,true);
@@ -122,7 +125,7 @@ function ideal_member_workspace($user) {
         if ($wpdb->last_error) return ideal_fail('خواندن صورتحساب ناموفق بود',500);
         $invoices=[];
         foreach ($history as $entry) {
-            if (($entry['type']??'')==='invoice' && in_array($entry['role'],$roles[$entry['unit']]??[],true)) {
+            if (($entry['type']??'')==='invoice' && ideal_tenancy_owns($snapshot,$entry,$user,$roles)) {
                 $invoices[$entry['id']]=true;
             }
         }
@@ -136,7 +139,7 @@ function ideal_member_workspace($user) {
         $visible=[];
         foreach ($history as $entry) {
             if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (in_array($entry['type']??'',['payment','invoice_adjust','advance_apply','installment_save','financial_reverse'],true) && isset($invoices[$entry['target']??'']))
-                || ((($entry['type']??'')==='advance_deposit'||(($entry['type']??'')==='financial_reverse'&&$entry['source_type']==='advance_deposit')) && in_array($entry['role'],$roles[$entry['unit']]??[],true))
+                || ((($entry['type']??'')==='advance_deposit'||(($entry['type']??'')==='financial_reverse'&&$entry['source_type']==='advance_deposit')) && ideal_tenancy_owns($snapshot,$entry,$user,$roles))
                 || (($entry['type']??'')==='repair' && isset($own_repairs[$entry['id']]))
                 || (($entry['type']??'')==='done' && isset($own_repairs[$entry['target']??'']))) {
                 unset($entry['actor'],$entry['settlement_iban']);
@@ -149,7 +152,7 @@ function ideal_member_workspace($user) {
         }
         $staff=ideal_staff_view($snapshot,$history,$user);
         $staff_units=$staff_roles?array_map(static function($u){return ['id'=>$u['id'],'number'=>$u['number']??''];},$snapshot['units']??[]):[];
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'staff'=>$staff,'staff_units'=>$staff_units,'tenancy_periods'=>ideal_tenancy_view($snapshot,$user,false),'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'notifications'=>ideal_notice_view($snapshot,$history,$user,false),'sms_consent'=>ideal_notice_sms_consent($history,$user),'payment_receipts'=>ideal_receipt_view($history,$roles,$user,false),'rental_credits'=>$rental_credits,'print_profile'=>$snapshot['print_profile']??[],'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -170,6 +173,8 @@ function ideal_workspace($request){
             unset($building['members'],$building['invites']);
             $building['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $building['tenancy_periods']=ideal_tenancy_view($message_building,$user,true);
+            unset($building['tenancies']);
             $building['staff']=ideal_staff_view($message_building,$building['events'],$user,true);
             $building['payment_receipts']=ideal_receipt_view($building['events'],[],$user,true);
             $building['messages']=ideal_message_view($message_building,$building['events'],$user,true);
@@ -420,6 +425,7 @@ function ideal_workspace($request){
                 if (!$phone || ($staff_role?$unit!==$id:(!in_array($unit,array_column($building['units'],'id'),true)||!in_array($role,['owner','resident'],true))) || !is_bool($p['grant']??null)) {
                     return ideal_fail('کاربر، واحد یا نقش نامعتبر است');
                 }
+                if (!$staff_role&&ideal_tenancy_managed($building,$unit,$role)) return ideal_fail('تغییر این حساب از بخش دوره‌های سکونت انجام می‌شود.',409);
                 $invite='';
                 unset($building['invites'][$member][$unit][$role]);
                 if ($p['grant'] && !get_option('ideal_account_'.$phone)) {
@@ -443,6 +449,12 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
             $history=array_map(static function($v){return json_decode($v,true);},$history);
             $actor=$admin?$user:'app:'.$user;
+            if (($p['type']??'')==='tenancy_change') {
+                $changed=ideal_tenancy_change($p,$building,$history);
+                if (is_wp_error($changed)) return $changed;
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($changed['building'])],['id'=>$id])===false||$wpdb->query('COMMIT')===false) return ideal_fail('ثبت دوره ناموفق بود.',500);
+                return ['saved'=>true,'invite'=>$changed['invite']];
+            }
             $roles=$manager?[]:ideal_active_roles($building,$actor);
             if (($p['type']??'')==='attachment_read') {
                 $source=null;
@@ -576,6 +588,8 @@ function ideal_entry($p,$building,$history,$actor=null){
     if ($type==='invoice'){
         if (!in_array($p['role']??'',['owner','resident'],true)) return ideal_fail('حساب نامعتبر');
         $entry['role']=$p['role'];
+        $entry['tenancy']=ideal_tenancy_id($building,$entry['unit'],$entry['role']);
+        if (!$entry['tenancy']&&ideal_tenancy_managed($building,$entry['unit'],$entry['role'])) return ideal_fail('برای حساب بدون دوره فعال نمی‌توان صورتحساب صادر کرد.',409);
         $entry['print_profile']=$building['print_profile']??[];
         $entry['print_building']=$building['name']??'';
     }
