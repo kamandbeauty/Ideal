@@ -62,7 +62,7 @@ function normalizeDateFields(form,data){
 const names={receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
- return ['آفتاب','باران'].map((name,k)=>{
+ return ['آفتاب'].map((name,k)=>{
   const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,occupants:i===4?0:i+1,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
   const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
@@ -75,10 +75,16 @@ function sample(){
   events.push({id:'meter'+k,type:'meter_create',title:'آب مشترک',kind:'water',scope:'shared',reading:100,on:'2026-11-01'});
   events.push({id:'read'+k,type:'meter_read',target:'meter'+k,previous:100,reading:125,consumption:25,previous_on:'2026-11-01',on:'2026-12-01'});
   events.push({id:'space'+k,type:'space_save',space_id:'space'+k,title:'سالن اجتماعات',opens:'08:00',closes:'22:00',days:[0,1,2,3,4,5,6],fee:150000,capacity:20,limit:2,active:true});
+  const today=new Date().toISOString().slice(0,10);
+  events.push({id:'expense'+k,type:'expense',title:'نظافت مشاعات',category:'cleaning',fund:'default',amount:120000,at:new Date().toISOString()});
+  events.push({id:'budget'+k,type:'budget_save',period:month,category:'cleaning',amount:500000,at:new Date().toISOString()});
+  events.push({id:'check'+k,type:'check_create',direction:'issued',reference:'SAMPLE-101',bank:'بانک نمونه',party:'تأمین‌کننده خدمات',fund:'default',amount:150000,due:today,title:'خدمات ساختمان',at:new Date().toISOString()});
+  const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);
+  events.push({id:'booking'+k,type:'space_book',space:'space'+k,title:'سالن اجتماعات',unit:units[2].id,role:'resident',on:tomorrow,start:'15:00',end:'17:00',guests:4,fee:150000,at:new Date().toISOString()});
   const floors=[{id:'f'+k,name:'طبقه همکف'}];
   units.forEach(u=>u.floor=floors[0].id);
   events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
-  return {id:String(k),name:'مجتمع '+name,units,floors,events,notifications:[{id:'sample-notice-'+k,title:'درخواست تعمیر جدید',at:new Date().toISOString(),page:'repairs',target:'',read:false}],messages:[{id:'sample-thread-'+k,unit:units[0].id,role:'resident',member:'ساکن نمونه',active:true,unread:1,messages:[{id:'sample-message-'+k,side:'member',body:'سلام، لطفاً وضعیت سرویس آسانسور را اعلام کنید.',at:new Date().toISOString()}]}],polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
+  return {id:String(k),name:'مجتمع '+name,units,floors,events,payment_receipts:[{id:'sample-receipt-'+k,target:'i1',unit:units[1].id,role:'resident',amount:300000,reference:'SAMPLE-RECEIPT-01',at:new Date().toISOString(),status:'pending',has_image:false}],notifications:[{id:'sample-notice-'+k,title:'درخواست تعمیر جدید',at:new Date().toISOString(),page:'repairs',target:'',read:false}],messages:[{id:'sample-thread-'+k,unit:units[0].id,role:'resident',member:'ساکن نمونه',active:true,unread:1,messages:[{id:'sample-message-'+k,side:'member',body:'سلام، لطفاً وضعیت سرویس آسانسور را اعلام کنید.',at:new Date().toISOString()}]}],polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
  });
 }
 async function api(body){
