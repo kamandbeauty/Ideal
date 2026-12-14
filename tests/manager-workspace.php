@@ -10,6 +10,10 @@ function add_filter( ...$args ) {}
 function register_activation_hook( ...$args ) {}
 function rest_ensure_response( $value ) { return $value; }
 function get_option( $name, $default = false ) { return $default; }
+class WP_Error {
+	public function __construct( public $code, public $message, public $data = array() ) {}
+}
+function is_wp_error( $value ) { return $value instanceof WP_Error; }
 
 require __DIR__ . '/../wordpress/ideal-core/ideal-core.php';
 
@@ -36,7 +40,7 @@ $wpdb = new class() {
 		) );
 	}
 
-	public function prepare( $query, $id ) {
+	public function prepare( $query, ...$args ) {
 		return $query;
 	}
 
@@ -45,13 +49,13 @@ $wpdb = new class() {
 	}
 };
 
-$invoice = array( 'type' => 'invoice', 'id' => 'invoice-1' );
-$payment = array( 'type' => 'payment', 'id' => 'payment-1' );
+$invoice = array( 'type' => 'invoice', 'id' => 'invoice-1', 'unit' => 'unit-1', 'role' => 'resident', 'amount' => 1000, 'title' => 'Charge', 'at' => '2026-12-14T10:00:00Z' );
+$payment = array( 'type' => 'payment', 'id' => 'payment-1', 'target' => 'invoice-1', 'amount' => 500, 'at' => '2026-12-14T11:00:00Z' );
 foreach ( array(
 	array( array(), array() ),
 	array( array( $invoice ), array( $invoice ) ),
 	array(
-		array( $invoice, $payment + array( 'settlement_iban' => 'private' ), array( 'type' => 'settlement' ) ),
+		array( $invoice, $payment + array( 'settlement_iban' => 'private' ), array( 'type' => 'settlement', 'id' => 'settlement-1', 'target' => 'payment-1', 'amount' => 500 ) ),
 		array( $invoice, $payment ),
 	),
 ) as list( $history, $expected ) ) {
@@ -77,3 +81,9 @@ if ( ideal_member_workspace( 'app:co-manager' ) !== array()
 }
 
 echo "PASS co-manager scope, privacy and revocation\n";
+
+$wpdb->events = array( '{broken' );
+if ( ! is_wp_error( ideal_member_workspace( 'app:manager' ) ) ) {
+	throw new RuntimeException( 'Corrupt ledger must fail closed.' );
+}
+echo "PASS manager workspace rejects corrupted ledger\n";
