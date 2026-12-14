@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__.'/tenancies.php';
 
 function ideal_invoice_balance($history,$invoice) {
     $gross=$invoice['amount'];$paid=0;$credit=0;
@@ -19,10 +20,10 @@ function ideal_invoice_balance($history,$invoice) {
     return ['gross'=>$gross,'paid'=>$paid,'credit'=>$credit,'due'=>max(0,$gross-$paid-$credit)];
 }
 
-function ideal_advance_balance($history,$unit,$role) {
+function ideal_advance_balance($history,$unit,$role,$tenancy='') {
     $balance=0;
     foreach ($history as $e) {
-        if (($e['unit']??null)!==$unit||($e['role']??null)!==$role) continue;
+        if (($e['unit']??null)!==$unit||($e['role']??null)!==$role||($e['tenancy']??'')!==$tenancy) continue;
         if ($e['type']==='advance_deposit') $balance+=$e['amount'];
         if ($e['type']==='advance_apply') $balance-=$e['amount'];
         if ($e['type']==='financial_reverse'&&$e['source_type']==='advance_deposit') $balance-=$e['amount'];
@@ -50,12 +51,14 @@ function ideal_adjustment_entry($p,$building,$history,$actor) {
         if (!is_string($reference)||trim($reference)==='') return ideal_fail('شناسه یکتای دریافت لازم است.');
         $reference=strtr(sanitize_text_field($reference),array_combine(preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')));
         foreach ($history as $e) if (($e['reference']??'')===$reference) return ideal_fail('شناسه دریافت تکراری است.',409);
-        return $base+['unit'=>$unit,'role'=>$role,'fund'=>$fund,'amount'=>$amount,'reference'=>$reference];
+        $tenancy=ideal_tenancy_id($building,$unit,$role);
+        if (!$tenancy&&ideal_tenancy_managed($building,$unit,$role)) return ideal_fail('حساب دوره فعال ندارد.',409);
+        return $base+['unit'=>$unit,'role'=>$role,'tenancy'=>$tenancy,'fund'=>$fund,'amount'=>$amount,'reference'=>$reference];
     }
     $invoice=array_column($history,null,'id')[$target]??[];
     if (($invoice['type']??'')!=='invoice') return ideal_fail('صورتحساب پیدا نشد.',404);
     $balance=ideal_invoice_balance($history,$invoice);
-    $base+=['target'=>$target,'unit'=>$invoice['unit'],'role'=>$invoice['role']];
+    $base+=['target'=>$target,'unit'=>$invoice['unit'],'role'=>$invoice['role'],'tenancy'=>$invoice['tenancy']??''];
     if ($type==='installment_save') {
         $rows=$p['rows']??null;
         if (!is_array($rows)||!$rows||count($rows)>24||!$balance['due']) return ideal_fail('اقساط نامعتبر است.');
@@ -69,7 +72,7 @@ function ideal_adjustment_entry($p,$building,$history,$actor) {
     }
     if (!is_int($amount)||$amount<1||$amount>1000000000000) return ideal_fail('مبلغ نامعتبر است.');
     if ($type==='advance_apply') {
-        if ($amount>$balance['due']||$amount>ideal_advance_balance($history,$invoice['unit'],$invoice['role'])) return ideal_fail('مانده بدهی یا پیش‌پرداخت کافی نیست.',409);
+        if ($amount>$balance['due']||$amount>ideal_advance_balance($history,$invoice['unit'],$invoice['role'],$invoice['tenancy']??'')) return ideal_fail('مانده بدهی یا پیش‌پرداخت کافی نیست.',409);
         return $base+['amount'=>$amount];
     }
     if ($type!=='invoice_adjust') return ideal_fail('نوع عملیات نامعتبر است.');
