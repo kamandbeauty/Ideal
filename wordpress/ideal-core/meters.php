@@ -1,7 +1,19 @@
 <?php
+/**
+ * Apartano meters module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
-/** Meter readings use integer register units; reset requires an explicit replacement. */
+/**
+ * Reconstruct meter readings and billing status.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_meter_state( $history ) {
 	$meters   = array();
 	$readings = array();
@@ -32,6 +44,16 @@ function ideal_meter_state( $history ) {
 	);
 }
 
+/**
+ * Validate meter creation, reading or replacement.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_meter_entry( $p, $building, $history, $actor ) {
 	$type  = $p['type'] ?? '';
 	$state = ideal_meter_state( $history );
@@ -105,7 +127,16 @@ function ideal_meter_entry( $p, $building, $history, $actor ) {
 	return $entry;
 }
 
-/** Allocate a real bill exactly, preserving integer toman totals and historical reading data. */
+/**
+ * Calculate and validate the meter billing allocation.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_meter_bill( $p, $building, $history, $actor ) {
 	$state   = ideal_meter_state( $history );
 	$target  = $p['target'] ?? '';
