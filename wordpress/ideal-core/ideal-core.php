@@ -10,6 +10,7 @@ require_once __DIR__.'/plans.php';
 require_once __DIR__.'/community.php';
 require_once __DIR__.'/payments.php';
 require_once __DIR__.'/charges.php';
+require_once __DIR__.'/cash.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -371,7 +372,13 @@ function ideal_workspace($request){
             }
             $history=$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id));
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
-            $entry=ideal_entry($p,json_decode($snapshot,true),array_map(function($v){return json_decode($v,true);},$history),$admin?$user:'app:'.$user);
+            $history=array_map(static function($v){return json_decode($v,true);},$history);
+            $actor=$admin?$user:'app:'.$user;
+            if (in_array($p['type']??'',['fund_create','fund_transfer','check_create','check_clear','check_return'],true)) {
+                $entry=ideal_cash_entry($p,$building,$history,$actor);
+            } else {
+                $entry=ideal_entry($p,$building,$history,$actor);
+            }
             if (is_wp_error($entry)) return $entry;
             if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$p['id'],'payload'=>wp_json_encode($entry)]))
                 return ideal_fail('ثبت تکراری یا ناموفق',409);
@@ -433,6 +440,12 @@ function ideal_entry($p,$building,$history,$actor=null){
         if (!in_array($p['role']??'',['owner','resident'],true)) return ideal_fail('حساب نامعتبر');
         $entry['role']=$p['role'];
     }
+    if (in_array($type,['payment','expense'],true) && isset($p['fund'])) {
+        $funds=ideal_fund_state($history);
+        if (is_wp_error($funds)) return $funds;
+        if (!is_string($p['fund'])||!isset($funds[$p['fund']])) return ideal_fail('صندوق نامعتبر است.');
+        $entry['fund']=$p['fund'];
+    }
     if ($type==='payment'||$type==='done'){
         $target=$p['target']??'';
         $source=null;
@@ -444,7 +457,7 @@ function ideal_entry($p,$building,$history,$actor=null){
             if($row['id']===$target) $source=$row;
             if(($row['target']??null)===$target){
                 if ($row['type']==='done') return ideal_fail('قبلاً انجام شده',409);
-                $paid+=$row['amount']??0;
+                if ($row['type']==='payment') $paid+=$row['amount']??0;
             }
             if($reference!==''&&($row['reference']??'')===$reference) return ideal_fail('رهگیری تکراری',409);
         }
