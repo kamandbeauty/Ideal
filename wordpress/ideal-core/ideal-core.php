@@ -12,6 +12,7 @@ require_once __DIR__.'/payments.php';
 require_once __DIR__.'/charges.php';
 require_once __DIR__.'/cash.php';
 require_once __DIR__.'/rentals.php';
+require_once __DIR__.'/meters.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -399,7 +400,24 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
             $history=array_map(static function($v){return json_decode($v,true);},$history);
             $actor=$admin?$user:'app:'.$user;
-            if (in_array($p['type']??'',['rental_asset','rental_request','rental_approve','rental_reject'],true)) {
+            if (($p['type']??'')==='meter_bill') {
+                $bill=ideal_meter_bill($p,$building,$history,$actor);
+                if (is_wp_error($bill)) return $bill;
+                foreach ($bill['rows'] as $row) {
+                    if ($row['amount']===0) continue;
+                    $invoice_id=wp_generate_uuid4();
+                    $entry=ideal_entry(['type'=>'invoice','id'=>$invoice_id,'title'=>'قبض '.$bill['title'],'role'=>$bill['role'],'unit'=>$row['unit'],'amount'=>$row['amount']],$building,$history,$actor);
+                    if (is_wp_error($entry)) return $entry;
+                    $entry['meter_breakdown']=array_intersect_key($bill,array_flip(['kind','scope','consumption','previous_on','on','billing_mode']));
+                    $entry['meter_bill_id']=$bill['id'];
+                    if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$invoice_id,'payload'=>wp_json_encode($entry)])) return ideal_fail('ثبت قبض ناموفق بود؛ هیچ صورتحسابی ثبت نشد.',409);
+                    $history[]=$entry;
+                }
+                $bill['number']=count($history)+1;
+                $entry=$bill;
+            } elseif (in_array($p['type']??'',['meter_create','meter_read','meter_replace'],true)) {
+                $entry=ideal_meter_entry($p,$building,$history,$actor);
+            } elseif (in_array($p['type']??'',['rental_asset','rental_request','rental_approve','rental_reject'],true)) {
                 $entry=ideal_rental_entry($p,$building,$history,$actor,$manager,$admin?[]:ideal_active_roles($building,'app:'.$user));
             } elseif (in_array($p['type']??'',['fund_create','fund_transfer','check_create','check_clear','check_return'],true)) {
                 $entry=ideal_cash_entry($p,$building,$history,$actor);
