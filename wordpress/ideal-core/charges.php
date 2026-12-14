@@ -1,7 +1,20 @@
 <?php
+/**
+ * Apartano charges module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
-/** Calculate integer-toman charge rows from a trusted building snapshot. */
+/**
+ * Calculate the charge allocation for eligible units.
+ *
+ * @param array $building Building snapshot.
+ * @param mixed $input Input to validate.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_charge_calculate( $building, $input ) {
 	$method = $input['charge_method'] ?? '';
 	$modes  = array(
@@ -71,7 +84,15 @@ function ideal_charge_calculate( $building, $input ) {
 	);
 }
 
-/** Reject stale previews and arbitrary cross-building unit IDs. */
+/**
+ * Validate edited allocation rows against the server quote.
+ *
+ * @param array $quote Calculated quote.
+ * @param array $submitted Submitted allocation rows.
+ * @param bool $allow_zero Whether zero-valued allocation rows are accepted.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_charge_confirm( $quote, $submitted, $allow_zero = false ) {
 	if ( ! is_array( $submitted ) || count( $submitted ) !== count( $quote['rows'] ) ) {
 		return ideal_fail( 'پیش‌نمایش تغییر کرده است؛ دوباره محاسبه کنید.', 409 );
