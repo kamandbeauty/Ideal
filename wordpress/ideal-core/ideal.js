@@ -564,12 +564,19 @@ function fundView(b){
 }
 const financeCategories={utilities:'آب، برق و گاز',maintenance:'تعمیرات',cleaning:'نظافت',staff:'حقوق و دستمزد',insurance:'بیمه',supplies:'ملزومات',other:'سایر'};
 const categoryOptions=()=>Object.entries(financeCategories).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
-let financeMonth=new Date().toISOString().slice(0,7),financeAnnual=false;
+let financeMonth=tehranIsoDate().slice(0,7),financeAnnual=false;
+function financeEventDay(e){
+ // Explicit document dates are local dates; timestamped entries are instants.
+ if(typeof e.on==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(e.on))return e.on;
+ if(typeof e.at!=='string'||!/(?:Z|[+-]\d{2}:\d{2})$/i.test(e.at))return '';
+ const instant=new Date(e.at);
+ return Number.isFinite(instant.getTime())?tehranIsoDate(instant):'';
+}
 function financeReport(b,period){
  const budgets=new Map(),spent=new Map();let income=0;
  for(const e of b.events){
   if(e.type==='budget_save'){if(e.period.startsWith(period))budgets.set(e.period+':'+e.category,e.amount);continue;}
-  if(!(e.on||e.at||'').startsWith(period))continue;
+  if(!financeEventDay(e).startsWith(period))continue;
   if(['expense','purchase_doc'].includes(e.type)){const c=e.category||'other';spent.set(c,(spent.get(c)||0)+e.amount);}
   if(['payment','sale_doc','advance_deposit'].includes(e.type))income+=e.amount;
   if(e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)){if(e.cash_delta<0)income+=e.cash_delta;else {const c=e.category||'other';spent.set(c,(spent.get(c)||0)-e.cash_delta);}}
@@ -581,7 +588,8 @@ function financeReport(b,period){
  return {rows,income,expense:rows.reduce((s,r)=>s+r.actual,0)};
 }
 function tehranIsoDate(at=new Date()){
- const parts=new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(at);
+ const formatter=tehranIsoDate.formatter??=new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'});
+ const parts=formatter.formatToParts(at);
  const p=Object.fromEntries(parts.map(({type,value})=>[type,value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
@@ -614,14 +622,14 @@ function recurringForm(b){
 function financeView(b){
  const report=financeReport(b,financeAnnual?financeMonth.slice(0,4):financeMonth);
  return button('budget_save','تعیین بودجه')+button('purchase_doc','ثبت فاکتور خرید')+button('sale_doc','ثبت فاکتور فروش')+
- '<h3>عملکرد مالی</h3><label>دوره گزارش (میلادی)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label><label>نوع گزارش<select data-finance-annual><option value="month">ماهانه</option><option value="year" '+(financeAnnual?'selected':'')+'>سالانه</option></select></label>'+
+ '<h3>عملکرد مالی</h3><label>دوره گزارش (میلادی، به وقت تهران)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label><label>نوع گزارش<select data-finance-annual><option value="month">ماهانه</option><option value="year" '+(financeAnnual?'selected':'')+'>سالانه</option></select></label>'+
  '<p>دریافتی واقعی: '+money(report.income)+' · پرداختی واقعی: '+money(report.expense)+' · خالص جریان نقد: '+money(report.income-report.expense)+'</p>'+
  '<h3>بودجه در برابر هزینه واقعی</h3>'+report.rows.map(r=>row(esc(r.label)+' · مانده '+money(r.remaining),'<p>بودجه '+money(r.budget)+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+
  '<h3>اسناد خرید و فروش</h3>'+(b.events.filter(e=>['purchase_doc','sale_doc'].includes(e.type)).slice().reverse().map(e=>row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),'<p>شماره سند '+esc(e.reference)+' · طرف حساب '+esc(e.party)+' · '+esc(e.on)+'</p><p>صندوق '+esc(fundName(b,e.fund))+'</p>'+e.lines.map(l=>'<p>'+esc(l.title)+' · '+fmt(l.qty)+' × '+money(l.price)+' = '+money(l.amount)+'</p>').join('')+(e.has_image&&canManage()?button('attachment_view','تصویر فاکتور خرید',e.id):''))).join('')||'<p>سندی ثبت نشده است.</p>');
 }
 function financeForm(b,type){
  if(type==='budget_save')return '<form><label>ماه بودجه (میلادی)<input name="period" type="month" value="'+esc(financeMonth)+'" required></label><label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
- return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (میلادی)<input name="on" type="date" value="'+new Date().toISOString().slice(0,10)+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
+ return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (میلادی)<input name="on" type="date" value="'+tehranIsoDate()+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
 }
 function meterState(b){
  const meters=new Map(),reads=new Map(),bills=new Map();
@@ -1000,13 +1008,14 @@ function dashboardMetrics(events,now=new Date()){
   const group=groups.get(key);group.amount+=item.due;group.invoices.push(e);
  }
  const months=[];
+ const [year,month]=tehranIsoDate(now).split('-').map(Number);
  for(let i=5;i>=0;i--){
-  const m=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()-i,1));
+  const m=new Date(Date.UTC(year,month-1-i,1));
   months.push({month:m.toISOString().slice(0,7),income:0,expense:0});
  }
  const monthMap=new Map(months.map(m=>[m.month,m]));
  for(const e of events){
-  const m=monthMap.get(String(e.on||e.at||'').slice(0,7));if(!m)continue;
+  const m=monthMap.get(financeEventDay(e).slice(0,7));if(!m)continue;
   if(['payment','sale_doc','advance_deposit'].includes(e.type))m.income+=e.amount;
   if(['expense','purchase_doc'].includes(e.type))m.expense+=e.amount;
   if(e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)){

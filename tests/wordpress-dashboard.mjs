@@ -4,7 +4,8 @@ import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
 const start=source.indexOf('function dashboardMetrics('),end=source.indexOf('\nfunction dashTile',start);
 assert.ok(start>=0&&end>start,'dashboard calculation present');
-const calculate=runInNewContext(source.slice(start,end)+';dashboardMetrics');
+const dates=source.slice(source.indexOf('const financeCategories'),source.indexOf('function recurringCycle'));
+const {calculate,financeReport,financeEventDay}=runInNewContext(dates+source.slice(start,end)+';({calculate:dashboardMetrics,financeReport,financeEventDay})');
 const events=[
  {id:'i1',type:'invoice',unit:'a',role:'resident',tenancy:'old',amount:1000},
  {id:'i2',type:'invoice',unit:'a',role:'resident',tenancy:'new',amount:500},
@@ -39,4 +40,24 @@ const empty=calculate([],new Date('2026-01-01T12:00:00Z'));
 assert.equal(empty.due,0);
 assert.equal(empty.count,0);
 assert.equal(empty.months[0].month,'2025-08');
-console.log('18 dashboard balance, period separation and cash-flow assertions passed.');
+const cutoff=[
+ {type:'payment',amount:120,at:'2026-12-31T20:29:59Z'},
+ {type:'payment',amount:200,at:'2026-12-31T20:30:00Z'},
+ {type:'payment',amount:50,at:'2027-01-01T00:00:00+03:30'},
+ {type:'expense',category:'utilities',amount:30,on:'2026-12-31',at:'2027-01-01T12:00:00Z'},
+ {type:'expense',category:'maintenance',amount:40,at:'2026-12-31T21:00:00Z'},
+ {type:'expense',category:'maintenance',amount:300,at:'invalidZ'},
+ {type:'expense',category:'maintenance',amount:500,at:'2027-01-01T12:00:00'},
+];
+const local=calculate(cutoff,new Date('2026-12-31T21:00:00Z'));
+assert.equal(local.months[5].month,'2027-01');
+assert.equal(local.months[5].income,250);
+assert.equal(local.months[5].expense,40);
+assert.equal(local.months[4].income,120);
+assert.equal(local.months[4].expense,30);
+assert.equal(financeReport({events:cutoff},'2027-01').income,250);
+assert.equal(financeReport({events:cutoff},'2027-01').expense,40);
+assert.equal(financeReport({events:cutoff},'2026').income,120);
+assert.equal(financeReport({events:cutoff},'2026').expense,30);
+assert.equal(financeEventDay({on:'2026-12-31',at:'2027-01-01T12:00:00Z'}),'2026-12-31');
+console.log('28 dashboard balance, period separation and Tehran cash-flow assertions passed.');

@@ -162,6 +162,11 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Local release checks: 83 UI tests, 20 PHP contract suites and seven standalone JavaScript suites passed, plus PWA build and PHP/JS syntax. PHPStan reports no findings; WPCS reports zero errors and 115 warnings, mostly direct transactional queries. Composer analysis versions are pinned for reproducibility.
 - These results do not replace MySQL concurrency, real OTP acceptance, resident/owner isolation across tenancy changes, browser/device QA or backup/restore. Do not mark the release gate complete.
 
+### Financial reporting calendar (R26/R31)
+
+- Dashboard cash-flow chart and monthly/yearly finance report now use the same Tehran Gregorian cutoffs for timestamped entries, preserving the explicit local date of purchase/sale documents. Defaults use Tehran's day/month; filters remain Gregorian. No ledger amounts, Jalali monthly periods, rental cycles or payment settings were changed.
+- Dashboard regression adds local New Year/month-boundary, offset-timestamp, explicit document-date and invalid timestamp coverage.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).
