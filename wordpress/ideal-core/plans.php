@@ -1,6 +1,17 @@
 <?php
+/**
+ * Apartano plans module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Return default membership and SMS pricing settings.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_default_plans() {
 	return array(
 		'period'   => 'ماه',
@@ -36,6 +47,14 @@ function ideal_default_plans() {
 	);
 }
 
+/**
+ * Validate a bounded integer plan value.
+ *
+ * @param mixed $input Input to validate.
+ * @param int $max Maximum permitted integer.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_plan_number( $input, $max = 1000000000 ) {
 	if ( ! is_scalar( $input ) ) {
 		return null;
@@ -56,6 +75,13 @@ function ideal_plan_number( $input, $max = 1000000000 ) {
 	return (int) $value;
 }
 
+/**
+ * Validate the administrator pricing form.
+ *
+ * @param array $form Submitted form values.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_validate_plans( $form ) {
 	$period = sanitize_text_field( $form['period'] ?? '' );
 	if ( '' === $period ) {
@@ -93,6 +119,14 @@ function ideal_validate_plans( $form ) {
 	return $result;
 }
 
+/**
+ * Calculate a membership quote for a unit count.
+ *
+ * @param array $settings Configured pricing settings.
+ * @param int $count Number of units.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_quote( $settings, $count ) {
 	$tiers    = $settings['tiers'] ? $settings['tiers'] : ideal_default_plans()['tiers'];
 	$selected = $tiers[0];
@@ -109,6 +143,15 @@ function ideal_quote( $settings, $count ) {
 	);
 }
 
+/**
+ * Calculate SMS cost using configured rates.
+ *
+ * @param array $settings Configured pricing settings.
+ * @param string $kind Operation category.
+ * @param int $parts Number of SMS parts.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_sms_cost( $settings, $kind, $parts ) {
 	if ( ! in_array( $kind, array( 'otp', 'reminder' ), true ) || null === $settings[ $kind ] || ! $parts ) {
 		throw new InvalidArgumentException( 'تعرفه و تعداد قطعات صورتحساب ملی‌پیامک لازم است.' );
@@ -116,6 +159,15 @@ function ideal_sms_cost( $settings, $kind, $parts ) {
 	return $settings[ $kind ] * $parts;
 }
 
+/**
+ * Calculate the membership extension interval.
+ *
+ * @param mixed $previous_end Previous membership end.
+ * @param int $days Extension duration in days.
+ * @param mixed $now Reference time for calculation.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_membership_dates( $previous_end, $days, $now ) {
 	$start = max( $previous_end, $now );
 	return array(
@@ -124,6 +176,13 @@ function ideal_membership_dates( $previous_end, $days, $now ) {
 	);
 }
 
+/**
+ * Record a membership purchase transaction.
+ *
+ * @param array $form Submitted form values.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_membership_record( $form ) {
 	global $wpdb;
 	[$table]   = ideal_tables();
@@ -164,11 +223,28 @@ function ideal_membership_record( $form ) {
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
+/**
+ * Determine whether the membership restricts writes.
+ *
+ * @param array $settings Configured pricing settings.
+ * @param array $quote Calculated quote.
+ * @param mixed $end Membership end.
+ * @param mixed $now Reference time for calculation.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_membership_read_only( $settings, $quote, $end, $now ) {
 	return ! empty( $settings['require_membership'] ) && null !== $quote['rate']
 		&& $quote['rate'] > 0 && $end <= $now;
 }
 
+/**
+ * Summarize the building membership and SMS wallet.
+ *
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_plan_summary( $building ) {
 	$settings = get_option( 'ideal_plans', ideal_default_plans() );
 	$quote    = ideal_quote( $settings, count( $building['units'] ) );
@@ -183,6 +259,13 @@ function ideal_plan_summary( $building ) {
 	);
 }
 
+/**
+ * Record an authorized SMS wallet movement.
+ *
+ * @param array $form Submitted form values.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_sms_record( $form ) {
 	global $wpdb;
 	[$table]  = ideal_tables();
@@ -232,10 +315,24 @@ add_action(
 	20
 );
 
+/**
+ * Format a plan price for display.
+ *
+ * @param mixed $amount Amount to format.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_price_label( $amount ) {
 	return null === $amount ? 'تعیین نشده' : number_format( $amount ) . ' تومان';
 }
 
+/**
+ * Request a provider estimate for a sample message.
+ *
+ * @param array $form Submitted form values.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_provider_quote( $form ) {
 	if ( ! defined( 'IDEAL_MELI_USER' ) || ! defined( 'IDEAL_MELI_PASSWORD' ) || ! defined( 'IDEAL_MELI_FROM' ) || ! class_exists( 'SoapClient' ) ) {
 		throw new RuntimeException( 'برای استعلام، تنظیمات ملی‌پیامک روی سرور و افزونه SOAP لازم است.' );
@@ -284,6 +381,15 @@ function ideal_provider_quote( $form ) {
 	}
 }
 
+/**
+ * Aggregate membership activity over a reporting interval.
+ *
+ * @param array $buildings Building snapshots.
+ * @param int $from Inclusive start timestamp.
+ * @param int $until Exclusive end timestamp.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_membership_report( $buildings, $from, $until ) {
 	$result = array(
 		'payments' => 0,
@@ -313,6 +419,14 @@ function ideal_membership_report( $buildings, $from, $until ) {
 	return $result;
 }
 
+/**
+ * Parse a report date or return its fallback.
+ *
+ * @param mixed $input Input to validate.
+ * @param DateTimeImmutable $fallback Fallback date.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_report_day( $input, $fallback ) {
 	if ( ! is_string( $input ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input ) ) {
 		return $fallback;
@@ -321,6 +435,11 @@ function ideal_report_day( $input, $fallback ) {
 	return $parsed && $parsed->format( 'Y-m-d' ) === $input ? $parsed : $fallback;
 }
 
+/**
+ * Render the administrator pricing and wallet page.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_plans_page() {
 	global $wpdb;
 	if ( ! current_user_can( 'manage_options' ) ) {
