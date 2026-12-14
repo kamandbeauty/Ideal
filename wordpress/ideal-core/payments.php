@@ -76,7 +76,7 @@ function ideal_gateway_quote( $building, $events, $phone, $data ) {
 	if ( 'charge' === $kind && ideal_valid_iban( $building['settlement_iban'] ?? '' ) ) {
 		$roles = ideal_active_roles( $building, 'app:' . $phone );
 		foreach ( $events as $entry ) {
-			if ( 'invoice' !== $entry['type'] || $entry['id'] !== ( $data['target'] ?? null ) ) {
+			if ( 'invoice' !== $entry['type'] || ( $data['target'] ?? null ) !== $entry['id'] ) {
 				continue;
 			}
 			if ( ! ideal_tenancy_owns( $building, $entry, 'app:' . $phone, $roles ) ) {
@@ -339,10 +339,12 @@ add_action(
 add_action(
 	'template_redirect',
 	static function () {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Provider callback uses a stored order UUID and authenticated server-to-server verification, not a WordPress user nonce.
 		$id = sanitize_text_field( wp_unslash( $_GET['ideal_payment'] ?? '' ) );
 		if ( ! wp_is_uuid( $id ) ) {
 			return;
 		}
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- External callback must match the stored transaction ID and verified provider amount before any ledger write.
 		$transid = isset( $_POST['transid'] ) && is_string( $_POST['transid'] ) ? sanitize_text_field( wp_unslash( $_POST['transid'] ) ) : '';
 		$order   = get_option( 'ideal_order_' . $id );
 		$status  = 'unconfirmed';
