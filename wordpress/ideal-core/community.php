@@ -56,22 +56,50 @@ function ideal_directory_page() {
     <?php
 }
 
+function ideal_unit_number($number) {
+    if (!is_string($number)) return '';
+    $number=strtr(trim($number),array_combine(preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')));
+    if (!preg_match('/^[0-9]{1,12}$/D',$number)) return '';
+    return ltrim($number,'0');
+}
+function ideal_unit_details($row) {
+    $out=[];
+    foreach (['occupants','parking','storage'] as $key) {
+        if (!array_key_exists($key,$row)) continue;
+        $value=$row[$key];
+        if (!is_int($value)||$value<0||$value>1000) return ideal_fail('تعداد ساکنان، پارکینگ یا انباری نامعتبر است.');
+        $out[$key]=$value;
+    }
+    foreach (['owner_name','owner_phone','tenant_name','tenant_phone','block'] as $key) {
+        if (!array_key_exists($key,$row)) continue;
+        if (!is_string($row[$key])||strlen($row[$key])>400) return ideal_fail('اطلاعات واحد نامعتبر است.');
+        $value=sanitize_text_field($row[$key]);
+        if (str_ends_with($key,'_phone')&&$value!=='') {
+            $value=ideal_phone($value);
+            if (!$value) return ideal_fail('شماره موبایل نامعتبر است.');
+        }
+        $out[$key]=$value;
+    }
+    return $out;
+}
 function ideal_bulk_units($building,$floor,$rows) {
     if (!is_string($floor) || !in_array($floor,array_column($building['floors']??[],'id'),true)
         || !is_array($rows) || !$rows || count($rows)>100) return ideal_fail('طبقه و حداکثر ۱۰۰ واحد وارد کنید.');
     $units=$building['units'];
+    if (count($units)+count($rows)>500) return ideal_fail('سقف ۵۰۰ واحد در ساختمان تکمیل است.');
     $numbers=[];
-    foreach ($units as $unit) if (($unit['floor']??'')===$floor) $numbers[ltrim((string)$unit['number'],'0')]=true;
-    foreach ($rows as $row) {
-        $number=$row['number']??null;
+    foreach ($units as $unit) if (($unit['floor']??'')===$floor) $numbers[json_encode([$unit['block']??'',ideal_unit_number((string)$unit['number'])])]=true;
+    foreach (array_values($rows) as $index=>$row) {
+        if (!is_array($row)) return ideal_fail('ردیف نامعتبر: '.($index+1));
+        $number=ideal_unit_number($row['number']??null);
         $area=$row['area']??null;
-        if (!is_string($number) || !preg_match('/^[0-9]{1,12}$/D',$number) || !is_int($area) || $area<1 || $area>1000000) {
-            return ideal_fail('شماره واحد و متراژ مثبت لازم است.');
-        }
-        $number=ltrim($number,'0');
-        if ($number==='' || isset($numbers[$number])) return ideal_fail('شماره واحد در طبقه تکراری یا نامعتبر است.',409);
-        $numbers[$number]=true;
-        $units[]=['id'=>wp_generate_uuid4(),'number'=>$number,'area'=>$area,'floor'=>$floor,'people'=>[]];
+        $details=ideal_unit_details($row);
+        if (is_wp_error($details)) return $details;
+        if (!$number||!is_int($area)||$area<1||$area>1000000) return ideal_fail('شماره واحد و متراژ مثبت لازم است؛ ردیف '.($index+1));
+        $key=json_encode([$details['block']??'',$number]);
+        if (isset($numbers[$key])) return ideal_fail('شماره واحد در طبقه و بلوک تکراری است؛ ردیف '.($index+1),409);
+        $numbers[$key]=true;
+        $units[]=['id'=>wp_generate_uuid4(),'number'=>$number,'area'=>$area,'floor'=>$floor,'people'=>[]]+$details;
     }
     return $units;
 }
