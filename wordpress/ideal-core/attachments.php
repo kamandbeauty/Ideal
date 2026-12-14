@@ -60,7 +60,13 @@ function ideal_attachment_webp( $raw ) {
 	if ( false === $bytes || strlen( $bytes ) > 2097152 ) {
 		return ideal_fail( 'تصویر نامعتبر است.' );
 	}
-	set_error_handler( static function () { return true; }, E_WARNING | E_NOTICE );
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Handle only expected decoder warnings for untrusted image data; restore the previous handler in finally.
+	set_error_handler(
+		static function () {
+			return true;
+		},
+		E_WARNING | E_NOTICE
+	);
 	try {
 		$info = getimagesizefromstring( $bytes );
 	} finally {
@@ -72,7 +78,13 @@ function ideal_attachment_webp( $raw ) {
 	if ( ! function_exists( 'imagecreatefromstring' ) || ! function_exists( 'imagewebp' ) || ! function_exists( 'imagescale' ) ) {
 		return ideal_fail( 'تبدیل WebP در سرور فعال نیست.', 503 );
 	}
-	set_error_handler( static function () { return true; }, E_WARNING | E_NOTICE );
+	// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_set_error_handler -- Handle only expected decoder warnings for untrusted image data; restore the previous handler in finally.
+	set_error_handler(
+		static function () {
+			return true;
+		},
+		E_WARNING | E_NOTICE
+	);
 	try {
 		$image = imagecreatefromstring( $bytes );
 	} finally {
