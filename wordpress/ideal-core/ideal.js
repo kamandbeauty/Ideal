@@ -293,7 +293,7 @@ function render(target=''){
     )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
    }
   }
-  else if(page==='list')html+=invoices.slice().reverse().map(invoice=>
+  else if(page==='list')html+=rentalCreditView(b)+invoices.slice().reverse().map(invoice=>
    card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
   ).join('')||'هنوز صورتحساب ندارید.';
   else if(page==='units_bulk'&&canManage()&&!readOnly()){
