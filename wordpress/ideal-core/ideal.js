@@ -141,13 +141,53 @@ function printProfileForm(b){
  const p=b.print_profile||{};
  return '<form>'+[['issuer','نام مدیر یا صادرکننده'],['address','نشانی ساختمان'],['registration','شناسه ثبتی (اختیاری)'],['phone','تلفن تماس'],['footer','توضیحات پایین برگه']].map(([key,label])=>'<label>'+label+'<input name="'+key+'" maxlength="250" value="'+esc(p[key]||'')+'"></label>').join('')+'<button>ذخیره تنظیمات چاپ</button></form>';
 }
+function idealInvoiceQr(value){
+ // QR Model 2, version 3-L, byte mode, mask 0. Single Reed-Solomon block.
+ const input=new TextEncoder().encode(value);
+ if(input.length>53)throw Error('QR payload too long');
+ const bits=[],append=(v,n)=>{for(let i=n-1;i>=0;i--)bits.push((v>>>i)&1);};
+ append(4,4);append(input.length,8);for(const b of input)append(b,8);
+ append(0,Math.min(4,440-bits.length));while(bits.length%8)bits.push(0);
+ const data=[];for(let i=0;i<bits.length;i+=8)data.push(bits.slice(i,i+8).reduce((a,b)=>(a<<1)|b,0));
+ for(let i=0;data.length<55;i++)data.push(i%2?17:236);
+ const mul=(a,b)=>{let r=0;while(b){if(b&1)r^=a;b>>>=1;a<<=1;if(a&256)a^=285;}return r;};
+ let gen=[1],power=1;
+ for(let i=0;i<15;i++){const next=new Array(gen.length+1).fill(0);gen.forEach((v,j)=>{next[j]^=v;next[j+1]^=mul(v,power);});gen=next;power=mul(power,2);}
+ const rem=[...data,...new Array(15).fill(0)];
+ for(let i=0;i<55;i++){const factor=rem[i];for(let j=0;j<gen.length;j++)rem[i+j]^=mul(gen[j],factor);}
+ const words=[...data,...rem.slice(55)],payload=words.flatMap(v=>Array.from({length:8},(_,i)=>(v>>>(7-i))&1));
+ const n=29,m=Array.from({length:n},()=>Array(n).fill(null));
+ const set=(x,y,v)=>{if(x>=0&&y>=0&&x<n&&y<n)m[y][x]=v?1:0;};
+ const finder=(cx,cy)=>{for(let y=-4;y<=4;y++)for(let x=-4;x<=4;x++){const d=Math.max(Math.abs(x),Math.abs(y));set(cx+x,cy+y,d!==2&&d!==4);}};
+ finder(3,3);finder(n-4,3);finder(3,n-4);
+ for(let i=8;i<n-8;i++){set(i,6,i%2===0);set(6,i,i%2===0);}
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)set(22+x,22+y,Math.max(Math.abs(x),Math.abs(y))!==1);
+ // BCH format field for error correction L and mask 0.
+ let fmt=8,rest=fmt;for(let i=0;i<10;i++)rest=(rest<<1)^(((rest>>>9)&1)*0x537);
+ fmt=((fmt<<10)|rest)^0x5412;
+ const bit=i=>(fmt>>>i)&1;
+ for(let i=0;i<=5;i++)set(8,i,bit(i));set(8,7,bit(6));set(8,8,bit(7));set(7,8,bit(8));
+ for(let i=9;i<15;i++)set(14-i,8,bit(i));
+ for(let i=0;i<8;i++)set(n-1-i,8,bit(i));for(let i=8;i<15;i++)set(8,n-15+i,bit(i));set(8,n-8,1);
+ let cursor=0;
+ for(let right=n-1;right>=1;right-=2){if(right===6)right=5;for(let j=0;j<n;j++){const y=((right+1)&2)===0?n-1-j:j;for(let dx=0;dx<2;dx++){const x=right-dx;if(m[y][x]===null){set(x,y,(payload[cursor++]||0)^((x+y)%2===0?1:0));}}}}
+ if(cursor!==567)throw Error('QR module count mismatch');
+ return m;
+}
+function invoiceQrMarkup(id){
+ const value='APARTANO:'+String(id);
+ if(new TextEncoder().encode(value).length>53)return '';
+ const matrix=idealInvoiceQr(value);
+ const modules=matrix.map((row,y)=>row.map((v,x)=>v?'M'+(x+4)+' '+(y+4)+'h1v1h-1z':'').join('')).join('');
+ return '<div class="ideal-invoice-qr"><svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 37 37" role="img" aria-label="شناسه صورتحساب" shape-rendering="crispEdges"><rect width="37" height="37" fill="white"/><path d="'+modules+'" fill="black"/></svg><p>شناسه سند؛ بدون اطلاعات شخصی</p></div>';
+}
 function printInvoice(b,e,thermal){
  const p=e.print_profile||b.print_profile||{},role=e.role==='owner'?'مالک':'ساکن',paid=total(payments(e.id));
  return '<article class="ideal-print '+(thermal?'ideal-thermal':'ideal-official')+'"><header><strong>آپارتانو · صورتحساب ساختمان</strong><h2>'+esc(e.print_building||b.name)+'</h2></header><p>'+esc(p.issuer||'مدیریت ساختمان')+'</p>'+
  (p.address?'<p>نشانی: '+esc(p.address)+'</p>':'')+(p.registration?'<p>شناسه ثبتی: '+esc(p.registration)+'</p>':'')+(p.phone?'<p>تماس: '+esc(p.phone)+'</p>':'')+
  '<h3>'+esc(e.title)+' · '+unit(e.unit)+'</h3><p>شماره '+fmt(e.number)+' · حساب '+role+'</p><p>'+date(e.at)+'</p>'+
  '<table><tbody><tr><th>مبلغ صورتحساب</th><td>'+money(e.amount)+'</td></tr><tr><th>پرداخت ثبت‌شده</th><td>'+money(paid)+'</td></tr><tr><th>مانده</th><td>'+money(left(e))+'</td></tr></tbody></table>'+
- rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+'<p>شناسه سند: <span dir="ltr">'+esc(e.id)+'</span></p><p>'+esc(p.footer||'')+'</p>'+
+ rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+'<p>شناسه سند: <span dir="ltr">'+esc(e.id)+'</span></p>'+invoiceQrMarkup(e.id)+'<p>'+esc(p.footer||'')+'</p>'+
  (thermal?'':'<div class="ideal-signatures"><div>محل مهر ساختمان</div><div>محل امضای صادرکننده</div></div>')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
 function printReport(b){
