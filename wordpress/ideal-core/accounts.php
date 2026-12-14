@@ -58,7 +58,7 @@ function ideal_invite_read($invite,$phone) {
     $parts=explode('.',$invite);
     if (count($parts)!==4) return false;
     [$building,$unit,$role,$token]=$parts;
-    if (!wp_is_uuid($building) || !in_array($role,['owner','resident'],true) || !preg_match('/^[a-f0-9]{64}$/D',$token)) return false;
+    if (!wp_is_uuid($building) || !in_array($role,['owner','resident','accountant','guard','technician'],true) || !preg_match('/^[a-f0-9]{64}$/D',$token)) return false;
     [$table]=ideal_tables();
     $snapshot=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s",$building))??'',true);
     return ideal_invite_valid($snapshot,$phone,$unit,$role,$token) ? $parts : false;
