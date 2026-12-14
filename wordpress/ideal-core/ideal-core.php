@@ -104,7 +104,8 @@ function ideal_member_workspace($user) {
             $message_building=$snapshot;
             unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['additional_managers'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
-            $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            $snapshot['events']=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            if (is_wp_error($snapshot['events'])) return $snapshot['events'];
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
             $snapshot['tenancy_periods']=ideal_tenancy_view($message_building,$user,true);
             unset($snapshot['tenancies']);
@@ -132,8 +133,8 @@ function ideal_member_workspace($user) {
         $units=array_map(static function($unit) use ($roles){
             return ['id'=>$unit['id'],'number'=>$unit['number']??'','area'=>$unit['area']??0,'people'=>[],'roles'=>$roles[$unit['id']]];
         },$units);
-        $history=array_map(static function($payload){return json_decode($payload,true);},
-            $wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+        $history=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+        if (is_wp_error($history)) return $history;
         if ($wpdb->last_error) return ideal_fail('خواندن صورتحساب ناموفق بود',500);
         $invoices=[];
         foreach ($history as $entry) {
@@ -185,7 +186,8 @@ function ideal_workspace($request){
             $building=json_decode($row->snapshot,true);
             $message_building=$building;
             unset($building['members'],$building['invites']);
-            $building['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            $building['events']=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
+            if (is_wp_error($building['events'])) return $building['events'];
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
             $building['tenancy_periods']=ideal_tenancy_view($message_building,$user,true);
             unset($building['tenancies']);
