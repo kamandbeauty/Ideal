@@ -53,6 +53,8 @@ function ideal_default_plans() {
  * @param mixed $input Input to validate.
  * @param int   $max Maximum permitted integer.
  *
+ * @throws InvalidArgumentException If the supplied values fail validation.
+ *
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_plan_number( $input, $max = 1000000000 ) {
@@ -79,6 +81,8 @@ function ideal_plan_number( $input, $max = 1000000000 ) {
  * Validate the administrator pricing form.
  *
  * @param array $form Submitted form values.
+ *
+ * @throws InvalidArgumentException If the supplied values fail validation.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -150,6 +154,8 @@ function ideal_quote( $settings, $count ) {
  * @param string $kind Operation category.
  * @param int    $parts Number of SMS parts.
  *
+ * @throws InvalidArgumentException If the supplied values fail validation.
+ *
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_sms_cost( $settings, $kind, $parts ) {
@@ -180,6 +186,9 @@ function ideal_membership_dates( $previous_end, $days, $now ) {
  * Record a membership purchase transaction.
  *
  * @param array $form Submitted form values.
+ *
+ * @throws InvalidArgumentException If the supplied values fail validation.
+ * @throws RuntimeException If the requested operation cannot complete.
  *
  * @return mixed Operation result or error, as applicable.
  */
@@ -264,6 +273,9 @@ function ideal_plan_summary( $building ) {
  *
  * @param array $form Submitted form values.
  *
+ * @throws InvalidArgumentException If the supplied values fail validation.
+ * @throws RuntimeException If the requested operation cannot complete.
+ *
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_sms_record( $form ) {
@@ -331,6 +343,9 @@ function ideal_price_label( $amount ) {
  *
  * @param array $form Submitted form values.
  *
+ * @throws InvalidArgumentException If the supplied values fail validation.
+ * @throws RuntimeException If the requested operation cannot complete.
+ *
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_provider_quote( $form ) {
@@ -371,7 +386,7 @@ function ideal_provider_quote( $form ) {
 				'mtnCount'      => (int) $second,
 			)
 		);
-		$price    = $answer->GetSmsPriceResult ?? null;
+		$price    = $answer->{'GetSmsPriceResult'} ?? null;
 		if ( ! is_numeric( $price ) || $price <= 0 ) {
 			throw new RuntimeException();
 		}
@@ -437,6 +452,8 @@ function ideal_report_day( $input, $fallback ) {
 
 /**
  * Render the administrator pricing and wallet page.
+ *
+ * @throws RuntimeException If the requested operation cannot complete.
  *
  * @return mixed Operation result or error, as applicable.
  */
