@@ -648,7 +648,7 @@ function ideal_workspace( $request ) {
 				$is_floor = 'floor_save' === $p['type'];
 				$key      = $is_floor ? 'floors' : 'units';
 				$items    = $building[ $key ] ?? array();
-				$entry_id = $target ?: $p['id'];
+				$entry_id = $target ? $target : $p['id'];
 				$position = array_search( $entry_id, array_column( $items, 'id' ), true );
 				if ( $target && false === $position ) {
 					return ideal_fail( 'رکورد پیدا نشد', 404 );
@@ -832,7 +832,7 @@ function ideal_workspace( $request ) {
 				);
 			}
 			$roles = $manager ? array() : ideal_active_roles( $building, $actor );
-			if ( ( $p['type'] ?? '' ) === 'attachment_read' ) {
+			if ( 'attachment_read' === ( $p['type'] ?? '' ) ) {
 				$source = null;
 				foreach ( $history as $event ) {
 					if ( $event['id'] === ( $p['target'] ?? '' ) ) {
@@ -1149,7 +1149,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 				return ideal_fail( 'رهگیری تکراری', 409 );
 			}
 		}
-		if ( ! $source || $source['type'] !== ( 'done' === $type ? 'repair' : 'invoice' ) ) {
+		if ( ! $source || ( 'done' === $type ? 'repair' : 'invoice' ) !== $source['type'] ) {
 			return ideal_fail( 'سند مرتبط نامعتبر' );
 		}
 		$entry['target'] = $target;
