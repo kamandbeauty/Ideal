@@ -106,9 +106,18 @@ function ideal_member_workspace($user) {
                 $invoices[$entry['id']]=true;
             }
         }
+        // Only the member who requested a repair can see its details and completion.
+        $own_repairs=[];
+        foreach ($history as $entry) {
+            if (($entry['type']??'')==='repair' && ($entry['actor']??null)===$user && !empty($roles[$entry['unit']??''])) {
+                $own_repairs[$entry['id']]=true;
+            }
+        }
         $visible=[];
         foreach ($history as $entry) {
-            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))) {
+            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))
+                || (($entry['type']??'')==='repair' && isset($own_repairs[$entry['id']]))
+                || (($entry['type']??'')==='done' && isset($own_repairs[$entry['target']??'']))) {
                 unset($entry['actor'],$entry['settlement_iban']);
                 $visible[]=$entry;
             }
@@ -211,7 +220,11 @@ function ideal_workspace($request){
                     || $wpdb->query('COMMIT')===false) return ideal_fail('ثبت نظرخواهی ناموفق بود',500);
                 return ['saved'=>true];
             }
-            if (!$admin && !ideal_is_building_manager($building, $user)) return ideal_fail('دسترسی ندارید',403);
+            $manager=$admin || ideal_is_building_manager($building,$user);
+            if (!$manager) {
+                $member_roles=ideal_active_roles($building,'app:'.$user);
+                if (($p['type']??'')!=='repair' || empty($member_roles[$p['unit']??''])) return ideal_fail('دسترسی ندارید',403);
+            }
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
             }
@@ -377,6 +390,11 @@ function ideal_entry($p,$building,$history,$actor=null){
         if (!in_array($p['unit']??'',array_column($building['units'],'id'),true)) return ideal_fail('واحد نامعتبر');
         $entry['unit']=$p['unit'];
     }
+    if ($type==='repair') {
+        $body=$p['body']??'';
+        if (!is_string($body) || strlen($body)>12000) return ideal_fail('توضیحات درخواست نامعتبر است');
+        $entry['body']=sanitize_textarea_field($body);
+    }
     if ($type==='invoice'){
         if (!in_array($p['role']??'',['owner','resident'],true)) return ideal_fail('حساب نامعتبر');
         $entry['role']=$p['role'];
@@ -446,7 +464,7 @@ add_action('template_redirect',static function(){
         $config['name']=$session['name'];
         $config['payUrl']=rest_url('ideal/v1/payment_start');
         $config['payService']=(bool)ideal_gateway_pin('sms');
-        $config['payCharge']=(bool)ideal_gateway_pin('charge');
+        $config['payCharge']=false; // Online charge collection is deferred to version two.
     }
     status_header(200);
     ?><!doctype html><html lang="fa" dir="rtl"><head>
