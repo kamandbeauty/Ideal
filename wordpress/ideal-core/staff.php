@@ -1,6 +1,20 @@
 <?php
+/**
+ * Apartano staff module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Resolve accepted building-level staff roles.
+ *
+ * @param array $building Building snapshot.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_roles( $building, $actor ) {
 	$id = $building['id'] ?? '';
 	if ( ! $id || ! is_string( $actor ) ) {
@@ -14,6 +28,13 @@ function ideal_staff_roles( $building, $actor ) {
 	);
 }
 
+/**
+ * Project staff membership and invitation status.
+ *
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_directory( $building ) {
 	$rows = array();
 	foreach ( $building['members'] ?? array() as $actor => $units ) {
@@ -31,6 +52,13 @@ function ideal_staff_directory( $building ) {
 	return $rows;
 }
 
+/**
+ * Reconstruct repair assignments from history.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_assignments( $history ) {
 	$assigned = array();
 	foreach ( $history as $e ) {
@@ -41,11 +69,31 @@ function ideal_staff_assignments( $history ) {
 	return $assigned;
 }
 
+/**
+ * Authorize a technician for the specified repair.
+ *
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param string $target Target record identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_can_repair( $building, $history, $actor, $target ) {
 	return in_array( 'technician', ideal_staff_roles( $building, $actor ), true )
 		&& ( ideal_staff_assignments( $history )[ $target ] ?? null ) === $actor;
 }
 
+/**
+ * Project staff data according to role permissions.
+ *
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_view( $building, $history, $actor, $manager = false ) {
 	$roles = $manager ? array( 'accountant', 'guard', 'technician' ) : ideal_staff_roles( $building, $actor );
 	$view  = array(
@@ -104,6 +152,17 @@ function ideal_staff_view( $building, $history, $actor, $manager = false ) {
 	return $view;
 }
 
+/**
+ * Validate a manager assignment or staff operation.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_staff_entry( $p, $building, $history, $actor, $manager ) {
 	$type   = $p['type'] ?? '';
 	$target = $p['target'] ?? '';
