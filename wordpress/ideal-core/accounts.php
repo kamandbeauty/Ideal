@@ -18,7 +18,7 @@ function ideal_account_create($phone,$name) {
     if (get_option('ideal_account_'.$phone)) return true;
     if (!is_string($name)) return false;
     $name=sanitize_text_field($name);
-    return $name!=='' && add_option('ideal_account_'.$phone,['name'=>$name],'','no');
+    return $name!=='' && add_option('ideal_account_'.$phone,['name'=>$name],'',false);
 }
 
 function ideal_start_session($phone) {
