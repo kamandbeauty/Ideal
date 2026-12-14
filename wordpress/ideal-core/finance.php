@@ -50,7 +50,7 @@ function ideal_finance_report($history,$period) {
             $category=$e['category']??'other';
             $expenses[$category]=($expenses[$category]??0)+$e['amount'];
         }
-        if (in_array($type,['payment','sale_doc'],true)) $income+=$e['amount'];
+        if (in_array($type,['payment','sale_doc','advance_deposit'],true)) $income+=$e['amount'];
     }
     $rows=[];
     foreach (ideal_finance_categories() as $c) {
