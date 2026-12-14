@@ -1,0 +1,85 @@
+<?php
+defined('ABSPATH') || exit;
+
+function ideal_space_state($history) {
+    $spaces=[];$bookings=[];
+    foreach ($history as $e) {
+        $type=$e['type']??'';
+        if ($type==='space_save') $spaces[$e['space_id']]=$e;
+        if ($type==='space_book') $bookings[$e['id']]=$e+['status'=>'pending'];
+        if (in_array($type,['space_approve','space_reject','space_cancel'],true)&&isset($bookings[$e['target']])) {
+            $bookings[$e['target']]['status']=['space_approve'=>'approved','space_reject'=>'rejected','space_cancel'=>'cancelled'][$type];
+            if (isset($e['invoice'])) $bookings[$e['target']]['invoice']=$e['invoice'];
+        }
+    }
+    return ['spaces'=>$spaces,'bookings'=>$bookings];
+}
+
+function ideal_space_time($value) {
+    return is_string($value)&&preg_match('/^([01][0-9]|2[0-3]):[0-5][0-9]$/D',$value);
+}
+
+function ideal_space_entry($p,$building,$history,$actor,$manager,$roles,$now=null) {
+    $now=$now??new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran'));
+    $type=$p['type']??'';
+    $state=ideal_space_state($history);
+    $base=['id'=>$p['id'],'type'=>$type,'number'=>count($history)+1,'at'=>gmdate('c'),'actor'=>$actor];
+    if ($type==='space_save') {
+        if (!$manager) return ideal_fail('فقط مدیر می‌تواند مشاعات را تنظیم کند.',403);
+        $target=$p['target']??'';
+        if ($target!==''&&!isset($state['spaces'][$target])) return ideal_fail('فضا پیدا نشد.',404);
+        if ($target===''&&count($state['spaces'])>=100) return ideal_fail('سقف تعداد فضاها تکمیل است.');
+        $title=sanitize_text_field($p['title']??'');
+        $open=$p['opens']??null;$close=$p['closes']??null;$days=$p['days']??null;
+        $fee=$p['fee']??null;$capacity=$p['capacity']??null;$limit=$p['limit']??null;$active=$p['active']??null;
+        if ($title===''||!ideal_space_time($open)||!ideal_space_time($close)||$open>=$close||!is_array($days)||!$days||count($days)>7||!is_int($fee)||$fee<0||$fee>1000000000000||!is_int($capacity)||$capacity<1||$capacity>10000||!is_int($limit)||$limit<1||$limit>100||!is_bool($active)) return ideal_fail('نام، ساعت، روزها، ظرفیت یا هزینه نامعتبر است.');
+        foreach ($days as $day) if (!is_int($day)||$day<0||$day>6) return ideal_fail('روز هفته نامعتبر است.');
+        foreach ($state['spaces'] as $s) if ($s['space_id']!==$target&&$s['title']===$title) return ideal_fail('نام فضا تکراری است.',409);
+        return $base+['space_id'=>$target?:$p['id'],'title'=>$title,'opens'=>$open,'closes'=>$close,'days'=>array_values(array_unique($days)),'fee'=>$fee,'capacity'=>$capacity,'limit'=>$limit,'active'=>$active];
+    }
+    if ($type==='space_book') {
+        $space=$state['spaces'][$p['target']??'']??null;$unit=$p['unit']??'';$role=$p['role']??'';
+        $date=$p['on']??null;$start=$p['start']??null;$end=$p['end']??null;$guests=$p['guests']??null;
+        if (!$space||!$space['active']||!in_array($unit,array_column($building['units']??[],'id'),true)||!in_array($role,['owner','resident'],true)) return ideal_fail('فضا یا حساب معتبر نیست.');
+        if (!$manager&&!in_array($role,$roles[$unit]??[],true)) return ideal_fail('دسترسی به این واحد ندارید.',403);
+        if (!ideal_check_date($date)||!ideal_space_time($start)||!ideal_space_time($end)||$start>=$end||$start<$space['opens']||$end>$space['closes']||!is_int($guests)||$guests<1||$guests>$space['capacity']) return ideal_fail('زمان یا ظرفیت رزرو نامعتبر است.');
+        $begins=new DateTimeImmutable($date.' '.$start,new DateTimeZone('Asia/Tehran'));
+        if ($begins<=$now||$begins>$now->modify('+365 days')||!in_array((int)$begins->format('w'),$space['days'],true)) return ideal_fail('روز یا زمان رزرو در دسترس نیست.');
+        $count=0;
+        foreach ($state['bookings'] as $b) {
+            if ($b['space']!==$space['space_id']||!in_array($b['status'],['pending','approved'],true)) continue;
+            if ($b['on']===$date&&$b['start']<$end&&$b['end']>$start) return ideal_fail('این بازه قبلاً رزرو شده است.',409);
+            if ($b['unit']===$unit&&($b['on'].' '.$b['end'])>$now->format('Y-m-d H:i')) $count++;
+        }
+        if ($count>=$space['limit']) return ideal_fail('سقف رزرو فعال واحد تکمیل است.',409);
+        return $base+['space'=>$space['space_id'],'title'=>$space['title'],'unit'=>$unit,'role'=>$role,'on'=>$date,'start'=>$start,'end'=>$end,'guests'=>$guests,'fee'=>$space['fee']];
+    }
+    $target=$p['target']??'';$booking=$state['bookings'][$target]??null;
+    if (!$booking||!in_array($type,['space_approve','space_reject','space_cancel'],true)) return ideal_fail('رزرو پیدا نشد.',404);
+    if (!$manager&&($type!=='space_cancel'||$booking['actor']!==$actor||!in_array($booking['role'],$roles[$booking['unit']]??[],true))) return ideal_fail('دسترسی به این رزرو ندارید.',403);
+    if ($type==='space_cancel') {
+        if (!in_array($booking['status'],['pending','approved'],true)||($booking['on'].' '.$booking['start'])<=$now->format('Y-m-d H:i')) return ideal_fail('این رزرو قابل لغو نیست.',409);
+        if ($booking['status']==='approved'&&$booking['fee']>0) return ideal_fail('رزرو دارای صورتحساب است؛ ابتدا اصلاح مالی آن لازم است.',409);
+    } else {
+        if ($booking['status']!=='pending') return ideal_fail('درخواست قبلاً بررسی شده است.',409);
+        if ($type==='space_approve'&&($booking['on'].' '.$booking['start'])<=$now->format('Y-m-d H:i')) return ideal_fail('زمان رزرو گذشته است.',409);
+    }
+    return $base+['target'=>$target];
+}
+
+/** Members see the catalogue and busy slots, but not other units or identities. */
+function ideal_space_view($history,$roles,$actor) {
+    $state=ideal_space_state($history);$bookings=[];$busy=[];
+    foreach ($state['bookings'] as $b) {
+        if (in_array($b['status'],['pending','approved'],true)) $busy[]=array_intersect_key($b,array_flip(['space','on','start','end']));
+        if ($b['actor']===$actor&&in_array($b['role'],$roles[$b['unit']]??[],true)) {
+            unset($b['actor']);$bookings[]=$b;
+        }
+    }
+    $spaces=[];
+    foreach ($state['spaces'] as $s) {
+        unset($s['actor']);
+        if ($s['active']) $spaces[]=$s;
+    }
+    return ['spaces'=>$spaces,'bookings'=>$bookings,'busy'=>$busy];
+}
