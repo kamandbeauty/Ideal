@@ -1,7 +1,19 @@
 <?php
+/**
+ * Apartano security module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
-/** Reject malformed or excessive JSON before acquiring the building lock. */
+/**
+ * Validate bounded REST payload structure before locking.
+ *
+ * @param array $p Operation payload.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_workspace_payload( $p ) {
 	if ( ! is_array( $p ) || ! is_string( $p['type'] ?? null ) || ! preg_match( '/^[a-z_]{1,40}$/D', $p['type'] ) || count( $p ) > 80 ) {
 		return ideal_fail( 'درخواست نامعتبر است.' );
@@ -56,7 +68,13 @@ function ideal_workspace_payload( $p ) {
 	return true;
 }
 
-/** Never silently treat corrupt ledger rows as missing debts. */
+/**
+ * Decode ledger records or fail closed on corruption.
+ *
+ * @param mixed $rows Raw ledger rows.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_decode_history( $rows ) {
 	if ( ! is_array( $rows ) ) {
 		return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
@@ -72,7 +90,14 @@ function ideal_decode_history( $rows ) {
 	return $history;
 }
 
-/** Fixed-window, IP-level abuse ceiling, in addition to the per-phone OTP limit. */
+/**
+ * Apply the hourly IP-level OTP limit.
+ *
+ * @param mixed $action OTP operation.
+ * @param mixed $address Observed IP address.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_otp_network_limit( $action, $address ) {
 	if ( ! in_array( $action, array( 'send', 'verify' ), true ) || ! is_string( $address ) || ! filter_var( $address, FILTER_VALIDATE_IP ) ) {
 		return ideal_fail( 'درخواست ورود نامعتبر است.', 400 );
