@@ -20,7 +20,7 @@ function ideal_notice_view($building,$history,$actor,$manager) {
     }
     foreach ($history as $e) {
         $type=$e['type']??'';$title=null;$target='';$page='home';
-        $owns=static function($source)use($roles){return in_array($source['role']??'', $roles[$source['unit']??'']??[],true);};
+        $owns=static function($source)use($building,$actor,$roles){return ideal_tenancy_owns($building,$source,$actor,$roles);};
         if (!$manager&&$type==='invoice'&&$owns($e)) {$title='صورتحساب جدید: '.$e['title'];$page='list';}
         if (!$manager&&$type==='payment'&&isset($sources[$e['target']])&&$owns($sources[$e['target']])) {$title='دریافت ثبت شد';$page='list';}
         if (in_array($type,['announcement','rule'],true)) {$title=$e['title'];$page='community';}
@@ -36,7 +36,7 @@ function ideal_notice_view($building,$history,$actor,$manager) {
             }
         }
         if ($type==='message_send') {
-            if ($manager&&$e['side']==='member'||!$manager&&$e['side']==='manager'&&$e['member']===$actor&&$owns($e)) {
+            if ($manager&&$e['side']==='member'||!$manager&&$e['side']==='manager'&&$e['member']===$actor&&in_array($e['role'],$roles[$e['unit']]??[],true)) {
                 $title='پیام خصوصی جدید';$page='message_thread';$target=$e['thread'];
             }
         }
@@ -67,12 +67,12 @@ function ideal_notice_entry($p,$building,$history,$actor,$manager) {
     if (!$amount) return ideal_fail('صورتحساب تسویه شده است.',409);
     $day=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran')))->format('Y-m-d');
     foreach ($history as $e) if (($e['type']??'')==='debt_reminder'&&$e['target']===$target&&$e['day']===$day) return ideal_fail('امروز برای این صورتحساب یادآوری ثبت شده است.',409);
-    $entry=$base+['unit'=>$invoice['unit'],'role'=>$invoice['role'],'amount'=>$amount,'day'=>$day];
+    $entry=$base+['unit'=>$invoice['unit'],'role'=>$invoice['role'],'tenancy'=>$invoice['tenancy']??'','amount'=>$amount,'day'=>$day];
     if (($p['sms']??false)===true) {
         $recipients=[];
         foreach ($building['members']??[] as $member=>$units) {
             if (!str_starts_with($member,'app:')||!ideal_notice_sms_consent($history,$member)) continue;
-            if (in_array($invoice['role'],ideal_active_roles($building,$member)[$invoice['unit']]??[],true)) $recipients[]=substr($member,4);
+            if (ideal_tenancy_owns($building,$invoice,$member,ideal_active_roles($building,$member))) $recipients[]=substr($member,4);
         }
         $entry['sms_outbox']=['status'=>'awaiting_provider','recipients'=>array_values(array_unique($recipients))];
     }
