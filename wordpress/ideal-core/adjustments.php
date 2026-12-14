@@ -9,6 +9,11 @@ function ideal_invoice_balance($history,$invoice) {
             case 'invoice_adjust': $gross+=($e['kind']==='late_fee'?1:-1)*$e['amount'];break;
             case 'payment': $paid+=$e['amount'];break;
             case 'advance_apply': $credit+=$e['amount'];break;
+            case 'financial_reverse':
+                if ($e['source_type']==='payment') $paid-=$e['amount'];
+                if ($e['source_type']==='advance_apply') $credit-=$e['amount'];
+                if ($e['source_type']==='invoice_adjust') $gross+=($e['kind']==='late_fee'?-1:1)*$e['amount'];
+                break;
         }
     }
     return ['gross'=>$gross,'paid'=>$paid,'credit'=>$credit,'due'=>max(0,$gross-$paid-$credit)];
@@ -20,6 +25,8 @@ function ideal_advance_balance($history,$unit,$role) {
         if (($e['unit']??null)!==$unit||($e['role']??null)!==$role) continue;
         if ($e['type']==='advance_deposit') $balance+=$e['amount'];
         if ($e['type']==='advance_apply') $balance-=$e['amount'];
+        if ($e['type']==='financial_reverse'&&$e['source_type']==='advance_deposit') $balance-=$e['amount'];
+        if ($e['type']==='financial_reverse'&&$e['source_type']==='advance_apply') $balance+=$e['amount'];
     }
     return $balance;
 }
