@@ -455,7 +455,9 @@ function ideal_workspace($request){
                 $response->header('Cache-Control','private, no-store, max-age=0');
                 return $response;
             }
-            if (($p['type']??'')==='financial_reverse') {
+            if (($p['type']??'')==='fund_reconcile') {
+                $entry=ideal_reconciliation_entry($p,$history,$actor);
+            } elseif (($p['type']??'')==='financial_reverse') {
                 $entry=ideal_reversal_entry($p,$building,$history,$actor);
             } elseif (in_array($p['type']??'',['invoice_adjust','installment_save','advance_deposit','advance_apply'],true)) {
                 $entry=ideal_adjustment_entry($p,$building,$history,$actor);
