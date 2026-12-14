@@ -145,3 +145,36 @@ it('starts manager registration with a name and a Bale challenge',async()=>{
   expect(JSON.parse(String(send.mock.calls[0][1].body))).toEqual({phone:'09121234567',invite:'',name:'مدیر نمونه',signup:true});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('previews a batch using WordPress, confirms edited amounts and reloads statements',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const b={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[] as any[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const input=JSON.parse(String(options.body));
+   if(input.type==='charge_preview')return {ok:true,json:async()=>({rows:[{unit:'u',calculated:100,amount:100}]})};
+   if(input.type==='charge_issue'){
+    b.events.push({id:'i',number:1,type:'invoice',unit:'u',role:input.role,title:input.title,amount:input.rows[0].amount,at:'2026-12-14T10:00:00Z'});
+    return {ok:true,json:async()=>({saved:true,count:1})};
+   }
+  }
+  return {ok:true,json:async()=>[b]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'صدور گروهی شارژ'}));
+  fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'شارژ دی'}});
+  fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  fireEvent.submit(document.querySelector('[data-charge-preview]')!);
+  await screen.findByRole('button',{name:'تأیید صدور گروهی'});
+  fireEvent.input(document.querySelector('[name=charge_0]')!,{target:{value:'150'}});
+  fireEvent.submit(document.querySelector('[data-charge-confirm]')!);
+  await screen.findByText(/شارژ دی · ساکن/);
+  const posts=api.mock.calls.filter(([,options])=>options.method==='POST').map(([,options])=>JSON.parse(String(options.body)));
+  expect(posts[0]).toMatchObject({type:'charge_preview',rates:{fixed:100}});
+  expect(posts[1]).toMatchObject({type:'charge_issue',id:posts[0].id,rows:[{unit:'u',calculated:100,amount:150}]});
+ }finally{vi.unstubAllGlobals()}
+});
