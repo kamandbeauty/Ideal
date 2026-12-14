@@ -1,13 +1,28 @@
 <?php
+/**
+ * Apartano attachments module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
 
+/**
+ * Return the private image table name.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_attachment_table() {
 	global $wpdb;
 	return $wpdb->prefix . 'ideal_private_images';
 }
 
-/** Upgrade outside any business transaction; no public upload URL or media-library record. */
+/**
+ * Install the private attachment schema.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_attachment_install() {
 	if ( get_option( 'ideal_private_images_schema' ) === '1' ) {
 		return;
@@ -29,7 +44,13 @@ function ideal_attachment_install() {
 	}
 }
 
-/** Decode only allowed raster formats, bound dimensions before decoding, and re-encode without metadata. */
+/**
+ * Decode allowed raster images and re-encode bounded WebP without metadata.
+ *
+ * @param mixed $raw Encoded image input.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_attachment_webp( $raw ) {
 	if ( ! is_string( $raw ) || strlen( $raw ) > 2800000 ) {
 		return ideal_fail( 'حجم تصویر بیش از ۲ مگابایت است.', 413 );
@@ -78,6 +99,17 @@ function ideal_attachment_webp( $raw ) {
 		imagedestroy( $image );}
 }
 
+/**
+ * Authorize access to a private attachment.
+ *
+ * @param array $source Source ledger record.
+ * @param array $roles Authorized unit roles.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_attachment_allowed( $source, $roles, $actor, $manager, $building = array() ) {
 	if ( ! in_array( $source['type'] ?? '', array( 'repair', 'receipt_submit' ), true ) || empty( $source['has_image'] ) ) {
 		return false;
@@ -92,6 +124,17 @@ function ideal_attachment_allowed( $source, $roles, $actor, $manager, $building 
 	return 'repair' === $source['type'] ? ! empty( $unit_roles ) : ideal_tenancy_owns( $building, $source, $actor, $roles );
 }
 
+/**
+ * Project payment declarations and their review status.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param array $roles Authorized unit roles.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_receipt_view( $history, $roles, $actor, $manager, $building = array() ) {
 	$items = array();
 	foreach ( $history as $e ) {
@@ -120,6 +163,18 @@ function ideal_receipt_view( $history, $roles, $actor, $manager, $building = arr
 	return array_values( $items );
 }
 
+/**
+ * Validate a payment declaration or its review.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ * @param array $roles Authorized unit roles.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles ) {
 	$type   = $p['type'] ?? '';
 	$by_id  = array_column( $history, null, 'id' );
