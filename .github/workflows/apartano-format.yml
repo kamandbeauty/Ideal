@@ -1,0 +1,71 @@
+name: Apartano WPCS formatting candidate
+on:
+  push:
+    branches:
+      - feat/apartano-wordpress-parity-20261214
+    paths:
+      - '.github/workflows/apartano-format.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  format:
+    if: github.ref == 'refs/heads/feat/apartano-wordpress-parity-20261214'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, xml, zip
+          tools: composer:v2
+          coverage: none
+      - run: npm ci
+      - run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Apply only WPCS automatic fixes
+        shell: bash
+        run: |
+          set +e
+          tools/wp-quality/vendor/bin/phpcbf --standard=tools/wp-quality/phpcs.xml.dist
+          code=$?
+          set -e
+          echo "PHPCBF exit=$code"
+          if [ "$code" -gt 2 ]; then exit "$code"; fi
+          git diff --stat -- wordpress/ideal-core
+          git diff --check -- wordpress/ideal-core
+      - name: Verify candidate with independent checks
+        id: quality
+        continue-on-error: true
+        run: bash scripts/check-apartano-quality.sh
+      - name: Save formatting patch and reports
+        if: always()
+        run: |
+          mkdir -p .cache/apartano-quality
+          git diff -- wordpress/ideal-core > .cache/apartano-quality/wpcs-format.patch
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: apartano-format-report
+          path: .cache/apartano-quality/
+      - name: Commit only PHP formatting to isolated review branch
+        if: steps.quality.outcome != 'skipped' && steps.quality.outcome != 'cancelled'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          git add -- 'wordpress/ideal-core/*.php'
+          if git diff --cached --quiet; then echo 'No formatting changes'; exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Apply WPCS automated fixes for review'
+          branch="qa/apartano-wpcs-format-${GITHUB_RUN_ID}"
+          git -c http.extraheader="AUTHORIZATION: bearer $GH_TOKEN" push "https://github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$branch"
+          echo "Candidate branch: $branch"
+          echo "Candidate commit: $(git rev-parse HEAD)"
