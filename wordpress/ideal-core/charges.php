@@ -41,7 +41,7 @@ function ideal_charge_calculate($building, $input) {
 }
 
 /** Reject stale previews and arbitrary cross-building unit IDs. */
-function ideal_charge_confirm($quote,$submitted) {
+function ideal_charge_confirm($quote,$submitted,$allow_zero=false) {
     if (!is_array($submitted)||count($submitted)!==count($quote['rows'])) return ideal_fail('پیش‌نمایش تغییر کرده است؛ دوباره محاسبه کنید.',409);
     $indexed=[];
     foreach ($submitted as $row) {
@@ -54,7 +54,7 @@ function ideal_charge_confirm($quote,$submitted) {
         if (($row['calculated']??null)!==$expected['calculated']) return ideal_fail('پیش‌نمایش قدیمی است؛ دوباره محاسبه کنید.',409);
         $amount=$row['amount']??null;
         if (!is_int($amount)||$amount<0||$amount>1000000000000) return ideal_fail('مبلغ نهایی واحد نامعتبر است.');
-        if ($amount>0) $rows[]=['unit'=>$expected['unit'],'calculated'=>$expected['calculated'],'amount'=>$amount];
+        if ($amount>0 || $allow_zero) $rows[]=['unit'=>$expected['unit'],'calculated'=>$expected['calculated'],'amount'=>$amount];
     }
     if (!$rows) return ideal_fail('حداقل یک مبلغ مثبت لازم است.');
     return $rows;
