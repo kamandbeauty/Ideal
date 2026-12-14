@@ -15,6 +15,7 @@ require_once __DIR__.'/rentals.php';
 require_once __DIR__.'/meters.php';
 require_once __DIR__.'/finance.php';
 require_once __DIR__.'/spaces.php';
+require_once __DIR__.'/messages.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -81,11 +82,13 @@ function ideal_member_workspace($user) {
         $snapshot=json_decode($row->snapshot,true);
         $roles=ideal_active_roles($snapshot,$user);
         if (str_starts_with($user, 'app:') && ideal_is_building_manager($snapshot, substr($user, 4))) {
+            $message_building=$snapshot;
             unset($snapshot['invites'],$snapshot['members'],$snapshot['app_manager'],$snapshot['additional_managers'],$snapshot['settlement_iban']);
             $snapshot['canManage']=true;
             $snapshot['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
-            $snapshot['events']=array_values(array_filter($snapshot['events'],static function($entry){return $entry['type']!=='settlement';}));
+            $snapshot['messages']=ideal_message_view($message_building,$snapshot['events'],$user,true);
+            $snapshot['events']=array_values(array_filter($snapshot['events'],static function($entry){return !in_array($entry['type'],['settlement','message_send','message_read'],true);}));
             foreach ($snapshot['events'] as &$entry) unset($entry['settlement_iban']);
             unset($entry);
             $snapshot['plan']=ideal_plan_summary($snapshot);
@@ -132,7 +135,7 @@ function ideal_member_workspace($user) {
         foreach (['owner','resident'] as $role) foreach (ideal_rental_balances($history,$role) as $unit=>$amount) {
             if ($amount>0&&in_array($role,$roles[$unit]??[],true)) $rental_credits[]=['unit'=>$unit,'role'=>$role,'amount'=>$amount];
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'rental_credits'=>$rental_credits,'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'messages'=>ideal_message_view($snapshot,$history,$user,false),'rental_credits'=>$rental_credits,'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -149,9 +152,12 @@ function ideal_workspace($request){
         $items=[];
         foreach ($wpdb->get_results("SELECT * FROM $buildings") as $row){
             $building=json_decode($row->snapshot,true);
+            $message_building=$building;
             unset($building['members'],$building['invites']);
             $building['events']=array_map(static function ($payload) { return json_decode($payload, true); },$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$row->id)));
             if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود',500);
+            $building['messages']=ideal_message_view($message_building,$building['events'],$user,true);
+            $building['events']=array_values(array_filter($building['events'],static function($entry){return !in_array($entry['type'],['message_send','message_read'],true);}));
             $building['plan']=ideal_plan_summary($building);
             unset($building['sms_log'],$building['membership_log'],$building['membership_end']);
             $building['polls']=ideal_poll_views($building['polls']??[]);
@@ -233,7 +239,7 @@ function ideal_workspace($request){
             $manager=$admin || ideal_is_building_manager($building,$user);
             if (!$manager) {
                 $member_roles=ideal_active_roles($building,'app:'.$user);
-                if (($p['type']??'')==='space_cancel') {
+                if (in_array($p['type']??'',['space_cancel','message_send','message_read'],true)) {
                     if (!$member_roles) return ideal_fail('دسترسی ندارید',403);
                 } elseif (!in_array($p['type']??'',['repair','rental_request','space_book'],true) || empty($member_roles[$p['unit']??''])) return ideal_fail('دسترسی ندارید',403);
             }
@@ -404,7 +410,9 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
             $history=array_map(static function($v){return json_decode($v,true);},$history);
             $actor=$admin?$user:'app:'.$user;
-            if (in_array($p['type']??'',['space_save','space_book','space_approve','space_reject','space_cancel'],true)) {
+            if (in_array($p['type']??'',['message_send','message_read'],true)) {
+                $entry=ideal_message_entry($p,$building,$history,$actor,$manager);
+            } elseif (in_array($p['type']??'',['space_save','space_book','space_approve','space_reject','space_cancel'],true)) {
                 $entry=ideal_space_entry($p,$building,$history,$actor,$manager,$admin?[]:ideal_active_roles($building,'app:'.$user));
                 if (!is_wp_error($entry)&&$p['type']==='space_approve') {
                     $booking=ideal_space_state($history)['bookings'][$entry['target']];
