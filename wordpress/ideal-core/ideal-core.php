@@ -13,6 +13,7 @@ require_once __DIR__.'/charges.php';
 require_once __DIR__.'/cash.php';
 require_once __DIR__.'/rentals.php';
 require_once __DIR__.'/meters.php';
+require_once __DIR__.'/finance.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -400,7 +401,9 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
             $history=array_map(static function($v){return json_decode($v,true);},$history);
             $actor=$admin?$user:'app:'.$user;
-            if (($p['type']??'')==='meter_bill') {
+            if (in_array($p['type']??'',['budget_save','purchase_doc','sale_doc'],true)) {
+                $entry=ideal_finance_entry($p,$history,$actor);
+            } elseif (($p['type']??'')==='meter_bill') {
                 $bill=ideal_meter_bill($p,$building,$history,$actor);
                 if (is_wp_error($bill)) return $bill;
                 foreach ($bill['rows'] as $row) {
@@ -484,6 +487,10 @@ function ideal_entry($p,$building,$history,$actor=null){
     if ($type==='invoice'){
         if (!in_array($p['role']??'',['owner','resident'],true)) return ideal_fail('حساب نامعتبر');
         $entry['role']=$p['role'];
+    }
+    if ($type==='expense' && isset($p['category'])) {
+        if (!in_array($p['category'],ideal_finance_categories(),true)) return ideal_fail('دسته هزینه نامعتبر است.');
+        $entry['category']=$p['category'];
     }
     if (in_array($type,['payment','expense'],true) && isset($p['fund'])) {
         $funds=ideal_fund_state($history);
