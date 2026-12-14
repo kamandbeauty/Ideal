@@ -1,7 +1,20 @@
 <?php
+/**
+ * Apartano spaces module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
 
+/**
+ * Reconstruct shared-space settings and bookings.
+ *
+ * @param array $history Building ledger events in sequence.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_space_state( $history ) {
 	$spaces   = array();
 	$bookings = array();
@@ -30,10 +43,30 @@ function ideal_space_state( $history ) {
 	);
 }
 
+/**
+ * Validate a canonical time-of-day value.
+ *
+ * @param mixed $value Value to validate.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_space_time( $value ) {
 	return is_string( $value ) && preg_match( '/^([01][0-9]|2[0-3]):[0-5][0-9]$/D', $value );
 }
 
+/**
+ * Validate a booking or shared-space operation.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ * @param array $roles Authorized unit roles.
+ * @param mixed $now Reference time for calculation.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $now = null ) {
 	$now   = $now ?? new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) );
 	$type  = $p['type'] ?? '';
@@ -167,7 +200,16 @@ function ideal_space_entry( $p, $building, $history, $actor, $manager, $roles, $
 	return $base + array( 'target' => $target );
 }
 
-/** Members see the catalogue and busy slots, but not other units or identities. */
+/**
+ * Project public availability and authorized reservations.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param array $roles Authorized unit roles.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param array $building Building snapshot.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_space_view( $history, $roles, $actor, $building = array() ) {
 	$state    = ideal_space_state( $history );
 	$bookings = array();
