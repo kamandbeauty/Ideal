@@ -523,14 +523,16 @@ function ideal_workspace( $request ) {
 				$member_roles = ideal_active_roles( $building, 'app:' . $user );
 				$staff_roles  = ideal_staff_roles( $building, 'app:' . $user );
 				$op           = $p['type'] ?? '';
-				if ( ( 'staff_done' === $op && in_array( 'technician', $staff_roles, true ) ) || ( 'guard_arrival' === $op && in_array( 'guard', $staff_roles, true ) ) || ( 'attachment_read' === $op && in_array( 'technician', $staff_roles, true ) ) ) {
-					// Record-level checks below, after loading building history.
-				} elseif ( in_array( $p['type'] ?? '', array( 'space_cancel', 'message_send', 'message_read', 'notice_read', 'notice_preference', 'receipt_submit', 'attachment_read' ), true ) ) {
-					if ( ! $member_roles ) {
+				$staff_operation = ( 'staff_done' === $op && in_array( 'technician', $staff_roles, true ) ) || ( 'guard_arrival' === $op && in_array( 'guard', $staff_roles, true ) ) || ( 'attachment_read' === $op && in_array( 'technician', $staff_roles, true ) );
+				// Staff operations still require the record-level checks after loading history.
+				if ( ! $staff_operation ) {
+					if ( in_array( $op, array( 'space_cancel', 'message_send', 'message_read', 'notice_read', 'notice_preference', 'receipt_submit', 'attachment_read' ), true ) ) {
+						if ( ! $member_roles ) {
+							return ideal_fail( 'دسترسی ندارید', 403 );
+						}
+					} elseif ( ! in_array( $op, array( 'repair', 'rental_request', 'space_book' ), true ) || empty( $member_roles[ $p['unit'] ?? '' ] ) ) {
 						return ideal_fail( 'دسترسی ندارید', 403 );
 					}
-				} elseif ( ! in_array( $p['type'] ?? '', array( 'repair', 'rental_request', 'space_book' ), true ) || empty( $member_roles[ $p['unit'] ?? '' ] ) ) {
-					return ideal_fail( 'دسترسی ندارید', 403 );
 				}
 			}
 			if ( ! $admin && ( $p['type'] ?? '' ) !== 'attachment_read' && ideal_plan_summary( $building )['read_only'] ) {
@@ -882,7 +884,7 @@ function ideal_workspace( $request ) {
 						$source = $event;
 						break;}
 				}
-				if ( ! $source || ( ! ideal_attachment_allowed( $source, $roles, $actor, $manager, $building ) && ! ( ( $source['type'] ?? '' ) === 'repair' && ! empty( $source['has_image'] ) && ideal_staff_can_repair( $building, $history, $actor, $source['id'] ) ) ) ) {
+				if ( ! $source || ( ! ideal_attachment_allowed( $source, $roles, $actor, $manager, $building ) && ! ( 'repair' === ( $source['type'] ?? '' ) && ! empty( $source['has_image'] ) && ideal_staff_can_repair( $building, $history, $actor, $source['id'] ) ) ) ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
 				$table = ideal_attachment_table();
@@ -1277,6 +1279,7 @@ add_action(
 add_action(
 	'init',
 	static function () {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only route selector; no state mutation.
 		if ( isset( $_GET['ideal_app'] ) && ! defined( 'DONOTCACHEPAGE' ) ) {
 			define( 'DONOTCACHEPAGE', true );
 		}
@@ -1285,7 +1288,8 @@ add_action(
 add_action(
 	'template_redirect',
 	static function () {
-		if ( ! isset( $_GET['ideal_app'] ) || '1' !== $_GET['ideal_app'] ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only route selector; private data is authenticated separately.
+		if ( '1' !== sanitize_text_field( wp_unslash( $_GET['ideal_app'] ?? '' ) ) ) {
 			return;
 		}
 		nocache_headers();
@@ -1307,14 +1311,16 @@ add_action(
 			$config['payService'] = (bool) ideal_gateway_pin( 'sms' );
 			$config['payCharge']  = false; // Online charge collection is deferred to version two.
 		}
+		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.1' );
+		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.1', true );
+		wp_add_inline_script( 'ideal-app-public', 'window.idealConfig=' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 		status_header( 200 );
 		?><!doctype html><html lang="fa" dir="rtl"><head>
 	<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="theme-color" content="#076649"><title>آپارتانو | مدیریت آپارتمان</title>
-	<link rel="stylesheet" href="<?php echo esc_url( plugins_url( 'ideal.css', __FILE__ ) . '?ver=0.16.1' ); ?>">
+	<?php wp_print_styles( array( 'ideal-app-public' ) ); ?>
 	</head><body class="ideal-shell"><main id="ideal-app"></main>
-	<script>window.idealConfig=<?php echo wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ); ?>;</script>
-	<script src="<?php echo esc_url( plugins_url( 'ideal.js', __FILE__ ) . '?ver=0.16.1' ); ?>"></script>
+	<?php wp_print_scripts( array( 'ideal-app-public' ) ); ?>
 	</body></html>
 		<?php
 		exit;
