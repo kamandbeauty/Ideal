@@ -361,11 +361,11 @@ function exportSheets(b){
  }
  return sheets;
 }
-function downloadWorkbook(b){
- if(!b)return;
- const blob=new Blob([idealXlsx(exportSheets(b))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+function downloadWorkbook(b,period=''){
+ if(!b||(period&&!canManage()))return;
+ const blob=new Blob([idealXlsx(period?financePeriodSheets(b,period):exportSheets(b))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  const href=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=href;a.download='apartano-'+(guest?'sample-':'')+new Date().toISOString().slice(0,10)+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+ a.href=href;a.download='apartano-'+(guest?'sample-':'')+(period?'finance-'+period:tehranIsoDate())+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
@@ -512,6 +512,8 @@ async function downloadPdf(target){
  if(busy||staffOnly())return;
  const b=current(),article=root.querySelector('article.ideal-print');
  if(!b||!article)return error(Error('ابتدا پیش‌نمایش سند را باز کنید.'));
+ const period=page==='finance_print'?selectedFinancePeriod():'';
+ if(period&&!canManage())return;
  const invoice=target?b.events.find(e=>e.id===target&&e.type==='invoice'):null;
  if(target&&!invoice)return error(Error('صورتحساب مجاز یافت نشد.'));
  busy=true;
@@ -521,8 +523,8 @@ async function downloadPdf(target){
   if(invoice){
    lines=Array.from(article.querySelectorAll('header strong,h2,h3,h4,p,tr,.ideal-signatures>div')).map(el=>({heading:/^H[2-4]$/.test(el.tagName),text:el.tagName==='TR'?Array.from(el.cells,c=>c.textContent.trim()).join(' · '):el.textContent.trim()})).filter(el=>el.text);
   }else{
-   lines=[{heading:true,text:'گزارش مالی '+b.name},{text:date(Date.now())}];
-   for(const sheet of exportSheets(b)){
+   lines=[{heading:true,text:'گزارش مالی '+b.name+(period?' | دوره میلادی '+period+' به وقت تهران':'')},{text:date(Date.now())}];
+   for(const sheet of (period?financePeriodSheets(b,period):exportSheets(b))){
     lines.push({heading:true,text:sheet.name});
     const [headers,...rows]=sheet.rows;
     if(!rows.length)lines.push({text:'رکوردی ثبت نشده است.'});
@@ -532,12 +534,13 @@ async function downloadPdf(target){
   if(lines.length>10000)throw Error('گزارش بیش از حد بزرگ است.');
   const pages=await idealPdfPages(lines,{thermal:page==='print_thermal',qr:invoice?'APARTANO:'+invoice.id:'',sample:guest});
   const blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):period?'finance-'+period:'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
   if(status)status.textContent='فایل PDF آماده شد.';
  }catch(err){error(err)}finally{busy=false;}
 }
-function printReport(b){
- return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+exportSheets(b).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><tbody>'+sheet.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(typeof v==='number'?fmt(v):v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
+function printReport(b,period=''){
+ return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+
+ (period?'<p>دورهٔ میلادی به وقت تهران: <bdi>'+esc(period)+'</bdi></p>':'')+(period?financePeriodSheets(b,period):exportSheets(b)).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><tbody>'+sheet.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(typeof v==='number'?fmt(v):v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
 function fundState(b){
  const funds=new Map([['default',{id:'default',title:'صندوق اصلی',kind:'cash',opening:0,balance:0}]]);
@@ -572,20 +575,45 @@ function financeEventDay(e){
  const instant=new Date(e.at);
  return Number.isFinite(instant.getTime())?tehranIsoDate(instant):'';
 }
-function financeReport(b,period){
- const budgets=new Map(),spent=new Map();let income=0;
+function selectedFinancePeriod(){return financeAnnual?financeMonth.slice(0,4):financeMonth;}
+function financeMovement(e){
+ const category=Object.hasOwn(financeCategories,e.category)?e.category:'other';
+ const labels={expense:'هزینه',purchase_doc:'خرید',payment:'دریافت',sale_doc:'فروش',advance_deposit:'پیش‌پرداخت'};
+ if(e.type==='financial_reverse'&&Number.isSafeInteger(e.cash_delta)&&e.cash_delta!==0){
+  return {label:'سند معکوس',category,income:Math.min(0,e.cash_delta),expense:-Math.max(0,e.cash_delta)};
+ }
+ if(!Object.hasOwn(labels,e.type)||!Number.isSafeInteger(e.amount))return null;
+ const isExpense=e.type==='expense'||e.type==='purchase_doc';
+ return {label:labels[e.type],category,income:isExpense?0:e.amount,expense:isExpense?e.amount:0};
+}
+function financeReport(b,period,includeMovements=false){
+ const budgets=new Map(),spent=new Map(),movements=[];let income=0;
  for(const e of b.events){
-  if(e.type==='budget_save'){if(e.period.startsWith(period))budgets.set(e.period+':'+e.category,e.amount);continue;}
-  if(!financeEventDay(e).startsWith(period))continue;
-  if(['expense','purchase_doc'].includes(e.type)){const c=e.category||'other';spent.set(c,(spent.get(c)||0)+e.amount);}
-  if(['payment','sale_doc','advance_deposit'].includes(e.type))income+=e.amount;
-  if(e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)){if(e.cash_delta<0)income+=e.cash_delta;else {const c=e.category||'other';spent.set(c,(spent.get(c)||0)-e.cash_delta);}}
+  if(e.type==='budget_save'){
+   if(typeof e.period==='string'&&e.period.startsWith(period)&&Object.hasOwn(financeCategories,e.category))budgets.set(e.period+':'+e.category,e.amount);
+   continue;
+  }
+  const day=financeEventDay(e);
+  if(!day.startsWith(period))continue;
+  const movement=financeMovement(e);
+  if(!movement)continue;
+  income+=movement.income;
+  if(movement.expense)spent.set(movement.category,(spent.get(movement.category)||0)+movement.expense);
+  if(includeMovements)movements.push({...movement,day,title:e.title||''});
  }
  const rows=Object.entries(financeCategories).map(([category,label])=>{
   const budget=Array.from(budgets.entries()).filter(([k])=>k.endsWith(':'+category)).reduce((s,[,v])=>s+v,0),actual=spent.get(category)||0;
   return {label,budget,actual,remaining:budget-actual};
  });
- return {rows,income,expense:rows.reduce((s,r)=>s+r.actual,0)};
+ return {rows,income,expense:rows.reduce((s,r)=>s+r.actual,0),movements};
+}
+function financePeriodSheets(b,period){
+ const r=financeReport(b,period,true);
+ return [
+  {name:'خلاصه دوره',rows:[['عنوان','مقدار'],['دوره میلادی تهران',period],['ساختمان',b.name],['دریافتی (تومان)',r.income],['پرداختی (تومان)',r.expense],['خالص (تومان)',r.income-r.expense]]},
+  {name:'بودجه و هزینه',rows:[['دسته','بودجه (تومان)','هزینه (تومان)','مانده بودجه (تومان)'],...r.rows.map(row=>[row.label,row.budget,row.actual,row.remaining])]},
+  {name:'گردش دوره',rows:[['تاریخ شمسی','نوع','عنوان','دریافتی (تومان)','پرداختی (تومان)'],...r.movements.slice().reverse().map(m=>[isoToJalali(m.day),m.label,m.title,m.income,m.expense])]},
+ ];
 }
 function tehranIsoDate(at=new Date()){
  const formatter=tehranIsoDate.formatter??=new Intl.DateTimeFormat('en-CA-u-ca-gregory-nu-latn',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'});
@@ -620,10 +648,11 @@ function recurringForm(b){
  '<section data-recurring-panel="repair" hidden><label>واحد مرتبط<select name="unit" disabled>'+options+'</select></label><label>شرح سرویس<textarea name="body" disabled></textarea></label></section><button>ثبت برنامه</button></form>';
 }
 function financeView(b){
- const report=financeReport(b,financeAnnual?financeMonth.slice(0,4):financeMonth);
+ const report=financeReport(b,selectedFinancePeriod());
  return button('budget_save','تعیین بودجه')+button('purchase_doc','ثبت فاکتور خرید')+button('sale_doc','ثبت فاکتور فروش')+
  '<h3>عملکرد مالی</h3><label>دوره گزارش (میلادی، به وقت تهران)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label><label>نوع گزارش<select data-finance-annual><option value="month">ماهانه</option><option value="year" '+(financeAnnual?'selected':'')+'>سالانه</option></select></label>'+
  '<p>دریافتی واقعی: '+money(report.income)+' · پرداختی واقعی: '+money(report.expense)+' · خالص جریان نقد: '+money(report.income-report.expense)+'</p>'+
+ button('export_period_xlsx','دانلود Excel دوره انتخابی')+button('finance_print','پیش‌نمایش PDF دوره انتخابی')+
  '<h3>بودجه در برابر هزینه واقعی</h3>'+report.rows.map(r=>row(esc(r.label)+' · مانده '+money(r.remaining),'<p>بودجه '+money(r.budget)+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+
  '<h3>اسناد خرید و فروش</h3>'+(b.events.filter(e=>['purchase_doc','sale_doc'].includes(e.type)).slice().reverse().map(e=>row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),'<p>شماره سند '+esc(e.reference)+' · طرف حساب '+esc(e.party)+' · '+esc(e.on)+'</p><p>صندوق '+esc(fundName(b,e.fund))+'</p>'+e.lines.map(l=>'<p>'+esc(l.title)+' · '+fmt(l.qty)+' × '+money(l.price)+' = '+money(l.amount)+'</p>').join('')+(e.has_image&&canManage()?button('attachment_view','تصویر فاکتور خرید',e.id):''))).join('')||'<p>سندی ثبت نشده است.</p>');
 }
@@ -1090,12 +1119,15 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
-  html+=groupedNav(b)+'<h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
+  html+=groupedNav(b)+'<h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',finance_print:'چاپ گزارش دوره',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(['print','print_thermal'].includes(page)){
    const invoice=invoices.find(i=>i.id===target);
    if(invoice)html+=printInvoice(b,invoice,page==='print_thermal')+button('download_pdf','دانلود مستقیم PDF',invoice.id)+button('paper','چاپ یا ذخیره PDF')+button('print','قالب A4',invoice.id)+button('print_thermal','قالب حرارتی ۸۰ میلی‌متری',invoice.id)+button('list','بازگشت به صورتحساب‌ها');
   }
   else if(page==='report_print')html+=printReport(b)+button('download_pdf','دانلود مستقیم PDF')+button('paper','چاپ یا ذخیره PDF')+button('reports','بازگشت به گزارش‌ها');
+  else if(page==='finance_print'){
+   if(canManage())html+=printReport(b,selectedFinancePeriod())+button('download_pdf','دانلود مستقیم PDF دوره')+button('paper','چاپ یا ذخیره PDF')+button('finance','بازگشت به عملکرد مالی');
+  }
   else if(page==='reports')html+=reportView(b);
   else if(page==='advances')html+=advanceView(b);
   else if(page==='tenancies')html+=tenancyView(b);
@@ -1478,7 +1510,7 @@ root.addEventListener('click',ev=>{
  if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد دورهٔ '+period+' (میلادی) ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
- if(next==='export_xlsx'){try{downloadWorkbook(current());}catch(err){error(err)}return;}
+ if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}

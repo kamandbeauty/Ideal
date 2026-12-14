@@ -167,6 +167,11 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Dashboard cash-flow chart and monthly/yearly finance report now use the same Tehran Gregorian cutoffs for timestamped entries, preserving the explicit local date of purchase/sale documents. Defaults use Tehran's day/month; filters remain Gregorian. No ledger amounts, Jalali monthly periods, rental cycles or payment settings were changed.
 - Dashboard regression adds local New Year/month-boundary, offset-timestamp, explicit document-date and invalid timestamp coverage.
 
+### Period-specific finance exports (R21/R23)
+
+- Managers can export only the selected Gregorian month or year from the finance screen. Excel, print preview and direct PDF use the same period data: building and period, cash totals, budget by category and transaction detail (with Jalali day labels). Internal fund transfers are not income or expense. The legacy complete reporting entry remains unchanged in scope.
+- Regressions exercise Excel byte contents, classification and sum reconciliation, monthly/yearly preview, exclusion of out-of-period records and the existing complete report. Direct PDF uses the existing PDF engine; handset visual acceptance remains open. No records, balances or payment settings are written by exports.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).

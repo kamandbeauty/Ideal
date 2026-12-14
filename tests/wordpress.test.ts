@@ -180,3 +180,40 @@ it('previews a batch using WordPress, confirms edited amounts and reloads statem
   expect(posts[1]).toMatchObject({type:'charge_issue',id:posts[0].id,rows:[{unit:'u',calculated:100,amount:150}]});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('previews only the chosen financial period without changing the full report',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[{
+  id:'b',name:'ساختمان تست',units:[],canManage:true,
+  events:[
+   {id:'a',type:'expense',category:'maintenance',title:'هزینه دی‌ماه',amount:45,at:'2026-12-31T21:00:00Z'},
+   {id:'b',type:'expense',category:'maintenance',title:'هزینه بهمن‌ماه',amount:75,at:'2027-02-14T12:00:00Z'},
+  ]
+ }]}));
+ vi.stubGlobal('fetch',api);
+ const click=(name:string)=>fireEvent.click(screen.getAllByRole('button',{name})[0]);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('button',{name:'بودجه و اسناد مالی'});
+  click('بودجه و اسناد مالی');
+  fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
+  expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
+  click('پیش‌نمایش PDF دوره انتخابی');
+  expect(screen.getAllByText('2027-01').length).toBeGreaterThan(0);
+  expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
+  expect(screen.queryByText('هزینه بهمن‌ماه')).toBeNull();
+  expect(screen.getByRole('button',{name:'دانلود مستقیم PDF دوره'})).toBeTruthy();
+  click('بازگشت به عملکرد مالی');
+  fireEvent.change(screen.getByLabelText('نوع گزارش'),{target:{value:'year'}});
+  click('پیش‌نمایش PDF دوره انتخابی');
+  expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
+  expect(screen.getByText('هزینه بهمن‌ماه')).toBeTruthy();
+  click('گزارش و خروجی');
+  click('چاپ یا ذخیره PDF گزارش');
+  expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
+  expect(screen.getByText('هزینه بهمن‌ماه')).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
