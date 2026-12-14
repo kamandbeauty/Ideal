@@ -105,7 +105,7 @@ function ideal_invite_read( $invite, $phone ) {
 		return false;
 	}
 	[$table]  = ideal_tables();
-	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s", $building ) ) ?? '', true );
+	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s", $table, $building ) ) ?? '', true );
 	return ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ? $parts : false;
 }
 
@@ -292,7 +292,7 @@ function ideal_app_verify_code( $request ) {
 					return ideal_fail( 'ثبت حساب ناموفق بود', 500 );
 				}
 				try {
-					$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM $table WHERE id=%s FOR UPDATE", $building ) ) ?? '', true );
+					$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( "SELECT snapshot FROM %i WHERE id=%s FOR UPDATE", $table, $building ) ) ?? '', true );
 					if ( ! ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ) {
 						return ideal_fail( 'دعوت نامعتبر است', 403 );
 					}
