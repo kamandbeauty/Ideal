@@ -12,7 +12,7 @@ require __DIR__.'/../wordpress/ideal-core/cash.php';
 require __DIR__.'/../wordpress/ideal-core/rentals.php';
 require __DIR__.'/../wordpress/ideal-core/spaces.php';
 require __DIR__.'/../wordpress/ideal-core/adjustments.php';
-require __DIR__.'/../wordpress/ideal-core/tenancies.php';
+require_once __DIR__.'/../wordpress/ideal-core/tenancies.php';
 function verify($condition,$label){if(!$condition)throw new RuntimeException($label);}
 $a='app:09120000001';$b='app:09120000002';$owner='app:09120000003';
 $building=['id'=>'building','units'=>[['id'=>'u']], 'members'=>[$a=>['u'=>['resident']],$owner=>['u'=>['owner']]]];
