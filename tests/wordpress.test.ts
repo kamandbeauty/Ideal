@@ -1,40 +1,8 @@
 // @vitest-environment jsdom
 import {it,expect,vi} from 'vitest';
 import {fireEvent,screen,waitFor} from '@testing-library/dom';
-it('keeps test payments isolated, validates receipts and resets on exit',async()=>{
- document.body.innerHTML='<div id="ideal-app"></div>';
- const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
- vi.stubGlobal('idealConfig',{url:'/test',nonce:'test'});
- vi.stubGlobal('fetch',api);
- try{
- await import('../wordpress/ideal-core/ideal.js');
- const click=(name:string)=>fireEvent.click(screen.getAllByRole('button',{name})[0]);
- await screen.findByText('ورود مهمان');
- click('ورود مهمان');
- click('ثبت دریافت');
- const submit=(value:string,ref:string)=>{
-  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value}});
-  fireEvent.change(screen.getByLabelText('کد رهگیری بانکی'),{target:{value:ref}});
-  fireEvent.submit(document.querySelector('form')!);
- };
- submit('900000','A1');
- expect(screen.getByRole('alert').textContent).toContain('بیشتر');
- submit('۱۰۰۰۰','A1');
- expect(screen.getByText(/پرداخت جزئی/)).toBeTruthy();
- click('ثبت دریافت');
- submit('1000','A1');
- expect(screen.getByRole('alert').textContent).toContain('تکراری');
- fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
- expect(screen.queryByText(/پرداخت جزئی/)).toBeNull();
- expect(api).toHaveBeenCalledTimes(1);
- click('خروج از مهمان');
- await waitFor(()=>expect(screen.getByText('ورود مهمان')).toBeTruthy());
- click('ورود مهمان');
- expect(screen.queryByText(/پرداخت جزئی/)).toBeNull();
- }finally{vi.unstubAllGlobals()}
-});
 
-it('opens distinct guest forms, posts cash and completes a repair without server writes',async()=>{
+it('opens guest manager forms without making any writes or changing sample data',async()=>{
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
@@ -47,26 +15,59 @@ it('opens distinct guest forms, posts cash and completes a repair without server
   const submit=()=>fireEvent.submit(document.querySelector('form')!);
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
-  click('صدور شارژ');
-  fill('حساب','owner');
-  fill('عنوان','بیمه سالانه');
-  fill('مبلغ به تومان','۵۰۰۰۰');
+  for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){
+   click(name);
+   expect(document.querySelector('form')).toBeTruthy();
+   submit();
+   expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+   expect(document.querySelector('form')).toBeNull();
+  }
+  click('واحدها');
+  click('افزودن طبقه');
+  fill('عنوان طبقه','طبقه جدید');
   submit();
-  expect(screen.getByText(/بیمه سالانه · مالک · بدهکار/)).toBeTruthy();
-  click('ثبت هزینه');
-  expect(screen.queryByLabelText('حساب')).toBeNull();
-  fill('عنوان','نظافت');
-  fill('مبلغ به تومان','۲۵۰۰۰');
-  submit();
-  expect(screen.getByText('۶۵۰٬۰۰۰ تومان')).toBeTruthy();
-  click('درخواست تعمیر');
-  expect(screen.queryByLabelText('مبلغ به تومان')).toBeNull();
-  fill('عنوان','آسانسور');
-  submit();
-  fireEvent.click(screen.getByText(/آسانسور/));
+  expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  click('نظرخواهی');
+  expect(screen.getByText('زمان جلسه ساختمان')).toBeTruthy();
+  click('ایجاد نظرخواهی');
+  expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  click('تعمیرات');
+  fireEvent.click(screen.getByText(/سرویس آسانسور/));
   click('تکمیل درخواست');
-  expect(screen.getByText(/انجام شد/,{selector:'details'})).toBeTruthy();
+  click('تعمیرات');
+  expect(screen.getByText(/در انتظار رسیدگی/)).toBeTruthy();
   expect(api).toHaveBeenCalledTimes(1);
+  expect(api.mock.calls).toHaveLength(1);
+  click('خروج از مهمان');
+  await waitFor(()=>expect(screen.getByText('ورود مهمان')).toBeTruthy());
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('lets a member submit a repair and see status without manager completion controls',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'ساکن'});
+ const building={id:'b',name:'ساختمان',units:[{id:'u',number:'1',area:70,people:[]}],events:[] as any[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   building.events.push({...body,at:'2026-12-12T10:00:00Z'});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'درخواست تعمیر'}));
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'آسانسور'}});
+  fireEvent.change(screen.getByLabelText('توضیحات درخواست'),{target:{value:'نیاز به سرویس'}});
+  fireEvent.submit(document.querySelector('form')!);
+  fireEvent.click(await screen.findByText(/آسانسور/));
+  expect(screen.getByText('نیاز به سرویس')).toBeTruthy();
+  expect(screen.getByText('در انتظار رسیدگی')).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'تکمیل درخواست'})).toBeNull();
+  expect(JSON.parse(String(api.mock.calls[1][1].body))).toMatchObject({type:'repair',unit:'u',title:'آسانسور',body:'نیاز به سرویس'});
  }finally{vi.unstubAllGlobals()}
 });
 
