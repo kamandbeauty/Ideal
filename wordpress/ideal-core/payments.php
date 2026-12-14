@@ -1,11 +1,32 @@
 <?php
+/**
+ * Apartano payments module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Read the configured PIN for a payment purpose.
+ *
+ * @param string $purpose Payment purpose.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_pin( $purpose ) {
 	$key = 'charge' === $purpose ? 'IDEAL_AQAYEPARDAKHT_CHARGE_PIN' : 'IDEAL_AQAYEPARDAKHT_PIN';
 	return defined( $key ) ? (string) constant( $key ) : '';
 }
 
+/**
+ * Submit a request to the configured payment provider.
+ *
+ * @param string $method Provider operation.
+ * @param array $fields Provider request fields.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_call( $method, $fields ) {
 	$response = wp_remote_post(
 		'https://panel.aqayepardakht.ir/api/v2/' . $method,
@@ -26,6 +47,16 @@ function ideal_gateway_call( $method, $fields ) {
 	return is_array( $result ) ? $result : array();
 }
 
+/**
+ * Validate the payment purpose and compute the amount.
+ *
+ * @param array $building Building snapshot.
+ * @param array $events Building ledger events.
+ * @param string|null $phone Mobile number.
+ * @param array $data Operation data.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_quote( $building, $events, $phone, $data ) {
 	$kind    = $data['purpose'] ?? '';
 	$quote   = array(
@@ -63,6 +94,13 @@ function ideal_gateway_quote( $building, $events, $phone, $data ) {
 	return ideal_fail( 'این پرداخت برای حساب شما در دسترس نیست.', 403 );
 }
 
+/**
+ * Create an authenticated payment order.
+ *
+ * @param WP_REST_Request $request REST request.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_start( $request ) {
 	global $wpdb;
 	$session = ideal_app_session();
@@ -144,6 +182,16 @@ function ideal_gateway_start( $request ) {
 	return array( 'url' => 'https://panel.aqayepardakht.ir/startpay/' . rawurlencode( $order['transid'] ) );
 }
 
+/**
+ * Apply a verified provider payment to the ledger.
+ *
+ * @param array $order Provider order.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $now Reference time for calculation.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_apply( $order, $building, $history, $now ) {
 	$id = $order['id'];
 	if ( isset( $building['online_receipts'][ $id ] ) ) {
@@ -211,6 +259,13 @@ function ideal_gateway_apply( $order, $building, $history, $now ) {
 	return array( $building, $entry );
 }
 
+/**
+ * Commit a verified provider payment transaction.
+ *
+ * @param array $order Provider order.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_post( $order ) {
 	global $wpdb;
 	[$table, $events] = ideal_tables();
@@ -246,6 +301,14 @@ function ideal_gateway_post( $order ) {
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
+/**
+ * Project gateway receipts for the requested account.
+ *
+ * @param array $building Building snapshot.
+ * @param string|null $phone Mobile number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_gateway_receipts( $building, $phone = null ) {
 	$result = array();
 	foreach ( $building['online_receipts'] ?? array() as $receipt ) {
