@@ -1,6 +1,21 @@
 <?php
+/**
+ * Apartano tenancies module.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Find the currently active occupancy period.
+ *
+ * @param array $building Building snapshot.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_current( $building, $unit, $role ) {
 	$periods = $building['tenancies'][ $unit ][ $role ] ?? array();
 	foreach ( array_reverse( $periods ) as $period ) {
@@ -10,12 +25,40 @@ function ideal_tenancy_current( $building, $unit, $role ) {
 	}
 	return null;
 }
+/**
+ * Check whether occupancy periods are managed for the account.
+ *
+ * @param array $building Building snapshot.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_managed( $building, $unit, $role ) {
 	return isset( $building['tenancies'][ $unit ][ $role ] );
 }
+/**
+ * Return the active period identifier.
+ *
+ * @param array $building Building snapshot.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_id( $building, $unit, $role ) {
 	return ideal_tenancy_current( $building, $unit, $role )['id'] ?? '';
 }
+/**
+ * Authorize account access within the active tenancy.
+ *
+ * @param array $building Building snapshot.
+ * @param array $source Source ledger record.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param array $roles Authorized unit roles.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_owns( $building, $source, $actor, $roles ) {
 	$unit = $source['unit'] ?? '';
 	$role = $source['role'] ?? '';
@@ -28,6 +71,15 @@ function ideal_tenancy_owns( $building, $source, $actor, $roles ) {
 	$current = ideal_tenancy_current( $building, $unit, $role );
 	return $current && $current['member'] === $actor && ( $source['tenancy'] ?? '' ) === $current['id'];
 }
+/**
+ * Project occupancy history according to actor permissions.
+ *
+ * @param array $building Building snapshot.
+ * @param mixed $actor Authenticated actor identifier.
+ * @param bool $manager Whether the actor has manager authority.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_view( $building, $actor, $manager ) {
 	$out = array();
 	foreach ( $building['tenancies'] ?? array() as $unit => $roles ) {
@@ -50,7 +102,16 @@ function ideal_tenancy_view( $building, $actor, $manager ) {
 	}
 	return $out;
 }
-/** Avoid allocating unresolved legacy rental/booking amounts to a replacement occupant. */
+/**
+ * Check unresolved rentals and reservations before changing occupancy.
+ *
+ * @param array $history Building ledger events in sequence.
+ * @param string $unit Unit identifier.
+ * @param string $role Account role.
+ * @param string|null $today Effective Gregorian date.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 	foreach ( ideal_rental_state( $history )['requests'] as $r ) {
 		if ( $r['role'] !== $role || ( $r['unit'] !== $unit && $r['owner_unit'] !== $unit ) ) {
@@ -82,6 +143,16 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 	}
 	return true;
 }
+/**
+ * Validate and apply an occupancy change and invitation.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param string|null $today Effective Gregorian date.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tenancy_change( $p, $building, $history, $today = null ) {
 	$today = $today ?? ( new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) ) )->format( 'Y-m-d' );
 	$unit  = $p['unit'] ?? '';
