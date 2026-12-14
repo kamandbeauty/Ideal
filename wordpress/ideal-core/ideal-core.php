@@ -29,6 +29,11 @@ require_once __DIR__ . '/reversals.php';
 require_once __DIR__ . '/tenancies.php';
 add_action( 'init', 'ideal_attachment_install', 5 );
 
+/**
+ * Return the building and event table names.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_tables() {
 	global $wpdb;
 	return array( $wpdb->prefix . 'ideal_buildings', $wpdb->prefix . 'ideal_events' );
@@ -119,10 +124,26 @@ add_action(
 	}
 );
 
+/**
+ * Construct a REST error with an HTTP status.
+ *
+ * @param string $message Error message.
+ * @param int $status HTTP status code.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new WP_Error( 'ideal_error', $message, array( 'status' => $status ) );
 }
 
+/**
+ * Resolve accepted unit-level roles for an actor.
+ *
+ * @param array $building Building snapshot.
+ * @param string $user Authenticated account identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_active_roles( $building, $user ) {
 	$roles = $building['members'][ $user ] ?? array();
 	foreach ( $roles as $unit => $unit_roles ) {
@@ -134,11 +155,26 @@ function ideal_active_roles( $building, $user ) {
 	return $roles;
 }
 
+/**
+ * Check primary or additional manager access.
+ *
+ * @param array $building Building snapshot.
+ * @param string $phone Mobile number.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_is_building_manager( $building, $phone ) {
 	return '' !== $phone && ( ( $building['app_manager'] ?? '' ) === $phone
 		|| in_array( $phone, $building['additional_managers'] ?? array(), true ) );
 }
 
+/**
+ * Build the authorized per-account workspace.
+ *
+ * @param string $user Authenticated account identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_member_workspace( $user ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
@@ -286,6 +322,13 @@ function ideal_member_workspace( $user ) {
 	return rest_ensure_response( $items );
 }
 
+/**
+ * Dispatch authenticated reads and transactional workspace mutations.
+ *
+ * @param WP_REST_Request $request REST request.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_workspace( $request ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
@@ -1005,6 +1048,13 @@ function ideal_workspace( $request ) {
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
+/**
+ * Validate the Iranian IBAN format and checksum.
+ *
+ * @param mixed $iban IBAN to validate.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_valid_iban( $iban ) {
 	if ( ! is_string( $iban ) || ! preg_match( '/^IR[0-9]{24}$/D', $iban ) ) {
 		return false;
@@ -1017,6 +1067,16 @@ function ideal_valid_iban( $iban ) {
 	return 1 === $remainder;
 }
 
+/**
+ * Validate and construct a ledger event.
+ *
+ * @param array $p Validated operation payload.
+ * @param array $building Building snapshot.
+ * @param array $history Building ledger events in sequence.
+ * @param mixed $actor Authenticated actor identifier.
+ *
+ * @return mixed Operation result or error, as applicable.
+ */
 function ideal_entry( $p, $building, $history, $actor = null ) {
 	if ( in_array( $p['type'] ?? '', array( 'announcement', 'rule' ), true ) ) {
 		return ideal_community_entry( $p, $actor ?? get_current_user_id() );
