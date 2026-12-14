@@ -29,7 +29,7 @@ function ideal_finance_entry($p,$history,$actor) {
         $name=sanitize_text_field($line['title']??'');$qty=$line['qty']??null;$price=$line['price']??null;
         if ($name===''||!is_int($qty)||$qty<1||$qty>1000000||!is_int($price)||$price<1||$price>1000000000000) return ideal_fail('عنوان، تعداد یا قیمت قلم نامعتبر است.');
         $subtotal=$qty*$price;
-        if (!is_int($subtotal)||$subtotal>1000000000000-$total) return ideal_fail('جمع سند خارج از محدوده است.');
+        if ($subtotal>1000000000000-$total) return ideal_fail('جمع سند خارج از محدوده است.');
         $total+=$subtotal;$items[]=['title'=>$name,'qty'=>$qty,'price'=>$price,'amount'=>$subtotal];
     }
     return $base+['title'=>$title,'party'=>$party,'reference'=>$reference,'on'=>$on,'fund'=>$fund,'category'=>$category,'amount'=>$total,'lines'=>$items];
