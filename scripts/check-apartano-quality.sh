@@ -30,7 +30,7 @@ run ui npm run test:ui
 if [ -x tools/wp-quality/vendor/bin/phpcs ]; then
   run phpcs tools/wp-quality/vendor/bin/phpcs --standard=tools/wp-quality/phpcs.xml.dist --report=json --report-file=.cache/apartano-quality/phpcs.json
   if [ -f .cache/apartano-quality/phpcs.json ]; then
-    php -r '$report=json_decode(file_get_contents($argv[1]),true); echo "WPCS totals: ".json_encode($report["totals"]??[]).PHP_EOL;' .cache/apartano-quality/phpcs.json
+    php -r '$report=json_decode(file_get_contents($argv[1]),true); echo "WPCS totals: ".json_encode($report["totals"]??[]).PHP_EOL; $counts=[];foreach($report["files"]??[] as $file=>$entry)foreach($entry["messages"]??[] as $m){$k=$m["source"];$counts[$k]=($counts[$k]??0)+1;echo "WPCS finding: ".basename($file).":".$m["line"].":".$m["column"]." ".$m["type"]." ".$k." ".$m["message"].PHP_EOL;}arsort($counts);echo "WPCS by source: ".json_encode($counts).PHP_EOL;' .cache/apartano-quality/phpcs.json
   fi
 else
   printf '%s\n' 'phpcs: unavailable' | tee -a .cache/apartano-quality/status.txt
