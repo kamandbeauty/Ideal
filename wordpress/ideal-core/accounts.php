@@ -6,7 +6,7 @@ function ideal_phone( $value ) {
 }
 
 function ideal_app_session() {
-	$token = $_COOKIE['ideal_session'] ?? '';
+	$token = isset( $_COOKIE['ideal_session'] ) && is_string( $_COOKIE['ideal_session'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ) ) : '';
 	if ( ! is_string( $token ) || ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		return null;
 	}
@@ -35,10 +35,10 @@ function ideal_account_create( $phone, $name ) {
 function ideal_start_session( $phone ) {
 	ideal_app_signout();
 	$token = bin2hex( random_bytes( 32 ) );
-	if ( ! set_transient( 'ideal_s_' . hash( 'sha256', $token ), $phone, DAY_IN_SECONDS ) ) {
+	if ( headers_sent() || ! set_transient( 'ideal_s_' . hash( 'sha256', $token ), $phone, DAY_IN_SECONDS ) ) {
 		return ideal_fail( 'ایجاد نشست ناموفق بود', 500 );
 	}
-	setcookie(
+	$cookie_set = setcookie(
 		'ideal_session',
 		$token,
 		array(
@@ -49,11 +49,15 @@ function ideal_start_session( $phone ) {
 			'samesite' => 'Strict',
 		)
 	);
+	if ( ! $cookie_set ) {
+		delete_transient( 'ideal_s_' . hash( 'sha256', $token ) );
+		return ideal_fail( 'ایجاد نشست ناموفق بود', 500 );
+	}
 	return array( 'ok' => true );
 }
 
 function ideal_app_signout() {
-	$token = $_COOKIE['ideal_session'] ?? '';
+	$token = isset( $_COOKIE['ideal_session'] ) && is_string( $_COOKIE['ideal_session'] ) ? sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ) ) : '';
 	if ( is_string( $token ) && preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		delete_transient( 'ideal_s_' . hash( 'sha256', $token ) );
 	}
@@ -166,7 +170,8 @@ function ideal_app_request_code( $request ) {
 	if ( strlen( $request->get_body() ) > 4096 ) {
 		return ideal_fail( 'درخواست نامعتبر است.', 413 );
 	}
-	$limited = ideal_otp_network_limit( 'send', $_SERVER['REMOTE_ADDR'] ?? '' );
+	$address = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	$limited = ideal_otp_network_limit( 'send', $address );
 	if ( is_wp_error( $limited ) ) {
 		return $limited;
 	}
@@ -231,7 +236,8 @@ function ideal_app_verify_code( $request ) {
 	if ( strlen( $request->get_body() ) > 4096 ) {
 		return ideal_fail( 'درخواست نامعتبر است.', 413 );
 	}
-	$limited = ideal_otp_network_limit( 'verify', $_SERVER['REMOTE_ADDR'] ?? '' );
+	$address = isset( $_SERVER['REMOTE_ADDR'] ) && is_string( $_SERVER['REMOTE_ADDR'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '';
+	$limited = ideal_otp_network_limit( 'verify', $address );
 	if ( is_wp_error( $limited ) ) {
 		return $limited;
 	}
@@ -332,9 +338,11 @@ add_action(
 				$settings = ideal_bale_settings();
 				if ( isset( $_POST['ideal_save'] ) ) {
 					check_admin_referer( 'ideal_bale_save' );
-					$key = trim( wp_unslash( (string) ( $_POST['access_key'] ?? '' ) ) );
-					$bot = filter_var( $_POST['bot'] ?? null, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
-					if ( $bot && ( $key !== '' || $settings['key'] ) && ! preg_match( '/[[:cntrl:]]/', $key ) ) {
+					$key = isset( $_POST['access_key'] ) && is_string( $_POST['access_key'] ) ? trim( wp_unslash( $_POST['access_key'] ) ) : '';
+					$valid_key = strlen( $key ) <= 512 && ! preg_match( '/[^\x21-\x7e]/', $key );
+					$bot_raw = isset( $_POST['bot'] ) && is_string( $_POST['bot'] ) ? sanitize_text_field( wp_unslash( $_POST['bot'] ) ) : '';
+					$bot = filter_var( $bot_raw, FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+					if ( $bot && ( $key !== '' || $settings['key'] ) && $valid_key ) {
 						update_option(
 							'ideal_bale_settings',
 							array(
