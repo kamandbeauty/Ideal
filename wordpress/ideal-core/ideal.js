@@ -641,10 +641,92 @@ function displayChargeQuote(form,quote){
   (quote.rental?'<p>بدهکار اجاره: '+money(r.debit)+' · بستانکار اجاره: '+money(r.credit)+' · اعتبار قبلی: '+money(r.prior_credit)+' · مبلغ نهایی: <span data-net="'+i+'">'+money(Math.max(0,item.amount+delta))+'</span> · انتقال اعتبار: <span data-carry="'+i+'">'+money(Math.max(0,-item.amount-delta))+'</span></p>':'');
  }).join('')+'<p>جمع نهایی: <strong data-charge-total>'+money(sum)+'</strong></p><button>تأیید صدور گروهی</button>'+button('charge_batch','بازگشت به تنظیمات')+'</form>';
 }
+// Excel paste / import shares one bounded validation path.
+const unitColumns=['number','area','occupants','block','parking','storage','owner_name','owner_phone','tenant_name','tenant_phone'];
+const unitHeaders=['شماره واحد','متراژ','تعداد ساکنان','بلوک','پارکینگ','انباری','نام مالک','موبایل مالک','نام مستأجر','موبایل مستأجر'];
+function parseUnitRows(text){
+ const lines=text.replace(/^\uFEFF/,'').trim().split(/\r?\n/).filter(v=>v.trim());
+ if(lines[0]?.split(/\t|[,،;]/)[0].trim()===unitHeaders[0])lines.shift();
+ if(!lines.length||lines.length>100)throw Error('بین یک تا ۱۰۰ واحد وارد کنید.');
+ return lines.map((line,i)=>{
+  const cells=line.split(line.includes('\t')?'\t':/[,،;]/).map(v=>v.trim());
+  if(cells.length<2||cells.length>10)throw Error('تعداد ستون نامعتبر؛ ردیف '+(i+1));
+  const result={};
+  cells.forEach((value,k)=>{
+   const key=unitColumns[k];
+   if(k===0){const n=digits(value);if(!/^\d{1,12}$/.test(n)||!Number(n))throw Error('شماره واحد نامعتبر؛ ردیف '+(i+1));result[key]=n.replace(/^0+/,'');}
+   else if([1,2,4,5].includes(k)){
+    if(!value&&k!==1)return;
+    const n=digits(value);if(!/^\d+$/.test(n)||Number(n)>(k===1?1e6:1000)||k===1&&Number(n)<1)throw Error('مقدار عددی نامعتبر؛ ردیف '+(i+1));
+    result[key]=Number(n);
+   }else if(value){result[key]=[7,9].includes(k)?digits(value):value;}
+  });
+  return result;
+ });
+}
+async function readUnitWorkbook(file){
+ if(!file||file.size>2*1024*1024)throw Error('فایل حداکثر ۲ مگابایت باشد.');
+ if(!/\.xlsx$/i.test(file.name))return await file.text();
+ const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
+ if(bytes.length<22)throw Error('فایل Excel نامعتبر است.');
+ let end=bytes.length-22;while(end>=Math.max(0,bytes.length-65557)&&view.getUint32(end,true)!==0x06054b50)end--;
+ if(end<0||view.getUint32(end,true)!==0x06054b50)throw Error('ساختار Excel نامعتبر است.');
+ const count=view.getUint16(end+10,true);let offset=view.getUint32(end+16,true);
+ if(count>200||offset>=end)throw Error('ساختار Excel نامعتبر است.');
+ const files=new Map();let total=0;
+ for(let i=0;i<count;i++){
+  if(offset+46>end||view.getUint32(offset,true)!==0x02014b50)throw Error('فهرست فایل نامعتبر است.');
+  const flags=view.getUint16(offset+8,true),method=view.getUint16(offset+10,true),packed=view.getUint32(offset+20,true),size=view.getUint32(offset+24,true),nl=view.getUint16(offset+28,true),extra=view.getUint16(offset+30,true),comment=view.getUint16(offset+32,true),local=view.getUint32(offset+42,true);
+  if(offset+46+nl+extra+comment>end||local+30>offset||flags&1)throw Error('فایل رمزدار یا نامعتبر است.');
+  const name=new TextDecoder().decode(bytes.subarray(offset+46,offset+46+nl));
+  offset+=46+nl+extra+comment;
+  if(!['xl/worksheets/sheet1.xml','xl/sharedStrings.xml'].includes(name))continue;
+  if(size>4*1024*1024||(total+=size)>6*1024*1024||view.getUint32(local,true)!==0x04034b50)throw Error('حجم محتوای Excel بیش از حد است.');
+  const pos=local+30+view.getUint16(local+26,true)+view.getUint16(local+28,true);
+  if(pos+packed>bytes.length)throw Error('محتوای Excel نامعتبر است.');
+  let data=bytes.subarray(pos,pos+packed);
+  if(method===8){
+   if(typeof DecompressionStream==='undefined')throw Error('این مرورگر از Excel فشرده پشتیبانی نمی‌کند؛ از کپی ستون‌ها استفاده کنید.');
+   const reader=new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();
+   const chunks=[];let length=0;
+   try{while(true){const {done,value}=await reader.read();if(done)break;length+=value.length;if(length>size||length>4*1024*1024)throw Error('حجم محتوای Excel نامعتبر است.');chunks.push(value);}}finally{await reader.cancel().catch(()=>{});}
+   data=new Uint8Array(length);let at=0;for(const chunk of chunks){data.set(chunk,at);at+=chunk.length;}
+  }else if(method!==0)throw Error('روش فشرده‌سازی Excel پشتیبانی نمی‌شود.');
+  if(data.length!==size)throw Error('محتوای Excel ناقص است.');
+  const xml=new TextDecoder().decode(data);
+  if(/<!DOCTYPE|<!ENTITY/i.test(xml))throw Error('محتوای XML نامعتبر است.');
+  const doc=new DOMParser().parseFromString(xml,'application/xml');
+  if(doc.querySelector('parsererror'))throw Error('XML نامعتبر است.');
+  files.set(name,doc);
+ }
+ const sheet=files.get('xl/worksheets/sheet1.xml');
+ if(!sheet)throw Error('برگه اول Excel پیدا نشد.');
+ const strings=Array.from(files.get('xl/sharedStrings.xml')?.getElementsByTagNameNS('*','si')||[],e=>Array.from(e.getElementsByTagNameNS('*','t'),t=>t.textContent).join(''));
+ const rows=Array.from(sheet.getElementsByTagNameNS('*','row'));
+ if(rows.length>101)throw Error('حداکثر ۱۰۰ واحد در هر نوبت.');
+ return rows.map(row=>{
+  const cells=[];
+  for(const c of row.getElementsByTagNameNS('*','c')){
+   const address=c.getAttribute('r')||'',col=/^([A-J])\d+$/.exec(address);
+   if(!col)continue;
+   if(c.getElementsByTagNameNS('*','f').length)throw Error('سلول فرمولی مجاز نیست؛ مقادیر را وارد کنید.');
+   const t=c.getAttribute('t'),v=c.getElementsByTagNameNS('*','v')[0]?.textContent||'';
+   let value=t==='s'?strings[Number(v)]||'':t==='inlineStr'?Array.from(c.getElementsByTagNameNS('*','t'),x=>x.textContent).join(''):v;
+   if(/[\t\r\n]/.test(value))throw Error('سلول چندخطی مجاز نیست.');
+   cells[col[1].charCodeAt(0)-65]=value;
+  }
+  return Array.from({length:cells.length},(_,i)=>cells[i]||'').join('\t');
+ }).filter(r=>r.trim()).join('\n');
+}
+function downloadUnitTemplate(){
+ const data=idealXlsx([{name:'واحدها',rows:[unitHeaders,['1',100,3,'A',1,1,'','','','']]}]);
+ const href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ const a=document.createElement('a');a.href=href;a.download='apartano-units.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+}
 function propertyForm(type,entry,floors){
  const isUnit=type==='unit_save';
  const label={building_create:'نام ساختمان',floor_save:'عنوان طبقه',unit_save:'شماره واحد'}[type];
- const units=isUnit?'<label>طبقه<select name="floor" required>'+floors.map(f=>'<option value="'+esc(f.id)+'" '+(entry?.floor===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label><label>متراژ<input name="area" inputmode="numeric" required value="'+esc(entry?.area)+'"></label><label>تعداد ساکنان (صفر برای واحد خالی)<input name="occupants" inputmode="numeric" value="'+esc(entry?.occupants??'')+'"></label>':'';
+ const units=isUnit?'<label>طبقه<select name="floor" required>'+floors.map(f=>'<option value="'+esc(f.id)+'" '+(entry?.floor===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label><label>متراژ<input name="area" inputmode="numeric" required value="'+esc(entry?.area)+'"></label><label>تعداد ساکنان (صفر برای واحد خالی)<input name="occupants" inputmode="numeric" value="'+esc(entry?.occupants??'')+'"></label>'+[['block','بلوک'],['parking','تعداد پارکینگ'],['storage','تعداد انباری'],['owner_name','نام مالک'],['owner_phone','موبایل مالک'],['tenant_name','نام مستأجر'],['tenant_phone','موبایل مستأجر']].map(([key,label])=>'<label>'+label+'<input name="'+key+'" value="'+esc(entry?.[key]??'')+'"></label>').join(''):'';
  return '<form><input type="hidden" name="target" value="'+esc(entry?.id)+'"><label>'+label+'<input name="title" maxlength="160" required value="'+esc(entry?.name??entry?.number)+'"></label>'+units+'<button>ذخیره</button></form>';
 }
 
@@ -811,9 +893,9 @@ function render(target=''){
    card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
   ).join('')||'هنوز صورتحساب ندارید.';
   else if(page==='units_bulk'&&canManage()&&!readOnly()){
-   html+='<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
-    '<label>شماره واحد و متراژ<textarea name="rows" required maxlength="6000" rows="8"></textarea></label>'+
-    '<p>دو ستون شماره واحد و متراژ را بدون سرتیتر از Excel کپی کنید. حداکثر ۱۰۰ ردیف.</p><button>ثبت گروهی</button></form>';
+   html+=button('unit_template','دانلود نمونه Excel')+'<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+    '<label>فایل Excel یا CSV<input type="file" name="unit_file" accept=".xlsx,.csv,.tsv,.txt"></label><label>یا کپی ستون‌ها از Excel<textarea name="rows" maxlength="30000" rows="8"></textarea></label>'+
+    '<p>ترتیب ستون‌ها: '+unitHeaders.join('، ')+'؛ فقط شماره و متراژ اجباری است. حداکثر ۱۰۰ ردیف.</p><button>ثبت گروهی</button></form>';
   }
   else if(['floor_save','unit_save'].includes(page)&&canManage()){
    const entries=page==='floor_save'?b.floors:b.units;
@@ -937,18 +1019,15 @@ async function save(e){
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
-   const lines=e.rows.trim().split(/\r?\n/).filter(line=>line.trim());
-   if(lines.length>100)throw Error('حداکثر ۱۰۰ واحد در هر نوبت');
-   e.rows=lines.map(line=>{
-    const columns=line.split(/\t|[,،;]/).map(value=>digits(value.trim()));
-    if(columns.length!==2||!/^\d+$/.test(columns[0])||!/^\d+$/.test(columns[1]))throw Error('هر ردیف باید شماره واحد و متراژ داشته باشد');
-    return {number:columns[0],area:Number(columns[1])};
-   });
+   const raw=e.unit_file?.size?await readUnitWorkbook(e.unit_file):e.rows;
+   e.rows=parseUnitRows(raw);delete e.unit_file;
   }
   if(e.type==='unit_save'){
    e.area=Number(digits(e.area));
    if(e.occupants?.trim()){e.occupants=Number(digits(e.occupants));if(!Number.isInteger(e.occupants)||e.occupants<0||e.occupants>1000)throw Error('تعداد ساکنان نامعتبر است');}
    else delete e.occupants;
+   for(const key of ['parking','storage']){if(e[key]?.trim()){const n=digits(e[key].trim());if(!/^\d+$/.test(n)||Number(n)>1000)throw Error('تعداد پارکینگ یا انباری نامعتبر است.');e[key]=Number(n);}else delete e[key];}
+   for(const key of ['owner_phone','tenant_phone'])if(e[key])e[key]=digits(e[key].trim());
   }
   if(e.type==='installment_save'){
    e.rows=e.installments.trim().split(/\r?\n/).filter(v=>v.trim()).map(line=>{const parts=line.split('|').map(v=>digits(v.trim()));if(parts.length!==2||!/^\d+$/.test(parts[1]))throw Error('تاریخ و مبلغ قسط نامعتبر است.');return {on:parts[0],amount:Number(parts[1])};});
@@ -1088,6 +1167,7 @@ root.addEventListener('click',ev=>{
  if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
  if(next==='attachment_view')return showPrivateImage(target);
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
+ if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'){try{downloadWorkbook(current());}catch(err){error(err)}return;}
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
