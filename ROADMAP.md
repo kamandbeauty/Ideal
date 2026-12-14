@@ -79,6 +79,11 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Members report payment with image, invoice, amount and normalized bank reference. Manager reviews and approves to selected fund through existing payment pipeline or rejects. No balance change before approval, duplicate reference/review checks and atomic image/event storage. Guest writes remain blocked.
 - Source: `408a5dc`, `f054d72`, `0447103`, `f37bf41`, `9d65078`; regression tests `e374981`. JavaScript syntax checked; PHP/GD, DB installation, authorization, concurrency, receipt reconciliation and browser acceptance remain unverified. Only one image per submission; encryption at rest, attachment retention, file quotas and message attachments remain open. No production deployment.
 
+### Staff role access checkpoint · 2026-12-14
+
+- R03/R06/R18: building-scoped accountant, guard and technician roles use the existing phone/OTP invitation and revocation path. Staff roles are separate from unit owner/resident roles. Managers see staff directory and assign repair jobs to active technicians. Technicians see only assigned repairs and can mark them complete, including authorized repair-image access. Guards see approved reservation schedules and can register same-day arrivals; duplicate arrival is rejected. Accountants have a read-only financial projection, without raw actor or bank-reference fields.
+- Server enforces operation and record scope, staff-only UI is restricted; existing manager, owner and resident permissions retained. Source commits `cf3f323`, `26dac32`, `19d5797`, `ce28083`, `7e94575`; tests added in `a0fdbc2`. JavaScript syntax checked; PHP contract and live WordPress/OTP/UI tests not executed. Accountant write privileges, multi-role switching, tenancy dates, fine-grained permissions and production acceptance remain open. No deployment.
+
 ## Audit queue for 0.16.1
 
 This queue sets the execution order. Sections A–F below retain the detailed acceptance criteria. Close related items together only when all their criteria pass. P0 blocks release. P1 covers incomplete workflows. P2 covers usability and scale. Source reviewed at [556afc2](https://github.com/kamandbeauty/Ideal/commit/556afc25c4c72f63a97379593221afa2c9c820b1). Production was last verified at 0.13.0.
