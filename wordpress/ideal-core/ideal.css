@@ -123,3 +123,13 @@
   #ideal-app .ideal-quick{grid-template-columns:repeat(2,minmax(0,1fr))}
  }
 }
+
+@media screen{
+ #ideal-app nav.ideal-grouped-nav{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:start;gap:12px;padding:12px;border:1px solid #d5e6df;border-radius:16px;background:#fff}
+ #ideal-app .ideal-nav-group{min-width:0}
+ #ideal-app .ideal-nav-group>span{display:block;color:#42685a;font-weight:700;font-size:12px;margin:0 3px 7px}
+ #ideal-app .ideal-nav-group>div{display:flex;flex-wrap:wrap;gap:5px}
+ #ideal-app .ideal-nav-group button{min-height:44px;margin:0;padding:7px 10px;font-size:12px;line-height:1.55;border-radius:9px}
+ @media(max-width:850px){#ideal-app nav.ideal-grouped-nav{grid-template-columns:1fr;gap:9px;padding:10px}#ideal-app .ideal-nav-group+ .ideal-nav-group{padding-top:8px;border-top:1px solid #e6eee9}}
+ @media(max-width:480px){#ideal-app .ideal-nav-group>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}#ideal-app .ideal-nav-group button{padding:6px 3px;white-space:normal}}
+}
