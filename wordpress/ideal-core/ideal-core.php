@@ -19,6 +19,7 @@ require_once __DIR__.'/messages.php';
 require_once __DIR__.'/notifications.php';
 require_once __DIR__.'/attachments.php';
 require_once __DIR__.'/staff.php';
+require_once __DIR__.'/adjustments.php';
 add_action('init','ideal_attachment_install',5);
 
 function ideal_tables() {
@@ -133,7 +134,8 @@ function ideal_member_workspace($user) {
         }
         $visible=[];
         foreach ($history as $entry) {
-            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (($entry['type']??'')==='payment' && isset($invoices[$entry['target']]))
+            if (in_array($entry['type']??'',['announcement','rule'],true) || isset($invoices[$entry['id']]) || (in_array($entry['type']??'',['payment','invoice_adjust','advance_apply','installment_save'],true) && isset($invoices[$entry['target']??'']))
+                || (($entry['type']??'')==='advance_deposit' && in_array($entry['role'],$roles[$entry['unit']]??[],true))
                 || (($entry['type']??'')==='repair' && isset($own_repairs[$entry['id']]))
                 || (($entry['type']??'')==='done' && isset($own_repairs[$entry['target']??'']))) {
                 unset($entry['actor'],$entry['settlement_iban']);
@@ -452,7 +454,9 @@ function ideal_workspace($request){
                 $response->header('Cache-Control','private, no-store, max-age=0');
                 return $response;
             }
-            if (in_array($p['type']??'',['repair_assign','staff_done','guard_arrival'],true)) {
+            if (in_array($p['type']??'',['invoice_adjust','installment_save','advance_deposit','advance_apply'],true)) {
+                $entry=ideal_adjustment_entry($p,$building,$history,$actor);
+            } elseif (in_array($p['type']??'',['repair_assign','staff_done','guard_arrival'],true)) {
                 $entry=ideal_staff_entry($p,$building,$history,$actor,$manager);
             } elseif (in_array($p['type']??'',['receipt_submit','receipt_approve','receipt_reject'],true)) {
                 $entry=ideal_receipt_entry($p,$building,$history,$actor,$manager,$roles);
@@ -598,7 +602,7 @@ function ideal_entry($p,$building,$history,$actor=null){
         if(!$source||$source['type']!==($type==='done'?'repair':'invoice')) return ideal_fail('سند مرتبط نامعتبر');
         $entry['target']=$target;
         if ($type==='payment'){
-            if($value>$source['amount']-$paid) return ideal_fail('بیشتر از مانده فاکتور',409);
+            if($value>ideal_invoice_balance($history,$source)['due']) return ideal_fail('بیشتر از مانده فاکتور',409);
             $method=$p['method']??'';
             if(!in_array($method,['cash','bank'],true)||($method==='bank'&&$reference==='')) return ideal_fail('روش یا رهگیری نامعتبر');
             $entry['method']=$method;
