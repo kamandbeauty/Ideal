@@ -520,9 +520,9 @@ function ideal_workspace( $request ) {
 			}
 			$manager = $admin || ideal_is_building_manager( $building, $user );
 			if ( ! $manager ) {
-				$member_roles = ideal_active_roles( $building, 'app:' . $user );
-				$staff_roles  = ideal_staff_roles( $building, 'app:' . $user );
-				$op           = $p['type'] ?? '';
+				$member_roles    = ideal_active_roles( $building, 'app:' . $user );
+				$staff_roles     = ideal_staff_roles( $building, 'app:' . $user );
+				$op              = $p['type'] ?? '';
 				$staff_operation = ( 'staff_done' === $op && in_array( 'technician', $staff_roles, true ) ) || ( 'guard_arrival' === $op && in_array( 'guard', $staff_roles, true ) ) || ( 'attachment_read' === $op && in_array( 'technician', $staff_roles, true ) );
 				// Staff operations still require the record-level checks after loading history.
 				if ( ! $staff_operation ) {
@@ -880,7 +880,7 @@ function ideal_workspace( $request ) {
 			if ( 'attachment_read' === ( $p['type'] ?? '' ) ) {
 				$source = null;
 				foreach ( $history as $event ) {
-					if ( $event['id'] === ( $p['target'] ?? '' ) ) {
+					if ( ( $p['target'] ?? '' ) === $event['id'] ) {
 						$source = $event;
 						break;}
 				}
@@ -1318,9 +1318,9 @@ add_action(
 		?><!doctype html><html lang="fa" dir="rtl"><head>
 	<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 	<meta name="theme-color" content="#076649"><title>آپارتانو | مدیریت آپارتمان</title>
-	<?php wp_print_styles( array( 'ideal-app-public' ) ); ?>
+		<?php wp_print_styles( array( 'ideal-app-public' ) ); ?>
 	</head><body class="ideal-shell"><main id="ideal-app"></main>
-	<?php wp_print_scripts( array( 'ideal-app-public' ) ); ?>
+		<?php wp_print_scripts( array( 'ideal-app-public' ) ); ?>
 	</body></html>
 		<?php
 		exit;
