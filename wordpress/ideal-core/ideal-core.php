@@ -5,6 +5,7 @@
  * Requires PHP: 8.0
  */
 defined('ABSPATH') || exit;
+require_once __DIR__.'/security.php';
 require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/plans.php';
 require_once __DIR__.'/community.php';
@@ -47,10 +48,21 @@ register_activation_hook(__FILE__, function () {
         request_id char(36) NOT NULL,
         payload longtext NOT NULL,
         PRIMARY KEY  (seq),
-        UNIQUE KEY once_only (building,request_id)
+        UNIQUE KEY once_only (building,request_id),
+        KEY building_seq (building,seq)
     ) ENGINE=InnoDB $charset;");
 });
 
+// Upgrade existing installs; keep the migration separate from business transactions.
+add_action('admin_init',static function(){
+    if (!current_user_can('manage_options')||get_option('ideal_event_index_schema')==='1') return;
+    global $wpdb;
+    [, $events]=ideal_tables();
+    $existing=$wpdb->get_var("SHOW INDEX FROM $events WHERE Key_name='building_seq'");
+    if ($wpdb->last_error) return;
+    if (!$existing&&$wpdb->query("ALTER TABLE $events ADD INDEX building_seq (building,seq)")===false) return;
+    update_option('ideal_event_index_schema','1',false);
+});
 add_action('admin_menu',function(){
     add_menu_page('Ideal','مدیریت ساختمان','manage_options','ideal-core',function(){
         echo '<div class="wrap"><div id="ideal-app" dir="rtl"></div></div>';
@@ -164,6 +176,8 @@ function ideal_workspace($request){
     $session=$admin?null:ideal_app_session();
     $user=$admin?get_current_user_id():($session['phone']??'');
     if (!$admin && !$session) return ideal_fail('ورود لازم است',401);
+    if (!$admin&&$request->get_header('x-ideal-app')!=='1') return ideal_fail('درخواست نامعتبر است.',403);
+    if ($admin&&$request->get_method()!=='GET'&&!wp_verify_nonce($request->get_header('x-wp-nonce'),'wp_rest')) return ideal_fail('نشست مدیریت منقضی شده است.',403);
     if ($request->get_method()==='GET') {
         if (!$admin) return ideal_member_workspace('app:'.$user);
         $items=[];
@@ -192,8 +206,10 @@ function ideal_workspace($request){
         return rest_ensure_response($items);
     }
     if (!$admin && !ideal_app_request($request)) return ideal_fail('دسترسی ندارید',403);
+    if (strlen($request->get_body())>3000000) return ideal_fail('حجم درخواست بیش از حد مجاز است.',413);
     $p=$request->get_json_params();
-    if (!is_array($p)) return ideal_fail('درخواست نامعتبر');
+    $valid=ideal_workspace_payload($p);
+    if (is_wp_error($valid)) return $valid;
     foreach(['title','type','reference','id','unit','building','target','method','role'] as $key){
         if(array_key_exists($key,$p)&&(!is_string($p[$key])||strlen($p[$key])>800)) return ideal_fail('مقدار نامعتبر');
     }
@@ -245,6 +261,7 @@ function ideal_workspace($request){
             $snapshot=$wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $buildings WHERE id=%s FOR UPDATE",$id));
             if (!$snapshot) return ideal_fail('دسترسی ندارید',403);
             $building=json_decode($snapshot,true);
+            if (!is_array($building)||!is_array($building['units']??null)) return ideal_fail('اطلاعات ساختمان نیاز به بررسی دارد.',500);
             if (in_array($p['type']??'',['poll_create','poll_vote','poll_publish'],true)) {
                 $canManage=$admin || ideal_is_building_manager($building, $user);
                 $roles=$admin?[]:ideal_active_roles($building,'app:'.$user);
@@ -290,7 +307,8 @@ function ideal_workspace($request){
                 $role=$p['role']??'';
                 $period=$p['rental_period']??'';
                 $rental=null;
-                $history=array_map(static function($raw){return json_decode($raw,true);},$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id)));
+                $history=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id)));
+                if (is_wp_error($history)) return $history;
                 if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود.',500);
                 if ($period!=='') {
                     $rental=ideal_rental_quote($building,$history,$period,$role);
@@ -449,7 +467,8 @@ function ideal_workspace($request){
             }
             $history=$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id));
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
-            $history=array_map(static function($v){return json_decode($v,true);},$history);
+            $history=ideal_decode_history($history);
+            if (is_wp_error($history)) return $history;
             $actor=$admin?$user:'app:'.$user;
             if (($p['type']??'')==='tenancy_change') {
                 $changed=ideal_tenancy_change($p,$building,$history);
@@ -537,6 +556,8 @@ function ideal_workspace($request){
         }
         if ($wpdb->query('COMMIT')===false) return ideal_fail('تراکنش ناموفق بود',500);
         return ['saved'=>true];
+    } catch (Throwable $e) {
+        return ideal_fail('خطای داخلی؛ عملیات ثبت نشد.',500);
     } finally { $wpdb->query('ROLLBACK'); }
 }
 
