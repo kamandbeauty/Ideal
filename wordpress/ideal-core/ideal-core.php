@@ -9,6 +9,7 @@ require_once __DIR__.'/accounts.php';
 require_once __DIR__.'/plans.php';
 require_once __DIR__.'/community.php';
 require_once __DIR__.'/payments.php';
+require_once __DIR__.'/charges.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -228,6 +229,34 @@ function ideal_workspace($request){
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
             }
+            if (in_array($p['type']??'',['charge_preview','charge_issue'],true)) {
+                $quote=ideal_charge_calculate($building,$p);
+                if (is_wp_error($quote)) return $quote;
+                if ($p['type']==='charge_preview') return $quote;
+                $rows=ideal_charge_confirm($quote,$p['rows']??null);
+                if (is_wp_error($rows)) return $rows;
+                $title=sanitize_text_field($p['title']??'');
+                $role=$p['role']??'';
+                if ($title===''||!in_array($role,['owner','resident'],true)) return ideal_fail('عنوان و حساب معتبر لازم است.');
+                $history=array_map(static function($raw){return json_decode($raw,true);},$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$id)));
+                if ($wpdb->last_error) return ideal_fail('خواندن گردش ناموفق بود.',500);
+                foreach ($history as $old) {
+                    if (($old['id']??null)===$p['id']||($old['batch_id']??null)===$p['id']) return ideal_fail('این دوره صدور قبلاً ثبت شده است.',409);
+                }
+                foreach ($rows as $i=>$row) {
+                    $invoice_id=$i===0?$p['id']:wp_generate_uuid4();
+                    $entry=ideal_entry(['type'=>'invoice','id'=>$invoice_id,'title'=>$title,'role'=>$role,'unit'=>$row['unit'],'amount'=>$row['amount']],$building,$history,$admin?$user:'app:'.$user);
+                    if (is_wp_error($entry)) return $entry;
+                    $entry['batch_id']=$p['id'];
+                    $entry['charge_snapshot']=$quote['settings']+['calculated'=>$row['calculated']];
+                    if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$invoice_id,'payload'=>wp_json_encode($entry)])) return ideal_fail('صدور گروهی ناموفق بود؛ هیچ صورتحسابی ثبت نشد.',409);
+                    $history[]=$entry;
+                }
+                $building['charge_settings']=$quote['settings'];
+                if ($wpdb->update($buildings,['snapshot'=>wp_json_encode($building)],['id'=>$id])===false
+                    || $wpdb->query('COMMIT')===false) return ideal_fail('ذخیره شارژ ناموفق بود.',500);
+                return ['saved'=>true,'count'=>count($rows)];
+            }
             if (($p['type']??'')==='units_bulk') {
                 $units=ideal_bulk_units($building,$p['floor']??null,$p['rows']??null);
                 if (is_wp_error($units)) return $units;
@@ -258,6 +287,11 @@ function ideal_workspace($request){
                     }
                     $entry['number']=$name;
                     $entry['area']=$area;
+                    if (array_key_exists('occupants',$p)) {
+                        $occupants=$p['occupants'];
+                        if (!is_int($occupants)||$occupants<0||$occupants>1000) return ideal_fail('تعداد ساکنان نامعتبر است.');
+                        $entry['occupants']=$occupants;
+                    }
                     $entry['floor']=$floor;
                     $entry['people']=$entry['people']??[];
                 }
