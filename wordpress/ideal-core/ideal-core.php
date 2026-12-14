@@ -14,6 +14,7 @@ require_once __DIR__.'/cash.php';
 require_once __DIR__.'/rentals.php';
 require_once __DIR__.'/meters.php';
 require_once __DIR__.'/finance.php';
+require_once __DIR__.'/spaces.php';
 
 function ideal_tables() {
     global $wpdb;
@@ -131,7 +132,7 @@ function ideal_member_workspace($user) {
         foreach (['owner','resident'] as $role) foreach (ideal_rental_balances($history,$role) as $unit=>$amount) {
             if ($amount>0&&in_array($role,$roles[$unit]??[],true)) $rental_credits[]=['unit'=>$unit,'role'=>$role,'amount'=>$amount];
         }
-        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'rental_credits'=>$rental_credits,'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
+        $items[]=['id'=>$row->id,'name'=>$snapshot['name'],'units'=>$units,'events'=>$visible,'rentals'=>ideal_rental_view($history,$roles,$user),'spaces'=>ideal_space_view($history,$roles,$user),'rental_credits'=>$rental_credits,'receipts'=>ideal_gateway_receipts($snapshot,substr($user,4)),'polls'=>ideal_poll_views($snapshot['polls']??[],$roles)];
     }
     return rest_ensure_response($items);
 }
@@ -232,7 +233,9 @@ function ideal_workspace($request){
             $manager=$admin || ideal_is_building_manager($building,$user);
             if (!$manager) {
                 $member_roles=ideal_active_roles($building,'app:'.$user);
-                if (!in_array($p['type']??'',['repair','rental_request'],true) || empty($member_roles[$p['unit']??''])) return ideal_fail('دسترسی ندارید',403);
+                if (($p['type']??'')==='space_cancel') {
+                    if (!$member_roles) return ideal_fail('دسترسی ندارید',403);
+                } elseif (!in_array($p['type']??'',['repair','rental_request','space_book'],true) || empty($member_roles[$p['unit']??''])) return ideal_fail('دسترسی ندارید',403);
             }
             if (!$admin && ideal_plan_summary($building)['read_only']) {
                 return ideal_fail('برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.',403);
@@ -401,7 +404,21 @@ function ideal_workspace($request){
             if ($wpdb->last_error) return ideal_fail('خطای خواندن',500);
             $history=array_map(static function($v){return json_decode($v,true);},$history);
             $actor=$admin?$user:'app:'.$user;
-            if (in_array($p['type']??'',['budget_save','purchase_doc','sale_doc'],true)) {
+            if (in_array($p['type']??'',['space_save','space_book','space_approve','space_reject','space_cancel'],true)) {
+                $entry=ideal_space_entry($p,$building,$history,$actor,$manager,$admin?[]:ideal_active_roles($building,'app:'.$user));
+                if (!is_wp_error($entry)&&$p['type']==='space_approve') {
+                    $booking=ideal_space_state($history)['bookings'][$entry['target']];
+                    if ($booking['fee']>0) {
+                        $invoice_id=wp_generate_uuid4();
+                        $invoice=ideal_entry(['type'=>'invoice','id'=>$invoice_id,'title'=>'رزرو '.$booking['title'],'role'=>$booking['role'],'unit'=>$booking['unit'],'amount'=>$booking['fee']],$building,$history,$actor);
+                        if (is_wp_error($invoice)) return $invoice;
+                        $invoice['reservation_id']=$booking['id'];
+                        if (!$wpdb->insert($events,['building'=>$id,'request_id'=>$invoice_id,'payload'=>wp_json_encode($invoice)])) return ideal_fail('صدور صورتحساب رزرو ناموفق بود.',409);
+                        $entry['invoice']=$invoice_id;
+                        $entry['number']++;
+                    }
+                }
+            } elseif (in_array($p['type']??'',['budget_save','purchase_doc','sale_doc'],true)) {
                 $entry=ideal_finance_entry($p,$history,$actor);
             } elseif (($p['type']??'')==='meter_bill') {
                 $bill=ideal_meter_bill($p,$building,$history,$actor);
