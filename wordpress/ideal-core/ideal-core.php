@@ -27,6 +27,7 @@ require_once __DIR__ . '/staff.php';
 require_once __DIR__ . '/adjustments.php';
 require_once __DIR__ . '/reversals.php';
 require_once __DIR__ . '/tenancies.php';
+require_once __DIR__ . '/recurring.php';
 add_action( 'init', 'ideal_attachment_install', 5 );
 
 /**
@@ -901,7 +902,25 @@ function ideal_workspace( $request ) {
 				$response->header( 'Cache-Control', 'private, no-store, max-age=0' );
 				return $response;
 			}
-			if ( ( $p['type'] ?? '' ) === 'fund_reconcile' ) {
+			if ( in_array( $p['type'] ?? '', array( 'recurring_save', 'recurring_run', 'recurring_stop' ), true ) ) {
+				$prepared = ideal_recurring_prepare( $p, $building, $history, $actor );
+				if ( is_wp_error( $prepared ) ) {
+					return $prepared;
+				}
+				foreach ( $prepared['documents'] as $document ) {
+					if ( ! $wpdb->insert(
+						$events,
+						array(
+							'building' => $id,
+							'request_id' => $document['id'],
+							'payload' => wp_json_encode( $document ),
+						)
+					) ) {
+						return ideal_fail( 'صدور دوره ناموفق بود؛ هیچ سندی ثبت نشد.', 409 );
+					}
+				}
+				$entry = $prepared['entry'];
+			} elseif ( ( $p['type'] ?? '' ) === 'fund_reconcile' ) {
 				$entry = ideal_reconciliation_entry( $p, $history, $actor );
 			} elseif ( ( $p['type'] ?? '' ) === 'financial_reverse' ) {
 				$entry = ideal_reversal_entry( $p, $building, $history, $actor );
@@ -1010,7 +1029,7 @@ function ideal_workspace( $request ) {
 				return $entry;
 			}
 			if ( isset( $p['image'] ) ) {
-				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit' ), true ) ) {
+				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit', 'expense', 'purchase_doc' ), true ) ) {
 					return ideal_fail( 'این عملیات پیوست نمی‌پذیرد.' );
 				}
 				$webp = ideal_attachment_webp( $p['image'] );
