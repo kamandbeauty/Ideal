@@ -1,5 +1,6 @@
 <?php
 defined('ABSPATH') || exit;
+require_once __DIR__.'/adjustments.php';
 
 /** A read receipt is private to the authenticated actor. */
 function ideal_notice_actor($actor) {
@@ -7,9 +8,7 @@ function ideal_notice_actor($actor) {
 }
 
 function ideal_notice_debt($history,$invoice) {
-    $paid=0;
-    foreach ($history as $e) if (($e['type']??'')==='payment'&&($e['target']??'')===$invoice['id']) $paid+=$e['amount'];
-    return max(0,$invoice['amount']-$paid);
+    return ideal_invoice_balance($history,$invoice)['due'];
 }
 
 function ideal_notice_view($building,$history,$actor,$manager) {
