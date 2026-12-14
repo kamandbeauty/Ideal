@@ -41,7 +41,7 @@ function ideal_tenancy_transition_allowed($history,$unit,$role,$today) {
     }
     if ((ideal_rental_balances($history,$role)[$unit]??0)!==0) return false;
     foreach (ideal_space_state($history)['bookings'] as $b) {
-        if ($b['unit']===$unit&&$b['role']===$role&&$b['status']==='pending') return false;
+        if ($b['unit']===$unit&&$b['role']===$role&&($b['status']==='pending'||($b['status']==='approved'&&$b['on']>=$today))) return false;
     }
     return true;
 }
@@ -49,6 +49,7 @@ function ideal_tenancy_change($p,$building,$history,$today=null) {
     $today=$today??(new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran')))->format('Y-m-d');
     $unit=$p['unit']??'';$role=$p['role']??'';
     if (!in_array($unit,array_column($building['units']??[],'id'),true)||!in_array($role,['owner','resident'],true)) return ideal_fail('واحد یا نقش نامعتبر است.');
+    if (!is_string($p['member']??'')) return ideal_fail('شماره موبایل نامعتبر است.');
     $phone=($p['member']??'')===''?'':ideal_phone($p['member']);
     if (($p['member']??'')!==''&&!$phone) return ideal_fail('شماره موبایل نامعتبر است.');
     $periods=$building['tenancies'][$unit][$role]??[];
