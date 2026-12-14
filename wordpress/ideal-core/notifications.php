@@ -36,7 +36,7 @@ function ideal_notice_view($building,$history,$actor,$manager) {
             }
         }
         if ($type==='message_send') {
-            if ($manager&&$e['side']==='member'||!$manager&&$e['side']==='manager'&&$e['member']===$actor&&in_array($e['role'],$roles[$e['unit']]??[],true)) {
+            if ($manager&&$e['side']==='member'||!$manager&&$e['side']==='manager'&&$e['member']===$actor&&$owns($e)) {
                 $title='پیام خصوصی جدید';$page='message_thread';$target=$e['thread'];
             }
         }
