@@ -18,13 +18,14 @@ const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
-const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',units:'واحدها',repairs:'تعمیرات'};
+const names={receipts:'پرداخت‌های آنلاین',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',units:'واحدها',repairs:'تعمیرات'};
 let buildings=[],guest=false,index=0,page='home',busy=false,requestId;
 function sample(){
  return ['آفتاب','باران'].map((name,k)=>{
   const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,occupants:i===4?0:i+1,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
   const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
   events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
+  events.push({id:'bank'+k,type:'fund_create',title:'حساب بانکی',kind:'bank',amount:0,at:new Date().toISOString()});
   const floors=[{id:'f'+k,name:'طبقه همکف'}];
   units.forEach(u=>u.floor=floors[0].id);
   events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
@@ -59,6 +60,44 @@ function card(e){
  return row(unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · '+(due===0?'تسویه شده':due===e.amount?'بدهکار':'پرداخت جزئی'),
  '<p>فاکتور '+fmt(e.number)+' · '+date(e.at)+'</p><p>مبلغ '+money(e.amount)+' · مانده '+money(due)+'</p>'+payments(e.id).map(receipt).join('')+(due&&canManage()?button('payment','ثبت دریافت',e.id):'')+button('print','چاپ و PDF',e.id));
 }
+function fundState(b){
+ const funds=new Map([['default',{id:'default',title:'صندوق اصلی',kind:'cash',opening:0,balance:0}]]);
+ for(const e of b.events){
+  if(e.type==='fund_create')funds.set(e.id,{id:e.id,title:e.title,kind:e.kind,opening:e.amount,balance:e.amount});
+  if(['payment','expense'].includes(e.type)){const f=funds.get(e.fund||'default');if(f)f.balance+=(e.type==='payment'?1:-1)*e.amount;}
+  if(e.type==='fund_transfer'){const from=funds.get(e.from),to=funds.get(e.to);if(from&&to){from.balance-=e.amount;to.balance+=e.amount;}}
+ }
+ return funds;
+}
+const fundOptions=b=>Array.from(fundState(b).values(),f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('');
+const fundName=(b,id)=>fundState(b).get(id||'default')?.title||'صندوق نامشخص';
+function fundForm(b,type){
+ if(type==='fund_create')return '<form><label>نام صندوق<input name="title" required maxlength="160"></label><label>نوع<select name="kind"><option value="cash">نقدی</option><option value="bank">بانکی</option></select></label><label>مانده اولیه (تومان)<input name="amount" inputmode="numeric" value="0" required></label><button>ایجاد صندوق</button></form>';
+ return '<form><label>صندوق مبدا<select name="from">'+fundOptions(b)+'</select></label><label>صندوق مقصد<select name="to">'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت انتقال وجه</button></form>';
+}
+function fundView(b){
+ return button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+Array.from(fundState(b).values(),f=>row(esc(f.title)+' · '+money(f.balance),'<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>')).join('')+
+ '<h3>انتقال‌های ثبت‌شده</h3>'+b.events.filter(e=>e.type==='fund_transfer').slice().reverse().map(e=>row(esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+' · '+money(e.amount),'<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>')).join('');
+}
+function checkView(b){
+ const state=new Map();
+ for(const e of b.events){
+  if(e.type==='check_create')state.set(e.id,{...e,status:'pending'});
+  if(e.check_id&&state.has(e.check_id))state.get(e.check_id).status=e.type==='check_return'?'returned':'cleared';
+ }
+ return button('check_create','ثبت چک جدید')+(Array.from(state.values()).reverse().map(e=>{
+  const status={pending:'در انتظار وصول',cleared:'وصول شده',returned:'برگشت خورده'}[e.status];
+  return row(esc(e.reference)+' · '+(e.direction==='received'?'دریافتی':'پرداختی')+' · '+money(e.amount)+' · '+status,
+   '<p>بانک: '+esc(e.bank)+' · طرف حساب: '+esc(e.party)+'</p><p>صندوق: '+esc(fundName(b,e.fund))+'</p><p>سررسید: '+esc(e.due)+' (میلادی)</p><p>'+esc(e.title||'')+'</p>'+
+   (e.status==='pending'?button('check_clear','ثبت وصول / پرداخت',e.id)+button('check_return','ثبت برگشت',e.id):''));
+ }).join('')||'<p>چکی ثبت نشده است.</p>');
+}
+function checkForm(b,invoices){
+ return '<form><label>نوع چک<select name="direction"><option value="received">دریافتی</option><option value="issued">پرداختی</option></select></label>'+
+ '<label data-check-invoice>صورتحساب مرتبط<select name="target" required><option value="">انتخاب صورتحساب</option>'+invoices.filter(i=>left(i)>0).map(i=>'<option value="'+esc(i.id)+'">'+unit(i.unit)+' · '+esc(i.title)+' · '+money(left(i))+'</option>').join('')+'</select></label>'+
+ '<label>شماره چک<input name="reference" required maxlength="100"></label><label>بانک<input name="bank" required maxlength="100"></label><label>طرف حساب<input name="party" maxlength="160"></label><label>سررسید (میلادی)<input name="due" type="date" required></label>'+
+ '<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت چک</button></form>';
+}
 function form(b,invoices,target){
  const pay=['payment','collected_payment'].includes(page),due=invoices.filter(e=>left(e)>0);
  if(pay&&!due.length)return '<p>فاکتور باز وجود ندارد.</p>'+button('invoice','صدور شارژ');
@@ -67,6 +106,7 @@ function form(b,invoices,target){
  ['invoice','repair'].includes(page)?'<label>واحد<select name="unit">'+options+'</select></label>':'',
  page==='invoice'?'<label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>':'',
  pay?'<label>فاکتور<select name="target">'+due.map(e=>'<option value="'+esc(e.id)+'" '+(target===e.id?'selected':'')+'>'+unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · شماره '+fmt(e.number)+' · مانده '+money(left(e))+'</option>').join('')+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
+ (pay||page==='expense')?'<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label>':'',
  page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label>':'<label>توضیحات درخواست<textarea name="body" maxlength="3000" rows="4"></textarea></label>',
  pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option>'+(page==='payment'?'<option value="cash">نقدی</option>':'')+'</select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
  ];
@@ -148,7 +188,7 @@ function render(target=''){
  else if(!b)html+='<p>برای راه‌اندازی ساختمان، «ساختمان جدید» را انتخاب کنید. اگر مالک یا مستأجر هستید، پیوند دعوت مدیر را باز کنید.</p>';
  else{
   const invoices=b.events.filter(e=>e.type==='invoice');
-  const cash=total(b.events.filter(e=>e.type==='payment'))-total(b.events.filter(e=>e.type==='expense'));
+  const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
   html+='<select aria-label="ساختمان" id="ideal-building">'+buildings.map((item,i)=>'<option value="'+i+'" '+(index===i?'selected':'')+'>'+esc(item.name)+'</option>').join('')+'</select>';
   html+='<nav>'+Object.entries(names).filter(([key])=>!['building_create','floor_save','unit_save'].includes(key)).filter(([key])=>settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs'].includes(key)).map(([k,v])=>button(k,v)).join('')+'</nav><h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(page==='print'){
@@ -203,6 +243,10 @@ function render(target=''){
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
   }
   else if(page==='units')html+=b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),u.people.map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id):''))).join('');
+  else if(page==='funds'&&canManage())html+=fundView(b);
+  else if(['fund_create','fund_transfer'].includes(page)&&canManage())html+=fundForm(b,page);
+  else if(page==='checks'&&canManage())html+=checkView(b);
+  else if(page==='check_create'&&canManage())html+=checkForm(b,invoices);
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>['payment','expense'].includes(e.type)).reverse().map(e=>e.type==='expense'?row('هزینه · '+esc(e.title)+' · '+money(e.amount),date(e.at)):row('دریافت · '+money(e.amount),receipt(e)+card(invoices.find(i=>i.id===e.target)))).join('');
   else if(page==='charge_batch'&&canManage())html+=chargeForm(b);
   else if(page==='repair')html+=b.units.length?form(b,invoices,target):'<p>واحدی در دسترس نیست.</p>';
@@ -271,9 +315,9 @@ async function save(e){
    }
    if(e.amount!==undefined){
     e.amount=Number(digits(e.amount));
-    if(!Number.isSafeInteger(e.amount)||e.amount<=0||e.amount>1e12)throw Error('مبلغ نامعتبر است');
+    if(!Number.isSafeInteger(e.amount)||e.amount<(e.type==='fund_create'?0:1)||e.amount>1e12)throw Error('مبلغ نامعتبر است');
    }
-   if(e.title!==undefined&&!e.title.trim())throw Error('عنوان را وارد کنید');
+   if(e.title!==undefined&&!e.title.trim()&&!['fund_transfer','check_create'].includes(e.type))throw Error('عنوان را وارد کنید');
    if(['payment','collected_payment'].includes(e.type)){
     if(e.amount>left(b.events.find(x=>x.id===e.target)))throw Error('مبلغ بیشتر از مانده است');
     e.reference=e.method==='bank'?digits(e.reference.trim()):'';
@@ -307,7 +351,7 @@ async function save(e){
    try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
-  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  page=({poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   render();
   if(invite){
    root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
@@ -387,6 +431,12 @@ root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.id==='ideal-building'){if(busy){el.value=String(index);return}index=Number(el.value);page='home';render()}
  if(el.name==='charge_method')el.form.querySelectorAll('[data-charge-rate]').forEach(label=>{label.hidden=!chargeKeys[el.value]?.includes(label.dataset.chargeRate)});
+ if(el.name==='direction'){
+  const field=el.form.querySelector('[data-check-invoice]');
+  field.hidden=el.value==='issued';
+  field.querySelector('select').required=!field.hidden;
+  field.querySelector('select').disabled=field.hidden;
+ }
  if(el.name==='method'){const ref=el.form.elements.reference;ref.required=el.value==='bank';ref.disabled=!ref.required;ref.parentElement.hidden=ref.disabled}
 });
 root.addEventListener('input',ev=>{
@@ -405,6 +455,7 @@ root.addEventListener('click',ev=>{
  if(next==='paper')return window.print();
  if(next==='switch'){guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();
+ if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
  page=next;render(target);
 });
