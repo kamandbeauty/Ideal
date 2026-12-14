@@ -117,8 +117,8 @@ function ideal_gateway_post($order) {
         $building=json_decode($wpdb->get_var($wpdb->prepare("SELECT snapshot FROM $table WHERE id=%s FOR UPDATE",$order['building']))??'',true);
         if (!$building) return false;
         if (isset($building['online_receipts'][$order['id']])) return true;
-        $history=array_map(static function($raw){return json_decode($raw,true);},$wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$order['building'])));
-        if ($wpdb->last_error) return false;
+        $history=ideal_decode_history($wpdb->get_col($wpdb->prepare("SELECT payload FROM $events WHERE building=%s ORDER BY seq",$order['building'])));
+        if ($wpdb->last_error||is_wp_error($history)) return false;
         [$updated,$entry]=ideal_gateway_apply($order,$building,$history,time());
         if ($entry && !$wpdb->insert($events,['building'=>$order['building'],'request_id'=>$order['id'],'payload'=>wp_json_encode($entry)])) return false;
         return $wpdb->update($table,['snapshot'=>wp_json_encode($updated)],['id'=>$order['building']])===1
