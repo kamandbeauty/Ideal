@@ -122,8 +122,8 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 	if ( isset( $p['period'] ) && $p['period'] !== $period ) {
 		return ideal_fail( 'دوره عوض شده است. برنامه را دوباره باز کنید و دورهٔ جاری را تأیید کنید.', 409 );
 	}
-	$month  = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
-	$due    = $period . '-' . sprintf( '%02d', min( (int) substr( $rule['on'], 8, 2 ), (int) $month->format( 't' ) ) );
+	$month = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
+	$due   = $period . '-' . sprintf( '%02d', min( (int) substr( $rule['on'], 8, 2 ), (int) $month->format( 't' ) ) );
 	if ( 'recurring_run' !== $type || $today < $rule['on'] || $today < $due || isset( $state['cycles'][ $target ][ $period ] ) ) {
 		return ideal_fail( 'این دوره هنوز سررسید نشده یا قبلاً ثبت شده است.', 409 );
 	}

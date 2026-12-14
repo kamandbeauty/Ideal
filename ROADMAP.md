@@ -155,6 +155,13 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Current-cycle availability now follows Tehran's Gregorian period and the server's short-month rule, with due dates shown in Jalali. The manager sees whether a rule has not started, is waiting, is ready, was recorded, or was stopped.
 - The selected cycle travels with the confirmation so a stale page cannot post the next cycle accidentally. No automated or retrospective issuance, payment or cash withdrawal was added.
 
+### Disposable WordPress acceptance checkpoint
+
+- Built and activated 0.16.3 on a fresh isolated WordPress with SQLite. The real public entry emitted the login logo configuration and versioned assets. A real REST round-trip verified an anonymous request is denied, two separate managers each create a building with five units, and each can only read and mutate their own building.
+- Reproduce with `WP_ENVIRONMENT_TYPE=local wp --path=/path/to/disposable-wordpress eval-file tests/apartano-wp-local-smoke.php`. Use a fresh loopback-only site with the plugin already activated; the test refuses non-local or non-empty databases and uses synthetic sessions without contacting Bale.
+- Local release checks: 83 UI tests, 20 PHP contract suites and seven standalone JavaScript suites passed, plus PWA build and PHP/JS syntax. PHPStan reports no findings; WPCS reports zero errors and 115 warnings, mostly direct transactional queries. Composer analysis versions are pinned for reproducibility.
+- These results do not replace MySQL concurrency, real OTP acceptance, resident/owner isolation across tenancy changes, browser/device QA or backup/restore. Do not mark the release gate complete.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).
