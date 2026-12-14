@@ -12,6 +12,10 @@ function ideal_fund_state($history) {
             $id=$entry['fund']??'default';
             if (!isset($funds[$id])) return ideal_fail('صندوق سند مالی پیدا نشد.',500);
             $funds[$id]['balance']+=(in_array($type,['payment','sale_doc','advance_deposit'],true)?1:-1)*$entry['amount'];
+        } elseif ($type==='financial_reverse'&&isset($entry['cash_delta'])) {
+            $id=$entry['fund'];
+            if (!isset($funds[$id])) return ideal_fail('صندوق سند برگشتی پیدا نشد.',500);
+            $funds[$id]['balance']+=$entry['cash_delta'];
         } elseif ($type==='fund_transfer') {
             if (!isset($funds[$entry['from']],$funds[$entry['to']])) return ideal_fail('صندوق انتقال پیدا نشد.',500);
             $funds[$entry['from']]['balance']-=$entry['amount'];
