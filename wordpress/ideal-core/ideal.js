@@ -17,7 +17,7 @@ const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const digits=s=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
+const digits=s=>String(s??'').replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
 const persianParts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
 function isoToJalali(iso){
  if(!/^\d{4}-\d{2}-\d{2}$/.test(iso))return '';
