@@ -1,0 +1,46 @@
+<?php
+// Run: php tests/wordpress-tenancies.php
+define('ABSPATH',__DIR__);
+define('DAY_IN_SECONDS',86400);
+class TenancyError {public $message;public $status;function __construct($m,$s){$this->message=$m;$this->status=$s;}}
+function ideal_fail($m,$s=400){return new TenancyError($m,$s);}
+function is_wp_error($v){return $v instanceof TenancyError;}
+function ideal_phone($v){return is_string($v)&&preg_match('/^09[0-9]{9}$/D',$v)?$v:'';}
+function home_url($path){return 'https://example.test'.$path;}
+function sanitize_text_field($v){return trim(strip_tags((string)$v));}
+require __DIR__.'/../wordpress/ideal-core/cash.php';
+require __DIR__.'/../wordpress/ideal-core/rentals.php';
+require __DIR__.'/../wordpress/ideal-core/spaces.php';
+require __DIR__.'/../wordpress/ideal-core/adjustments.php';
+require __DIR__.'/../wordpress/ideal-core/tenancies.php';
+function verify($condition,$label){if(!$condition)throw new RuntimeException($label);}
+$a='app:09120000001';$b='app:09120000002';$owner='app:09120000003';
+$building=['id'=>'building','units'=>[['id'=>'u']], 'members'=>[$a=>['u'=>['resident']],$owner=>['u'=>['owner']]]];
+$old=['id'=>'old','type'=>'invoice','unit'=>'u','role'=>'resident','amount'=>1000];
+$history=[$old,['id'=>'deposit','type'=>'advance_deposit','unit'=>'u','role'=>'resident','amount'=>300]];
+verify(ideal_tenancy_owns($building,$old,$a,['u'=>['resident']]),'legacy resident');
+$change=ideal_tenancy_change(['id'=>'period1','unit'=>'u','role'=>'resident','member'=>'09120000002'],$building,$history,'2026-12-14');
+verify(!is_wp_error($change),'first managed period');
+$building=$change['building'];
+verify(!isset($building['members'][$a]),'old membership removed');
+verify(isset($building['members'][$owner]),'owner retained');
+verify(isset($building['invites'][$b]['u']['resident']),'explicit pending invitation');
+verify(!ideal_tenancy_owns($building,$old,$b,['u'=>['resident']]),'legacy invoice hidden from replacement');
+$new=['id'=>'new','type'=>'invoice','unit'=>'u','role'=>'resident','tenancy'=>'period1','amount'=>500];
+verify(ideal_tenancy_owns($building,$new,$b,['u'=>['resident']]),'new period access after acceptance');
+verify(!ideal_tenancy_owns($building,$new,$a,['u'=>['resident']]),'wrong person blocked');
+verify(ideal_advance_balance($history,'u','resident','period1')===0,'new advance balance zero');
+verify(ideal_advance_balance($history,'u','resident','')===300,'legacy balance retained');
+$history[]=$new;
+$apply=ideal_adjustment_entry(['id'=>'apply','type'=>'advance_apply','target'=>'new','amount'=>1],$building,$history,1);
+verify(is_wp_error($apply),'legacy credit cannot settle new invoice');
+$end=ideal_tenancy_change(['id'=>'end','unit'=>'u','role'=>'resident','member'=>''],$building,$history,'2026-12-15');
+verify(!is_wp_error($end),'close period');
+verify(ideal_tenancy_current($end['building'],'u','resident')===null,'no active period');
+verify(!isset($end['building']['members'][$b]),'access revoked');
+verify(ideal_tenancy_view($end['building'],$b,false)===[],'former member view empty');
+verify(ideal_tenancy_view($end['building'],1,true)[0]['end']==='2026-12-15','manager archive');
+$next=ideal_tenancy_change(['id'=>'period2','unit'=>'u','role'=>'resident','member'=>'09120000002'],$end['building'],$history,'2026-12-16');
+verify(!is_wp_error($next),'returning member new period');
+verify(!ideal_tenancy_owns($next['building'],$new,$b,['u'=>['resident']]),'returning member cannot see prior period');
+echo "Tenancy contract tests passed.\n";
