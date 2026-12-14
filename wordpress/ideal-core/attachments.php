@@ -76,7 +76,10 @@ function ideal_receipt_entry($p,$building,$history,$actor,$manager,$roles) {
     if ($type==='receipt_submit') {
         $invoice=$by_id[$target]??[];
         if (($invoice['type']??'')!=='invoice'||(!$manager&&!in_array($invoice['role'],$roles[$invoice['unit']]??[],true))) return ideal_fail('دسترسی به صورتحساب ندارید.',403);
-        $amount=$p['amount']??null;$reference=sanitize_text_field($p['reference']??'');
+        $amount=$p['amount']??null;
+        $reference=strtr(sanitize_text_field($p['reference']??''),array_combine(
+            preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')
+        ));
         if (!is_int($amount)||$amount<1||$amount>ideal_notice_debt($history,$invoice)||$reference===''||empty($p['image'])) return ideal_fail('مبلغ، شماره رهگیری یا تصویر معتبر لازم است.');
         foreach ($history as $e) if (in_array($e['type']??'',['receipt_submit','payment'],true)&&($e['reference']??'')===$reference) return ideal_fail('شماره رهگیری قبلاً ثبت شده است.',409);
         return ['id'=>$p['id'],'type'=>$type,'target'=>$target,'unit'=>$invoice['unit'],'role'=>$invoice['role'],'amount'=>$amount,'reference'=>$reference,'has_image'=>true,'actor'=>$actor,'at'=>gmdate('c'),'number'=>count($history)+1];
