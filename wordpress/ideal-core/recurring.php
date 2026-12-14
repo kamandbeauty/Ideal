@@ -119,6 +119,9 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 		);
 	}
 	$period = substr( $today, 0, 7 );
+	if ( isset( $p['period'] ) && $p['period'] !== $period ) {
+		return ideal_fail( 'دوره عوض شده است. برنامه را دوباره باز کنید و دورهٔ جاری را تأیید کنید.', 409 );
+	}
 	$month  = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
 	$due    = $period . '-' . sprintf( '%02d', min( (int) substr( $rule['on'], 8, 2 ), (int) $month->format( 't' ) ) );
 	if ( 'recurring_run' !== $type || $today < $rule['on'] || $today < $due || isset( $state['cycles'][ $target ][ $period ] ) ) {

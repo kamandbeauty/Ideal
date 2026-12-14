@@ -150,6 +150,11 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Carry the live 0.16.2 private calculator into this branch: 1–4 free; 5–9 at 15,000, 10–19 at 13,000, 20–49 at 10,000, and 50+ at 8,000 toman per unit per month. No data is sent or saved by the estimator; it does not modify existing billing settings. Online unit-charge payment remains disabled.
 - Local WordPress UI contract tests use a mocked transport. Real Bale sending, live WordPress testing and the deployment backup gate remain open.
 
+### Recurring schedule confirmation (R18/R30)
+
+- Current-cycle availability now follows Tehran's Gregorian period and the server's short-month rule, with due dates shown in Jalali. The manager sees whether a rule has not started, is waiting, is ready, was recorded, or was stopped.
+- The selected cycle travels with the confirmation so a stale page cannot post the next cycle accidentally. No automated or retrospective issuance, payment or cash withdrawal was added.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).

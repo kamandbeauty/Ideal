@@ -78,6 +78,8 @@ verify( $result['entry']['number'] === 3, 'sequential document numbers' );
 $history = array_merge( $history, $result['documents'], array( $result['entry'] ) );
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-31' ) ), 'same month duplicate' );
 $run['id'] = 'run2';
+$stale_run = ideal_recurring_prepare( $run + array( 'period' => '2027-01' ), $building, $history, 1, '2027-02-28' );
+verify( is_wp_error( $stale_run ) && 409 === $stale_run->getCode(), 'old confirmation rejected after month rollover' );
 $result    = ideal_recurring_prepare( $run, $building, $history, 1, '2027-02-28' );
 verify( $result['entry']['due'] === '2027-02-28', 'clamp to last day of shorter month' );
 $stop      = ideal_recurring_prepare(
