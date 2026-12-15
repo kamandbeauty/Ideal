@@ -215,6 +215,7 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 - [ ] R04. Let a manager switch to their personal owner or resident account and pay only eligible personal invoices. Enforce scope on the server and reset context on building changes.
 - [ ] R05. Bound occupant access by tenancy dates. Test move-in, move-out and retained balances without exposing previous occupants’ history. Provide separate owner and resident statements.
 - [ ] R06. In expired memberships disable blocked actions before form entry and explain renewal. Confirm permitted reads, votes and personal payments still work.
+  - Unit/floor add and edit, bulk import and unit access management are disabled before opening forms on a read-only manager workspace. Unit and floor details remain visible, and switching to an active building restores editing. Regression failed before the fix; all 94 UI tests pass after it. Other write actions and real-device acceptance still open.
 
 ### 03 · P0 · Financial integrity
 

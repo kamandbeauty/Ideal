@@ -174,7 +174,10 @@ function adjustmentBreakdown(e){
  return html;
 }
 const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return 'واحد '+esc(String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))))+(u?.block?' · بلوک '+esc(u.block):'')+(u?.floor&&b.floors?.find(f=>f.id===u.floor)?' · '+esc(b.floors.find(f=>f.id===u.floor).name):'');};
-const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'">'+esc(label)+'</button>';
+const unitSetupPages=new Set(['floor_save','unit_save','units_bulk','membership']);
+const unitSetupBlocked=id=>unitSetupPages.has(id)&&canManage()&&readOnly();
+const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
+ (unitSetupBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'')+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
@@ -1169,6 +1172,7 @@ function render(target=''){
  chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
+ if(unitSetupBlocked(page))page='units';
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
@@ -1288,7 +1292,7 @@ function render(target=''){
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
- if(readOnly())html+='<p role="status">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
+ if(readOnly())html+='<p id="ideal-membership-readonly" role="status">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
  if(b?.plan&&page==='home'&&canManage()&&!guest){
   const plan=b.plan;
   const price=value=>value==null?'تعیین نشده':money(value);
@@ -1301,7 +1305,7 @@ function render(target=''){
  if(b&&page==='units'&&canManage()){
   html+='<h3>طبقات</h3>'+(b.floors||[]).map(f=>row(esc(f.name),button('floor_save','ویرایش طبقه',f.id))).join('');
   html+=button('floor_save','افزودن طبقه');
-  if(b.floors?.length)html+=button('unit_save','افزودن واحد')+(!readOnly()?button('units_bulk','ورود گروهی واحدها'):'');
+  if(b.floors?.length)html+=button('unit_save','افزودن واحد')+button('units_bulk','ورود گروهی واحدها');
  }
  if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
@@ -1606,6 +1610,7 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
+ if(unitSetupBlocked(next))return;
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='privacy_request'){

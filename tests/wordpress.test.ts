@@ -267,3 +267,42 @@ it('opens an explicit public guest link without fetching an existing member work
   vi.unstubAllGlobals();
  }
 });
+
+it('keeps unit and floor details readable but prevents setup forms on an expired membership',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const details={canManage:true,units:[{id:'u',number:'1',floor:'f',area:70,people:[]}],floors:[{id:'f',name:'طبقهٔ نمونه'}],events:[]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[
+  {...details,id:'expired',name:'ساختمان منقضی',plan:{read_only:true,status:'expired',name:'نمونه',units:1,balance:0,rate:0,total:0,period:'ماه'}},
+  {...details,id:'active',name:'ساختمان فعال'}
+ ]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const units=()=>screen.getByRole('button',{name:'واحدها',exact:true});
+  fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+  expect(screen.getByText(/70 متر مربع/)).toBeTruthy();
+  expect(screen.getAllByText('طبقهٔ نمونه',{exact:true}).length).toBeGreaterThan(0);
+  expect(screen.getByRole('status').textContent).toContain('عضویت را تمدید کنید');
+  for(const name of ['افزودن طبقه','افزودن واحد','ورود گروهی واحدها','مدیریت دسترسی واحد']){
+   const action=screen.getByRole<HTMLButtonElement>('button',{name});
+   expect(action.disabled).toBe(true);
+   fireEvent.click(action);
+   expect(document.querySelector('form')).toBeNull();
+  }
+  for(const page of ['unit_save','floor_save']){
+   const action=document.querySelector<HTMLButtonElement>('details [data-page="'+page+'"]')!;
+   expect(action.disabled).toBe(true);
+   fireEvent.click(action);
+   expect(document.querySelector('form')).toBeNull();
+  }
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.change(screen.getByRole('combobox',{name:'ساختمان'}),{target:{value:'1'}});
+  fireEvent.click(units());
+  const add=screen.getByRole<HTMLButtonElement>('button',{name:'افزودن طبقه'});
+  expect(add.disabled).toBe(false);
+  fireEvent.click(add);
+  expect(screen.getByLabelText('عنوان طبقه')).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});
