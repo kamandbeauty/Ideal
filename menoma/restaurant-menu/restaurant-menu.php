@@ -15,6 +15,7 @@ require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/categories.php';
 require_once __DIR__ . '/includes/cart.php';
 require_once __DIR__ . '/includes/orders.php';
+require_once __DIR__ . '/includes/order-attempts.php';
 require_once __DIR__ . '/includes/promotions.php';
 require_once __DIR__ . '/includes/design.php';
 require_once __DIR__ . '/includes/subscriptions.php';
@@ -98,6 +99,7 @@ add_shortcode('srm_menu',function($attrs){
       <?php if($can_order): ?><form class="srm-cart-form" data-coupon-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="srm_order"><input type="hidden" name="restaurant" value="<?php echo esc_attr($rid); ?>">
         <?php wp_nonce_field('srm_order_'.$rid,'srm_nonce'); ?>
+        <input type="hidden" name="srm_attempt" value="<?php echo esc_attr(srm_order_attempt($rid)); ?>">
         <input type="hidden" name="quoted_total" value="" disabled data-srm-quote>
         <?php else: ?><div class="srm-read-only-menu"><p>این منو فقط برای مشاهده است.</p><?php endif; ?>
         <?php if(!$foods): ?><p>در حال حاضر غذای قابل سفارش وجود ندارد.</p><?php endif; ?>
@@ -139,8 +141,13 @@ function srm_submit_order(){
     $consent=srm_text('club_consent')==='1'; $phone=$consent?srm_club_phone(srm_text('club_phone')):'';
     if ($consent && !$phone) { wp_die('شماره موبایل باشگاه مشتریان نامعتبر است.', '', array('response'=>400,'back_link'=>true)); }
     $subtotal=$total; $total-=$discount;
+    $now=time(); $attempt=srm_order_attempt_key($rid,srm_text('srm_attempt'),$now);
+    if (!$attempt) { wp_die('این فرم سفارش معتبر نیست یا منقضی شده. منو را دوباره باز کنید.', '', array('response'=>400,'back_link'=>true)); }
+    $claim=srm_claim_order_attempt($attempt,$now);
+    if ($claim==='duplicate') { wp_die('این فرم قبلاً ارسال شده و سفارش دوباره ثبت نشد. اگر نتیجه را ندیدید، از رستوران بپرسید.', '', array('response'=>409,'back_link'=>true)); }
+    if ($claim!=='claimed') { wp_die('سفارش ثبت نشد؛ دوباره تلاش کنید.', '', array('response'=>503,'back_link'=>true)); }
     $order=wp_insert_post(array('post_type'=>'srm_order','post_title'=>'سفارش '.wp_generate_uuid4(),'post_status'=>'private','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_order_state'=>'new','_srm_data'=>array('restaurant'=>$rid,'name'=>$name,'table'=>$table,'items'=>$items,'subtotal'=>$subtotal,'discount'=>$discount,'coupon'=>srm_coupon_code($raw_coupon),'club_consent'=>$consent,'club_phone'=>$phone,'total'=>$total)) ),true);
-    if(is_wp_error($order)||!$order){wp_die('سفارش ذخیره نشد.', '', array('response'=>500));}
+    if(is_wp_error($order)||!$order){srm_release_order_attempt($attempt);wp_die('سفارش ذخیره نشد.', '', array('response'=>500));}
     $return=srm_public_url($rid);
     $args=array('srm_sent'=>'1'); if ($table!=='') { $args['srm_table']=$table; }
     wp_safe_redirect(add_query_arg($args,$return),303);exit;

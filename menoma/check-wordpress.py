@@ -6,6 +6,7 @@ import http.cookiejar
 import json
 import secrets
 from html.parser import HTMLParser
+from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler, Request, build_opener
 
@@ -106,12 +107,21 @@ def check(base, dashboard):
                   'customer': buyers[i], 'table': table}
         quantity = next(name for name in inputs if name.startswith('qty['))
         fields[quantity] = '2'
+        if 'srm_attempt' in inputs:
+            fields['srm_attempt'] = inputs['srm_attempt']
         html, done = request(guests, '/wp-admin/admin-post.php', fields)
         query = parse_qs(urlsplit(done).query)
         ensure(query.get('srm_sent') == ['1'] and query.get('srm_menu') == [rid] and
                query.get('srm_table', [''])[0] == table and 'سفارش شما ثبت شد' in html,
                'Guest order did not finish in the correct menu')
-        request(guests, done)  # Refresh the success GET, not a second order POST.
+        request(guests, done)
+        try:
+            request(guests, '/wp-admin/admin-post.php', fields)
+        except HTTPError as exc:
+            ensure(exc.code == 409, 'Repeated order must return a clear duplicate response')
+            ensure('دوباره ثبت نشد' in exc.read().decode('utf-8'), 'Missing duplicate explanation')
+        else:
+            raise AssertionError('The same form was accepted twice')
 
     for i, (manager, rid, _, food, _) in enumerate(restaurants):
         html, _ = request(manager, q(dashboard, restaurant=rid))
@@ -126,8 +136,22 @@ def check(base, dashboard):
                food in order and restaurants[1-i][3] not in order,
                'Live orders are not isolated by restaurant')
         ensure(('۱۲' in order) == (i == 0), 'Order did not preserve the optional table')
+    manager, rid, _, _, menu = restaurants[0]
+    table = '۱۲'
+    fresh, _ = request(guests, q(menu, srm_table=table))
+    inputs = Inputs(fresh).fields('srm_order')
+    quantity = next(name for name in inputs if name.startswith('qty['))
+    _, result = request(guests, '/wp-admin/admin-post.php', {
+        'action': 'srm_order', 'restaurant': rid, 'srm_nonce': inputs['srm_nonce'],
+        'srm_attempt': inputs['srm_attempt'], 'customer': buyers[0], 'table': table, quantity: '2',
+    })
+    ensure(parse_qs(urlsplit(result).query).get('srm_sent') == ['1'],
+           'A freshly opened form must accept another order with identical details')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+    ensure(len(json.loads(live['data-ids'])) == 2, 'The newly opened form should add exactly one order')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
-          'guest orders with/without table, no duplicate on refresh, isolated live lists.')
+          'guest orders with/without table, no duplicate on refresh or repeated POST, new forms work.')
 
 
 if __name__ == '__main__':
