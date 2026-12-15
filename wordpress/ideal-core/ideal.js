@@ -13,12 +13,15 @@ function landing(){
  const login=config.requestCode?'<form id="ideal-otp" novalidate>'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
  const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" decoding="async">':'';
  const heading=inviteToken?logo+'<h1>پذیرش دعوت ساختمان</h1>':'<h1>'+(logo||'آپارتانو')+'</h1>';
- root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'<p id="ideal-otp-status" role="alert"></p></section>';
+ root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+privacyPolicyLink()+'<p id="ideal-otp-status" role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
 const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+function privacyPolicyLink(){
+ return config.privacyPolicy?'<p><a href="'+esc(config.privacyPolicy)+'">سیاست حریم خصوصی</a></p>':'';
+}
 const digits=s=>String(s??'').replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'');
 const persianParts=new Intl.DateTimeFormat('en-US-u-ca-persian-nu-latn',{timeZone:'UTC',year:'numeric',month:'2-digit',day:'2-digit'});
 function isoToJalali(iso){
@@ -1160,6 +1163,8 @@ function render(target=''){
  const b=current();
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
+ if(!guest&&config.privacyRequest)html+=button('privacy_request','درخواست حذف داده‌های حساب');
+ html+=privacyPolicyLink();
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
  if(guest)html+='<p>شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.</p>';
  if(guest||config.url||config.central)html+=button('building_create','ساختمان جدید');
@@ -1592,8 +1597,15 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
- if(next==='signup'){signup=!signup;return landing()}
- if(next==='otp-reset'){otpDetails=null;return landing()}
+ if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
+ if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
+ if(next==='privacy_request'){
+  if(guest||!config.privacyRequest||!window.confirm('درخواست برای بررسی ارسال شود؟ هیچ داده‌ای در این مرحله حذف نمی‌شود.'))return;
+  busy=true;btn.disabled=true;
+  return authRequest(config.privacyRequest,{kind:'erasure'}).then(()=>{
+   root.querySelector('[role=alert]').textContent='درخواست حذف داده‌های حساب برای بررسی ثبت شد. هنوز داده‌ای حذف نشده است.';
+  }).catch(error).finally(()=>{busy=false;btn.disabled=false});
+ }
  if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
  if(next==='attachment_view')return showPrivateImage(target);
  if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد دورهٔ '+period+' (میلادی) ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}

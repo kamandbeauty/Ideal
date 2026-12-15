@@ -1,0 +1,32 @@
+// @vitest-environment jsdom
+import userEvent from '@testing-library/user-event';
+import {screen} from '@testing-library/dom';
+import {afterEach, expect, it, vi} from 'vitest';
+afterEach(()=>{vi.unstubAllGlobals();document.body.replaceChildren();});
+it('keeps focus in the login flow across signup, validation, OTP and reset',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{requestCode:'/request_code',verifyCode:'/verify_code'});
+ const send=vi.fn(async()=>({ok:true}));
+ vi.stubGlobal('fetch',send);
+ await import('../wordpress/ideal-core/ideal.js');
+ const user=userEvent.setup();
+ await user.tab();await user.tab();await user.tab();
+ expect(document.activeElement).toBe(screen.getByRole('button',{name:'ثبت‌نام مدیر ساختمان'}));
+ await user.keyboard('{Enter}');
+ const phone=screen.getByLabelText('شماره موبایل');
+ expect(document.activeElement).toBe(phone);
+ await user.type(phone,'۰۹۱۲۳۴۵۶۷۸۹');
+ await user.keyboard('{Enter}');
+ const name=screen.getByLabelText('نام و نام خانوادگی');
+ expect(document.activeElement).toBe(name);
+ expect(send).not.toHaveBeenCalled();
+ await user.type(name,'مدیر آزمایشی');
+ await user.keyboard('{Enter}');
+ expect(document.activeElement).toBe(await screen.findByLabelText('کد ۶ رقمی بله'));
+ expect(send).toHaveBeenCalledTimes(1);
+ await user.tab();await user.tab();
+ await user.keyboard('{Enter}');
+ expect(document.activeElement).toBe(screen.getByLabelText('شماره موبایل'));
+ expect(send).toHaveBeenCalledTimes(1);
+});

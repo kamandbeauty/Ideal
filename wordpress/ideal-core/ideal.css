@@ -24,7 +24,7 @@
 .ideal-login h1,.ideal-login p{margin:0}
 .ideal-login a{background:#076649;color:white!important;border-radius:12px;padding:12px}
 #ideal-app .ideal-login button{background:#ebf6f1;color:#075e48}
-#ideal-app input,#ideal-app select{background:white;border:1px solid #98bdb0;font-size:16px}
+#ideal-app input,#ideal-app select{background:white;border:1px solid #698a7f;font-size:16px}
 #ideal-app summary{overflow-wrap:anywhere;line-height:2}
 @media(max-width:600px){#ideal-app nav{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#ideal-app nav button{padding:6px 2px;font-size:13px;margin:0}#ideal-app{margin:8px auto}}
 @media print{#ideal-app>:not(article),#adminmenumain,#wpadminbar,#wpfooter{display:none!important}#wpcontent{margin:0!important}#ideal-app article{border:0}.ideal-shell{background:white}}
@@ -105,8 +105,9 @@
  #ideal-app .ideal-quick{display:grid;grid-template-columns:repeat(auto-fit,minmax(138px,1fr));gap:8px}
  #ideal-app .ideal-quick .ideal-kpi{min-height:76px;padding:12px}
  #ideal-app .ideal-quick>button:not(.ideal-kpi){margin:0}
- #ideal-app :is(button,input,select,textarea,summary):focus-visible{outline:3px solid #2279ae;outline-offset:3px}
- #ideal-app textarea{font:inherit;width:100%;max-width:100%;border:1px solid #98bdb0;border-radius:9px;padding:10px;resize:vertical}
+ #ideal-app :is(a[href],button,input,select,textarea,summary):focus-visible{outline:3px solid #2279ae;outline-offset:3px}
+ #ideal-app header :is(a[href],button):focus-visible{outline-color:#fff}
+ #ideal-app textarea{font:inherit;width:100%;max-width:100%;border:1px solid #698a7f;border-radius:9px;padding:10px;resize:vertical}
  #ideal-app input[type=checkbox],#ideal-app input[type=radio]{display:inline-block;width:auto;min-height:0;vertical-align:middle}
  @media(max-width:850px){
   #ideal-app .ideal-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -161,3 +162,5 @@
 #ideal-app .ideal-membership-quote p{margin:8px 0 0}
 #ideal-app .ideal-membership-quote [data-ideal-quote-result]{font-weight:700;overflow-wrap:anywhere}
 #ideal-app .ideal-membership-quote [data-ideal-quote-result]:empty{margin:0}
+
+@media (forced-colors:active){#ideal-app :is(a[href],button,input,select,textarea,summary):focus-visible{outline-color:Highlight}}

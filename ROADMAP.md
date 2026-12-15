@@ -372,3 +372,9 @@ New invoices keep the unit number, block and floor label captured at issuance. T
 ### 0.16.5 candidate: recover an interrupted financial save
 
 If an invoice, manual receipt or expense save loses its response, the app reads the authorized workspace for that same building and matches the request ID and document fields before saying that it saved. It does not send an automatic second write. A manual retry from the same form retains its ID. If the read is also unavailable, the form stays open and explicitly says the result is unknown. This does not add cross-device or cross-reload reconciliation, and does not change gateway or bulk issuance behavior.
+
+### 0.16.6 candidate: privacy request and keyboard access
+
+- App users can request a privacy review from their own signed-in account; the WordPress administrator can review one pending request per account. Guest writes are not permitted and nothing is erased automatically.
+- Login and account views link to the public WordPress privacy policy when configured. Signup and OTP reset restore focus to the phone field; input borders and keyboard focus are more visible.
+- See [the trust checklist](docs/trust/release-checklist.md) for conditional items and the separate readiness gates for provider checks, data retention and paid membership.
