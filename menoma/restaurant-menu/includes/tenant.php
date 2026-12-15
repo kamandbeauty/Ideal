@@ -158,6 +158,10 @@ function srm_dashboard() {
     echo '<p><a href="'.esc_url(wp_logout_url(srm_dashboard_url())).'">خروج</a></p>';
     if (!srm_owns_restaurant($uid,$rid)) { echo '<p>رستوران در دسترس نیست.</p></section>'; return ob_get_clean(); }
     foreach($restaurants as $r) { echo '<a style="margin:8px" href="'.esc_url(add_query_arg('restaurant',$r->ID,srm_dashboard_url())).'">'.esc_html($r->post_title).'</a>'; }
+    if (isset($_GET['srm_orders_page'])) {
+        srm_order_archive_panel($uid,$rid,srm_order_archive_page($_GET['srm_orders_page']));
+        echo '</section>'; return ob_get_clean();
+    }
     echo '<h3>'.esc_html(get_the_title($rid)).'</h3><p><a href="'.esc_url(srm_public_url($rid)).'">مشاهده منوی عمومی</a> | <a href="'.esc_url(srm_qr_url($rid)).'">ساخت و چاپ QR</a></p>'; srm_subscription_manager_notice($rid); srm_design_panel($rid); echo '<h3>افزودن غذا</h3>'; srm_food_editor($rid);
     $foods=get_posts(array('post_type'=>'srm_food','post_status'=>'publish','numberposts'=>100,'meta_key'=>'_srm_restaurant','meta_value'=>$rid));
     echo '<h3>غذاها (۱۰۰ مورد اخیر)</h3>'; foreach($foods as $food) { echo '<details><summary>'.esc_html($food->post_title).'</summary>'; srm_food_editor($rid,$food); srm_tenant_form_start('srm_delete_food',$rid); echo '<input type="hidden" name="food" value="'.esc_attr($food->ID).'"><label><input type="checkbox" name="confirm_delete" value="1" required> تأیید حذف غذا</label> <button type="submit">حذف غذا</button></form></details>'; }
