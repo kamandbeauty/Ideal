@@ -4,7 +4,7 @@ import { runInNewContext } from 'node:vm';
 const js=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
 const {tehranIsoDate,recurringCycle,recurringView}=runInNewContext(
  js.slice(js.indexOf('function tehranIsoDate'),js.indexOf('function recurringForm'))+';({tehranIsoDate,recurringCycle,recurringView})',
- {managerWriteAttributes:()=>'',esc:String,isoToJalali:String,fmt:String,button:id=>id,row:(t,v)=>t+v}
+ {managerWriteAttributes:()=>'',esc:String,jalaliDisplay:String,historicalPeriodLabel:String,fmt:String,button:id=>id,row:(t,v)=>t+v}
 );
 assert.equal(tehranIsoDate(new Date('2027-01-31T21:00:00Z')),'2027-02-01');
 assert.equal(recurringCycle('2026-12-31','2027-02-27').due,'2027-02-28');

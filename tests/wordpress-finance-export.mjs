@@ -2,8 +2,9 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
+const calendar=source.slice(source.indexOf('const persianParts='),source.indexOf('function jalaliToIso'));
 const finance=source.slice(source.indexOf('const financeCategories='),source.indexOf('function recurringCycle'));
-const {make,report,sheets}=runInNewContext(source.slice(source.indexOf('function idealXlsx(sheets)'),source.indexOf('\nfunction exportSheets'))+finance+';({make:idealXlsx,report:financeReport,sheets:financePeriodSheets})',{TextEncoder,isoToJalali:s=>s});
+const {make,report,sheets,label}=runInNewContext(calendar+source.slice(source.indexOf('function idealXlsx(sheets)'),source.indexOf('\nfunction exportSheets'))+finance+';({make:idealXlsx,report:financeReport,sheets:financePeriodSheets,label:historicalPeriodLabel})',{TextEncoder});
 const b={name:'مجتمع',events:[
  {type:'expense',category:'maintenance',title:'ماه قبل',amount:93,at:'2026-12-31T20:29:59Z'},
  {type:'expense',category:'missing',title:'در دوره',amount:17,at:'2026-12-31T20:30:00Z'},
@@ -27,4 +28,8 @@ const file=Buffer.from(make(out)).toString('utf8');
 assert.match(file,/در دوره/);
 assert.doesNotMatch(file,/ماه قبل/);
 assert.match(file,/<v>-3<\/v>/);
-console.log('11 filtered financial export, reconciliation and XLSX tests passed.');
+assert.equal(out[0].rows[1][1],'۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱');
+assert.equal(label('2024-02'),'۱۴۰۲/۱۱/۱۲ تا ۱۴۰۲/۱۲/۱۰');
+assert.equal(label('2024'),'۱۴۰۲/۱۰/۱۱ تا ۱۴۰۳/۱۰/۱۱');
+assert.equal(label('2026-13'),'—');
+console.log('15 filtered financial export, reconciliation and XLSX tests passed.');

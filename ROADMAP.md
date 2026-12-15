@@ -307,6 +307,7 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 
 - User-facing dates must be Persian (Solar Hijri), including forms, dashboard, reports and exports. Keep ISO dates internally without migrating existing records. Meter histories, check due dates, installment rows, tenancy periods, rent and reservation dates, and purchase/sale dates now show Persian dates. Date inputs already use the native app's Persian calendar.
 - The in-app Persian date picker opens from the date field or its button. It supports manual entry, direct month/year selection, today, and Escape; dates are sent to the existing API as ISO.
+- PDF, Excel and legacy recurring history now show exact Persian start and end dates without changing the saved period, calculations or coverage.
 - Next priority: Persian period selection and reporting for monthly/annual finance, budgets and dashboard, then recurring and rental billing periods. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
 
 ### Local QA checkpoint · 2026-12-15 Tehran

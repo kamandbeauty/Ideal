@@ -201,7 +201,7 @@ it('previews only the chosen financial period without changing the full report',
   fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
-  expect(screen.getAllByText('2027-01').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱').length).toBeGreaterThan(0);
   expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
   expect(screen.queryByText('هزینه بهمن‌ماه')).toBeNull();
   expect(screen.getByRole('button',{name:'دانلود مستقیم PDF دوره'})).toBeTruthy();
@@ -439,7 +439,7 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open();
   fireEvent.click(screen.getByText(/سرویس آسانسور/));
-  expect(screen.getByText(/دوره 2020-01/)).toBeTruthy();
+  expect(screen.getByText(/دوره ۱۳۹۸\/۱۰\/۱۱ تا ۱۳۹۸\/۱۱\/۱۱/)).toBeTruthy();
   const names=['تعریف برنامه ماهانه','ثبت دوره جاری','توقف برنامه'];
   for(const name of names){
    const b=control(name);
