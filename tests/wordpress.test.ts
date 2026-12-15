@@ -535,3 +535,41 @@ it('uses a Persian calendar for meter entry and keeps the existing ISO API paylo
   expect(JSON.parse(String(post[1].body))).toMatchObject({type:'meter_create',reading:150,on:'2026-12-15'});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('opens the in-app Persian calendar from the date field and supports month and year jumps',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مهمان نمونه',siteHome:'https://example.test'});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  const guest=await screen.findByRole('button',{name:'ورود مهمان'});
+  fireEvent.click(guest);
+  fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
+  fireEvent.click(screen.getByRole('button',{name:'تعریف کنتور جدید'}));
+  const field=screen.getByLabelText(/تاریخ.*شمسی/) as HTMLInputElement;
+  const toggle=screen.getByRole('button',{name:'انتخاب تاریخ شمسی'});
+  const panel=document.getElementById(toggle.getAttribute('aria-controls')!)!;
+  expect(panel.hidden).toBe(true);
+  field.focus();
+  expect(panel.hidden).toBe(false);
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1403'}});
+  fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'12'}});
+  fireEvent.click(screen.getByRole('button',{name:'۳۰ اسفند ۱٬۴۰۳'}));
+  expect(field.value).toBe('۱۴۰۳/۱۲/۳۰');
+  expect(panel.hidden).toBe(true);
+  expect(document.activeElement).toBe(toggle);
+  fireEvent.click(field);
+  expect(panel.hidden).toBe(false);
+  expect(panel.querySelector('[data-cal-day="1403/12/30"]')?.getAttribute('aria-pressed')).toBe('true');
+  fireEvent.keyDown(field,{key:'Escape'});
+  expect(panel.hidden).toBe(true);
+  fireEvent.click(toggle);
+  expect(panel.hidden).toBe(false);
+  fireEvent.click(toggle);
+  expect(panel.hidden).toBe(true);
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});

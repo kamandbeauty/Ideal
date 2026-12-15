@@ -146,11 +146,12 @@
  #ideal-app .ideal-jalali-picker>button{background:#e2f5ee;color:#124c3a;font-size:12px}
  #ideal-app .ideal-jalali-panel{max-width:380px;padding:12px;margin:6px 0;background:#f8fcfa;border:1px solid #cfe6dc;border-radius:14px}
  #ideal-app .ideal-jalali-controls{display:flex;align-items:center;justify-content:space-between;gap:6px}
- #ideal-app .ideal-jalali-controls>strong{font-size:14px}
+ #ideal-app .ideal-jalali-month-year{display:flex;align-items:center;justify-content:center;flex-wrap:wrap;min-width:0;gap:4px}
+ #ideal-app .ideal-jalali-month-year select{width:auto;min-width:0;margin:0;padding:4px 6px;font-size:13px;color:#164b3c;background:#fff}
  #ideal-app .ideal-jalali-controls button{margin:0;padding:4px 10px}
  #ideal-app .ideal-jalali-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin:10px 0;text-align:center;direction:rtl}
  #ideal-app .ideal-jalali-grid span{font-size:12px;color:#52756a}
- #ideal-app .ideal-jalali-grid button{margin:0;padding:3px;min-width:0;background:#fff;color:#164b3c;border:1px solid #d5e6df;border-radius:9px}
+ #ideal-app .ideal-jalali-grid button{margin:0;padding:3px;min-width:0;min-height:36px;background:#fff;color:#164b3c;border:1px solid #d5e6df;border-radius:9px}
  #ideal-app .ideal-jalali-grid button[aria-current=date]{border-color:#16845c;font-weight:bold}
  #ideal-app .ideal-jalali-grid button[aria-pressed=true]{background:#075e48;color:#fff}
 }
