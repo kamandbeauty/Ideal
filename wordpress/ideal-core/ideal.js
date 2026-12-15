@@ -1262,10 +1262,15 @@ function debtorView(b){
 }
 function dashActivities(b){
  const labels={invoice:'صدور صورتحساب',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',done:'تکمیل تعمیر',announcement:'اطلاعیه',rule:'قانون ساختمان',receipt_submit:'اعلام پرداخت',receipt_reject:'رد رسید',space_book:'درخواست رزرو',space_approve:'تأیید رزرو',rental_request:'درخواست اجاره',rental_approve:'تأیید اجاره',advance_deposit:'پیش‌پرداخت',advance_apply:'مصرف اعتبار',invoice_adjust:'اصلاح صورتحساب',financial_reverse:'برگشت سند',fund_transfer:'انتقال صندوق',meter_bill:'صدور قبض',purchase_doc:'خرید',sale_doc:'فروش'};
- const items=b.events.filter(e=>labels[e.type]&&e.at&&Number.isFinite(Date.parse(e.at))).map(e=>({label:labels[e.type],detail:e.title||'',at:e.at,amount:e.amount}));
+ const items=b.events.filter(e=>labels[e.type]&&e.at&&Number.isFinite(Date.parse(e.at))).map(e=>({id:e.id,type:e.type,label:labels[e.type],detail:e.title||'',at:e.at,amount:e.amount}));
  for(const n of b.notifications||[])if(n.at&&Number.isFinite(Date.parse(n.at)))items.push({label:'اعلان',detail:n.title,at:n.at});
  items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
- return '<section class="ideal-dash-panel"><h3>آخرین فعالیت‌ها</h3>'+(items.slice(0,7).map(e=>'<div class="ideal-activity"><span class="ideal-dot"></span><div><strong>'+esc(e.label)+'</strong>'+(e.detail?'<p>'+esc(e.detail)+'</p>':'')+'<small>'+date(e.at)+'</small></div>'+(Number.isFinite(e.amount)?'<b>'+money(e.amount)+'</b>':'')+'</div>').join('')||'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</section>';
+ return '<section class="ideal-dash-panel ideal-emerald-activity"><h3>آخرین فعالیت‌ها</h3>'+(items.slice(0,7).map(e=>{
+  const outgoing=['expense','purchase_doc'].includes(e.type);
+  const incoming=['payment','sale_doc','advance_deposit'].includes(e.type);
+  const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):e.type==='repair'&&canManage()?button('repairs','درخواست‌های تعمیر'):incoming||outgoing?button(canManage()?'ledger':'list',canManage()?'گردش صندوق':'صورتحساب‌ها'):'';
+  return '<details><summary class="ideal-activity">'+emeraldIcon(outgoing||incoming?'wallet':'document')+'<strong>'+esc(e.detail||e.label)+'</strong>'+(Number.isFinite(e.amount)?'<b class="'+(outgoing?'outgoing':incoming?'incoming':'')+'">'+money(e.amount)+'</b>':'')+'</summary><p>'+esc(e.label)+' · '+date(e.at)+'</p>'+action+'</details>';
+ }).join('')||'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</section>';
 }
 function dashboardView(b){
  const m=dashboardMetrics(b.events),manager=canManage();
@@ -1287,7 +1292,7 @@ function dashboardView(b){
  return html+'<section class="ideal-dash-panel"><h3>آخرین صورتحساب‌ها</h3>'+(b.events.filter(e=>e.type==='invoice').slice(-5).reverse().map(card).join('')||'<p>هنوز صورتحسابی ثبت نشده است.</p>')+'</section></div>';
 }
 function emeraldIcon(name){
- const paths={plus:'M12 5v14M5 12h14',building:'M3 21h18M5 21V5h9v16m0-12h5v12M8 9h3m-3 4h3m-3 4h3',document:'M6 3h8l4 4v14H6zM9 11h6m-6 4h6',chart:'M4 20h16M7 16v-5m5 5V7m5 9V4',wallet:'M3 7h17v13H3zM3 7l13-4 2 4m2 5h-5v4h5'};
+ const paths={plus:'M12 5v14M5 12h14',building:'M3 21h18M5 21V5h9v16m0-12h5v12M8 9h3m-3 4h3m-3 4h3',document:'M6 3h8l4 4v14H6zM9 11h6m-6 4h6',chart:'M4 20h16M7 16v-5m5 5V7m5 9V4',wallet:'M3 7h17v13H3zM3 7l13-4 2 4m2 5h-5v4h5',bell:'M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-8 12a2 2 0 0 0 4 0'};
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
 }
 const navGroups=[
@@ -1320,7 +1325,9 @@ function render(target=''){
  const b=current();
  if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':managerWriteDestinations[page]||'home';
  const brand=config.loginLogo?'<img src="'+esc(config.loginLogo)+'" alt="آپارتانو" width="118" height="40">':'<strong>آپارتانو</strong>';
- let html='<header class="ideal-workspace-header"><div>'+brand+'<small>مدیریت آپارتمان</small></div>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
+ const unreadAlerts=(b?.notifications||[]).filter(item=>!item.read).length;
+ const alerts=b&&!staffOnly()?'<button type="button" class="ideal-header-alerts" data-page="notifications" aria-label="مرکز اعلان‌ها'+(unreadAlerts?'، '+fmt(unreadAlerts)+' خوانده‌نشده':'')+'">'+emeraldIcon('bell')+(unreadAlerts?'<span aria-hidden="true">'+fmt(unreadAlerts)+'</span>':'')+'</button>':'';
+ let html='<header class="ideal-workspace-header"><div>'+brand+'<small>مدیریت آپارتمان</small></div><div class="ideal-header-actions">'+alerts+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</div></header>';
  if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(!guest&&config.privacyRequest)html+=button('privacy_request','درخواست حذف داده‌های حساب');

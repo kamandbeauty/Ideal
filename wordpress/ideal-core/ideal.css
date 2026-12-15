@@ -237,6 +237,17 @@
  padding:14px 18px 22px;
 }
 #ideal-app .ideal-workspace-header img {width:118px;height:auto;display:block}
+#ideal-app .ideal-workspace-header .ideal-header-actions {display:flex;align-items:center;gap:4px}
+#ideal-app .ideal-header-alerts {position:relative;display:grid;place-items:center;padding:8px;min-width:44px}
+#ideal-app .ideal-header-alerts svg,#ideal-app .ideal-emerald-activity svg {width:22px;height:22px;flex-shrink:0}
+#ideal-app .ideal-header-alerts span {
+ position:absolute;inset:0 auto auto 0;background:#b3212b;color:#fff;min-width:18px;border-radius:20px;font-size:10px;padding-inline:3px;
+}
+#ideal-app .ideal-emerald-activity details {padding:4px 8px;background:#f7faf9;border-color:#e0ede6}
+#ideal-app .ideal-emerald-activity summary {min-height:44px;display:flex;align-items:center;gap:8px;line-height:1.55}
+#ideal-app .ideal-emerald-activity summary strong {flex:1;min-width:0}
+#ideal-app .ideal-emerald-activity .incoming {color:#006c40}
+#ideal-app .ideal-emerald-activity .outgoing {color:#b3212b}
 #ideal-app .ideal-emerald-welcome {
  display:grid;gap:3px;padding:16px;margin-block:12px;background:var(--ap-mint);
  border-radius:var(--ap-radius);min-height:96px;
