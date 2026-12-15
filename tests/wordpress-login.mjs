@@ -24,7 +24,7 @@ const root = {
 const makeForm = (elements) => {
   const button = {disabled:false};
   return {...makeField(''), id:'ideal-otp', elements, button,
-    matches:()=>false, querySelectorAll:()=>[], querySelector:()=>button};
+    matches:()=>false, querySelectorAll:()=>[], querySelector:(selector)=>selector==='button:not([type]),button[type=submit]'?button:null};
 };
 const sent=[];
 let finish, reloaded=0;
