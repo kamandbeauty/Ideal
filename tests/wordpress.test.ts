@@ -420,3 +420,43 @@ it('keeps funds and check history readable but blocks writes until membership is
   expect(control('ثبت چک جدید').disabled).toBe(false);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('keeps recurring plans readable and disables creation, execution and stop for expired managers',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const events=[{id:'rule',type:'recurring_save',kind:'repair',title:'سرویس آسانسور',on:'2020-01-01'},
+  {type:'recurring_run',target:'rule',period:'2020-01',documents:['d']}];
+ const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
+ const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ const confirm=vi.fn(()=>false);
+ vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByLabelText('ساختمان');
+  const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="recurring"]')!);
+  const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
+  open();
+  fireEvent.click(screen.getByText(/سرویس آسانسور/));
+  expect(screen.getByText(/دوره 2020-01/)).toBeTruthy();
+  const names=['تعریف برنامه ماهانه','ثبت دوره جاری','توقف برنامه'];
+  for(const name of names){
+   const b=control(name);
+   expect(b.disabled).toBe(true);
+   expect(b.getAttribute('aria-describedby')).toBe('ideal-membership-readonly');
+   fireEvent.click(b);
+  }
+  expect(document.querySelector('form')).toBeNull();
+  expect(confirm).not.toHaveBeenCalled();
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  open();
+  fireEvent.click(screen.getByText(/سرویس آسانسور/));
+  for(const name of names)expect(control(name).disabled).toBe(false);
+  fireEvent.click(control('ثبت دوره جاری'));
+  expect(confirm).toHaveBeenCalledTimes(1);
+  fireEvent.click(control('تعریف برنامه ماهانه'));
+  expect(screen.getByLabelText('عنوان')).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});

@@ -296,6 +296,7 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - [ ] R33 (P0 acceptance with R29). Continue static analysis fixes by priority. Record the original counts of 8,353 PHPCS errors, 557 WPCS warnings and 22 PHPStan findings. Re-run both tools and regression tests after each batch. Require zero reported errors and warnings without broad suppressions. Keep the existing audit queue open until its acceptance checks pass.
 
 ### Local QA checkpoint · 2026-12-15 Tehran
+- R06: expired managers can read monthly plans, due dates and prior runs. Creating, running and stopping a plan are disabled with the renewal explanation, and active buildings retain all three controls. No scheduling, payment or production changes.
 
 - R06: expired managers still see fund balances, reconciliations and check history. Fund creation, transfers, reconciliation, check entry, clearing and returns are visibly disabled before form entry or confirmation; switching to an active building restores the existing controls. The server and payment paths are unchanged.
 
