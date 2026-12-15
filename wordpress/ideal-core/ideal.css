@@ -173,3 +173,11 @@
 #ideal-app .ideal-public-navigation a:focus-visible{outline:2px solid #12382c;outline-offset:3px}
 #ideal-app .ideal-login .ideal-public-navigation a{flex:1 1 124px}
 @media(max-width:480px){#ideal-app nav.ideal-public-navigation a{flex:1 1 120px}}
+
+/* The full menu stays available; these shortcuts are only for narrow screens. */
+#ideal-app nav.ideal-mobile-nav{display:none}
+@media screen and (max-width:600px){
+ .ideal-shell #ideal-app:has(> .ideal-mobile-nav){padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+ .ideal-shell #ideal-app nav.ideal-mobile-nav{position:fixed;inset:auto 0 0;z-index:10;display:flex;align-items:stretch;gap:4px;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));margin:0;border-top:1px solid #cfe6dc;background:#fff;box-shadow:0 -4px 16px #07382814}
+ .ideal-shell #ideal-app .ideal-mobile-nav button{flex:1;min-width:0;margin:0;padding:5px 2px;font-size:clamp(11px,3vw,13px);line-height:1.35;overflow-wrap:anywhere}
+}

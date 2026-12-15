@@ -1191,6 +1191,16 @@ function groupedNav(b){
   return '<section class="ideal-nav-group"><span>'+esc(label)+'</span><div>'+visible.map(k=>button(k,k==='notifications'&&(b.notifications||[]).some(n=>!n.read)?names[k]+' · '+fmt(b.notifications.filter(n=>!n.read).length):names[k])).join('')+'</div></section>';
  }).join('')+'</nav>';
 }
+function mobileNav(){
+ const links=staffOnly()?[['home','خانه'],['staff','کارها']]:[['home','خانه'],['list','صورتحساب‌ها'],['community','تابلو'],['repairs','تعمیرات']];
+ return '<nav class="ideal-mobile-nav" aria-label="میانبرهای موبایل">'+links.map(([key,label])=>
+  '<button type="button" data-page="'+key+'" aria-label="میانبر '+label+'"'+(key===page?' aria-current="page"':'')+'>'+label+'</button>'
+ ).join('')+'<button type="button" data-page="mobile_more">همهٔ امکانات</button></nav>';
+}
+function focusWorkspaceHeading(){
+ const heading=root.querySelector(':scope > h2');
+ if(heading){heading.tabIndex=-1;heading.focus();}
+}
 function render(target=''){
  pendingLedgerWrite=null;
  chargeDraft=null;
@@ -1333,7 +1343,7 @@ function render(target=''){
  }
  if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
- root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>';
+ root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>'+(b&&page!=='building_create'?mobileNav():'');
  enhanceDateFields();
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
  root.querySelector('form input')?.focus();
@@ -1637,6 +1647,11 @@ root.addEventListener('click',ev=>{
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
+ const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
+ if(next==='mobile_more'){
+  root.querySelector('.ideal-grouped-nav button:not(:disabled)')?.focus();
+  return;
+ }
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='privacy_request'){
@@ -1669,7 +1684,7 @@ root.addEventListener('click',ev=>{
  }
  if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
- page=next;render(target);
+ page=next;render(target);if(mobileShortcut)focusWorkspaceHeading();
 });
 load();
 })();
