@@ -894,11 +894,30 @@ function form(b,invoices,target){
  pay?'<label>فاکتور<select name="target">'+due.map(e=>'<option value="'+esc(e.id)+'" '+(target===e.id?'selected':'')+'>'+unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · شماره '+fmt(e.number)+' · مانده '+money(left(e))+'</option>').join('')+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
  page==='expense'?'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label>':'',
  (pay||page==='expense')?'<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label>':'',
- page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label>':'<label>توضیحات درخواست<textarea name="body" maxlength="3000" rows="4"></textarea></label>',
+ page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>':'<label>توضیحات درخواست<textarea name="body" maxlength="3000" rows="4"></textarea></label>',
  ['repair','expense'].includes(page)?imageInput(false):'',
  pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option>'+(page==='payment'?'<option value="cash">نقدی</option>':'')+'</select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
  ];
  return '<form>'+fields.join('')+'<button>'+names[page]+'</button></form>';
+}
+function validateLedgerAmount(form,data){
+ const status=form.querySelector('#ideal-ledger-amount-error');
+ if(!status)return true;
+ const field=form.elements.amount;
+ const raw=String(data.amount??'').trim();
+ const grouped=/^[0-9۰-۹٠-٩]{1,3}([,٬])[0-9۰-۹٠-٩]{3}(?:\1[0-9۰-۹٠-٩]{3})*$/;
+ const amount=Number(digits(raw));
+ if((/^[0-9۰-۹٠-٩]+$/.test(raw)||grouped.test(raw))&&Number.isSafeInteger(amount)&&amount>=1&&amount<=1e12){
+  status.textContent='';
+  field.removeAttribute('aria-invalid');
+  field.removeAttribute('aria-describedby');
+  return true;
+ }
+ status.textContent='مبلغ را به تومان و به صورت عدد صحیح مثبت، تا یک تریلیون، وارد کنید.';
+ field.setAttribute('aria-invalid','true');
+ field.setAttribute('aria-describedby',status.id);
+ field.focus();
+ return false;
 }
 const central=()=>!guest&&config.central===true;
 const settlementPages=['settlements','settlement_account','settlement','collected_payment'];
@@ -1512,7 +1531,11 @@ root.addEventListener('input',ev=>{
  el.removeAttribute?.('aria-invalid');
  if(el.id==='ideal-invoice-qr'&&!busy){root.querySelector('[data-invoice-qr-result]').textContent='';return;}
  if(el.getAttribute?.('aria-describedby')==='ideal-otp-status'){el.removeAttribute('aria-describedby');root.querySelector('#ideal-otp-status').textContent='';}
- if(el.getAttribute?.('aria-describedby')==='ideal-unit-field-error'){el.removeAttribute('aria-describedby');el.form?.querySelector('#ideal-unit-field-error')?.replaceChildren();}
+ const fieldError=el.getAttribute?.('aria-describedby');
+ if(['ideal-unit-field-error','ideal-ledger-amount-error'].includes(fieldError)){
+  el.removeAttribute('aria-describedby');
+  el.form?.querySelector('#'+fieldError)?.replaceChildren();
+ }
  if(el.id!=='ideal-quote-units')return;
  const output=root.querySelector('[data-ideal-quote-result]');
  if(!output)return;
@@ -1533,6 +1556,7 @@ root.addEventListener('submit',async ev=>{
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
+ if(!guest&&!validateLedgerAmount(ev.target,data))return;
  if(ev.target.matches('[data-charge-preview]')){
   busy=true;
   try{

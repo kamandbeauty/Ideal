@@ -297,6 +297,8 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 
 ### Local QA checkpoint · 2026-12-15 Tehran
 
+- R16: invoice, expense and recorded receipt forms now show invalid amount feedback beside the field before sending. Persian/Arabic digits and consistent thousands separators remain accepted; scientific notation, fractions, and broken groupings are rejected without clearing the form. Server limits, ledger retry behavior, and guest no-write remain unchanged. No production deployment.
+
 - R15: the standalone WordPress app has narrow-screen bottom shortcuts for home, invoices, the notice board and repairs. Staff-only accounts see their work shortcut instead. The full grouped menu remains available; date, signup and payment flows are unchanged. DOM tests cover guest navigation (zero API calls), focus and staff scope. Physical-device layout, browser Back and profile are still open. No production deployment.
 
 - Exact candidate `c71c0e2`: 84 UI tests, nine meaningful standalone JavaScript suites (including authenticated invoice QR lookup), PWA build and ZIP integrity checks passed. QR lookup uses a pasted code from an external scanner, not an in-app camera.
