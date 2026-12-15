@@ -44,10 +44,15 @@ function srm_dashboard_url() {
     $page = (int)get_option('srm_dashboard_page',0);
     return $page && get_post_status($page)==='publish' ? get_permalink($page) : home_url('/');
 }
-function srm_go($message, $rid=0) {
+function srm_food_page_number($value) {
+    return is_string($value)&&preg_match('/^[1-9][0-9]{0,3}$/D',$value)?(int)$value:1;
+}
+function srm_go($message, $rid=0, $food_page=1) {
     $args=array('srm_notice'=>$message);
     if ($rid) { $args['restaurant']=$rid; }
-    wp_safe_redirect(add_query_arg($args,srm_dashboard_url())); exit;
+    if ($food_page>1) { $args['srm_food_page']=$food_page; }
+    $url=add_query_arg($args,srm_dashboard_url());
+    wp_safe_redirect($url.($food_page>1?'#srm-food-list':'')); exit;
 }
 function srm_activate_dashboard() {
     srm_setup_role();
@@ -96,28 +101,28 @@ function srm_upload_food_image($food,$field='food_image') {
     return media_handle_upload($field,$food,array('post_author'=>get_current_user_id()),array('test_form'=>false,'mimes'=>array('jpg|jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp')));
 }
 function srm_save_tenant_food() {
-    $rid=srm_require_tenant(); $uid=get_current_user_id(); $id=absint(srm_text('food')); $name=srm_text('food_name'); $price=srm_text('price');
+    $rid=srm_require_tenant(); $food_page=srm_food_page_number(srm_text('srm_food_page')); $uid=get_current_user_id(); $id=absint(srm_text('food')); $name=srm_text('food_name'); $price=srm_text('price');
     if ($id && !srm_owns_item($uid,$rid,$id,'srm_food')) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
-    if (!$name || strlen($name)>320 || !preg_match('/^[0-9]{1,10}$/D',$price) || (float)$price>1000000000) { srm_go('invalid',$rid); }
+    if (!$name || strlen($name)>320 || !preg_match('/^[0-9]{1,10}$/D',$price) || (float)$price>1000000000) { srm_go('invalid',$rid,$food_page); }
     $args=array('post_type'=>'srm_food','post_title'=>$name,'post_status'=>'publish');
     if ($id) { $args['ID']=$id; $result=wp_update_post($args,true); }
     else { $args['post_author']=$uid; $result=wp_insert_post($args,true); }
-    if (is_wp_error($result)||!$result) { srm_go('save_failed',$rid); }
+    if (is_wp_error($result)||!$result) { srm_go('save_failed',$rid,$food_page); }
     update_post_meta($result,'_srm_category',srm_category_name(srm_text('category')));
     update_post_meta($result,'_srm_restaurant',$rid); update_post_meta($result,'_srm_price',(int)$price); update_post_meta($result,'_srm_available',srm_text('available')==='1'?'1':'0');
     if (srm_text('reset_image')==='1') { update_post_meta($result,'_srm_image',0); }
     $image=srm_upload_food_image($result);
-    if (is_wp_error($image)) { srm_go('image_failed',$rid); }
+    if (is_wp_error($image)) { srm_go('image_failed',$rid,$food_page); }
     if ($image) { update_post_meta($result,'_srm_image',$image); }
-    srm_go('saved',$rid);
+    srm_go('saved',$rid,$food_page);
 }
 add_action('admin_post_srm_save_food','srm_save_tenant_food');
 function srm_delete_tenant_food() {
-    $rid=srm_require_tenant(); $id=absint(srm_text('food'));
+    $rid=srm_require_tenant(); $food_page=srm_food_page_number(srm_text('srm_food_page')); $id=absint(srm_text('food'));
     if (!srm_owns_item(get_current_user_id(),$rid,$id,'srm_food')) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
-    if (srm_text('confirm_delete')!=='1') { srm_go('invalid',$rid); }
-    if (!wp_trash_post($id)) { srm_go('save_failed',$rid); }
-    srm_go('saved',$rid);
+    if (srm_text('confirm_delete')!=='1') { srm_go('invalid',$rid,$food_page); }
+    if (!wp_trash_post($id)) { srm_go('save_failed',$rid,$food_page); }
+    srm_go('saved',$rid,$food_page);
 }
 add_action('admin_post_srm_delete_food','srm_delete_tenant_food');
 function srm_order_states() { return array('new'=>'جدید','accepted'=>'تأیید شده','preparing'=>'در حال آماده‌سازی','ready'=>'آماده','served'=>'تحویل شد','cancelled'=>'لغو شد'); }
@@ -133,15 +138,45 @@ function srm_tenant_form_start($action,$rid=0,$upload=false) {
     if ($rid) { echo '<input type="hidden" name="restaurant" value="'.esc_attr($rid).'">'; }
     wp_nonce_field($rid?'srm_manage':'srm_register','srm_nonce');
 }
-function srm_food_editor($rid,$food=null) {
+function srm_food_editor($rid,$food=null,$page=1) {
     $id=$food?(int)$food->ID:0; $price=$id?get_post_meta($id,'_srm_price',true):''; $available=!$id||get_post_meta($id,'_srm_available',true)==='1';
     srm_tenant_form_start('srm_save_food',$rid,true);
+    if ($id && $page>1) { echo '<input type="hidden" name="srm_food_page" value="'.esc_attr($page).'">'; }
     echo '<input type="hidden" name="food" value="'.esc_attr($id).'"><p><label>نام غذا <input name="food_name" required maxlength="80" value="'.esc_attr($food?$food->post_title:'').'"></label></p><p><label>قیمت (تومان) <input name="price" type="number" min="0" max="1000000000" required value="'.esc_attr($price).'"></label></p><p><label><input type="checkbox" name="available" value="1" '.checked($available,true,false).'> موجود</label></p>';
     echo '<p><label>دسته‌بندی <input name="category" maxlength="60" placeholder="مثلاً پیش‌غذا" value="'.esc_attr($id?get_post_meta($id,'_srm_category',true):'').'"></label></p>';
     if ($food && srm_image($food)) { echo '<img width="80" height="80" alt="" src="'.esc_url(srm_image($food)).'">'; }
     echo '<p><label>عکس اختصاصی <input type="file" name="food_image" accept="image/jpeg,image/png,image/webp"></label></p>';
     if ($id) { echo '<p><label><input type="checkbox" name="reset_image" value="1"> بازگشت به تصویر پیش‌فرض</label></p>'; }
     echo '<button type="submit">'.($id?'ذخیره تغییرات':'افزودن غذا').'</button></form>';
+}
+function srm_food_page_url($rid,$page) {
+    return add_query_arg(array('restaurant'=>$rid,'srm_food_page'=>$page),srm_dashboard_url()).'#srm-food-list';
+}
+function srm_food_admin_list($uid,$rid,$page) {
+    if (!srm_owns_restaurant($uid,$rid)) { return; }
+    $query=new WP_Query(array('post_type'=>'srm_food','post_status'=>'publish','posts_per_page'=>30,'paged'=>$page,'meta_key'=>'_srm_restaurant','meta_value'=>(int)$rid,'orderby'=>array('date'=>'DESC','ID'=>'DESC'),'ignore_sticky_posts'=>true));
+    echo '<section id="srm-food-list"><h3>غذاها</h3>';
+    if (!$query->posts) {
+        echo '<p>در این صفحه غذایی برای نمایش وجود ندارد.</p>';
+        if ($page>1) { echo '<p><a href="'.esc_url(srm_food_page_url($rid,1)).'">صفحهٔ اول غذاها</a></p>'; }
+        echo '</section>'; return;
+    }
+    $last=min(9999,(int)$query->max_num_pages);
+    echo '<p>صفحهٔ '.esc_html(number_format_i18n($page)).' از '.esc_html(number_format_i18n($last)).'</p>';
+    foreach($query->posts as $food) {
+        echo '<details><summary>'.esc_html($food->post_title).'</summary>';
+        srm_food_editor($rid,$food,$page);
+        srm_tenant_form_start('srm_delete_food',$rid);
+        if ($page>1) { echo '<input type="hidden" name="srm_food_page" value="'.esc_attr($page).'">'; }
+        echo '<input type="hidden" name="food" value="'.esc_attr($food->ID).'"><label><input type="checkbox" name="confirm_delete" value="1" required> تأیید حذف غذا</label> <button type="submit">حذف غذا</button></form></details>';
+    }
+    if ($last>1) {
+        echo '<nav aria-label="صفحه‌های فهرست غذا">';
+        if ($page>1) { echo '<a href="'.esc_url(srm_food_page_url($rid,$page-1)).'">صفحهٔ قبل</a> '; }
+        if ($page<$last) { echo '<a href="'.esc_url(srm_food_page_url($rid,$page+1)).'">صفحهٔ بعد</a>'; }
+        echo '</nav>';
+    }
+    echo '</section>';
 }
 function srm_dashboard() {
     $messages=array('registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.');
@@ -163,8 +198,7 @@ function srm_dashboard() {
         echo '</section>'; return ob_get_clean();
     }
     echo '<h3>'.esc_html(get_the_title($rid)).'</h3><p><a href="'.esc_url(srm_public_url($rid)).'">مشاهده منوی عمومی</a> | <a href="'.esc_url(srm_qr_url($rid)).'">ساخت و چاپ QR</a></p>'; srm_subscription_manager_notice($rid); srm_design_panel($rid); echo '<h3>افزودن غذا</h3>'; srm_food_editor($rid);
-    $foods=get_posts(array('post_type'=>'srm_food','post_status'=>'publish','numberposts'=>100,'meta_key'=>'_srm_restaurant','meta_value'=>$rid));
-    echo '<h3>غذاها (۱۰۰ مورد اخیر)</h3>'; foreach($foods as $food) { echo '<details><summary>'.esc_html($food->post_title).'</summary>'; srm_food_editor($rid,$food); srm_tenant_form_start('srm_delete_food',$rid); echo '<input type="hidden" name="food" value="'.esc_attr($food->ID).'"><label><input type="checkbox" name="confirm_delete" value="1" required> تأیید حذف غذا</label> <button type="submit">حذف غذا</button></form></details>'; }
+    srm_food_admin_list($uid,$rid,srm_food_page_number($_GET['srm_food_page']??''));
     srm_live_panel($uid,$rid);
     srm_sales_panel($uid,$rid);
     srm_promotions_panel($uid,$rid);
