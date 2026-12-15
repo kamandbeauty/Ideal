@@ -460,3 +460,49 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   expect(screen.getByLabelText('عنوان')).toBeTruthy();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('shows meter readings and issued bills without offering writes to an expired manager',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const events=[
+  {id:'m',type:'meter_create',kind:'water',scope:'shared',title:'کنتور آب نمونه',reading:100,on:'2026-11-15'},
+  {id:'r1',type:'meter_read',target:'m',reading:120,previous:100,consumption:20,on:'2026-11-25'},
+  {type:'meter_bill',target:'r1',amount:1500},
+  {id:'r2',type:'meter_read',target:'m',reading:131,previous:120,consumption:11,on:'2026-12-15'}
+ ];
+ const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
+ const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByLabelText('ساختمان');
+  const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
+  const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
+  const expand=()=>{
+   fireEvent.click(screen.getByText(/کنتور آب نمونه/));
+   fireEvent.click(screen.getByText(/2026-11-25 · مصرف/));
+   fireEvent.click(screen.getByText(/2026-12-15 · مصرف/));
+  };
+  open();
+  expand();
+  expect(screen.getByText(/قبض صادر شد/)).toBeTruthy();
+  expect(screen.getByText(/عدد فعلی/)).toBeTruthy();
+  const names=['تعریف کنتور جدید','ثبت قرائت','تعویض کنتور','صدور قبض'];
+  for(const name of names){
+   const b=control(name);
+   expect(b.disabled).toBe(true);
+   expect(b.getAttribute('aria-describedby')).toBe('ideal-membership-readonly');
+   fireEvent.click(b);
+  }
+  expect(document.querySelector('form')).toBeNull();
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  open();
+  expand();
+  for(const name of names)expect(control(name).disabled).toBe(false);
+  fireEvent.click(control('صدور قبض'));
+  expect(screen.getByLabelText('مبلغ یا نرخ (تومان)')).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});
