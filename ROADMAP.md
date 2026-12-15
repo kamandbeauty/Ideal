@@ -216,6 +216,7 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 - [ ] R05. Bound occupant access by tenancy dates. Test move-in, move-out and retained balances without exposing previous occupants’ history. Provide separate owner and resident statements.
 - [ ] R06. In expired memberships disable blocked actions before form entry and explain renewal. Confirm permitted reads, votes and personal payments still work.
   - Unit/floor add and edit, bulk import and unit access management are disabled before opening forms on a read-only manager workspace. Unit and floor details remain visible, and switching to an active building restores editing. Regression failed before the fix; all 94 UI tests pass after it. Other write actions and real-device acceptance still open.
+  - Basic financial entry (individual/group charges, manual receipt and expense) is also disabled before form entry on a read-only manager workspace. Reports and eligible poll voting still work in the UI harness. Regression failed before the fix; 95 UI tests pass. No backend, pricing or payment changes.
 
 ### 03 · P0 · Financial integrity
 

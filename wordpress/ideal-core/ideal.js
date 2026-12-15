@@ -175,9 +175,10 @@ function adjustmentBreakdown(e){
 }
 const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return 'واحد '+esc(String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))))+(u?.block?' · بلوک '+esc(u.block):'')+(u?.floor&&b.floors?.find(f=>f.id===u.floor)?' · '+esc(b.floors.find(f=>f.id===u.floor).name):'');};
 const unitSetupPages=new Set(['floor_save','unit_save','units_bulk','membership']);
-const unitSetupBlocked=id=>unitSetupPages.has(id)&&canManage()&&readOnly();
+const financialEntryPages=new Set(['invoice','charge_batch','payment','expense']);
+const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id))&&canManage()&&readOnly();
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
- (unitSetupBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'')+'>'+esc(label)+'</button>';
+ (managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'')+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
@@ -1172,7 +1173,7 @@ function render(target=''){
  chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
- if(unitSetupBlocked(page))page='units';
+ if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':'home';
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
@@ -1610,7 +1611,7 @@ root.addEventListener('click',ev=>{
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
- if(unitSetupBlocked(next))return;
+ if(managerWritePageBlocked(next))return;
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='privacy_request'){

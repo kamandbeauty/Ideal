@@ -306,3 +306,35 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
   expect(screen.getByLabelText('عنوان طبقه')).toBeTruthy();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('blocks financial entry screens but keeps reports and voting available on an expired membership',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const building={id:'expired',name:'ساختمان نمونه',canManage:true,
+  units:[{id:'u',number:'1',area:70,people:[]}],floors:[],events:[],
+  polls:[{id:'poll',title:'زمان جلسه',eligible:['u'],options:['شنبه'],closed:false}],
+  plan:{read_only:true,status:'expired',name:'نمونه',units:1,balance:0,rate:0,total:0,period:'ماه'}};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>({ok:true,
+  json:async()=>options.method==='POST'?{saved:true}:[building]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const root=await screen.findByText(/مدیر نمونه، خوش آمدید/);
+  expect(root).toBeTruthy();
+  for(const name of ['صدور شارژ','صدور گروهی شارژ','ثبت دریافت','ثبت هزینه']){
+   const controls=screen.getAllByRole<HTMLButtonElement>('button',{name,exact:true});
+   expect(controls.every(control=>control.disabled)).toBe(true);
+   controls.forEach(control=>fireEvent.click(control));
+   expect(document.querySelector('form')).toBeNull();
+  }
+  fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="reports"]')!);
+  expect(screen.getByRole('heading',{name:'گزارش و خروجی',exact:true})).toBeTruthy();
+  fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="polls"]')!);
+  fireEvent.click(screen.getByText('زمان جلسه'));
+  fireEvent.submit(screen.getByRole('button',{name:'ثبت رأی'}).closest('form')!);
+  await waitFor(()=>expect(api.mock.calls.some(([,opts])=>opts.body&&JSON.parse(String(opts.body)).type==='poll_vote')).toBe(true));
+  const writes=api.mock.calls.filter(([,opts])=>opts.method==='POST');
+  expect(writes).toHaveLength(1);
+ }finally{vi.unstubAllGlobals()}
+});
