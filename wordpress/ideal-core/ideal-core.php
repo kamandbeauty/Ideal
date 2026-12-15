@@ -1337,14 +1337,14 @@ add_action(
 		$url     = home_url( '/?ideal_app=1' );
 		$session = ideal_app_session();
 		$config  = array(
-			'manager'     => false,
-			'siteHome'    => home_url( '/' ),
-			'accountEntry' => home_url( '/?ideal_app=1' ),
-			'loginLogo'   => plugins_url( 'apartano-logo.svg', __FILE__ ),
-			'requestCode' => rest_url( 'ideal/v1/request_code' ),
-			'verifyCode'  => rest_url( 'ideal/v1/verify_code' ),
-			'signout'     => rest_url( 'ideal/v1/signout' ),
-			'privacyPolicy' => get_privacy_policy_url(),
+			'manager'        => false,
+			'siteHome'       => home_url( '/' ),
+			'accountEntry'   => home_url( '/?ideal_app=1' ),
+			'loginLogo'      => plugins_url( 'apartano-logo.svg', __FILE__ ),
+			'requestCode'    => rest_url( 'ideal/v1/request_code' ),
+			'verifyCode'     => rest_url( 'ideal/v1/verify_code' ),
+			'signout'        => rest_url( 'ideal/v1/signout' ),
+			'privacyPolicy'  => get_privacy_policy_url(),
 			'privacyRequest' => $session ? rest_url( 'ideal/v1/privacy_request' ) : '',
 		);
 		if ( $session ) {
