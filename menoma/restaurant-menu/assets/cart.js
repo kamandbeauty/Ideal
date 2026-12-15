@@ -1,0 +1,92 @@
+(() => {
+  'use strict';
+  const fmt = new Intl.NumberFormat('fa-IR');
+  const clamp = value => Math.max(0, Math.min(20, Math.trunc(Number(value) || 0)));
+  function mount(form) {
+    const get = selector => form.querySelector(selector);
+    const items = [...form.querySelectorAll('[data-srm-item]')].map(el => ({el, input: el.querySelector('[data-srm-qty]'), plus: el.querySelector('[data-srm-plus]'), minus: el.querySelector('[data-srm-minus]'), price: Number(el.dataset.price), title: el.dataset.title}));
+    const lines = get('[data-srm-lines]'), submit = get('[data-srm-submit]'), quote = get('[data-srm-quote]');
+    let submitting = false, applied = null, previewing = false;
+    const coupon = get('[name="coupon"]'), apply = get('[data-srm-apply]'), discountQuote = get('[data-srm-discount-quote]');
+    const couponStatus = get('[data-srm-coupon-status]'), consent = get('[name="club_consent"]'), phone = get('[name="club_phone"]');
+    let subtotal = 0;
+    function couponKey() { return coupon.value.trim().toUpperCase(); }
+    function validCoupon() { return applied && applied.code === couponKey() && applied.subtotal === subtotal; }
+    function syncClub() { phone.required = consent.checked; phone.disabled = !consent.checked; }
+    consent.addEventListener('change', syncClub); syncClub();
+    apply.hidden = false;
+    coupon.addEventListener('input', () => { applied = null; couponStatus.textContent = ''; render(); });
+    apply.addEventListener('click', async () => {
+      if (previewing || !couponKey() || apply.disabled) return;
+      const code = couponKey(), amount = subtotal;
+      previewing = true; applied = null; couponStatus.textContent = 'در حال بررسی کد…'; render();
+      try {
+        const body = new URLSearchParams({action:'srm_coupon_preview',restaurant:get('[name="restaurant"]').value,srm_nonce:get('[name="srm_nonce"]').value,coupon:code,subtotal:String(amount)});
+        const result = await fetch(form.dataset.couponUrl,{method:'POST',body,credentials:'same-origin',cache:'no-store'});
+        const json = await result.json();
+        if (code !== couponKey() || amount !== subtotal) { couponStatus.textContent = 'سبد یا کد تغییر کرد؛ دوباره اعمال کنید.'; return; }
+        if (!result.ok || !json.success || !Number.isSafeInteger(json.data.discount) || json.data.discount < 0 || json.data.discount > amount) { couponStatus.textContent = json.data?.message || 'بررسی کد ناموفق بود.'; return; }
+        applied = {code,subtotal:amount,discount:json.data.discount}; couponStatus.textContent = 'کد تخفیف اعمال شد.';
+      } catch (_) { couponStatus.textContent = 'ارتباط برقرار نشد؛ دوباره تلاش کنید.'; }
+      finally { previewing = false; render(); }
+    });
+    const set = (selector, value) => { get(selector).textContent = fmt.format(value); };
+    function render() {
+      let units = 0, total = 0;
+      lines.replaceChildren();
+      items.forEach(item => {
+        const qty = clamp(item.input.value);
+        units += qty; total += qty * item.price;
+        item.minus.disabled = qty === 0;
+        item.el.classList.toggle('srm-selected', qty > 0);
+        if (!qty) return;
+        const li = document.createElement('li'), name = document.createElement('span'), price = document.createElement('span'), remove = document.createElement('button');
+        name.textContent = `${item.title} × ${fmt.format(qty)}`;
+        price.textContent = `${fmt.format(qty * item.price)} تومان`;
+        remove.type = 'button'; remove.textContent = 'حذف'; remove.className = 'srm-remove'; remove.setAttribute('aria-label', `حذف ${item.title}`);
+        remove.addEventListener('click', () => { item.input.value = '0'; render(); get('[data-srm-review]').focus(); });
+        li.append(name, price, remove); lines.append(li);
+      });
+      items.forEach(item => { item.plus.disabled = clamp(item.input.value) >= 20 || units >= 100; });
+      subtotal = total;
+      if (applied && !validCoupon()) { applied = null; couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.'; }
+      const discount = validCoupon() ? applied.discount : 0;
+      get('[data-srm-net]').hidden = !validCoupon();
+      set('[data-srm-discount]', discount); set('[data-srm-payable]', total - discount);
+      discountQuote.value = String(discount);
+      apply.disabled = previewing || !couponKey() || !units || units > 100;
+      set('[data-srm-count]', units); set('[data-srm-total]', total);
+      set('[data-srm-bar-count]', units); set('[data-srm-bar-total]', total - discount);
+      get('[data-srm-empty]').hidden = units !== 0;
+      get('[data-srm-clear]').hidden = units === 0;
+      get('[data-srm-bar]').hidden = units === 0;
+      get('[data-srm-error]').textContent = units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
+      submit.disabled = submitting || previewing || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
+      quote.value = String(total);
+      return units;
+    }
+    items.forEach(item => {
+      item.plus.hidden = item.minus.hidden = false;
+      item.plus.addEventListener('click', () => { item.input.value = String(clamp(clamp(item.input.value) + 1)); render(); });
+      item.minus.addEventListener('click', () => { item.input.value = String(clamp(clamp(item.input.value) - 1)); render(); });
+      item.input.addEventListener('input', () => { render(); });
+      item.input.addEventListener('change', () => { item.input.value = String(clamp(item.input.value)); render(); });
+    });
+    get('[data-srm-summary]').hidden = false;
+    get('[data-srm-clear]').addEventListener('click', () => { items.forEach(item => { item.input.value = '0'; }); render(); });
+    get('[data-srm-review]').addEventListener('click', () => { get('[data-srm-checkout]').scrollIntoView({block:'start', behavior:'auto'}); get('[name="customer"]').focus({preventScroll:true}); });
+    form.addEventListener('submit', event => {
+      if (submitting) { event.preventDefault(); return; }
+      const units = render();
+      if (!units || units > 100 || previewing || (couponKey() && !validCoupon()) || !form.checkValidity()) { event.preventDefault(); return; }
+      submitting = true;
+      // Submit only selected items, avoiding PHP max_input_vars for long menus.
+      items.forEach(item => { item.input.disabled = clamp(item.input.value) === 0; });
+      quote.disabled = false; discountQuote.disabled = false;
+      submit.disabled = true;
+    });
+    window.addEventListener('pageshow', () => { submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); render(); });
+    render();
+  }
+  document.querySelectorAll('.srm-cart-form').forEach(mount);
+})();

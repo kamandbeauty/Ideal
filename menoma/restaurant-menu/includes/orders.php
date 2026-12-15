@@ -1,0 +1,77 @@
+<?php
+/** Live orders and sales reporting, scoped to a single restaurant. */
+if (!defined('ABSPATH')) { exit; }
+function srm_order_query($rid, $limit=50, $page=1, $date=null) {
+    $args=array('post_type'=>'srm_order','post_status'=>'private','posts_per_page'=>$limit,'paged'=>$page,'meta_key'=>'_srm_restaurant','meta_value'=>(int)$rid,'orderby'=>array('date'=>'DESC','ID'=>'DESC'),'no_found_rows'=>true,'ignore_sticky_posts'=>true);
+    if ($date) { $args['date_query']=array($date); }
+    return (new WP_Query($args))->posts;
+}
+function srm_order_list($uid,$rid) {
+    $ids=array(); ob_start();
+    foreach(srm_order_query($rid) as $order) {
+        if (!srm_owns_item($uid,$rid,$order->ID,'srm_order')) { continue; }
+        $ids[]=(int)$order->ID;
+        echo '<article style="border-bottom:1px solid #ddd;padding:12px 0"><strong>سفارش #'.esc_html($order->ID).'</strong><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).'</p>'; srm_order_box($order);
+        $state=get_post_meta($order->ID,'_srm_order_state',true)?:'new'; srm_tenant_form_start('srm_update_order',$rid); echo '<input type="hidden" name="order" value="'.esc_attr($order->ID).'"><label>وضعیت <select name="state">'; foreach(srm_order_states() as $key=>$label) { echo '<option value="'.esc_attr($key).'" '.selected($state,$key,false).'>'.esc_html($label).'</option>'; } echo '</select></label> <button>ثبت وضعیت</button></form></article>';
+    }
+    if (!$ids) { echo '<p>هنوز سفارشی ثبت نشده است.</p>'; }
+    return array('html'=>ob_get_clean(),'ids'=>$ids);
+}
+function srm_live_orders_ajax() {
+    nocache_headers();
+    $rid=absint(srm_text('restaurant')); $uid=get_current_user_id();
+    if (!check_ajax_referer('srm_live_'.$rid,'nonce',false) || !srm_owns_restaurant($uid,$rid)) { wp_send_json_error(array('message'=>'دسترسی نامعتبر است.'),403); }
+    wp_send_json_success(srm_order_list($uid,$rid));
+}
+add_action('wp_ajax_srm_live_orders','srm_live_orders_ajax');
+function srm_live_panel($uid,$rid) {
+    $list=srm_order_list($uid,$rid);
+    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.0',true);
+    echo '<div data-srm-live data-url="'.esc_url(admin_url('admin-ajax.php')).'" data-restaurant="'.esc_attr($rid).'" data-nonce="'.esc_attr(wp_create_nonce('srm_live_'.$rid)).'" data-ids="'.esc_attr(wp_json_encode($list['ids'])).'"><h3>سفارش‌های زنده (۵۰ مورد اخیر)</h3><button type="button" data-srm-sound>فعال کردن هشدار صوتی</button> <button type="button" data-srm-refresh>به‌روزرسانی</button><p role="status" data-srm-live-status>در انتظار به‌روزرسانی خودکار</p><div data-srm-orders>'.$list['html'].'</div><noscript><p>برای دریافت زنده JavaScript را فعال کنید.</p></noscript></div>';
+}
+/** Local calendar boundaries in the WordPress site timezone, inclusive start/exclusive end. */
+function srm_sales_window($period, DateTimeImmutable $now) {
+    $end=$now->setTime(0,0)->modify('+1 day');
+    switch($period) {
+        case 'week': $start=$end->modify('-7 days'); break;
+        case 'month': $start=$now->modify('first day of this month')->setTime(0,0); break;
+        case 'year': $start=$now->setDate((int)$now->format('Y'),1,1)->setTime(0,0); break;
+        default: $start=$now->setTime(0,0);
+    }
+    return array($start,$end);
+}
+function srm_sales_empty() { return array('orders'=>0,'served'=>0,'cancelled'=>0,'pending'=>0,'total'=>0,'tables'=>array(),'foods'=>array()); }
+function srm_sales_add(&$out,$data,$state,$rid) {
+    if (!is_array($data) || (int)($data['restaurant']??0)!==(int)$rid || !isset($data['total'],$data['items']) || !is_array($data['items']) || !is_numeric($data['total']) || $data['total']<0) { return; }
+    $out['orders']++;
+    if ($state==='cancelled') { $out['cancelled']++; return; }
+    if ($state!=='served') { $out['pending']++; return; }
+    $out['served']++; $out['total']+=(int)$data['total'];
+    $table=trim((string)($data['table']??'')); if ($table==='') { $table='بدون شماره میز'; }
+    $out['tables'][$table]=($out['tables'][$table]??0)+(int)$data['total'];
+    foreach($data['items'] as $item) {
+        if (!is_array($item) || empty($item['id']) || empty($item['title']) || empty($item['qty']) || (int)$item['qty']<1) { continue; }
+        $id=(int)$item['id']; if (!isset($out['foods'][$id])) { $out['foods'][$id]=array('title'=>(string)$item['title'],'qty'=>0); }
+        $out['foods'][$id]['qty']+=(int)$item['qty'];
+    }
+}
+function srm_sales_panel($uid,$rid) {
+    if (!srm_owns_restaurant($uid,$rid)) { return; }
+    $period=isset($_GET['srm_period'])&&is_string($_GET['srm_period'])?sanitize_key(wp_unslash($_GET['srm_period'])):'day';
+    $labels=array('day'=>'امروز','week'=>'۷ روز اخیر','month'=>'ماه میلادی جاری','year'=>'سال میلادی جاری'); if (!isset($labels[$period])) { $period='day'; }
+    list($start,$end)=srm_sales_window($period,new DateTimeImmutable('now',wp_timezone()));
+    $date=array('after'=>$start->format('Y-m-d H:i:s'),'before'=>$end->modify('-1 second')->format('Y-m-d H:i:s'),'inclusive'=>true,'column'=>'post_date');
+    $out=srm_sales_empty(); $limit=200; $complete=true;
+    for($page=1;$page<=25;$page++) {
+        $orders=srm_order_query($rid,$limit,$page,$date);
+        foreach($orders as $order) { srm_sales_add($out,get_post_meta($order->ID,'_srm_data',true),get_post_meta($order->ID,'_srm_order_state',true)?:'new',$rid); }
+        if (count($orders)<$limit) { break; }
+        if ($page===25) { $complete=false; }
+    }
+    echo '<section><h3>گزارش فروش</h3><nav aria-label="بازه گزارش">';
+    foreach($labels as $key=>$label) { echo '<a style="margin:8px" '.($period===$key?'aria-current="page" ':'').'href="'.esc_url(add_query_arg(array('restaurant'=>$rid,'srm_period'=>$key),srm_dashboard_url())).'">'.esc_html($label).'</a>'; }
+    echo '</nav><p>بازه انتخابی: '.esc_html($labels[$period]).'؛ بر اساس تاریخ ثبت سفارش؛ مبلغ فروش فقط سفارش‌های تحویل‌شده است، نه پرداخت تأییدشده.</p>';
+    if (!$complete) { echo '<p role="alert">گزارش ناقص است؛ سقف ۵۰۰۰ سفارش. بازه کوتاه‌تر را انتخاب کنید.</p>'; }
+    echo '<p>فروش: <strong>'.esc_html(number_format_i18n($out['total'])).' تومان</strong> | تعداد کل: '.esc_html($out['orders']).' | تحویل‌شده: '.esc_html($out['served']).' | باز: '.esc_html($out['pending']).' | لغو: '.esc_html($out['cancelled']).'</p><h4>فروش هر میز</h4><ul>';
+    arsort($out['tables']); foreach($out['tables'] as $table=>$amount) { echo '<li>'.esc_html($table).' — '.esc_html(number_format_i18n($amount)).' تومان</li>'; } echo '</ul><h4>پرفروش‌ترین غذاها (تعداد)</h4><ul>'; uasort($out['foods'],function($a,$b){return $b['qty']<=>$a['qty'];}); foreach(array_slice($out['foods'],0,20,true) as $food) { echo '<li>'.esc_html($food['title']).' — '.esc_html(number_format_i18n($food['qty'])).'</li>'; } echo '</ul></section>';
+}

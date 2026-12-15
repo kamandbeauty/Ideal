@@ -1,0 +1,38 @@
+.srm-menu{--srm-accent:#176849;--srm-line:#e4e9e5;max-width:680px;margin:auto;font-family:inherit;padding:18px;box-sizing:border-box;color:#19251f;background:#fff;border-radius:20px;line-height:1.6}
+.srm-menu *{box-sizing:border-box}.srm-menu [hidden]{display:none!important}.srm-menu-heading{padding:10px 0 16px}.srm-menu-heading span,.srm-note{color:#5d6b62;font-size:.85em}.srm-menu-heading h2{margin:0;font-size:1.65rem}.srm-category{font-size:1.1rem;margin:24px 0 8px;color:#294a39}.srm-food-card{display:flex;align-items:center;gap:12px;padding:12px 8px;border-bottom:1px solid var(--srm-line);min-height:88px}.srm-food-card.srm-selected{background:#f2f8f4;border-radius:12px}.srm-food-card img{width:80px;height:80px;object-fit:cover;border-radius:12px;flex-shrink:0}.srm-food-info{flex:1;min-width:0;overflow-wrap:anywhere}.srm-food-info p{margin:5px 0 0;color:#43594b;font-size:.9em}.srm-quantity{display:flex;align-items:center;gap:3px;direction:ltr;flex-shrink:0}.srm-menu input,.srm-menu button{font:inherit;border:1px solid #ccd9cf;border-radius:9px;padding:8px;line-height:1.5}.srm-menu button{background:var(--srm-accent);color:white;cursor:pointer}.srm-menu button:disabled{opacity:.45;cursor:not-allowed}.srm-quantity button{width:36px;height:40px;padding:0;font-size:1.2rem}.srm-quantity input{width:40px;height:40px;text-align:center;padding:0;appearance:textfield;-moz-appearance:textfield;color:#19251f;background:#fff}.srm-quantity input::-webkit-inner-spin-button,.srm-quantity input::-webkit-outer-spin-button{appearance:none;margin:0}.srm-checkout{margin:24px 0 12px;padding:16px;border:1px solid var(--srm-line);border-radius:16px;scroll-margin-top:12px}.srm-checkout h3{margin:0 0 12px}.srm-checkout ul{list-style:none;padding:0;margin:0}.srm-checkout li{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid var(--srm-line);font-size:.9em}.srm-checkout li span:first-child{flex:1;overflow-wrap:anywhere}.srm-menu .srm-remove,.srm-menu .srm-clear{color:#9e342b;background:#fff;border:1px solid #e8cbc8;font-size:.8em}.srm-total{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:12px 0}.srm-fields{display:grid;gap:12px;margin:12px 0}.srm-fields label{display:grid;gap:4px}.srm-fields input{width:100%;background:#fff;color:#19251f}.srm-submit{width:100%;min-height:46px}.srm-cart-bar{position:sticky;bottom:8px;background:#193e2c;color:#fff;padding:10px;border-radius:14px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;z-index:5;box-shadow:0 4px 16px #132f2726}.srm-cart-bar button{background:#fff;color:#193e2c;border:0}.srm-cart-error{color:#a12720;margin:6px 0}.srm-success{background:#edf7ef;padding:12px;border-radius:10px;color:#176849}.srm-note{text-align:center;margin-bottom:0}.srm-menu :focus-visible{outline:2px solid #176849;outline-offset:3px}@media(max-width:420px){.srm-menu{padding:10px}.srm-food-card{gap:7px;padding:10px 2px}.srm-food-card img{width:60px;height:60px}.srm-quantity button{width:30px}.srm-quantity input{width:34px}.srm-checkout{padding:12px}}
+
+/* Neutral, uncluttered food photography. */
+.srm-food-card img{object-fit:contain;background:#fff}.srm-image-note{display:block;color:#68776c;font-size:.75em;margin-top:3px}
+.srm-promotion{margin:14px 0;padding:12px;border:1px solid #e6e6e6;border-radius:12px}.srm-promotion label{display:block;margin-bottom:8px}.srm-promotion input:not([type=checkbox]){max-width:100%;box-sizing:border-box}.srm-promotion small{display:block;color:#626262}.srm-promotion [data-srm-coupon-status]{font-size:.9em}.srm-promotion [data-srm-net]{font-weight:600}
+
+/* Menuma restaurant presentation. All food photos remain neutral white. */
+.srm-menu{--srm-accent-ink:#fff;--srm-muted:#52635a;--srm-surface:#fff;--srm-selected:#f2f8f4;--srm-input:#fff;--srm-input-ink:#19251f}
+.srm-menu .srm-menu-logo{width:72px;height:72px;display:block;margin:0 auto 10px;object-fit:contain;background:#fff;border-radius:16px}
+.srm-menu-heading{text-align:center;border-bottom:1px solid var(--srm-line)}
+.srm-menu-heading h2{overflow-wrap:anywhere;color:inherit}
+.srm-menu-heading span,.srm-menu .srm-note,.srm-menu .srm-image-note,.srm-menu .srm-promotion small,.srm-menu .srm-food-info p{color:var(--srm-muted)}
+.srm-menu .srm-category{color:inherit;border-inline-start:4px solid var(--srm-accent);padding-inline-start:9px}
+.srm-menu button{color:var(--srm-accent-ink);background:var(--srm-accent)}
+.srm-menu .srm-food-card.srm-selected{background:var(--srm-selected);outline:1px solid var(--srm-accent)}
+.srm-menu .srm-cart-bar{background:var(--srm-accent);color:var(--srm-accent-ink)}
+.srm-menu .srm-cart-bar button{background:#fff;color:#161616}
+.srm-menu .srm-remove,.srm-menu .srm-clear{color:#9e342b;background:#fff}
+.srm-menu :focus-visible{outline:2px solid currentColor;outline-offset:3px;box-shadow:0 0 0 5px var(--srm-accent)}
+.srm-menu input:not([type=checkbox]){background:var(--srm-input);color:var(--srm-input-ink);border-color:var(--srm-line);max-width:100%}
+.srm-menu .srm-promotion{border-color:var(--srm-line)}
+.srm-menu.srm-theme-grid{max-width:900px}
+.srm-theme-grid .srm-food-group{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.srm-theme-grid .srm-food-card{flex-direction:column;align-items:stretch;min-width:0;gap:8px;padding:10px;border:1px solid var(--srm-line);border-radius:16px;overflow:hidden}
+.srm-theme-grid .srm-food-card img{width:100%;height:auto;aspect-ratio:1;object-fit:contain}
+.srm-theme-grid .srm-food-info{min-height:64px}
+.srm-theme-grid .srm-quantity{justify-content:center;flex-wrap:wrap;margin-top:auto}
+.srm-theme-cafe{--srm-line:#e4d7c6;--srm-muted:#665346;--srm-selected:#f2e7d8;background:#fffbf5;color:#34271d;border-radius:22px}
+.srm-theme-cafe .srm-menu-heading{padding:22px 10px;border-radius:16px;background:#f3e7d8;border:0}
+.srm-theme-cafe .srm-food-card{padding:13px 10px;margin-bottom:8px;border:1px solid var(--srm-line);border-radius:16px;background:#fff}
+.srm-theme-cafe .srm-food-card img{width:88px;height:88px}
+.srm-theme-dark{--srm-line:#49515d;--srm-muted:#c6ccd6;--srm-selected:#303b48;--srm-input:#222b36;--srm-input-ink:#f7f8fb;background:#171e27;color:#f7f8fb}
+.srm-theme-dark .srm-success{background:#263b32;color:#b6eccd}
+.srm-theme-dark .srm-cart-error{color:#ffb6aa}
+.srm-theme-dark .srm-food-card img{background:#fff}
+@media(max-width:420px){.srm-theme-grid .srm-food-group{gap:7px}.srm-theme-grid .srm-food-card{padding:7px}.srm-theme-cafe .srm-food-card img{width:60px;height:60px}.srm-menu .srm-food-info{font-size:.92em}.srm-menu .srm-quantity{gap:2px}}
+@media(max-width:340px){.srm-theme-grid .srm-food-group{grid-template-columns:1fr}.srm-food-card{flex-wrap:wrap}}

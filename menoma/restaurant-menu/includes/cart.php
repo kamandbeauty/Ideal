@@ -1,0 +1,37 @@
+<?php
+if (!defined('ABSPATH')) { exit; }
+/** Validate quantities and recalculate from the current authoritative food records. */
+function srm_build_cart($raw, $rid, $lookup) {
+    if (!is_array($raw) || count($raw)>200) { return null; }
+    $items=array(); $total=0; $units=0;
+    foreach ($raw as $id=>$count) {
+        if ((!is_int($count) && !is_string($count)) || !preg_match('/^[0-9]{1,2}$/D',(string)$count)) { return null; }
+        $count=(int)$count;
+        if ($count===0) { continue; }
+        if ($count>20 || !preg_match('/^[1-9][0-9]*$/D',(string)$id) || (string)(int)$id!==(string)$id) { return null; }
+        $id=(int)$id;
+        $food=$lookup($id);
+        if (!$food || (int)$food['restaurant']!==(int)$rid || $food['type']!=='srm_food' || $food['status']!=='publish' || $food['available']!=='1') { return null; }
+        $price=$food['price'];
+        if ((!is_int($price) && !is_string($price)) || !preg_match('/^[0-9]{1,10}$/D',(string)$price) || (float)$price>1000000000) { return null; }
+        $price=(int)$price; $units+=$count;
+        if ($units>100) { return null; }
+        $total+=$price*$count;
+        $items[]=array('id'=>$id,'title'=>$food['title'],'qty'=>$count,'price'=>$price);
+    }
+    return $items ? array('items'=>$items,'total'=>$total,'units'=>$units) : null;
+}
+function srm_cart_food($id) {
+    $food=get_post($id);
+    if (!$food) { return null; }
+    return array('title'=>$food->post_title,'type'=>$food->post_type,'status'=>$food->post_status,'restaurant'=>get_post_meta($id,'_srm_restaurant',true),'available'=>get_post_meta($id,'_srm_available',true),'price'=>get_post_meta($id,'_srm_price',true));
+}
+function srm_cart_assets() {
+    wp_enqueue_style('srm-cart',plugins_url('assets/cart.css',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.0');
+    wp_enqueue_script('srm-cart',plugins_url('assets/cart.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.0',true);
+}
+// Register early for shortcode pages; the independent menu route emits its own assets.
+add_action('wp_enqueue_scripts',function(){
+    $post=get_queried_object();
+    if ($post instanceof WP_Post && (has_shortcode($post->post_content,'srm_menu') || has_shortcode($post->post_content,'menuma_menu'))) { srm_cart_assets(); }
+});

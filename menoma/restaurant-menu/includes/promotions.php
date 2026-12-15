@@ -1,0 +1,92 @@
+<?php
+/** Tenant-owned coupons and opt-in customer directory. */
+if (!defined('ABSPATH')) { exit; }
+function srm_coupon_code($value) {
+    if (!is_string($value)) { return ''; }
+    $value=strtoupper(trim($value));
+    return preg_match('/^[A-Z0-9][A-Z0-9_-]{2,31}$/D',$value)?$value:'';
+}
+function srm_coupon_rules($kind,$value,$minimum,$expires,$active) {
+    if (!in_array($kind,array('percent','fixed'),true) || !preg_match('/^[0-9]{1,10}$/D',(string)$value) || !preg_match('/^[0-9]{1,10}$/D',(string)$minimum)) { return null; }
+    $value=(int)$value; $minimum=(int)$minimum;
+    if ($value<1 || $value>1000000000 || $minimum>1000000000 || ($kind==='percent' && $value>100)) { return null; }
+    if ($expires!=='') {
+        if (!is_string($expires) || !preg_match('/^(\d{4})-(\d{2})-(\d{2})$/D',$expires,$parts) || !checkdate((int)$parts[2],(int)$parts[3],(int)$parts[1])) { return null; }
+    }
+    return array('kind'=>$kind,'value'=>$value,'minimum'=>$minimum,'expires'=>$expires,'active'=>(bool)$active);
+}
+function srm_coupon_discount($rule,$subtotal,$today) {
+    if (!is_array($rule) || empty($rule['active']) || $subtotal<0 || $subtotal<$rule['minimum'] || ($rule['expires']!=='' && $rule['expires']<$today)) { return null; }
+    return min($subtotal,$rule['kind']==='percent'?intdiv($subtotal*$rule['value'],100):$rule['value']);
+}
+function srm_coupons($rid) {
+    $data=get_post_meta($rid,'_srm_coupons',true); return is_array($data)?$data:array();
+}
+function srm_discount_for($rid,$raw,$subtotal) {
+    if ($raw==='') { return 0; }
+    $code=srm_coupon_code($raw); $rules=srm_coupons($rid);
+    if ($code==='' || !isset($rules[$code])) { return null; }
+    return srm_coupon_discount($rules[$code],$subtotal,wp_date('Y-m-d'));
+}
+function srm_save_coupon() {
+    $rid=srm_require_tenant(); $code=srm_coupon_code(srm_text('coupon')); $rules=srm_coupons($rid);
+    if (!$code) { srm_go('invalid',$rid); }
+    if (srm_text('remove')==='1') { unset($rules[$code]); }
+    else {
+        $rule=srm_coupon_rules(srm_text('kind'),srm_text('value'),srm_text('minimum'),srm_text('expires'),srm_text('active')==='1');
+        if (!$rule || (!isset($rules[$code]) && count($rules)>=100)) { srm_go('invalid',$rid); }
+        $rules[$code]=$rule;
+    }
+    $ok=update_post_meta($rid,'_srm_coupons',$rules);
+    if (!$ok && srm_coupons($rid)!==$rules) { srm_go('save_failed',$rid); }
+    srm_go('saved',$rid);
+}
+add_action('admin_post_srm_save_coupon','srm_save_coupon');
+function srm_coupon_preview() {
+    nocache_headers(); $rid=absint(srm_text('restaurant')); $subtotal=srm_text('subtotal');
+    if (($_SERVER['REQUEST_METHOD']??'')!=='POST' || get_post_type($rid)!=='srm_restaurant' || get_post_status($rid)!=='publish' || !wp_verify_nonce(srm_text('srm_nonce'),'srm_order_'.$rid)) { wp_send_json_error(array('message'=>'درخواست نامعتبر.'),403); }
+    if (!srm_subscription_access($rid,'order')) { wp_send_json_error(array('message'=>'سفارش‌گیری فعال نیست.'),403); }
+    if (!srm_rate_allow('coupon_'.$rid,30,60)) { wp_send_json_error(array('message'=>'تعداد درخواست‌ها بیش از حد مجاز است.'),429); }
+    if (!preg_match('/^[0-9]{1,12}$/D',$subtotal) || (float)$subtotal>100000000000) { wp_send_json_error(array('message'=>'مبلغ نامعتبر.'),400); }
+    $discount=srm_discount_for($rid,srm_text('coupon'),(int)$subtotal);
+    if ($discount===null) { wp_send_json_error(array('message'=>'کد تخفیف نامعتبر است یا شرایط آن برقرار نیست.'),400); }
+    wp_send_json_success(array('discount'=>$discount,'total'=>(int)$subtotal-$discount));
+}
+add_action('wp_ajax_srm_coupon_preview','srm_coupon_preview'); add_action('wp_ajax_nopriv_srm_coupon_preview','srm_coupon_preview');
+function srm_club_phone($raw) {
+    if (!is_string($raw)) { return ''; }
+    $raw=strtr(trim($raw),array_combine(preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')));
+    $raw=preg_replace('/[\s\-()]+/u','',$raw);
+    if (strpos($raw,'+98')===0) { $raw='0'.substr($raw,3); }
+    elseif (strpos($raw,'0098')===0) { $raw='0'.substr($raw,4); }
+    return preg_match('/^09[0-9]{9}$/D',$raw)?$raw:'';
+}
+function srm_club_add(&$members,$data,$state,$rid) {
+    if ($state!=='served' || !is_array($data) || (int)($data['restaurant']??0)!==(int)$rid || empty($data['club_consent'])) { return; }
+    $phone=srm_club_phone($data['club_phone']??'');
+    if (!$phone || !isset($data['total']) || !is_numeric($data['total']) || $data['total']<0) { return; }
+    if (!isset($members[$phone])) { $members[$phone]=array('name'=>(string)($data['name']??''),'orders'=>0,'total'=>0); }
+    $members[$phone]['orders']++; $members[$phone]['total']+=(int)$data['total'];
+}
+function srm_promotions_panel($uid,$rid) {
+    if (!srm_owns_restaurant($uid,$rid)) { return; }
+    echo '<section><h3>کوپن تخفیف</h3><p>کدهای فعال فقط برای همین رستوران معتبرند. تاریخ پایان اختیاری و میلادی است.</p>';
+    $rules=srm_coupons($rid);
+    srm_tenant_form_start('srm_save_coupon',$rid);
+    echo '<p><label>کد جدید / کد قبلی برای ویرایش <input name="coupon" maxlength="32" pattern="[A-Za-z0-9][A-Za-z0-9_-]{2,31}" required dir="ltr"></label></p><p><label>نوع <select name="kind"><option value="percent">درصدی</option><option value="fixed">مبلغ ثابت (تومان)</option></select></label> <label>مقدار <input name="value" type="number" min="1" max="1000000000" required></label></p><p><label>حداقل سبد (تومان) <input name="minimum" type="number" min="0" max="1000000000" value="0" required></label> <label>تاریخ پایان <input name="expires" type="date"></label></p><p><label><input name="active" type="checkbox" value="1" checked> فعال</label> <button>ذخیره کوپن</button></p></form>';
+    foreach($rules as $code=>$rule) {
+        echo '<p><bdi>'.esc_html($code).'</bdi> — '.esc_html($rule['value'].($rule['kind']==='percent'?'٪':' تومان')).' | حداقل '.esc_html($rule['minimum']).' | '.esc_html($rule['expires']?:'بدون انقضا').' | '.esc_html($rule['active']?'فعال':'غیرفعال').'</p>';
+        srm_tenant_form_start('srm_save_coupon',$rid); echo '<input type="hidden" name="coupon" value="'.esc_attr($code).'"><input type="hidden" name="remove" value="1"><button>حذف کوپن</button></form>';
+    }
+    echo '</section><section><h3>باشگاه مشتریان</h3><p>فقط مشتریان رضایت‌داده با سفارش تحویل‌شده. شماره‌ها هنوز با پیامک تأیید نشده‌اند.</p>';
+    $members=array(); $complete=true;
+    for($page=1;$page<=25;$page++) {
+        $orders=srm_order_query($rid,200,$page);
+        foreach($orders as $order) { srm_club_add($members,get_post_meta($order->ID,'_srm_data',true),get_post_meta($order->ID,'_srm_order_state',true),$rid); }
+        if (count($orders)<200) { break; } if ($page===25) { $complete=false; }
+    }
+    if (!$complete) { echo '<p role="alert">فهرست محدود به ۵۰۰۰ سفارش اخیر است.</p>'; }
+    echo '<p>تعداد مشتریان: '.esc_html(count($members)).'</p><table><thead><tr><th>نام</th><th>شماره</th><th>سفارش تحویل‌شده</th><th>مجموع خرید (تومان)</th></tr></thead><tbody>';
+    foreach($members as $phone=>$member) { echo '<tr><td>'.esc_html($member['name']).'</td><td dir="ltr">'.esc_html($phone).'</td><td>'.esc_html($member['orders']).'</td><td>'.esc_html(number_format_i18n($member['total'])).'</td></tr>'; }
+    echo '</tbody></table></section>';
+}

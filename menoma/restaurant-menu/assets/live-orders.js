@@ -1,0 +1,43 @@
+(() => {
+  'use strict';
+  document.querySelectorAll('[data-srm-live]').forEach(root => {
+    const list = root.querySelector('[data-srm-orders]');
+    const status = root.querySelector('[data-srm-live-status]');
+    const sound = root.querySelector('[data-srm-sound]');
+    let known = new Set(JSON.parse(root.dataset.ids)), audio = null, enabled = false, busy = false, stopped = false;
+    const beep = () => {
+      if (!enabled || !audio || audio.state !== 'running') return;
+      const oscillator = audio.createOscillator(), gain = audio.createGain();
+      oscillator.frequency.value = 660; gain.gain.value = 0.1;
+      oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + 0.25);
+    };
+    sound.addEventListener('click', async () => {
+      if (enabled) { enabled = false; sound.textContent = 'فعال کردن هشدار صوتی'; return; }
+      try { const Audio = window.AudioContext || window.webkitAudioContext; audio = audio || new Audio(); await audio.resume(); enabled = true; sound.textContent = 'خاموش کردن هشدار صوتی'; beep(); }
+      catch (_) { status.textContent = 'هشدار صوتی در این مرورگر در دسترس نیست.'; }
+    });
+    let editing = false;
+    list.addEventListener('change', () => { editing = true; });
+    async function refresh(force = false) {
+      if (busy || stopped || (!force && document.hidden)) return;
+      busy = true;
+      try {
+        const body = new URLSearchParams({action:'srm_live_orders', restaurant:root.dataset.restaurant, nonce:root.dataset.nonce});
+        const response = await fetch(root.dataset.url, {method:'POST', credentials:'same-origin', cache:'no-store', body});
+        if (response.status === 403 || response.status === 401) { stopped = true; status.textContent = 'نشست پایان یافته؛ صفحه را دوباره باز کنید.'; return; }
+        if (!response.ok) throw new Error('request');
+        const result = await response.json();
+        if (!result.success || !Array.isArray(result.data.ids) || typeof result.data.html !== 'string') throw new Error('response');
+        const fresh = result.data.ids.filter(id => !known.has(id));
+        known = new Set(result.data.ids);
+        if (fresh.length) beep();
+        if (!editing && !list.contains(document.activeElement)) { list.innerHTML = result.data.html; status.textContent = fresh.length ? `${fresh.length} سفارش جدید` : 'سفارش‌ها به‌روز هستند.'; }
+        else { status.textContent = 'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.'; }
+      } catch (_) { status.textContent = 'ارتباط قطع است؛ تلاش مجدد انجام می‌شود.'; }
+      finally { busy = false; }
+    }
+    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; editing = false; refresh(true); });
+    setInterval(() => refresh(), 12000);
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
+  });
+})();

@@ -1,0 +1,228 @@
+﻿key,نام غذا,نام‌های معادل,status
+fries,سیب زمینی سرخ کرده,سیب زمینی سرخ شده | سیب زمینی ساده | فرنچ فرایز | سیب زمینی سرخکرده | فرنچ فرای | سیب زمینی,bundled
+cheese-fries,سیب زمینی با پنیر,سیب زمینی پنیری | سیب زمینی ویژه | سیب زمینی و پنیر | سیب پنیری,bundled
+burger,همبرگر,برگر کلاسیک | برگر ساده | همبرگر کلاسیک | همبرگر ساده | برگر,bundled
+cheeseburger,چیز برگر,چیزبرگر | همبرگر با پنیر | چیز برگر کلاسیک,bundled
+double-burger,دبل برگر,دوبل برگر | دبل همبرگر | دبل چیزبرگر | دبل چیز برگر | دوبل چیزبرگر,bundled
+chicken-burger,چیکن برگر,برگر مرغ | چیکن برگر سوخاری | برگر مرغ سوخاری,bundled
+pepperoni,پیتزا پپرونی,پپرونی | پپرونی دو,bundled
+margherita,پیتزا مارگاریتا,مارگاریتا | پیتزا مارگریتا,bundled
+mixed-pizza,پیتزا مخلوط,پیتزا مخصوص | مخصوص | مخلوط | مخصوص عمارت دو,bundled
+vegetable-pizza,پیتزا سبزیجات,پیتزای سبزیجات,bundled
+fried-chicken,مرغ سوخاری,چیکن سوخاری,bundled
+chicken-strips,فیله سوخاری,استریپس مرغ | چیکن استریپس | فیله مرغ سوخاری,bundled
+falafel,فلافل,ساندویچ فلافل,bundled
+hotdog,هات داگ,هاتداگ,bundled
+caesar,سالاد سزار,سزار,bundled
+season-salad,سالاد فصل,سالاد سبزیجات,bundled
+kebab-koobideh,چلو کباب کوبیده,کباب کوبیده | چلوکباب کوبیده | چلو کباب کوبیده دو سیخ | چلوکباب کوبیده دو سیخ | چلو کوبیده | چلو کباب کوبیده ممتاز,bundled
+joojeh,جوجه کباب,چلو جوجه کباب | چلوجوجه کباب | چلو جوجه کباب زعفرانی | جوجه کباب زعفرانی | چلو جوجه کباب بدون استخوان,bundled
+ghormeh,قرمه سبزی,قورمه سبزی | خورشت قورمه سبزی | خورش قورمه سبزی | خورشت قرمه سبزی | خورش قرمه سبزی | چلو خورشت قورمه سبزی | چلو خورش قورمه سبزی | چلو خورشت قرمه سبزی,bundled
+gheimeh,قیمه,خورشت قیمه | خورش قیمه | قیمه سیب زمینی | چلو خورشت قیمه | چلو خورش قیمه,bundled
+tahchin,ته چین,تهچین مرغ | ته چین مرغ | تهچین | ته چین زعفرانی,bundled
+rice,برنج,چلو ساده | چلو | برنج ساده | چلو زعفرانی | چلو کره | چلو کره ممتاز,bundled
+kebab-barg,کباب برگ,چلو کباب برگ | چلوکباب برگ,bundled
+kebab-bakhtiari,کباب بختیاری,چلو کباب بختیاری | چلوکباب بختیاری,bundled
+zereshk-polo,زرشک پلو با مرغ,زرشک پلو مرغ | زرشک پلو با مرغ زعفرانی | زرشکپلو با مرغ,bundled
+baghali-polo-mahicheh,باقالی پلو با ماهیچه,باقلا پلو با ماهیچه | باقالی پلو ماهیچه | باقالیپلو با ماهیچه,bundled
+adas-polo,عدس پلو,عدسپلو,bundled
+loobia-polo,لوبیا پلو,لوبیاپلو,bundled
+kashk-bademjan,کشک بادمجان,کشک و بادمجان | کشک بادمجون,bundled
+mirza-ghasemi,میرزا قاسمی,میرزاقاسمی,bundled
+ash-reshteh,آش رشته,آشرشته,bundled
+abgoosht,آبگوشت,آب گوشت | دیزی | دیزی سنگی,bundled
+espresso,اسپرسو,قهوه اسپرسو | اسپرسو سینگل | اسپرسو دبل | اسپرسو اسپشیال سینگل | اسپرسو اسپشیال دبل | اسپرسو کامرشیال سینگل | اسپرسو کامرشیال دبل | ۱۰۰ روبوستا | ۷۰ ۳۰ روبوستا | ۱۰۰ عربیکا,bundled
+latte,لاته,کافه لاته | کافه لاتِه | لته | لته اسپشیال | لته کامرشیال,bundled
+cappuccino,کاپوچینو,کاپوچینو گرم | کاپوچیونو | کاپوچینو اسپشیال | کاپوچینو کامرشیال,bundled
+tea,چای,چای سیاه | چای ایرانی | چای ساده,bundled
+mojito,موهیتو,موخیتو | موهیتو کلاسیک | موهیتو بدون الکل,bundled
+cola,نوشابه کوکا,کوکاکولا | کوکا کولا | نوشابه کولا | کولا | نوشابه مشکی,bundled
+water,آب معدنی,آب آشامیدنی بطری | آب معدنی کوچک,bundled
+americano,آمریکانو,قهوه آمریکانو | آمریکانو اسپشیال | آمریکانو کامرشیال,bundled
+mocha,موکا,کافه موکا | قهوه موکا,bundled
+hot-chocolate,هات چاکلت,هاتچاکلت | شکلات داغ | هات چاکلت کلاسیک | هات چاکلت کوچک | هات چاکلت بزرگ,bundled
+masala-tea,چای ماسالا,ماسالا | چای ماسالا گرم,bundled
+orange-juice,آب پرتقال,آبپرتقال | آب پرتقال طبیعی,bundled
+lemonade,لیموناد,لیموناد طبیعی | لیموناد کلاسیک,bundled
+iced-latte,آیس لاته,آیسلاته | لاته سرد | شیر قهوه سرد | ایس لته,bundled
+chocolate-shake,شیک شکلات,شیک شکلاتی | میلک شیک شکلات | میلک شیک شکلاتی,bundled
+strawberry-shake,شیک توت فرنگی,میلک شیک توت فرنگی | شیک توتفرنگی,bundled
+icecream,بستنی,بستنی وانیلی,pending
+cheesecake,چیز کیک,چیزکیک,pending
+chocolate-cake,کیک شکلاتی,,pending
+cola-can,نوشابه قوطی,نوشابه کوکا قوطی | کوکا قوطی | کوکاکولا قوطی | نوشابه قوطی مشکی | نوشابه قوطی کولا | نوشابه قوطی کوکا | نوشابه کولا قوطی,bundled
+cola-glass,نوشابه شیشه ای,نوشابه شیشه ای مشکی | نوشابه کوکا شیشه ای | کوکا شیشه ای | کوکاکولا شیشه ای | نوشابه شیشه ای کوکا | نوشابه شیشه ای کولا,bundled
+cola-small,نوشابه بطری,نوشابه بطری کوچک | نوشابه کوچک | کوکا بطری کوچک | کوکا بطری | نوشابه کوکا کوچک | نوشابه کوکا بطری کوچک | نوشابه بطری کوچک مشکی | کوکاکولا کوچک,bundled
+cola-family,نوشابه خانواده,نوشابه کوکا خانواده | کوکا خانواده | کوکاکولا خانواده | نوشابه خانواده مشکی | نوشابه خانواده کوکا | نوشابه کولا خانواده | نوشابه کوکا بزرگ,bundled
+orange-soda-can,نوشابه پرتقالی قوطی,فانتا قوطی | نوشابه قوطی پرتقالی | نوشابه فانتا قوطی | میراندا قوطی,bundled
+orange-soda-glass,نوشابه پرتقالی شیشه ای,فانتا شیشه ای | نوشابه شیشه ای پرتقالی | میراندا شیشه ای | نوشابه فانتا شیشه ای,bundled
+orange-soda-small,نوشابه پرتقالی بطری کوچک,فانتا کوچک | نوشابه فانتا | نوشابه پرتقالی | میراندا پرتقالی بطری کوچک | میراندا کوچک | نوشابه پرتقالی کوچک,bundled
+orange-soda-family,نوشابه پرتقالی خانواده,فانتا خانواده | نوشابه خانواده پرتقالی | میراندا خانواده | فانتا بزرگ | نوشابه فانتا خانواده,bundled
+lemon-soda-can,نوشابه لیمویی قوطی,اسپرایت قوطی | نوشابه قوطی لیمویی | نوشابه اسپرایت قوطی,bundled
+lemon-soda-glass,نوشابه لیمویی شیشه ای,اسپرایت شیشه ای | نوشابه شیشه ای لیمویی | نوشابه اسپرایت شیشه ای,bundled
+lemon-soda-small,نوشابه لیمویی بطری کوچک,اسپرایت بطری کوچک | نوشابه اسپرایت | اسپرایت | اسپرایت کوچک | نوشابه لیمویی | نوشابه لیمویی کوچک,bundled
+lemon-soda-family,نوشابه لیمویی خانواده,اسپرایت خانواده | نوشابه خانواده لیمویی | اسپرایت بزرگ | نوشابه اسپرایت خانواده,bundled
+doogh-can,دوغ قوطی,دوغ قوطی نعنا | دوغ قوطی ساده,bundled
+doogh-bottle,دوغ بطری,دوغ | دوغ کوچک | دوغ خوشگوار | دوغ خوشگوار کوچک | دوغ آبعلی,bundled
+malt-lemon-can,دلستر قوطی لیمویی,دلستر لیمو قوطی | دلستر لیمویی قوطی | دلستر قوطی لیمو | دلستر لیمویی,bundled
+malt-tropical-can,دلستر قوطی استوایی,دلستر استوایی قوطی | دلستر استوایی | دلستر قوطی | دلستر,bundled
+mushroom-fries,سیب زمینی و قارچ,سیب زمینی قارچ و پنیر | قارچ و پنیر فرایز,pending
+mushroom-burger,ماشروم برگر,برگر قارچ و پنیر,pending
+chicken-steak,استیک مرغ,,pending
+chicken-pasta,پاستا مرغ,پاستا آلفردو مرغ | الفردو چیکن,pending
+chicken-mushroom-sandwich,ساندویچ مرغ و قارچ,,pending
+chicken-schnitzel,شینسل سینه مرغ,شنیتسل مرغ | شنیسل مرغ,pending
+shami,کباب شامی,,pending
+fried-eggs,نیمرو,,pending
+tomato-omelet,املت,املت رب,pending
+bean-stew,خوراک لوبیا,خوراک لوییا,pending
+chocolate-toast,تست شکلات,,pending
+sausage-eggs,سوسیس تخم مرغ,,pending
+peanut-toast,تست کره بادام زمینی,,pending
+koobideh-platter,خوراک کوبیده,خوراک کباب کوبیده مخصوص,pending
+joojeh-platter,خوراک جوجه زعفرانی,خوراک جوجه کباب زعفرانی,pending
+chenjeh,چنجه,کباب چنجه,pending
+shah-abbasi,شاه عباسی,,pending
+kaseh-kebab,کاسه کباب,,pending
+vaziri-platter,وزیری,خوراک وزیری,pending
+vaziri-rice,چلو کباب وزیری,,pending
+soltani-platter,خوراک سلطانی,,pending
+soltani-rice,چلو کباب سلطانی,,pending
+shishlik,خوراک کباب شیشلیک شاندیز,شیشلیک,pending
+barg-platter,خوراک برگ بره,,pending
+bakhtiari-platter,خوراک کباب بختیاری,,pending
+loghmeh,خوراک لقمه مخصوص,,pending
+akbar-joojeh,اکبر جوجه,خوراک اکبرجوجه,pending
+kebab-tray,سینی کباب,,pending
+sour-joojeh,چلو جوجه ترش,,pending
+negin-kebab,چلو کباب نگین دار,,pending
+bone-in-joojeh,جوجه کباب با استخوان,چلو جوجه کباب با استخوان مخصوص,pending
+trout-rice,چلو ماهی قزل آلا,,pending
+meat-rice,چلو گوشت,,pending
+mixed-kebab,چلو کباب میکس,میکس,pending
+water-large,آب معدنی بزرگ,,pending
+doogh-family,دوغ خانواده,دوغ بزرگ,pending
+carbonated-drink,نوشیدنی گازدار,,pending
+malt-bottle,دلستر شیشه ای,دلستر بطری,pending
+yogurt,ماست ساده,,pending
+shallot-yogurt,ماست موسیر,موسیر,pending
+olives,زیتون شور,,pending
+marinated-olives,زیتون پرورده,,pending
+pickles,ترشی,,pending
+indonesian-salad,سالاد اندونزی,,pending
+ash-kashk,آش کشک,,pending
+ash-doogh,آش دوغ,,pending
+halim,حلیم,,pending
+barley-soup,سوپ جو,,pending
+dolmeh,دلمه,,pending
+koofteh,کوفته تبریزی,,pending
+chef-pizza,پیتزا سرآشپز,سرآشپز | سرآشپز دو,pending
+roast-beef-pizza,پیتزا رست بیف,رست بیف | رست بیف دو,pending
+roast-pepperoni-pizza,رست بیف پپرونی,رست پپرونی دو,pending
+chicken-mushroom-pizza,پیتزا مرغ و قارچ,مرغ و قارچ | مرغ و قارچ دو,pending
+meat-mushroom-pizza,پیتزا گوشت و قارچ,گوشت و قارچ | گوشت و قارچ دو,pending
+beef-chicken-pizza,بیف چیکن,پیتزا بیف چیکن,pending
+doner-beef-pizza,کباب ترکی گوشت,پیتزا کباب ترکی گوشت,pending
+beef-lover-pizza,بیف لاور,پیتزا بیف لاور,pending
+doner-mixed-pizza,کباب ترکی مخلوط,پیتزا کباب ترکی مخلوط,pending
+beef-bacon-pizza,بیف بیکن,پیتزا بیف بیکن,pending
+fried-chicken-3,سوخاری ۳ تکه,سوخاری 3 تکه | سوخاری سه تکه,pending
+fried-chicken-4,سوخاری چهار تکه,سوخاری ۴ تکه | سوخاری 4 تکه,pending
+fried-chicken-5,سوخاری ۵ تکه,سوخاری پنج تکه | سوخاری 5 تکه,pending
+fried-chicken-6,سوخاری ۶ تکه,سوخاری شش تکه | سوخاری 6 تکه,pending
+burger-fries,برگر فرایز,,pending
+mck-chicken,مک چیکن,,pending
+pizza-fries,پیتزا فرایز,,pending
+hotdog-fries,هات داگ فرایز,,pending
+pepperoni-fries,پیرونی فرایز,پپرونی فرایز,pending
+alfredo-fries,الفردو فرایز,مینی الفردو,pending
+mac-cheese,مک اند چیز,,pending
+cheddar-fries,چدار فرایز,مینی چدار,pending
+sausage-fries,سوسیس فرایز,,pending
+caramel-macchiato,کارامل ماکیاتو,,pending
+irish-latte,ایریش لته,ایریش لاته,pending
+irish-coffee,ایریش کافی,,pending
+romano,رومانو,,pending
+cortado,کورتادو,,pending
+affogato,افوگاتو,آفوگاتو,pending
+iced-americano,ایس امریکانو,آیس آمریکانو,pending
+iced-caramel-macchiato,ایس کارامل ماکیاتو,آیس کارامل ماکیاتو,pending
+iced-mocha,ایس موکا,آیس موکا,pending
+iced-irish-coffee,ایس ایریش کافی,,pending
+iced-irish-latte,ایس ایریش لته,آیس ایریش لاته,pending
+iced-apple-coffee,ایس کافی سیب,,pending
+snickers-drink,اسنیکرز,,pending
+saffron-milk-tea,شیر چای زعفران,,pending
+cinnamon-tea,چای دارچین,,pending
+cardamom-tea,چای هل,,pending
+cardamom-cinnamon-tea,چای هل و دارچین,,pending
+barana-tea,چای برانا,,pending
+green-fresh,گرین فرش,,pending
+cactus-sunrise,کاکتوس سان رایز,,pending
+cherry-cola,چری کولا,,pending
+vanilla-shake,میلک شیک وانیل,,pending
+peanut-shake,میلک شیک بادام زمینی,,pending
+salted-caramel-shake,میلک شیک کارامل نمکی,,pending
+lotus-cookie,کوکی لوتوس,,pending
+nutella-cookie,کوکی نوتلا,,pending
+twist-cookie,کوکی چاکلت توییست,,pending
+chocolate-cookie,کوکی شکلات,کوکی شکلاتی,pending
+syrup-latte,لاته با سیروپ,,pending
+white-chocolate,وایت چاکلت,وانیل شکلات داغ,pending
+karak,چای کرک,کرک,pending
+hot-milk,شیر گرم,,pending
+v60,V60,قهوه دمی,pending
+greenwich,گرین ویچ,,pending
+iced-syrup-latte,ایس لاته با سیروپ,,pending
+iced-tea,ایس تی,ایس‌تی | چای سرد,pending
+passion-iced-tea,ایس تی پشن,,pending
+blue-ocean,بلو اوشن,,pending
+bullfrog-mocktail,بول فراگ,,pending
+red-mango,رد منگو,,pending
+iced-chocolate,ایس چاکلت,,pending
+san-sebastian,چیز کیک سن سباستین,,pending
+matilda-cake,ماتیلدا,,pending
+biscotti,بیسکاتی,,pending
+peanut-coco-toast,تست پینات کوکو,,pending
+peanut-cheese-toast,تست پینات چیز,,pending
+berry-cheese-toast,تست بری چیز,,pending
+green-tea,چای سبز,,pending
+moroccan-tea,چای مراکشی,,pending
+hibiscus-tea,چای ترش,,pending
+herbal-tea,دمنوش,دمنوش آرامش | دمنوش انرژی | دمنوش سلامت,pending
+coffee-bomb,کافی بمب,,pending
+tea-latte,تی لاته,,pending
+instant-coffee,نسکافه,نسکافه آماده,pending
+banana-milk,شیر موز,شیرموز,pending
+cuban-coffee,کوبانو,,pending
+piccolo,پیکونو,پیکولو,pending
+soft-chocolate,سافت چاکلت,,pending
+poppy-chocolate,پاپی چاکلت,,pending
+saffron-pistachio-milk,شیرپسته زعفران,,pending
+saffron-karak,کرک زعفران,,pending
+pistachio-milk,شیر پسته,,pending
+chocolate-milk-pack,شیرکاکائو,,pending
+coffee-milk-pack,شیر قهوه,,pending
+orange-juice-pack,آبمیوه پرتغال,آبمیوه پرتقال,pending
+mango-juice-pack,آبمیوه انبه,,pending
+apple-juice-pack,آبمیوه سیب,,pending
+energy-drink,نوشیدنی انرژی زا,انرژی زا لایف | انرژی زا فایر پاور | انرژی زا هایپ | انرژی زا دیرینک,pending
+pineapple-juice-pieces,رانی آناناس,,pending
+mango-juice-pieces,رانی انبه,,pending
+cheese-puffs,پفک,چی پف,pending
+potato-chips,چیپس,,pending
+bikit,بایکیت,,pending
+snack-cake,کیک,کیکی تاینی,pending
+gum,آدامس,,pending
+instant-noodles,نودلیت,,pending
+digestive-biscuit,ساقه طلایی,,pending
+popcorn,پفیلا,,pending
+croissant-pack,پچ پچ,,pending
+fruit-leather,لواشک,,pending
+nani-snack,نانی,,pending
+chocolate-bar,شکلات,,pending
+tea-bag,چایی کیسه ای,,pending
+crunchy-snack,کرانچی,,pending
+pretzels,چوب شور,,pending
+gummy-candy,پاستیل,,pending
+filled-cookie,های بای,,pending
