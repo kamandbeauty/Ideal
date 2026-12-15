@@ -54,3 +54,9 @@ npm install --prefix "$deps" --no-audit --no-fund jsdom@26.1.0
 NODE_PATH="$deps/node_modules" node menoma/check-cart-focus.cjs
 NODE_PATH="$deps/node_modules" node menoma/check-qr-card.cjs
 ```
+
+برای افزودن آزمون ویدئو به پذیرش وردپرس محلی، یک نمونهٔ ساختگی کوچک بسازید:
+```sh
+ffmpeg -f lavfi -i color=green:s=160x96:r=10 -t 2 -c:v libx264 -pix_fmt yuv420p -y /tmp/menoma-sample.mp4
+python3 menoma/check-wordpress.py http://127.0.0.1:46721 '/?page_id=4' --video /tmp/menoma-sample.mp4
+```

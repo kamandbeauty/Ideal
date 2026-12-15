@@ -104,6 +104,7 @@ function srm_save_tenant_food() {
     $rid=srm_require_tenant(); $food_page=srm_food_page_number(srm_text('srm_food_page')); $uid=get_current_user_id(); $id=absint(srm_text('food')); $name=srm_text('food_name'); $price=srm_text('price');
     if ($id && !srm_owns_item($uid,$rid,$id,'srm_food')) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
     if (!$name || strlen($name)>320 || !preg_match('/^[0-9]{1,10}$/D',$price) || (float)$price>1000000000) { srm_go('invalid',$rid,$food_page); }
+    if (!srm_validate_food_video_upload()) { srm_go('invalid_video',$rid,$food_page); }
     $args=array('post_type'=>'srm_food','post_title'=>$name,'post_status'=>'publish');
     if ($id) { $args['ID']=$id; $result=wp_update_post($args,true); }
     else { $args['post_author']=$uid; $result=wp_insert_post($args,true); }
@@ -114,6 +115,10 @@ function srm_save_tenant_food() {
     $image=srm_upload_food_image($result);
     if (is_wp_error($image)) { srm_go('image_failed',$rid,$food_page); }
     if ($image) { update_post_meta($result,'_srm_image',$image); }
+    $video=srm_upload_food_video($result,$uid);
+    if (is_wp_error($video)) { srm_go('video_failed',$rid,$food_page); }
+    if ($video) { update_post_meta($result,'_srm_video',$video); }
+    elseif (srm_text('remove_video')==='1') { delete_post_meta($result,'_srm_video'); }
     srm_go('saved',$rid,$food_page);
 }
 add_action('admin_post_srm_save_food','srm_save_tenant_food');
@@ -155,6 +160,8 @@ function srm_food_editor($rid,$food=null,$page=1) {
     echo '<p><label>دسته‌بندی <input name="category" maxlength="60" placeholder="مثلاً پیش‌غذا" value="'.esc_attr($id?get_post_meta($id,'_srm_category',true):'').'"></label></p>';
     if ($food && srm_image($food)) { echo '<img width="80" height="80" alt="" src="'.esc_url(srm_image($food)).'">'; }
     echo '<p><label>عکس اختصاصی <input type="file" name="food_image" accept="image/jpeg,image/png,image/webp"></label></p>';
+    echo '<p><label>ویدئوی کوتاه (اختیاری) <input type="file" name="food_video" accept="video/mp4"></label> <small>MP4؛ حداکثر ۲۰ ثانیه و ۵ مگابایت.</small></p>';
+    if ($food && srm_food_video_url($food)) { echo '<p><label><input type="checkbox" name="remove_video" value="1"> حذف ویدئو از منو</label></p>'; }
     if ($id) { echo '<p><label><input type="checkbox" name="reset_image" value="1"> بازگشت به تصویر پیش‌فرض</label></p>'; }
     echo '<button type="submit">'.($id?'ذخیره تغییرات':'افزودن غذا').'</button></form>';
 }
@@ -188,7 +195,7 @@ function srm_food_admin_list($uid,$rid,$page) {
     echo '</section>';
 }
 function srm_dashboard() {
-    $messages=array('registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.');
+    $messages=array('registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
     $notice=isset($_GET['srm_notice'])&&is_string($_GET['srm_notice'])?sanitize_key($_GET['srm_notice']):'';
     ob_start(); echo '<section dir="rtl" class="srm-dashboard"><h2>منوما | پنل مدیریت رستوران</h2>';
     if (isset($messages[$notice])) { echo '<p role="status">'.esc_html($messages[$notice]).'</p>'; }

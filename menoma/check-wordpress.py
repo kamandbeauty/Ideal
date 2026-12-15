@@ -5,6 +5,7 @@ import argparse
 import http.cookiejar
 import json
 import secrets
+from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
 from html.parser import HTMLParser
@@ -47,7 +48,7 @@ class Inputs(HTMLParser):
                     if all(attrs.get(k) == v for k, v in expected.items()))
 
 
-def check(base, dashboard, concurrent=False):
+def check(base, dashboard, concurrent=False, video=None):
     class LocalRedirect(HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             ensure(urlsplit(newurl)[:2] == urlsplit(base)[:2], 'Unexpected non-local redirect')
@@ -57,11 +58,19 @@ def check(base, dashboard, concurrent=False):
         return build_opener(ProxyHandler({}), LocalRedirect(),
                             HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(browser, path, data=None):
+    def request(browser, path, data=None, video_bytes=None):
         target = urljoin(base, path)
         ensure(urlsplit(target)[:2] == urlsplit(base)[:2], 'Unexpected non-local URL')
         body = None if data is None else urlencode(data).encode()
-        with browser.open(Request(target, data=body), timeout=12) as result:
+        headers = {}
+        if video_bytes is not None:
+            marker = secrets.token_hex(16)
+            head = ''.join(f'--{marker}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
+                           for key, value in data.items())
+            file_header = f'--{marker}\r\nContent-Disposition: form-data; name="food_video"; filename="sample.mp4"\r\nContent-Type: video/mp4\r\n\r\n'
+            body = (head + file_header).encode() + video_bytes + f'\r\n--{marker}--\r\n'.encode()
+            headers['Content-Type'] = f'multipart/form-data; boundary={marker}'
+        with browser.open(Request(target, data=body, headers=headers), timeout=20) as result:
             return result.read().decode('utf-8'), result.url
 
     def q(path, **args):
@@ -220,6 +229,27 @@ def check(base, dashboard, concurrent=False):
     ensure(len(fragments)==2 and set(fragments)==targets,
            'Each category shortcut should target exactly one heading in the same menu')
     ensure(multi.fields('srm_order')['table']==table, 'Category shortcuts must not change QR tables')
+    if video:
+        panel, _ = request(manager, q(dashboard, restaurant=rid))
+        edit = next(form for form in Inputs(panel).forms
+                    if form.get('action') == 'srm_save_food' and form.get('food') == food_id)
+        edit.update(food_name=restaurants[0][3], price='46000', available='1', category='پیش‌غذا')
+        rejected, _ = request(manager, '/wp-admin/admin-post.php', {**edit, 'price':'99999'}, video_bytes=b'not a video')
+        ensure('ویدئو باید MP4 معتبر' in rejected, 'Malformed video must be rejected before changing the food')
+        menu_html, _ = request(guests, reopen)
+        Inputs(menu_html).tag(**{'data-price': '46000'})
+        request(manager, '/wp-admin/admin-post.php', edit, video_bytes=video)
+        menu_html, _ = request(guests, reopen)
+        display = Inputs(menu_html)
+        display.tag(preload='none', **{'aria-label':'ویدئوی '+restaurants[0][3]})
+        media_url = display.tag(type='video/mp4')['src']
+        ensure(urlsplit(media_url)[:2] == urlsplit(base)[:2], 'Video must be a local media upload')
+        other_html, _ = request(guests,restaurants[1][4])
+        ensure(media_url not in other_html, 'Another restaurant must not show the first restaurant’s video')
+        request(manager, '/wp-admin/admin-post.php', {**edit,'remove_video':'1'})
+        menu_html, _ = request(guests,reopen)
+        ensure(media_url not in menu_html and restaurants[0][3] in menu_html, 'Removing video must keep the food visible')
+        print('Local MP4 upload, validation, lazy player, restaurant separation and removal passed.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
           'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
 
@@ -230,9 +260,10 @@ if __name__ == '__main__':
     parser.add_argument('dashboard', help='Dashboard path/query, e.g. /?page_id=4')
     parser.add_argument('--concurrent', action='store_true',
                         help='Submit from two clients together; start WordPress with at least two workers')
+    parser.add_argument('--video', type=Path, help='Small synthetic MP4 fixture to test upload and removal')
     args = parser.parse_args()
     origin = urlsplit(args.origin)
     ensure(origin.scheme == 'http' and origin.hostname == '127.0.0.1' and origin.port
            and not origin.username and origin.path in ('', '/') and not origin.query
            and not origin.fragment, 'Use an explicit 127.0.0.1 port for a disposable site')
-    check(args.origin.rstrip('/') + '/', args.dashboard, args.concurrent)
+    check(args.origin.rstrip('/') + '/', args.dashboard, args.concurrent, args.video.read_bytes() if args.video else None)

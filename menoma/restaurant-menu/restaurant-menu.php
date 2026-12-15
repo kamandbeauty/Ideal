@@ -10,6 +10,7 @@
 if (!defined('ABSPATH')) { exit; }
 require_once __DIR__ . '/includes/catalog.php';
 require_once __DIR__ . '/includes/image-bank.php';
+require_once __DIR__ . '/includes/food-video.php';
 require_once __DIR__ . '/includes/tenant.php';
 require_once __DIR__ . '/includes/qr.php';
 require_once __DIR__ . '/includes/categories.php';
@@ -115,7 +116,9 @@ add_shortcode('srm_menu',function($attrs){
         <?php if($image): ?><img loading="lazy" src="<?php echo esc_url($image); ?>" alt="<?php echo esc_attr($food->post_title); ?>" width="88" height="88"><?php endif; ?>
         <div class="srm-food-info"><strong><?php echo esc_html($food->post_title); ?></strong><?php if($photo['source']==='bundled'): ?><small class="srm-image-note">تصویر نمونه</small><?php endif; ?><p><?php echo esc_html(number_format_i18n($price)); ?> تومان</p></div>
         <?php if($can_order): ?><div class="srm-quantity"><button hidden type="button" data-srm-minus aria-label="<?php echo esc_attr('کاهش تعداد '.$food->post_title); ?>">−</button><input aria-label="<?php echo esc_attr('تعداد '.$food->post_title); ?>" type="number" name="qty[<?php echo esc_attr($food->ID); ?>]" min="0" max="20" step="1" value="0" inputmode="numeric" data-srm-qty><button hidden type="button" data-srm-plus aria-label="<?php echo esc_attr('افزایش تعداد '.$food->post_title); ?>">+</button></div>
-        <?php endif; ?></article><?php endforeach; ?></div><?php endforeach; ?>
+        <?php endif; ?>
+        <?php $video=srm_food_video_url($food); if($video): ?><details class="srm-food-video"><summary>ویدئوی کوتاه</summary><video controls preload="none" playsinline aria-label="<?php echo esc_attr('ویدئوی '.$food->post_title); ?>"><source src="<?php echo esc_url($video); ?>" type="video/mp4"></video></details><?php endif; ?>
+        </article><?php endforeach; ?></div><?php endforeach; ?>
         <?php if($can_order): ?><div class="srm-checkout" data-srm-checkout>
           <h3 tabindex="-1" data-srm-summary-heading>سبد سفارش</h3>
           <div hidden data-srm-summary><p data-srm-empty>سبد سفارش شما خالی است.</p><ul data-srm-lines></ul><div class="srm-total" aria-live="polite"><span><b data-srm-count>۰</b> عدد غذا</span><strong><span data-srm-total>۰</span> تومان</strong></div><button hidden type="button" class="srm-clear" data-srm-clear>خالی کردن سبد</button><p class="srm-cart-error" role="alert" data-srm-error></p></div>
