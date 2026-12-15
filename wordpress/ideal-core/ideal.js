@@ -6,6 +6,13 @@ const config=window.idealConfig||{};
 const inviteToken=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
 let otpDetails=null;
 let signup=false;
+let leftGuest=false;
+function publicNavigation(showAccount){
+ if(!config.siteHome||!config.accountEntry)return '';
+ const home='<a class="ideal-public-home" href="'+esc(config.siteHome)+'">صفحهٔ اصلی آپارتانو</a>';
+ const account=showAccount?'<a class="ideal-public-account" href="'+esc(config.accountEntry)+'">ورود یا ثبت‌نام</a>':'';
+ return '<nav class="ideal-public-navigation" aria-label="مسیرهای آپارتانو">'+account+home+'</nav>';
+}
 function landing(){
  const fields=otpDetails
   ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
@@ -13,7 +20,7 @@ function landing(){
  const login=config.requestCode?'<form id="ideal-otp" novalidate>'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
  const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" decoding="async">':'';
  const heading=inviteToken?logo+'<h1>پذیرش دعوت ساختمان</h1>':'<h1>'+(logo||'آپارتانو')+'</h1>';
- root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+privacyPolicyLink()+'<p id="ideal-otp-status" role="alert"></p></section>';
+ root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+(!inviteToken?publicNavigation(leftGuest):'')+privacyPolicyLink()+'<p id="ideal-otp-status" role="alert"></p></section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -1162,6 +1169,7 @@ function render(target=''){
  requestId=crypto.randomUUID();
  const b=current();
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
+ if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(!guest&&config.privacyRequest)html+=button('privacy_request','درخواست حذف داده‌های حساب');
  html+=privacyPolicyLink();
@@ -1614,7 +1622,7 @@ root.addEventListener('click',ev=>{
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
- if(next==='switch'){guest=!guest;buildings=[];return load()}
+ if(next==='switch'){leftGuest=guest;guest=!guest;buildings=[];return load()}
  if(next==='retry')return load();
  if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return save({type:next,target});}
  if(['rental_approve','rental_reject'].includes(next)){if(!guest&&!window.confirm('وضعیت درخواست نهایی شود؟'))return;return save({type:next,target});}

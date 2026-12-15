@@ -164,3 +164,12 @@
 #ideal-app .ideal-membership-quote [data-ideal-quote-result]:empty{margin:0}
 
 @media (forced-colors:active){#ideal-app :is(a[href],button,input,select,textarea,summary):focus-visible{outline-color:Highlight}}
+
+/* Public navigation in and after the guest walkthrough. */
+#ideal-app nav.ideal-public-navigation{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0}
+#ideal-app .ideal-public-navigation a{box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:8px 14px;border:1px solid #086449;border-radius:12px;font-weight:650;text-align:center;text-decoration:none}
+#ideal-app .ideal-public-navigation .ideal-public-account{background:#086449;color:#fff}
+#ideal-app .ideal-public-navigation .ideal-public-home{background:#fff;color:#075e48!important}
+#ideal-app .ideal-public-navigation a:focus-visible{outline:2px solid #12382c;outline-offset:3px}
+#ideal-app .ideal-login .ideal-public-navigation a{flex:1 1 124px}
+@media(max-width:480px){#ideal-app nav.ideal-public-navigation a{flex:1 1 120px}}

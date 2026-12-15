@@ -217,3 +217,26 @@ it('previews only the chosen financial period without changing the full report',
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('offers the site and real registration entry in guest mode and after leaving, without writes', async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const cfg={siteHome:'https://apartano.example/',accountEntry:'https://apartano.example/?ideal_app=1', requestCode:'/request_code'};
+ const api=vi.fn();
+ vi.stubGlobal('idealConfig',cfg);
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  const links=()=>{
+   expect(screen.getByRole('link',{name:'صفحهٔ اصلی آپارتانو'}).getAttribute('href')).toBe(cfg.siteHome);
+   expect(screen.getByRole('link',{name:'ورود یا ثبت‌نام'}).getAttribute('href')).toBe(cfg.accountEntry);
+  };
+  fireEvent.click(await screen.findByRole('button',{name:'ورود مهمان'}));
+  links();
+  fireEvent.click(screen.getByRole('button',{name:'خروج از مهمان'}));
+  links();
+  fireEvent.click(screen.getByRole('button',{name:'ثبت‌نام مدیر ساختمان'}));
+  expect(screen.getByLabelText('نام و نام خانوادگی')).toBeTruthy();
+  expect(api).not.toHaveBeenCalled();
+ } finally { vi.unstubAllGlobals(); }
+});
