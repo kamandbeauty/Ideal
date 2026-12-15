@@ -907,13 +907,20 @@ function validateLedgerAmount(form,data){
  const raw=String(data.amount??'').trim();
  const grouped=/^[0-9۰-۹٠-٩]{1,3}([,٬])[0-9۰-۹٠-٩]{3}(?:\1[0-9۰-۹٠-٩]{3})*$/;
  const amount=Number(digits(raw));
- if((/^[0-9۰-۹٠-٩]+$/.test(raw)||grouped.test(raw))&&Number.isSafeInteger(amount)&&amount>=1&&amount<=1e12){
+ const valid=(/^[0-9۰-۹٠-٩]+$/.test(raw)||grouped.test(raw))&&Number.isSafeInteger(amount)&&amount>=1&&amount<=1e12;
+ const invoice=valid&&['payment','collected_payment'].includes(page)
+  ?current()?.events.find(entry=>entry.id===data.target&&entry.type==='invoice')
+  :null;
+ const balance=invoice?left(invoice):null;
+ const overBalance=balance!==null&&amount>balance;
+ status.toggleAttribute('data-invoice-balance-error',overBalance);
+ if(valid&&!overBalance){
   status.textContent='';
   field.removeAttribute('aria-invalid');
   field.removeAttribute('aria-describedby');
   return true;
  }
- status.textContent='مبلغ را به تومان و به صورت عدد صحیح مثبت، تا یک تریلیون، وارد کنید.';
+ status.textContent=overBalance?'مبلغ بیشتر از ماندهٔ این صورتحساب ('+money(balance)+') است.':'مبلغ را به تومان و به صورت عدد صحیح مثبت، تا یک تریلیون، وارد کنید.';
  field.setAttribute('aria-invalid','true');
  field.setAttribute('aria-describedby',status.id);
  field.focus();
@@ -1534,7 +1541,9 @@ root.addEventListener('input',ev=>{
  const fieldError=el.getAttribute?.('aria-describedby');
  if(['ideal-unit-field-error','ideal-ledger-amount-error'].includes(fieldError)){
   el.removeAttribute('aria-describedby');
-  el.form?.querySelector('#'+fieldError)?.replaceChildren();
+  const status=el.form?.querySelector('#'+fieldError);
+  status?.replaceChildren();
+  status?.removeAttribute('data-invoice-balance-error');
  }
  if(el.id!=='ideal-quote-units')return;
  const output=root.querySelector('[data-ideal-quote-result]');
@@ -1648,6 +1657,14 @@ root.addEventListener('change',ev=>{
   field.hidden=el.value==='issued';
   field.querySelector('select').required=!field.hidden;
   field.querySelector('select').disabled=field.hidden;
+ }
+ if(el.matches('select[name=target]')&&['payment','collected_payment'].includes(page)){
+  const status=el.form.querySelector('#ideal-ledger-amount-error[data-invoice-balance-error]');
+  if(status){
+   status.textContent='';status.removeAttribute('data-invoice-balance-error');
+   const amount=el.form.elements.amount;
+   amount.removeAttribute('aria-invalid');amount.removeAttribute('aria-describedby');
+  }
  }
  if(el.name==='method'){const ref=el.form.elements.reference;ref.required=el.value==='bank';ref.disabled=!ref.required;ref.parentElement.hidden=ref.disabled}
 });

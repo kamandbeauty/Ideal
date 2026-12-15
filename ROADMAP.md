@@ -297,6 +297,8 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 
 ### Local QA checkpoint · 2026-12-15 Tehran
 
+- R16: the manual receipt form now shows the selected invoice’s exact remaining amount next to an over-limit entry. Switching invoices clears the old limit error without discarding the amount; the existing final checks and online-payment settings are unchanged.
+
 - R16: invoice, expense and recorded receipt forms now show invalid amount feedback beside the field before sending. Persian/Arabic digits and consistent thousands separators remain accepted; scientific notation, fractions, and broken groupings are rejected without clearing the form. Server limits, ledger retry behavior, and guest no-write remain unchanged. No production deployment.
 
 - R15: the standalone WordPress app has narrow-screen bottom shortcuts for home, invoices, the notice board and repairs. Staff-only accounts see their work shortcut instead. The full grouped menu remains available; date, signup and payment flows are unchanged. DOM tests cover guest navigation (zero API calls), focus and staff scope. Physical-device layout, browser Back and profile are still open. No production deployment.
