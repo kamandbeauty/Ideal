@@ -1,7 +1,18 @@
 <?php
-/** Private intake for Apartano account privacy requests. */
+/**
+ * Private intake for Apartano account privacy requests.
+ *
+ * @package Apartano
+ */
+
 defined( 'ABSPATH' ) || exit;
 
+/**
+ * Record a privacy request for the signed-in app account.
+ *
+ * @param WP_REST_Request $request Incoming request.
+ * @return WP_REST_Response|WP_Error Request result.
+ */
 function ideal_app_privacy_request( $request ) {
 	$session = ideal_app_session();
 	$phone = $session ? ideal_phone( $session['phone'] ) : '';
@@ -12,34 +23,44 @@ function ideal_app_privacy_request( $request ) {
 		return ideal_fail( 'درخواست نامعتبر است.', 400 );
 	}
 	$key = 'ideal_privacy_request_' . hash( 'sha256', $phone );
-	$row = array( 'phone' => $phone, 'requested' => time(), 'status' => 'pending' );
+	$row = array(
+		'phone'     => $phone,
+		'requested' => time(),
+		'status'    => 'pending',
+	);
 	if ( ! add_option( $key, $row, '', false ) ) {
 		$prior = get_option( $key );
-		if ( ! is_array( $prior ) || $phone !== ( $prior['phone'] ?? '' ) ) {
+		if ( ! is_array( $prior ) || ( $prior['phone'] ?? '' ) !== $phone ) {
 			return ideal_fail( 'ثبت درخواست ممکن نشد؛ دوباره تلاش کنید.', 503 );
 		}
-		if ( 'pending' !== ( $prior['status'] ?? '' ) && ! update_option( $key, $row, false ) && $row !== get_option( $key ) ) {
+		if ( 'pending' !== ( $prior['status'] ?? '' ) && ! update_option( $key, $row, false ) && get_option( $key ) !== $row ) {
 			return ideal_fail( 'ثبت درخواست ممکن نشد؛ دوباره تلاش کنید.', 503 );
 		}
 	}
 	return rest_ensure_response( array( 'saved' => true ) );
 }
 
-add_action( 'admin_menu', static function () {
-	add_management_page( 'درخواست‌های حریم خصوصی آپارتانو', 'حریم خصوصی آپارتانو', 'manage_options', 'ideal-privacy-requests', 'ideal_privacy_admin_page' );
-} );
+add_action(
+	'admin_menu',
+	static function () {
+		add_management_page( 'درخواست‌های حریم خصوصی آپارتانو', 'حریم خصوصی آپارتانو', 'manage_options', 'ideal-privacy-requests', 'ideal_privacy_admin_page' );
+	}
+);
 
+/** Render the privacy request queue. */
 function ideal_privacy_admin_page() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die( esc_html__( 'Access denied.' ) );
 	}
 	global $wpdb;
 	$page = max( 1, absint( $_GET['paged'] ?? 1 ) );
-	$keys = $wpdb->get_col( $wpdb->prepare(
-		"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 51 OFFSET %d",
-		$wpdb->esc_like( 'ideal_privacy_request_' ) . '%',
-		( $page - 1 ) * 50
-	) );
+	$keys = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 51 OFFSET %d",
+			$wpdb->esc_like( 'ideal_privacy_request_' ) . '%',
+			( $page - 1 ) * 50
+		)
+	);
 	echo '<div class="wrap"><h1>درخواست‌های حریم خصوصی آپارتانو</h1><p>قبل از اقدام، مالکیت حساب و تکلیف سوابق مشترک ساختمان را بررسی کنید. تغییر وضعیت، هیچ داده‌ای را حذف نمی‌کند.</p>';
 	echo '<table class="widefat"><thead><tr><th>حساب</th><th>زمان درخواست</th><th>وضعیت</th><th>اقدام</th></tr></thead><tbody>';
 	foreach ( array_slice( $keys, 0, 50 ) as $key ) {
@@ -68,20 +89,23 @@ function ideal_privacy_admin_page() {
 	echo '</div>';
 }
 
-add_action( 'admin_post_ideal_review_privacy', static function () {
-	if ( ! current_user_can( 'manage_options' ) ) {
-		wp_die( esc_html__( 'Access denied.' ) );
+add_action(
+	'admin_post_ideal_review_privacy',
+	static function () {
+		if ( ! current_user_can( 'manage_options' ) ) {
+			wp_die( esc_html__( 'Access denied.' ) );
+		}
+		$key = isset( $_POST['request_key'] ) && is_string( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
+		if ( ! preg_match( '/^ideal_privacy_request_[a-f0-9]{64}$/D', $key ) ) {
+			wp_die( 'درخواست نامعتبر است.' );
+		}
+		check_admin_referer( 'ideal_review_privacy_' . $key );
+		$row = get_option( $key );
+		if ( is_array( $row ) && 'pending' === ( $row['status'] ?? '' ) ) {
+			$row['status'] = 'reviewed';
+			update_option( $key, $row, false );
+		}
+		wp_safe_redirect( admin_url( 'tools.php?page=ideal-privacy-requests' ) );
+		exit;
 	}
-	$key = isset( $_POST['request_key'] ) && is_string( $_POST['request_key'] ) ? sanitize_text_field( wp_unslash( $_POST['request_key'] ) ) : '';
-	if ( ! preg_match( '/^ideal_privacy_request_[a-f0-9]{64}$/D', $key ) ) {
-		wp_die( 'درخواست نامعتبر است.' );
-	}
-	check_admin_referer( 'ideal_review_privacy_' . $key );
-	$row = get_option( $key );
-	if ( is_array( $row ) && 'pending' === ( $row['status'] ?? '' ) ) {
-		$row['status'] = 'reviewed';
-		update_option( $key, $row, false );
-	}
-	wp_safe_redirect( admin_url( 'tools.php?page=ideal-privacy-requests' ) );
-	exit;
-} );
+);
