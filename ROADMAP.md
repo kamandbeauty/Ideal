@@ -299,6 +299,8 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 
 - Invoice QR is also reachable directly from the invoice list. The app-level UI regression covers input validation, another building's invoice, network retry, successful print view and zero writes. All 85 UI tests passed locally.
 
+- Extended the real local WordPress REST smoke test on `aef4b9b`: each of two buildings has five units; an owner and resident sharing a unit see only their own role invoices, neither sees the other building, only the resident sees their partial receipt, members cannot post ledger payments and revocation removes all visibility. Test uses synthetic app sessions on localhost and does not test actual OTP. No production change. A mobile browser run and visual PDF acceptance remain open.
+
 ## Verified baseline
 
 - [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.

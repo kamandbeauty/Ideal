@@ -54,3 +54,44 @@ foreach([1,2] as $i){
  check_qa(in_array($r->get_status(),[403,404],true),'foreign edit rejected '.wp_json_encode($r->get_data()));
 }
 echo "WordPress REST and SQLite: anonymous blocked; two building writes; five persisted units per building; cross-building manager read and write isolation passed. No provider contacted.",PHP_EOL;
+
+$invoices = array();
+for ( $i = 1; $i <= 2; $i++ ) {
+ as_manager_qa( $i );
+ foreach ( array( 'owner', 'resident' ) as $role ) {
+  $invoice_id = wp_generate_uuid4();
+  $invoices[$i][$role] = $invoice_id;
+  ok_qa( array( 'type'=>'invoice', 'building'=>$ids[$i], 'id'=>$invoice_id, 'unit'=>$units[$i][0], 'role'=>$role, 'amount'=>125000, 'title'=>'QA invoice '.$role ) );
+ }
+}
+as_manager_qa( 1 );
+$members = array( 3=>'owner', 4=>'resident' );
+foreach ( $members as $i=>$role ) {
+ $phone = '0900000000'.$i;
+ check_qa( ideal_account_create( $phone, 'QA '.$role ), 'create fixture account' );
+ ok_qa( array( 'type'=>'membership', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'member'=>$phone, 'unit'=>$units[1][0], 'role'=>$role, 'grant'=>true ) );
+}
+$payment = wp_generate_uuid4();
+$receipt = array( 'type'=>'payment', 'building'=>$ids[1], 'id'=>$payment, 'target'=>$invoices[1]['resident'], 'amount'=>35000, 'method'=>'cash' );
+ok_qa( $receipt );
+foreach ( $members as $i=>$role ) {
+ as_manager_qa( $i ); // Establish a disposable app session; actual role comes from membership, not this helper.
+ $workspace = rest_qa( 'GET' )->get_data();
+ check_qa( count($workspace)===1 && $workspace[0]['id']===$ids[1] && ! ($workspace[0]['canManage'] ?? false), 'member sees only assigned building and cannot manage it' );
+ check_qa( count($workspace[0]['units'])===1 && $workspace[0]['units'][0]['id']===$units[1][0], 'member sees only assigned unit' );
+ $visible = array_column( $workspace[0]['events'], null, 'id' );
+ check_qa( isset($visible[$invoices[1][$role]]) && $visible[$invoices[1][$role]]['amount']===125000, 'member sees the matching role invoice' );
+ foreach ( $invoices as $building_index=>$by_role ) {
+  foreach ( $by_role as $invoice_role=>$invoice_id ) {
+   if ( 1 !== $building_index || $role !== $invoice_role ) check_qa( ! isset($visible[$invoice_id]), 'unassigned invoice must not enter client workspace' );
+  }
+ }
+ check_qa( 'resident' === $role ? ($visible[$payment]['amount'] ?? null)===35000 : !isset($visible[$payment]), 'only the resident can see their receipt' );
+ $write = rest_qa( 'POST', array_merge($receipt,array('id'=>wp_generate_uuid4())) );
+ check_qa( in_array($write->get_status(),array(403,404),true), 'member cannot post a ledger payment' );
+}
+as_manager_qa( 1 );
+ok_qa( array( 'type'=>'membership','building'=>$ids[1],'id'=>wp_generate_uuid4(),'member'=>'09000000004','unit'=>$units[1][0],'role'=>'resident','grant'=>false ) );
+as_manager_qa( 4 );
+check_qa( rest_qa('GET')->get_data()===array(), 'revoked resident no longer receives any invoices' );
+echo "Owner/resident scope, foreign invoice exclusion, partial receipt visibility and membership revocation passed.",PHP_EOL;
