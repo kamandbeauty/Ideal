@@ -240,3 +240,30 @@ it('offers the site and real registration entry in guest mode and after leaving,
   expect(api).not.toHaveBeenCalled();
  } finally { vi.unstubAllGlobals(); }
 });
+
+it('opens an explicit public guest link without fetching an existing member workspace',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const original=location.pathname+location.search+location.hash;
+ history.replaceState(null,'','/?ideal_app=1&mode=guest');
+ vi.stubGlobal('idealConfig',{
+  siteHome:'https://apartano.example/',
+  accountEntry:'https://apartano.example/?ideal_app=1',
+  url:'/private/workspace',manager:true
+ });
+ const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  const leave=await screen.findByRole('button',{name:'خروج از مهمان'});
+  expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
+  expect(screen.getByRole('link',{name:'ورود یا ثبت‌نام'}).getAttribute('href')).toBe('https://apartano.example/?ideal_app=1');
+  expect(api).not.toHaveBeenCalled();
+  fireEvent.click(leave);
+  await waitFor(()=>expect(api).toHaveBeenCalledTimes(1));
+  expect(await screen.findByRole('button',{name:'ورود مهمان'})).toBeTruthy();
+ } finally {
+  history.replaceState(null,'',original);
+  vi.unstubAllGlobals();
+ }
+});
