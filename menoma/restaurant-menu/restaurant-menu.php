@@ -88,6 +88,9 @@ add_shortcode('srm_menu',function($attrs){
     if (!srm_subscription_access($rid,'menu')) { return '<p>منوی رستوران فعلاً در دسترس نیست.</p>'; }
     $can_order=srm_subscription_access($rid,'order');
     $foods=srm_foods($rid); $groups=srm_group_foods($foods);
+    $prefix=wp_unique_id('srm-menu-'.$rid.'-');
+    $anchors=array();
+    foreach($groups as $category=>$unused){$anchors[$category]=$prefix.'-category-'.(count($anchors)+1);}
     $table=isset($_GET['srm_table'])&&is_string($_GET['srm_table'])?sanitize_text_field(wp_unslash($_GET['srm_table'])):'';
     if(strlen($table)>80){$table='';}
     srm_cart_assets();
@@ -95,6 +98,9 @@ add_shortcode('srm_menu',function($attrs){
     ob_start(); ?>
     <section dir="rtl" class="srm-menu srm-theme-<?php echo esc_attr($design['theme']); ?>" style="--srm-accent:<?php echo esc_attr($design['accent']); ?>;--srm-accent-ink:<?php echo esc_attr(srm_design_ink($design['accent'])); ?>">
       <header class="srm-menu-heading"><?php if($logo): ?><img class="srm-menu-logo" src="<?php echo esc_url($logo); ?>" width="72" height="72" alt=""><?php endif; ?><span>منوما | منوی دیجیتال</span><h2><?php echo esc_html(get_the_title($rid)); ?></h2></header>
+      <?php if(count($groups)>1): ?><nav class="srm-category-links" aria-label="دسته‌بندی منو">
+        <?php foreach($anchors as $category=>$id): ?><a href="#<?php echo esc_attr($id); ?>"><?php echo esc_html($category); ?></a><?php endforeach; ?>
+      </nav><?php endif; ?>
       <?php if(isset($_GET['srm_sent']) && $_GET['srm_sent']==='1'): ?><p class="srm-success" role="status">سفارش شما ثبت شد و برای رستوران ارسال شد.</p><?php endif; ?>
       <?php if($can_order): ?><form class="srm-cart-form" data-coupon-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="srm_order"><input type="hidden" name="restaurant" value="<?php echo esc_attr($rid); ?>">
@@ -103,7 +109,7 @@ add_shortcode('srm_menu',function($attrs){
         <input type="hidden" name="quoted_total" value="" disabled data-srm-quote>
         <?php else: ?><div class="srm-read-only-menu"><p>این منو فقط برای مشاهده است.</p><?php endif; ?>
         <?php if(!$foods): ?><p>در حال حاضر غذای قابل سفارش وجود ندارد.</p><?php endif; ?>
-        <?php foreach($groups as $category=>$group): ?><h3 class="srm-category"><?php echo esc_html($category); ?></h3><div class="srm-food-group">
+        <?php foreach($groups as $category=>$group): ?><h3 class="srm-category" id="<?php echo esc_attr($anchors[$category]); ?>" tabindex="-1"><?php echo esc_html($category); ?></h3><div class="srm-food-group">
         <?php foreach($group as $food): $photo=srm_image_info($food); $image=$photo['url']; $price=(int)get_post_meta($food->ID,'_srm_price',true); ?>
         <article class="srm-food-card" data-srm-item data-price="<?php echo esc_attr($price); ?>" data-title="<?php echo esc_attr($food->post_title); ?>">
         <?php if($image): ?><img loading="lazy" src="<?php echo esc_url($image); ?>" alt="<?php echo esc_attr($food->post_title); ?>" width="88" height="88"><?php endif; ?>

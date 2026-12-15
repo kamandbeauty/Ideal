@@ -205,6 +205,21 @@ def check(base, dashboard, concurrent=False):
     fresh = Inputs(new_menu)
     fresh.tag(**{'data-price': '46000'})
     ensure(fresh.fields('srm_order')['table'] == table, 'Fresh menu must retain the optional table')
+    ensure(not any(attrs.get('class') == 'srm-category-links' for _, attrs in fresh.tags),
+           'A single-category menu should not add redundant navigation')
+    new_item = next(form for form in Inputs(panel).forms
+                    if form.get('action') == 'srm_save_food' and form.get('food') in ('', '0'))
+    new_item.update(food_name='QA Beverage '+stamp, price='18000', available='1', category='نوشیدنی')
+    request(manager, '/wp-admin/admin-post.php', new_item)
+    multi_html, _ = request(guests, reopen)
+    multi = Inputs(multi_html)
+    multi.tag(**{'class': 'srm-category-links', 'aria-label': 'دسته‌بندی منو'})
+    targets = {attrs['id'] for tag,attrs in multi.tags if tag=='h3' and attrs.get('class')=='srm-category'}
+    fragments = [attrs['href'][1:] for tag,attrs in multi.tags
+                 if tag=='a' and attrs.get('href','').startswith('#srm-menu-'+rid+'-')]
+    ensure(len(fragments)==2 and set(fragments)==targets,
+           'Each category shortcut should target exactly one heading in the same menu')
+    ensure(multi.fields('srm_order')['table']==table, 'Category shortcuts must not change QR tables')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
           'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
 
