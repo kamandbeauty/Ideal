@@ -21,6 +21,13 @@ it('navigates the guest workspace from mobile shortcuts without fetching or writ
  fireEvent.click(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}));
  expect(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}).getAttribute('aria-current')).toBe('page');
  expect(document.activeElement?.tagName).toBe('H2');
+ fireEvent.click(nav().getByRole('button',{name:'میانبر تقویم'}));
+ expect(screen.getByRole('heading',{name:'تقویم ساختمان'})).toBeTruthy();
+ const month=document.querySelector('.ideal-agenda-head h3')?.textContent;
+ fireEvent.click(screen.getByRole('button',{name:'ماه قبل'}));
+ expect(document.querySelector('.ideal-agenda-head h3')?.textContent).not.toBe(month);
+ fireEvent.click(screen.getByRole('button',{name:'ماه بعد'}));
+ expect(document.querySelector('.ideal-agenda-head h3')?.textContent).toBe(month);
  fireEvent.click(nav().getByRole('button',{name:'همهٔ امکانات'}));
  expect(document.activeElement?.closest('nav')?.getAttribute('aria-label')).toBe('منوی آپارتانو');
  fireEvent.click(nav().getByRole('button',{name:'میانبر خانه'}));

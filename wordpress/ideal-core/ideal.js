@@ -1297,14 +1297,37 @@ function emeraldIcon(name){
  paths.grid='M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z';
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
 }
+let agendaOffset=0;
+names.agenda='تقویم ساختمان';
+function agendaView(building){
+ const [year,month]=tehranJalaliToday().split('/').map(Number);
+ const absolute=year*12+month-1+agendaOffset;
+ const y=Math.floor(absolute/12),m=absolute%12+1;
+ const {weekday,length}=jalaliMonthGrid(y,m);
+ const completed=new Set(building.events.filter(e=>e.check_id).map(e=>e.check_id));
+ const entries=new Map();
+ const labels={invoice:'صورتحساب',payment:'دریافت',repair:'درخواست تعمیر',announcement:'اعلان'};
+ for(const event of building.events){
+  const check=canManage()&&event.type==='check_create'&&!completed.has(event.id);
+  if(!check&&!Object.hasOwn(labels,event.type))continue;
+  const [ey,em,day]=isoToJalali(check?(event.due||''):financeEventDay(event)).split('/').map(Number);
+  if(ey!==y||em!==m)continue;
+  if(!entries.has(day))entries.set(day,[]);
+  entries.get(day).push(check?'سررسید چک · '+(event.title||event.party||''):event.title||labels[event.type]);
+ }
+ return '<section class="ideal-dash-panel ideal-agenda"><div class="ideal-agenda-head">'+button('agenda_prev','ماه قبل')+'<h3>'+jalaliMonths[m-1]+' '+fmt(y)+'</h3>'+button('agenda_next','ماه بعد')+'</div><div class="ideal-agenda-grid">'+
+ ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(day=>'<small>'+day+'</small>').join('')+'<span aria-hidden="true"></span>'.repeat(weekday)+
+ Array.from({length},(_,i)=>'<span'+(entries.has(i+1)?' class="has-events"':'')+'>'+fmt(i+1)+'</span>').join('')+'</div><h3>رویدادهای این ماه</h3>'+
+ ([...entries].sort(([a],[b])=>a-b).map(([day,items])=>'<details><summary>'+fmt(day)+' '+jalaliMonths[m-1]+' · '+fmt(items.length)+' رویداد</summary><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></details>').join('')||'<p>رویدادی برای این ماه ثبت نشده است.</p>')+'</section>';
+}
 const navGroups=[
- ['نمای کلی',['home','notifications','messages','community','polls']],
+ ['نمای کلی',['home','agenda','notifications','messages','community','polls']],
  ['حسابداری',['invoice','charge_batch','payment','expense','list','debtors','ledger','funds','checks','finance','recurring','advances','reversals','reports','payment_receipts','receipts','settlements']],
  ['ساختمان و خدمات',['units','tenancies','staff','repair','repairs','meters','rentals','spaces']]
 ];
 let desktopMenuCollapsed=false;
 function groupedNav(b){
- const allowed=key=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances','tenancies'].includes(key);
+ const allowed=key=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','agenda','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances','tenancies'].includes(key);
  return '<button class="ideal-menu-toggle" type="button" data-page="menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="false">منوی امکانات <span aria-hidden="true">⌄</span></button><button class="ideal-desktop-menu-toggle" type="button" data-page="desktop_menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="'+!desktopMenuCollapsed+'">'+(desktopMenuCollapsed?'باز کردن منوی کناری':'جمع کردن منوی کناری')+'</button><nav id="ideal-feature-menu" aria-label="منوی آپارتانو" data-expanded="false" data-desktop-collapsed="'+desktopMenuCollapsed+'" class="ideal-grouped-nav">'+navGroups.map(([label,keys])=>{
   const visible=keys.filter(k=>names[k]&&allowed(k));
   if(!visible.length)return '';
@@ -1312,7 +1335,7 @@ function groupedNav(b){
  }).join('')+'</nav>';
 }
 function mobileNav(){
- const links=staffOnly()?[['home','خانه','خانه','home'],['staff','کارها','کارها','document']]:[['home','خانه','خانه','home'],['units','ساختمان','ساختمان','building'],['list','مالی','صورتحساب‌ها','wallet'],['community','تابلو','تابلو','bell']];
+ const links=staffOnly()?[['home','خانه','خانه','home'],['staff','کارها','کارها','document']]:[['home','خانه','خانه','home'],['units','ساختمان','ساختمان','building'],['list','مالی','صورتحساب‌ها','wallet'],['agenda','تقویم','تقویم','document']];
  return '<nav class="ideal-mobile-nav" aria-label="میانبرهای موبایل">'+links.map(([key,label,accessible,icon])=>
   '<button type="button" data-page="'+key+'" aria-label="میانبر '+accessible+'"'+(key===page?' aria-current="page"':'')+'>'+emeraldIcon(icon)+'<span>'+label+'</span></button>'
  ).join('')+'<button type="button" data-page="mobile_more" aria-label="همهٔ امکانات">'+emeraldIcon('grid')+'<span>بیشتر</span></button></nav>';
@@ -1366,6 +1389,7 @@ function render(target=''){
   else if(page==='staff_membership'&&canManage())html+=staffMembershipForm(b);
   else if(page==='repair_assign'&&canManage())html+=repairAssignForm(b,target);
   else if(page==='home')html+=dashboardView(b);
+  else if(page==='agenda')html+=agendaView(b);
   else if(page==='debtors'&&canManage())html+=debtorView(b);
   else if(page==='payment_receipts')html+=receiptInbox(b);
   else if(page==='receipt_submit')html+=receiptSubmitForm(b,target);
@@ -1786,6 +1810,12 @@ root.addEventListener('click',ev=>{
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
+ if(page==='agenda'&&['agenda_prev','agenda_next'].includes(next)){
+  agendaOffset=Math.max(-120,Math.min(120,agendaOffset+(next==='agenda_prev'?-1:1)));
+  render();
+  root.querySelector('[data-page="'+next+'"]')?.focus();
+  return;
+ }
  if(next==='desktop_menu_toggle'){
   const menu=root.querySelector('#ideal-feature-menu');
   if(!menu)return;
