@@ -57,6 +57,22 @@ check_archive(strpos($second,'srm_orders_page=3')===false&&strpos($second,'srm_o
 check_archive(archive_order_ids(archive_dashboard_for($ra,array('bad')))===array_slice($descending,50,50),'Malformed page must default safely');
 check_archive(archive_order_ids(archive_dashboard_for($ra,'99'))===array(),'Empty page must not display unrelated orders');
 check_archive(archive_order_ids(archive_dashboard_for($rb,'1'))===array(),'Manager must not see the other restaurant history');
+check_archive(strpos($second,'name="srm_orders_page" value="2"')!==false,'Archive needs a status form that keeps its page');
+class MenuMaOrderRedirect extends RuntimeException {}
+add_filter('wp_redirect',function($url){throw new MenuMaOrderRedirect($url);});
+$_SERVER['REQUEST_METHOD']='POST';
+$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$ids[0],'state'=>'ready','srm_orders_page'=>'2');
+try {
+    srm_update_tenant_order();
+    throw new RuntimeException('Order status update must redirect');
+} catch (MenuMaOrderRedirect $redirect) {
+    parse_str((string)wp_parse_url($redirect->getMessage(),PHP_URL_QUERY),$args);
+    check_archive(($args['srm_orders_page']??'')==='2'&&($args['srm_notice']??'')==='saved','Order update must return to the same page');
+}
+check_archive(get_post_meta($ids[0],'_srm_order_state',true)==='ready','Updated status must persist');
+check_archive(strpos(archive_dashboard_for($ra,'2'),'آماده')!==false,'Archive must display the updated status');
+check_archive(get_post_meta($foreign,'_srm_order_state',true)==='served','Unrelated restaurant order must be unchanged');
+check_archive(archive_order_ids(archive_dashboard_for($ra))===array_slice($descending,0,50),'Status-only update must not reshuffle the live feed');
 wp_set_current_user($b);
 check_archive(archive_order_ids(archive_dashboard_for($rb))===array($foreign),'Second restaurant must see only its own order');
 check_archive(strpos(archive_dashboard_for($rb),'srm_orders_page=1')===false,'Do not show archive link with only one order');

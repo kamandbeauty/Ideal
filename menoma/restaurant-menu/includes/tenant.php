@@ -129,8 +129,17 @@ function srm_order_states() { return array('new'=>'جدید','accepted'=>'تأی
 function srm_update_tenant_order() {
     $rid=srm_require_tenant(); $id=absint(srm_text('order')); $state=srm_text('state');
     if (!srm_owns_item(get_current_user_id(),$rid,$id,'srm_order')) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
-    if (!array_key_exists($state,srm_order_states())) { srm_go('invalid',$rid); }
-    update_post_meta($id,'_srm_order_state',$state); srm_go('saved',$rid);
+    $raw_page=srm_text('srm_orders_page');
+    $archive_page=$raw_page!==''?srm_order_archive_page($raw_page):0;
+    $status='invalid';
+    if (array_key_exists($state,srm_order_states())) {
+        update_post_meta($id,'_srm_order_state',$state);
+        $status='saved';
+    }
+    if ($archive_page) {
+        wp_safe_redirect(add_query_arg('srm_notice',$status,srm_order_archive_url($rid,$archive_page))); exit;
+    }
+    srm_go($status,$rid);
 }
 add_action('admin_post_srm_update_order','srm_update_tenant_order');
 function srm_tenant_form_start($action,$rid=0,$upload=false) {
