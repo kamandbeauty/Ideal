@@ -482,8 +482,8 @@ it('shows meter readings and issued bills without offering writes to an expired 
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   const expand=()=>{
    fireEvent.click(screen.getByText(/کنتور آب نمونه/));
-   fireEvent.click(screen.getByText(/2026-11-25 · مصرف/));
-   fireEvent.click(screen.getByText(/2026-12-15 · مصرف/));
+   fireEvent.click(screen.getByText(/۱۴۰۵\/۰۹\/۰۴ · مصرف/));
+   fireEvent.click(screen.getByText(/۱۴۰۵\/۰۹\/۲۴ · مصرف/));
   };
   open();
   expand();
@@ -504,5 +504,34 @@ it('shows meter readings and issued bills without offering writes to an expired 
   for(const name of names)expect(control(name).disabled).toBe(false);
   fireEvent.click(control('صدور قبض'));
   expect(screen.getByLabelText('مبلغ یا نرخ (تومان)')).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('uses a Persian calendar for meter entry and keeps the existing ISO API payload',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const building={id:'b1',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events:[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>({ok:true,json:async()=>options.method==='POST'?{}:[building]}));
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByLabelText('ساختمان');
+  fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
+  fireEvent.click(screen.getByRole('button',{name:'تعریف کنتور جدید'}));
+  expect(screen.getByRole('button',{name:'انتخاب تاریخ شمسی'})).toBeTruthy();
+  const field=screen.getByLabelText(/تاریخ.*شمسی/) as HTMLInputElement;
+  expect(field.type).toBe('text');
+  fireEvent.input(screen.getByLabelText('نام کنتور'),{target:{value:'آب'}});
+  fireEvent.input(screen.getByLabelText('عدد کنتور'),{target:{value:'۱۵۰'}});
+  fireEvent.input(field,{target:{value:'۱۴۰۵/۰۷/۳۱'}});
+  fireEvent.submit(field.form!);
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+  fireEvent.input(field,{target:{value:'۱۴۰۵/۰۹/۲۴'}});
+  fireEvent.submit(field.form!);
+  await waitFor(()=>expect(api.mock.calls.some(([,options])=>options.method==='POST')).toBe(true));
+  const post=api.mock.calls.find(([,options])=>options.method==='POST')!;
+  expect(JSON.parse(String(post[1].body))).toMatchObject({type:'meter_create',reading:150,on:'2026-12-15'});
  }finally{vi.unstubAllGlobals()}
 });

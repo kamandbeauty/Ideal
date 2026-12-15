@@ -295,6 +295,11 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - [ ] R32 (P1, with R11 and R12). Add a resident advance balance with explicit permission for deductions, linked ledger entries and auditable reversals. Keep SMS credit separate. Add manager-controlled, building-scoped resident visibility for the fund ledger. Protect personal payment evidence, references and private account information. Verify cross-building isolation and visibility defaults.
 - [ ] R33 (P0 acceptance with R29). Continue static analysis fixes by priority. Record the original counts of 8,353 PHPCS errors, 557 WPCS warnings and 22 PHPStan findings. Re-run both tools and regression tests after each batch. Require zero reported errors and warnings without broad suppressions. Keep the existing audit queue open until its acceptance checks pass.
 
+### Persian calendar requirement · 2026-12-16 Tehran
+
+- User-facing dates must be Persian (Solar Hijri), including forms, dashboard, reports and exports. Keep ISO dates internally without migrating existing records. Meter histories, check due dates, installment rows, tenancy periods, rent and reservation dates, and purchase/sale dates now show Persian dates. Date inputs already use the native app's Persian calendar.
+- Next priority: Persian period selection and reporting for monthly/annual finance, budgets and dashboard, then recurring and rental billing periods. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
+
 ### Local QA checkpoint · 2026-12-15 Tehran
 - R06: expired managers can read meter values, reading history and issued bills, but cannot open meter creation, reading, replacement or billing forms. An active membership restores these controls. No production or backend changes.
 - R06: expired managers can read monthly plans, due dates and prior runs. Creating, running and stopping a plan are disabled with the renewal explanation, and active buildings retain all three controls. No scheduling, payment or production changes.
