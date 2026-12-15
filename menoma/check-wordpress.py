@@ -5,6 +5,8 @@ import argparse
 import http.cookiejar
 import json
 import secrets
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from html.parser import HTMLParser
 from urllib.error import HTTPError
 from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
@@ -45,7 +47,7 @@ class Inputs(HTMLParser):
                     if all(attrs.get(k) == v for k, v in expected.items()))
 
 
-def check(base, dashboard):
+def check(base, dashboard, concurrent=False):
     class LocalRedirect(HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             ensure(urlsplit(newurl)[:2] == urlsplit(base)[:2], 'Unexpected non-local redirect')
@@ -109,7 +111,27 @@ def check(base, dashboard):
         fields[quantity] = '2'
         if 'srm_attempt' in inputs:
             fields['srm_attempt'] = inputs['srm_attempt']
-        html, done = request(guests, '/wp-admin/admin-post.php', fields)
+        if concurrent:
+            start = Barrier(2, timeout=5)
+
+            def submit_together():
+                other_guest = client()
+                start.wait()
+                try:
+                    html, redirect = request(other_guest, '/wp-admin/admin-post.php', fields)
+                    return 200, html, redirect
+                except HTTPError as exc:
+                    return exc.code, exc.read().decode('utf-8'), ''
+
+            with ThreadPoolExecutor(max_workers=2) as pool:
+                tasks = [pool.submit(submit_together) for _ in range(2)]
+                result = sorted((task.result() for task in tasks), key=lambda response: response[0])
+            ensure([response[0] for response in result] == [200, 409],
+                   f'Concurrent sends must yield one success and one duplicate: {[r[0] for r in result]}')
+            ensure('دوباره ثبت نشد' in result[1][1], 'Missing duplicate explanation')
+            _, html, done = result[0]
+        else:
+            html, done = request(guests, '/wp-admin/admin-post.php', fields)
         query = parse_qs(urlsplit(done).query)
         ensure(query.get('srm_sent') == ['1'] and query.get('srm_menu') == [rid] and
                query.get('srm_table', [''])[0] == table and 'سفارش شما ثبت شد' in html,
@@ -151,16 +173,18 @@ def check(base, dashboard):
     live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
     ensure(len(json.loads(live['data-ids'])) == 2, 'The newly opened form should add exactly one order')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
-          'guest orders with/without table, no duplicate on refresh or repeated POST, new forms work.')
+          'guest orders with/without table, no duplicate on refresh or repeated POST, new forms work.' + (' Concurrent submissions passed.' if concurrent else ''))
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('origin', help='HTTP loopback origin of a disposable WordPress site')
     parser.add_argument('dashboard', help='Dashboard path/query, e.g. /?page_id=4')
+    parser.add_argument('--concurrent', action='store_true',
+                        help='Submit from two clients together; start WordPress with at least two workers')
     args = parser.parse_args()
     origin = urlsplit(args.origin)
     ensure(origin.scheme == 'http' and origin.hostname == '127.0.0.1' and origin.port
            and not origin.username and origin.path in ('', '/') and not origin.query
            and not origin.fragment, 'Use an explicit 127.0.0.1 port for a disposable site')
-    check(args.origin.rstrip('/') + '/', args.dashboard)
+    check(args.origin.rstrip('/') + '/', args.dashboard, args.concurrent)
