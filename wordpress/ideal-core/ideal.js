@@ -1222,9 +1222,10 @@ function render(target=''){
     )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
    }
   }
-  else if(page==='list')html+=rentalCreditView(b)+invoices.slice().reverse().map(invoice=>
-   card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
-  ).join('')||'هنوز صورتحساب ندارید.';
+  else if(page==='list')html+=(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'')+
+   (rentalCreditView(b)+invoices.slice().reverse().map(invoice=>
+    card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
+   ).join('')||'هنوز صورتحساب ندارید.');
   else if(page==='units_bulk'&&canManage()&&!readOnly()){
    html+=button('unit_template','دانلود نمونه Excel')+'<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
     '<label>فایل Excel یا CSV<input type="file" name="unit_file" accept=".xlsx,.csv,.tsv,.txt"></label><label>یا کپی ستون‌ها از Excel<textarea name="rows" maxlength="30000" rows="8"></textarea></label>'+

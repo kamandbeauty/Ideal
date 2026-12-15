@@ -297,6 +297,8 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - Exact candidate `c71c0e2`: 84 UI tests, nine meaningful standalone JavaScript suites (including authenticated invoice QR lookup), PWA build and ZIP integrity checks passed. QR lookup uses a pasted code from an external scanner, not an in-app camera.
 - Disposable WordPress/SQLite: seeded two managers and two buildings with five persisted units each through REST on 0.16.2, verified anonymous and cross-building isolation, upgraded from 0.16.2 to the exact 0.16.3 ZIP and checked the active version. Compared populated Apartano data before/after and after a separate SQLite restore with 0.16.2; hashes matched. The fixture did not seed finances or attachments. This does not certify a production backup, MySQL compatibility, real delivery of a login code or device acceptance. No production change.
 
+- Invoice QR is also reachable directly from the invoice list. The app-level UI regression covers input validation, another building's invoice, network retry, successful print view and zero writes. All 85 UI tests passed locally.
+
 ## Verified baseline
 
 - [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.
