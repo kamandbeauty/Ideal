@@ -292,6 +292,11 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - [ ] R32 (P1, with R11 and R12). Add a resident advance balance with explicit permission for deductions, linked ledger entries and auditable reversals. Keep SMS credit separate. Add manager-controlled, building-scoped resident visibility for the fund ledger. Protect personal payment evidence, references and private account information. Verify cross-building isolation and visibility defaults.
 - [ ] R33 (P0 acceptance with R29). Continue static analysis fixes by priority. Record the original counts of 8,353 PHPCS errors, 557 WPCS warnings and 22 PHPStan findings. Re-run both tools and regression tests after each batch. Require zero reported errors and warnings without broad suppressions. Keep the existing audit queue open until its acceptance checks pass.
 
+### Local QA checkpoint · 2026-12-15 Tehran
+
+- Exact candidate `c71c0e2`: 84 UI tests, nine meaningful standalone JavaScript suites (including authenticated invoice QR lookup), PWA build and ZIP integrity checks passed. QR lookup uses a pasted code from an external scanner, not an in-app camera.
+- Disposable WordPress/SQLite: seeded two managers and two buildings with five persisted units each through REST on 0.16.2, verified anonymous and cross-building isolation, upgraded from 0.16.2 to the exact 0.16.3 ZIP and checked the active version. Compared populated Apartano data before/after and after a separate SQLite restore with 0.16.2; hashes matched. The fixture did not seed finances or attachments. This does not certify a production backup, MySQL compatibility, real delivery of a login code or device acceptance. No production change.
+
 ## Verified baseline
 
 - [x] Active production plugin confirmed at 0.13.0 on 2026-12-12.
