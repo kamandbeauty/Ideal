@@ -376,3 +376,47 @@ it('focuses invalid unit area and occupancy fields before saving and accepts Per
   expect(JSON.parse(String(post[1].body))).toMatchObject({type:'unit_save',area:95,occupants:0,floor:'floor'});
  }finally{vi.unstubAllGlobals()}
 });
+
+it('keeps funds and check history readable but blocks writes until membership is active',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const events=[
+  {id:'bank',type:'fund_create',kind:'bank',title:'صندوق نمونه',amount:1200,at:'2026-12-15T10:00:00Z'},
+  {id:'check',type:'check_create',direction:'issued',reference:'QA-101',bank:'بانک نمونه',party:'تأمین‌کننده نمونه',fund:'bank',amount:100,due:'2026-12-20',at:'2026-12-15T10:00:00Z'}
+ ];
+ const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan:{read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'}};
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...building.plan,read_only:false,status:'active'}}]}));
+ const confirm=vi.fn(()=>false);
+ vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByLabelText('ساختمان');
+  const open=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
+  const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
+  open('funds');
+  expect(screen.getByText(/صندوق نمونه ·/)).toBeTruthy();
+  for(const name of ['صندوق جدید','انتقال بین صندوق‌ها','تطبیق موجودی صندوق']){
+   expect(control(name).disabled).toBe(true);
+   expect(control(name).getAttribute('aria-describedby')).toBe('ideal-membership-readonly');
+   fireEvent.click(control(name));
+   expect(document.querySelector('form')).toBeNull();
+  }
+  open('checks');
+  fireEvent.click(screen.getByText(/QA-101/));
+  expect(screen.getByText(/بانک نمونه/)).toBeTruthy();
+  for(const name of ['ثبت چک جدید','ثبت وصول / پرداخت','ثبت برگشت']){
+   expect(control(name).disabled).toBe(true);
+   fireEvent.click(control(name));
+  }
+  expect(confirm).not.toHaveBeenCalled();
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  open('funds');
+  expect(control('صندوق جدید').disabled).toBe(false);
+  fireEvent.click(control('صندوق جدید'));
+  expect(screen.getByLabelText('نام صندوق')).toBeTruthy();
+  open('checks');
+  expect(control('ثبت چک جدید').disabled).toBe(false);
+ }finally{vi.unstubAllGlobals()}
+});

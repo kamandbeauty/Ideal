@@ -176,7 +176,8 @@ function adjustmentBreakdown(e){
 const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return 'واحد '+esc(String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))))+(u?.block?' · بلوک '+esc(u.block):'')+(u?.floor&&b.floors?.find(f=>f.id===u.floor)?' · '+esc(b.floors.find(f=>f.id===u.floor).name):'');};
 const unitSetupPages=new Set(['floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','payment','expense']);
-const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id))&&canManage()&&readOnly();
+const cashWriteDestinations={fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks'};
+const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(cashWriteDestinations,id))&&canManage()&&readOnly();
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
  (managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'')+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
@@ -1232,7 +1233,7 @@ function render(target=''){
  chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
- if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':'home';
+ if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':cashWriteDestinations[page]||'home';
  let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
