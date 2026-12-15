@@ -95,3 +95,21 @@ ok_qa( array( 'type'=>'membership','building'=>$ids[1],'id'=>wp_generate_uuid4()
 as_manager_qa( 4 );
 check_qa( rest_qa('GET')->get_data()===array(), 'revoked resident no longer receives any invoices' );
 echo "Owner/resident scope, foreign invoice exclusion, partial receipt visibility and membership revocation passed.",PHP_EOL;
+
+// A document keeps the unit labels that were valid when it was issued.
+as_manager_qa( 1 );
+$workspace = rest_qa( 'GET' )->get_data()[0];
+$old_unit  = $workspace['units'][0];
+$floor_id  = $old_unit['floor'];
+$old_docs  = array_column( $workspace['events'], null, 'id' );
+$issued    = $old_docs[ $invoices[1]['owner'] ];
+check_qa( $issued['print_unit'] === array( 'number'=>'1', 'block'=>'', 'floor'=>'QA floor' ), 'old document records only unit labels' );
+ok_qa( array( 'type'=>'floor_save', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'target'=>$floor_id, 'title'=>'QA renamed floor' ) );
+ok_qa( array( 'type'=>'unit_save', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'target'=>$old_unit['id'], 'title'=>'10', 'block'=>'B', 'floor'=>$floor_id, 'area'=>80 ) );
+$new_doc = wp_generate_uuid4();
+ok_qa( array( 'type'=>'invoice', 'building'=>$ids[1], 'id'=>$new_doc, 'unit'=>$old_unit['id'], 'role'=>'owner', 'amount'=>75000, 'title'=>'QA second invoice' ) );
+as_manager_qa( 3 );
+$member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+check_qa( $member_events[ $issued['id'] ]['print_unit'] === $issued['print_unit'], 'existing invoice does not change after unit edit' );
+check_qa( $member_events[ $new_doc ]['print_unit'] === array( 'number'=>'10', 'block'=>'B', 'floor'=>'QA renamed floor' ), 'new invoice uses edited unit labels' );
+echo "Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.", PHP_EOL;

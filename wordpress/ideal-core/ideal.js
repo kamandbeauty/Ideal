@@ -460,11 +460,17 @@ function invoiceQrMarkup(id){
  const modules=matrix.map((row,y)=>row.map((v,x)=>v?'M'+(x+4)+' '+(y+4)+'h1v1h-1z':'').join('')).join('');
  return '<div class="ideal-invoice-qr"><svg xmlns="http://www.w3.org/2000/svg" width="112" height="112" viewBox="0 0 37 37" role="img" aria-label="شناسه صورتحساب" shape-rendering="crispEdges"><rect width="37" height="37" fill="white"/><path d="'+modules+'" fill="black"/></svg><p>شناسه سند؛ بدون اطلاعات شخصی</p></div>';
 }
+function invoicePrintUnit(e){
+ const snapshot=e.print_unit;
+ if(!snapshot||typeof snapshot.number!=='string'||!snapshot.number)return unit(e.unit);
+ return 'واحد '+esc(snapshot.number.replace(/[0-9]/g,x=>fmt(Number(x))))+
+  (snapshot.block?' · بلوک '+esc(snapshot.block):'')+(snapshot.floor?' · '+esc(snapshot.floor):'');
+}
 function printInvoice(b,e,thermal){
  const p=e.print_profile||b.print_profile||{},role=e.role==='owner'?'مالک':'ساکن',paid=total(activePayments(e.id));
  return '<article class="ideal-print '+(thermal?'ideal-thermal':'ideal-official')+'"><header><strong>آپارتانو · صورتحساب ساختمان</strong><h2>'+esc(e.print_building||b.name)+'</h2></header><p>'+esc(p.issuer||'مدیریت ساختمان')+'</p>'+
  (p.address?'<p>نشانی: '+esc(p.address)+'</p>':'')+(p.registration?'<p>شناسه ثبتی: '+esc(p.registration)+'</p>':'')+(p.phone?'<p>تماس: '+esc(p.phone)+'</p>':'')+
- '<h3>'+esc(e.title)+' · '+unit(e.unit)+'</h3><p>شماره '+fmt(e.number)+' · حساب '+role+'</p><p>'+date(e.at)+'</p>'+
+ '<h3>'+esc(e.title)+' · '+invoicePrintUnit(e)+'</h3><p>شماره '+fmt(e.number)+' · حساب '+role+'</p><p>'+date(e.at)+'</p>'+
  '<table><tbody><tr><th>مبلغ اولیه</th><td>'+money(e.amount)+'</td></tr><tr><th>مبلغ اصلاح‌شده</th><td>'+money(invoiceGross(e))+'</td></tr><tr><th>پرداخت ثبت‌شده</th><td>'+money(paid)+'</td></tr><tr><th>پیش‌پرداخت مصرفی</th><td>'+money(appliedAdvance(e.id))+'</td></tr><tr><th>مانده</th><td>'+money(left(e))+'</td></tr></tbody></table>'+
  adjustmentBreakdown(e)+rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+'<p>شناسه سند: <span dir="ltr">'+esc(e.id)+'</span></p>'+invoiceQrMarkup(e.id)+'<p>'+esc(p.footer||'')+'</p>'+
  (thermal?'':'<div class="ideal-signatures"><div>محل مهر ساختمان</div><div>محل امضای صادرکننده</div></div>')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';

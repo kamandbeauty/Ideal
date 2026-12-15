@@ -364,3 +364,7 @@ Historical 0.16.0 scope (membership superseded by R24) — Aqaye Pardakht checko
 ## Deferred from the earlier plan
 
 Reserve and petty cash, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar membership is tracked under R24.
+
+### 0.16.4 candidate: unit labels on issued invoices
+
+New invoices keep the unit number, block and floor label captured at issuance. The print and PDF views use those labels even when a manager later renumbers the unit or renames the floor. Before this release, invoices do not contain a historical unit label; their print view continues to use the current label. No personal data is copied into the new field. This change addresses the document-snapshot portion of R30, not the entire release checklist.

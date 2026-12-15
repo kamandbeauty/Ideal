@@ -11,9 +11,9 @@ it('rejects a QR from a different building and opens only the selected building 
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  const makeBuilding=(id:string,title:string)=>({
-  id,name:'ساختمان '+id,canManage:true,floors:[],
-  units:[{id:'u-'+id,number:'1',area:80,people:[]}],
-  events:[{id:'invoice-'+id,unit:'u-'+id,role:'resident',type:'invoice',title,number:42,amount:125000,at:'2026-12-12T10:00:00Z'}],
+  id,name:'ساختمان '+id,canManage:true,floors:[{id:'floor',name:'طبقه فعلی'}],
+  units:[{id:'u-'+id,number:'9',block:'بلوک فعلی',floor:'floor',area:80,people:[]}],
+  events:[{id:'invoice-'+id,unit:'u-'+id,role:'resident',type:'invoice',title,print_unit:{number:'1',block:'الف',floor:'طبقه قبلی'},number:42,amount:125000,at:'2026-12-12T10:00:00Z'}],
  });
  const workspace=[makeBuilding('a','شارژ آزمایشی الف'),makeBuilding('b','شارژ آزمایشی ب')];
  let rejectRead=false;
@@ -47,7 +47,9 @@ it('rejects a QR from a different building and opens only the selected building 
  const open=screen.getByRole('button',{name:'باز کردن صورتحساب'});
  fireEvent.click(open);
  await waitFor(()=>expect(screen.getByRole('button',{name:'قالب A4'})).toBeTruthy());
- expect(screen.getByText(/شارژ آزمایشی الف/)).toBeTruthy();
+ const invoiceHeading=screen.getByRole('heading',{name:/شارژ آزمایشی الف/});
+ expect(invoiceHeading.textContent).toContain('واحد ۱ · بلوک الف · طبقه قبلی');
+ expect(invoiceHeading.textContent).not.toContain('طبقه فعلی');
  expect(screen.queryByText(/شارژ آزمایشی ب/)).toBeNull();
  expect(api).toHaveBeenCalledTimes(4);
  for(const [url,options] of api.mock.calls){
