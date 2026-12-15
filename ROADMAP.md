@@ -236,6 +236,7 @@ This queue sets the execution order. Sections A–F below retain the detailed ac
 - [ ] R14. Build the green RTL dashboard with personalized greeting, Persian date, balance cards, expense chart, role-specific shortcuts and recent activity including repairs and receipt attachments.
 - [ ] R15. Group actions by purpose. Restore mobile bottom navigation, distinct profile and shortcuts, dedicated details and edit forms. Test internal and browser back, building switching and desktop layout.
 - [ ] R16. Show inline errors, focus the first invalid field, preserve input on retry, show progress and prevent duplicate submissions. Distinguish same-number units by floor and block.
+  - Unit form validates area, occupancy, parking and storage locally, focuses the first failing field and keeps entered values. Persian digits and zero occupants pass. Guest save behavior and backend checks unchanged. UI regression failed before the fix; all 96 tests pass.
 
 ### 06 · P1 · Property and community
 

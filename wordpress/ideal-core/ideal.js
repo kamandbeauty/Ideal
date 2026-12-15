@@ -1077,7 +1077,30 @@ function propertyForm(type,entry,floors){
  const isUnit=type==='unit_save';
  const label={building_create:'نام ساختمان',floor_save:'عنوان طبقه',unit_save:'شماره واحد'}[type];
  const units=isUnit?'<label>طبقه<select name="floor" required>'+floors.map(f=>'<option value="'+esc(f.id)+'" '+(entry?.floor===f.id?'selected':'')+'>'+esc(f.name)+'</option>').join('')+'</select></label><label>متراژ<input name="area" inputmode="numeric" required value="'+esc(entry?.area)+'"></label><label>تعداد ساکنان (صفر برای واحد خالی)<input name="occupants" inputmode="numeric" value="'+esc(entry?.occupants??'')+'"></label>'+[['block','بلوک'],['parking','تعداد پارکینگ'],['storage','تعداد انباری'],['owner_name','نام مالک'],['owner_phone','موبایل مالک'],['tenant_name','نام مستأجر'],['tenant_phone','موبایل مستأجر']].map(([key,label])=>'<label>'+label+'<input name="'+key+'" value="'+esc(entry?.[key]??'')+'"></label>').join(''):'';
- return '<form><input type="hidden" name="target" value="'+esc(entry?.id)+'"><label>'+label+'<input name="title" maxlength="160" required value="'+esc(entry?.name??entry?.number)+'"></label>'+units+'<button>ذخیره</button></form>';
+ return '<form><input type="hidden" name="target" value="'+esc(entry?.id)+'"><label>'+label+'<input name="title" maxlength="160" required value="'+esc(entry?.name??entry?.number)+'"></label>'+units+(isUnit?'<p id="ideal-unit-field-error" role="status"></p>':'')+'<button>ذخیره</button></form>';
+}
+function validateUnitFields(form,data){
+ const status=form.querySelector('#ideal-unit-field-error');
+ if(!status)return true;
+ const rules=[
+  ['area',1,1000000,'متراژ را به صورت عدد صحیح بین ۱ تا ۱ میلیون وارد کنید.'],
+  ['occupants',0,1000,'تعداد ساکنان باید عدد صحیح بین صفر تا ۱۰۰۰ باشد.'],
+  ['parking',0,1000,'تعداد پارکینگ باید عدد صحیح بین صفر تا ۱۰۰۰ باشد.'],
+  ['storage',0,1000,'تعداد انباری باید عدد صحیح بین صفر تا ۱۰۰۰ باشد.']
+ ];
+ status.textContent='';
+ for(const field of form.querySelectorAll('[aria-describedby="ideal-unit-field-error"]')){field.removeAttribute('aria-describedby');field.removeAttribute('aria-invalid');}
+ for(const [key,min,max,message] of rules){
+  const field=form.elements[key],value=digits(String(data[key]??'').trim());
+  if(!value&&min===0)continue;
+  if(/^\d+$/.test(value)&&Number(value)>=min&&Number(value)<=max)continue;
+  field.setAttribute('aria-invalid','true');
+  field.setAttribute('aria-describedby',status.id);
+  status.textContent=message;
+  field.focus();
+  return false;
+ }
+ return true;
 }
 
 // Build the dashboard from the already authorized workspace, never from another building.
@@ -1479,6 +1502,7 @@ root.addEventListener('input',ev=>{
  el.removeAttribute?.('aria-invalid');
  if(el.id==='ideal-invoice-qr'&&!busy){root.querySelector('[data-invoice-qr-result]').textContent='';return;}
  if(el.getAttribute?.('aria-describedby')==='ideal-otp-status'){el.removeAttribute('aria-describedby');root.querySelector('#ideal-otp-status').textContent='';}
+ if(el.getAttribute?.('aria-describedby')==='ideal-unit-field-error'){el.removeAttribute('aria-describedby');el.form?.querySelector('#ideal-unit-field-error')?.replaceChildren();}
  if(el.id!=='ideal-quote-units')return;
  const output=root.querySelector('[data-ideal-quote-result]');
  if(!output)return;
@@ -1498,6 +1522,7 @@ root.addEventListener('submit',async ev=>{
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
+ if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(ev.target.matches('[data-charge-preview]')){
   busy=true;
   try{

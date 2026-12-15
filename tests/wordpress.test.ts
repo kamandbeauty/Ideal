@@ -338,3 +338,41 @@ it('blocks financial entry screens but keeps reports and voting available on an 
   expect(writes).toHaveLength(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('focuses invalid unit area and occupancy fields before saving and accepts Persian digits',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر نمونه'});
+ const building={id:'b',name:'ساختمان نمونه',canManage:true,units:[],
+  floors:[{id:'floor',name:'طبقه اول'}],events:[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>({ok:true,
+  json:async()=>options.method==='POST'?{saved:true}:[building]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+  fireEvent.click(screen.getByRole('button',{name:'افزودن واحد'}));
+  const title=screen.getByLabelText<HTMLInputElement>('شماره واحد');
+  const area=screen.getByLabelText<HTMLInputElement>('متراژ');
+  const occupants=screen.getByLabelText<HTMLInputElement>(/تعداد ساکنان/);
+  const form=area.closest('form')!;
+  const enter=(node:HTMLInputElement,value:string)=>fireEvent.input(node,{target:{value}});
+  enter(title,'۱۲'); enter(area,'۱e۲'); enter(occupants,'-۱');
+  fireEvent.submit(form);
+  expect(area.getAttribute('aria-invalid')).toBe('true');
+  expect(document.activeElement).toBe(area);
+  expect(screen.getByText(/متراژ را.*عدد صحیح/)).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(1);
+  enter(area,'۹۵');
+  fireEvent.submit(form);
+  expect(area.hasAttribute('aria-invalid')).toBe(false);
+  expect(document.activeElement).toBe(occupants);
+  expect(title.value).toBe('۱۲');
+  expect(api).toHaveBeenCalledTimes(1);
+  enter(occupants,'۰');
+  fireEvent.submit(form);
+  await waitFor(()=>expect(api.mock.calls.some(([,opts])=>opts.method==='POST')).toBe(true));
+  const post=api.mock.calls.find(([,opts])=>opts.method==='POST')!;
+  expect(JSON.parse(String(post[1].body))).toMatchObject({type:'unit_save',area:95,occupants:0,floor:'floor'});
+ }finally{vi.unstubAllGlobals()}
+});
