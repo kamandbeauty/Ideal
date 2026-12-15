@@ -214,3 +214,86 @@
   #ideal-app .ideal-login{margin:16px auto}
  }
 }
+
+/* Emerald workspace tokens and responsive dashboard composition. */
+.ideal-shell {
+ --ap-deep:#003f2e;
+ --ap-emerald:#006c40;
+ --ap-mint:#e5f5ed;
+ --ap-ink:#10221f;
+ --ap-muted:#52645f;
+ --ap-danger:#b3212b;
+ --ap-surface:#fff;
+ --ap-radius:20px;
+ --ap-gap:12px;
+ --ap-shadow:0 6px 20px #003f2e14;
+ background:#f4f7f9;
+}
+.ideal-shell #ideal-app {max-width:1440px;color:var(--ap-ink);direction:rtl}
+.ideal-shell #ideal-app .ideal-workspace-header {
+ background:linear-gradient(125deg,#002a20,var(--ap-emerald));
+ border-radius:0 0 34% 15% / 0 0 24% 18%;
+ min-height:82px;
+ padding:14px 18px 22px;
+}
+#ideal-app .ideal-workspace-header img {width:118px;height:auto;display:block}
+#ideal-app .ideal-emerald-welcome {
+ display:grid;gap:3px;padding:16px;margin-block:12px;background:var(--ap-mint);
+ border-radius:var(--ap-radius);min-height:96px;
+}
+#ideal-app .ideal-emerald-welcome time {color:var(--ap-muted)}
+.ideal-shell #ideal-app .ideal-emerald-welcome {
+ padding-inline-end:39%;background:linear-gradient(90deg,transparent 15%,#e5f5ed 43%),url(emerald-building.webp) left center/42% auto no-repeat,#e5f5ed;
+}
+#ideal-app #ideal-building {border-radius:999px;box-shadow:var(--ap-shadow);margin-block:12px}
+#ideal-app .ideal-emerald-dashboard,.ideal-emerald-kpis,.ideal-emerald-shortcuts {
+ display:grid;gap:var(--ap-gap,12px);min-width:0;
+}
+#ideal-app .ideal-emerald-dashboard {margin-block:12px}
+.ideal-emerald-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+#ideal-app .ideal-emerald-kpis button,#ideal-app .ideal-emerald-shortcuts button {
+ margin:0;min-width:0;border-radius:var(--ap-radius,20px);box-shadow:var(--ap-shadow);
+ overflow-wrap:anywhere;
+}
+#ideal-app button.ideal-fund-card {
+ grid-column:1/-1;text-align:start;padding:18px;min-height:145px;
+ color:#fff;background:radial-gradient(ellipse at 12% 10%,#16894d,transparent 58%),linear-gradient(125deg,#007447,#003f2e);
+ display:grid;gap:3px;justify-items:start;
+}
+#ideal-app .ideal-fund-card strong {font-size:clamp(20px,5vw,36px);line-height:1.55}
+.ideal-shell #ideal-app button.ideal-fund-card {
+ padding-inline-end:37%;
+ background:url(emerald-safe.webp) left bottom/min(36%,190px) auto no-repeat,linear-gradient(125deg,#007447,#003f2e);
+}
+#ideal-app .ideal-fund-card svg,#ideal-app .ideal-emerald-shortcuts svg {width:27px;height:27px}
+#ideal-app .ideal-emerald-kpis .ideal-kpi {background:#e5f5ed;color:#153c2c;padding:10px}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child {color:#85252b;background:#fff0ef}
+.ideal-emerald-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr))}
+#ideal-app .ideal-emerald-shortcuts button {
+ display:grid;justify-items:center;align-content:center;gap:5px;padding:8px 3px;min-height:72px;
+ font-size:clamp(10px,2.9vw,14px);background:#fff;color:#005338;
+}
+#ideal-app .ideal-emerald-shortcuts button:first-child {background:linear-gradient(140deg,#008045,#003f2e);color:#fff}
+#ideal-app .ideal-emerald-chart {margin:0;min-width:0}
+.ideal-emerald-months {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:start}
+#ideal-app .ideal-emerald-months details {margin:0;padding:4px;border:0;text-align:center;min-width:0}
+#ideal-app .ideal-emerald-months summary {list-style:none;font-size:12px}
+#ideal-app .ideal-emerald-months details[open] {grid-column:span 2;background:#edf7f1}
+.ideal-column-pair {display:flex;align-items:end;justify-content:center;gap:3px;height:64px}
+.ideal-column-pair i {display:block;width:min(34%,16px);border-radius:5px 5px 0 0;background:#007d48}
+.ideal-column-pair i.expense {background:#c8575b}
+#ideal-app .ideal-emerald-months p {font-size:12px;margin:4px 0}
+.ideal-shell #ideal-app :is(button,input,select,summary,a):focus-visible {outline:3px solid #087549;outline-offset:3px}
+@media(min-width:1050px) {
+ .ideal-shell #ideal-app .ideal-emerald-dashboard {grid-template-columns:repeat(12,minmax(0,1fr))}
+ #ideal-app .ideal-emerald-dashboard>* {grid-column:span 6}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-kpis {grid-column:1/-1;grid-template-columns:2fr 1fr 1fr}
+ #ideal-app .ideal-emerald-kpis .ideal-fund-card {grid-column:auto}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-chart {grid-column:span 8}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-shortcuts {grid-column:span 4;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px) {
+ .ideal-shell:has(#ideal-app .ideal-emerald-dashboard) {padding:8px}
+ .ideal-shell #ideal-app nav.ideal-mobile-nav {border-radius:24px 24px 0 0;box-shadow:0 -6px 24px #003f2e1a}
+ .ideal-shell #ideal-app .ideal-mobile-nav button[aria-current] {background:linear-gradient(145deg,#00834a,#003f2e)}
+}
