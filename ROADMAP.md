@@ -172,6 +172,11 @@ This queue supersedes the older execution order below; its detailed acceptance c
 - Managers can export only the selected Gregorian month or year from the finance screen. Excel, print preview and direct PDF use the same period data: building and period, cash totals, budget by category and transaction detail (with Jalali day labels). Internal fund transfers are not income or expense. The legacy complete reporting entry remains unchanged in scope.
 - Regressions exercise Excel byte contents, classification and sum reconciliation, monthly/yearly preview, exclusion of out-of-period records and the existing complete report. Direct PDF uses the existing PDF engine; handset visual acceptance remains open. No records, balances or payment settings are written by exports.
 
+### Authorized invoice QR lookup (R22/C4)
+
+- Reports now accepts the copied QR payload from an Apartano invoice for signed-in users. It refreshes the existing authorized workspace, matches a literal invoice ID only in the selected building and opens the already authorized print view. No QR code is sent to an endpoint; missing and inaccessible invoice IDs are indistinguishable. Guests and staff-only views do not offer lookup.
+- The lookup accepts text copied from the phone’s existing QR scanner rather than asking for camera permission. End-to-end camera/device acceptance remains open.
+
 ### Release blockers (v1)
 - [ ] Reconcile branch history, confirm authorized staging installation, back up plugin/database/private attachments, validate restore and migration; preserve live records (R01/R02/A1). Legacy sample records need not be imported.
 - [ ] Complete live login/invitation/revocation and role isolation, including manager personal account switch, pending co-manager invitations, historical tenancy access rules, fine-grained staff access and separate owner/resident statements (R03–R06/A2–A4).

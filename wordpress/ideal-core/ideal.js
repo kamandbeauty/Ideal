@@ -370,7 +370,51 @@ function downloadWorkbook(b,period=''){
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
  return '<p>خروجی فقط شامل اطلاعات مجاز همین ساختمان است. مبالغ به تومان و سلول‌های مبلغ عددی هستند.</p>'+button('export_xlsx','دانلود فایل Excel (.xlsx)')+
- (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ'):'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>';
+ (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ'):'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
+}
+function invoiceQrLookupView(){
+ return '<section aria-labelledby="ideal-qr-lookup-title"><h3 id="ideal-qr-lookup-title">یافتن صورتحساب با QR</h3><p>QR روی صورتحساب را با دوربین گوشی بخوانید و متن کد را اینجا جای‌گذاری کنید. فقط صورتحساب‌های مجاز ساختمان انتخابی نمایش داده می‌شوند.</p>'+
+ '<form data-invoice-qr novalidate><label for="ideal-invoice-qr">متن کد QR</label><input id="ideal-invoice-qr" name="qr" dir="ltr" maxlength="96" autocomplete="off" spellcheck="false" required><button>بررسی کد</button></form>'+
+ '<div data-invoice-qr-result aria-live="polite" aria-atomic="true"></div></section>';
+}
+function invoiceQrId(value){
+ const match=/^APARTANO:([A-Za-z0-9][A-Za-z0-9_-]{0,63})$/.exec(String(value??'').trim());
+ return match?.[1]??'';
+}
+function findAuthorizedQrInvoice(workspace,buildingId,invoiceId){
+ const building=Array.isArray(workspace)?workspace.find(b=>b?.id===buildingId):null;
+ if(!building||!Array.isArray(building.events)||!invoiceId)return null;
+ const invoice=building.events.find(e=>e?.type==='invoice'&&e.id===invoiceId);
+ return invoice?{building,invoice}:null;
+}
+async function submitInvoiceQr(form){
+ const buildingId=current()?.id;
+ if(guest||staffOnly()||!buildingId||!config.url)return;
+ const result=root.querySelector('[data-invoice-qr-result]');
+ if(!result)return;
+ const field=form.elements.qr,submit=form.querySelector('button'),invoiceId=invoiceQrId(field.value);
+ result.textContent='';
+ if(!invoiceId){
+  field.setAttribute('aria-invalid','true');
+  field.focus();
+  result.textContent='متن کامل QR صورتحساب را وارد کنید؛ کد با APARTANO: شروع می‌شود.';
+  return;
+ }
+ field.removeAttribute('aria-invalid');
+ busy=true;submit.disabled=true;field.readOnly=true;form.setAttribute('aria-busy','true');
+ result.textContent='در حال بررسی دسترسی به صورتحساب…';
+ try{
+  // Refresh the usual authorized workspace. The scanned ID is never sent to the server.
+  const workspace=await api(),found=findAuthorizedQrInvoice(workspace,buildingId,invoiceId);
+  if(!found){result.textContent='صورتحساب در دسترس ساختمان انتخابی پیدا نشد.';return;}
+  buildings[index]=found.building;
+  result.innerHTML='<h4>صورتحساب پیدا شد</h4><p>'+esc(found.invoice.title)+' · شماره '+fmt(found.invoice.number)+'</p>'+
+    '<p>مانده: '+money(left(found.invoice))+'</p>'+button('print','باز کردن صورتحساب',found.invoice.id);
+ }catch{
+  result.textContent='دسترسی به صورتحساب بررسی نشد. اتصال یا ورود به حساب را بررسی کنید.';
+ }finally{
+  busy=false;submit.disabled=false;field.readOnly=false;form.removeAttribute('aria-busy');
+ }
 }
 function printProfileForm(b){
  const p=b.print_profile||{};
@@ -1371,6 +1415,7 @@ root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,sel
 root.addEventListener('input',ev=>{
  const el=ev.target;
  el.removeAttribute?.('aria-invalid');
+ if(el.id==='ideal-invoice-qr'&&!busy){root.querySelector('[data-invoice-qr-result]').textContent='';return;}
  if(el.getAttribute?.('aria-describedby')==='ideal-otp-status'){el.removeAttribute('aria-describedby');root.querySelector('#ideal-otp-status').textContent='';}
  if(el.id!=='ideal-quote-units')return;
  const output=root.querySelector('[data-ideal-quote-result]');
@@ -1388,6 +1433,7 @@ root.addEventListener('input',ev=>{
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
+ if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(ev.target.matches('[data-charge-preview]')){
