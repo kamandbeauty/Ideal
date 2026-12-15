@@ -123,6 +123,12 @@ add_shortcode('srm_menu',function($attrs){
       </form><?php else: ?></div><?php endif; ?>
     </section><?php return ob_get_clean();
 });
+function srm_reopen_order_menu($rid,$table,$message,$status) {
+    $url=srm_public_url($rid);
+    if ($table!=='') { $url=add_query_arg('srm_table',rawurlencode($table),$url); }
+    $link='<a class="srm-refresh-menu" href="'.esc_url($url).'">باز کردن منوی به‌روز</a>';
+    wp_die(esc_html($message).'<p>'.$link.'</p>','بررسی دوبارهٔ سفارش',array('response'=>$status));
+}
 function srm_submit_order(){
     if(($_SERVER['REQUEST_METHOD']??'')!=='POST'){wp_die('روش نامعتبر.', '', array('response'=>405));}
     $rid=absint(srm_text('restaurant'));
@@ -132,12 +138,12 @@ function srm_submit_order(){
     if(!$name||strlen($name)>320||strlen($table)>80){wp_die('نام یا شماره میز نامعتبر است.', '', array('response'=>400));}
     if (!srm_rate_allow('order_'.$rid, 15, 60)) {wp_die('تعداد درخواست‌ها بیش از حد مجاز است.', '', array('response'=>429));}
     $cart=srm_build_cart($_POST['qty']??array(),$rid,'srm_cart_food');
-    if (!$cart) { wp_die('سبد سفارش نامعتبر است یا یکی از غذاها دیگر قابل سفارش نیست.', '', array('response'=>400,'back_link'=>true)); }
+    if (!$cart) { srm_reopen_order_menu($rid,$table,'سبد سفارش نامعتبر است یا یکی از غذاها دیگر قابل سفارش نیست.',400); }
     $items=$cart['items']; $total=$cart['total'];
-    if (isset($_POST['quoted_total']) && (!is_string($_POST['quoted_total']) || !preg_match('/^[0-9]{1,12}$/D',$_POST['quoted_total']) || (string)$total!==$_POST['quoted_total'])) { wp_die('قیمت غذا تغییر کرده است. لطفاً منو را دوباره باز کنید و سفارش را بررسی کنید.', '', array('response'=>409,'back_link'=>true)); }
+    if (isset($_POST['quoted_total']) && (!is_string($_POST['quoted_total']) || !preg_match('/^[0-9]{1,12}$/D',$_POST['quoted_total']) || (string)$total!==$_POST['quoted_total'])) { srm_reopen_order_menu($rid,$table,'قیمت غذا تغییر کرده است. مبلغ تازه را پیش از ثبت دوباره بررسی کنید.',409); }
     $raw_coupon=srm_text('coupon'); $discount=srm_discount_for($rid,$raw_coupon,$total);
     if ($discount===null) { wp_die('کد تخفیف نامعتبر است یا شرایط آن برقرار نیست.', '', array('response'=>400,'back_link'=>true)); }
-    if ($raw_coupon!=='' && isset($_POST['quoted_total']) && (!isset($_POST['quoted_discount']) || !is_string($_POST['quoted_discount']) || (string)$discount!==$_POST['quoted_discount'])) { wp_die('تخفیف تغییر کرده است. کد را دوباره اعمال کنید.', '', array('response'=>409,'back_link'=>true)); }
+    if ($raw_coupon!=='' && isset($_POST['quoted_total']) && (!isset($_POST['quoted_discount']) || !is_string($_POST['quoted_discount']) || (string)$discount!==$_POST['quoted_discount'])) { srm_reopen_order_menu($rid,$table,'تخفیف تغییر کرده است. در منوی به‌روز کد را دوباره اعمال کنید.',409); }
     $consent=srm_text('club_consent')==='1'; $phone=$consent?srm_club_phone(srm_text('club_phone')):'';
     if ($consent && !$phone) { wp_die('شماره موبایل باشگاه مشتریان نامعتبر است.', '', array('response'=>400,'back_link'=>true)); }
     $subtotal=$total; $total-=$discount;

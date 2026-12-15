@@ -172,8 +172,41 @@ def check(base, dashboard, concurrent=False):
     panel, _ = request(manager, q(dashboard, restaurant=rid))
     live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
     ensure(len(json.loads(live['data-ids'])) == 2, 'The newly opened form should add exactly one order')
+    # Open a valid cart, then change its price through the manager's own form.
+    stale, _ = request(guests, q(menu, srm_table=table))
+    inputs = Inputs(stale).fields('srm_order')
+    quantity = next(name for name in inputs if name.startswith('qty['))
+    food_id = quantity.removeprefix('qty[').removesuffix(']')
+    edit = next(form for form in Inputs(panel).forms
+                if form.get('action') == 'srm_save_food' and form.get('food') == food_id)
+    edit.update(food_name=restaurants[0][3], price='46000', available='1', category='پیش‌غذا')
+    request(manager, '/wp-admin/admin-post.php', edit)
+    stale_request = {
+        'action': 'srm_order', 'restaurant': rid, 'srm_nonce': inputs['srm_nonce'],
+        'srm_attempt': inputs['srm_attempt'], 'customer': buyers[0], 'table': table,
+        quantity: '1', 'quoted_total': '45000',
+    }
+    try:
+        request(guests, '/wp-admin/admin-post.php', stale_request)
+    except HTTPError as exc:
+        ensure(exc.code == 409, 'Changed quote must stop submission')
+        error = exc.read().decode('utf-8')
+        ensure('قیمت غذا تغییر کرده است' in error, 'Missing price-change explanation')
+        reopen = Inputs(error).tag(**{'class': 'srm-refresh-menu'})['href']
+    else:
+        raise AssertionError('Changed quote was accepted without review')
+    destination = parse_qs(urlsplit(reopen).query)
+    ensure(destination == {'srm_menu': [rid], 'srm_table': [table]},
+           'Reopen link must retain the restaurant and table only')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+    ensure(len(json.loads(live['data-ids'])) == 2, 'Changed quote must not write an order')
+    new_menu, _ = request(guests, reopen)
+    fresh = Inputs(new_menu)
+    fresh.tag(**{'data-price': '46000'})
+    ensure(fresh.fields('srm_order')['table'] == table, 'Fresh menu must retain the optional table')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
-          'guest orders with/without table, no duplicate on refresh or repeated POST, new forms work.' + (' Concurrent submissions passed.' if concurrent else ''))
+          'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
 
 
 if __name__ == '__main__':
