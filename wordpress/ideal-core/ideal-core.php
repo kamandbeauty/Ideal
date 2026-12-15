@@ -1198,7 +1198,7 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 				'floor'  => '',
 			);
 			foreach ( $building['floors'] ?? array() as $floor ) {
-				if ( $floor['id'] === ( $unit['floor'] ?? '' ) ) {
+				if ( ( $unit['floor'] ?? '' ) === $floor['id'] ) {
 					$entry['print_unit']['floor'] = (string) ( $floor['name'] ?? '' );
 					break;
 				}
