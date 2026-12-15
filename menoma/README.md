@@ -45,3 +45,11 @@ MENOMA_DISPOSABLE_WP=1 php menoma/check-food-pagination.php /path/to/disposable-
 ```
 
 این آزمون ۱۰۴ غذای ساختگی برای دو رستوران می‌سازد و حذفشان نمی‌کند. منوی عمومی و فهرست سفارش‌های زنده صفحه‌بندی جدید ندارند.
+
+### آزمون تمرکز صفحه‌کلید در سبد
+با Node.js 20 یا بالاتر:
+```sh
+deps="$(mktemp -d)"
+npm install --prefix "$deps" --no-audit --no-fund jsdom@26.1.0
+NODE_PATH="$deps/node_modules" node menoma/check-cart-focus.cjs
+```

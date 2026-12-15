@@ -44,7 +44,12 @@
         name.textContent = `${item.title} × ${fmt.format(qty)}`;
         price.textContent = `${fmt.format(qty * item.price)} تومان`;
         remove.type = 'button'; remove.textContent = 'حذف'; remove.className = 'srm-remove'; remove.setAttribute('aria-label', `حذف ${item.title}`);
-        remove.addEventListener('click', () => { item.input.value = '0'; render(); get('[data-srm-review]').focus(); });
+        remove.addEventListener('click', () => {
+          const index = [...lines.querySelectorAll('.srm-remove')].indexOf(remove);
+          item.input.value = '0'; render();
+          const remaining = lines.querySelectorAll('.srm-remove');
+          (remaining[Math.min(index, remaining.length - 1)] || get('[data-srm-summary-heading]')).focus();
+        });
         li.append(name, price, remove); lines.append(li);
       });
       items.forEach(item => { item.plus.disabled = clamp(item.input.value) >= 20 || units >= 100; });
@@ -73,7 +78,10 @@
       item.input.addEventListener('change', () => { item.input.value = String(clamp(item.input.value)); render(); });
     });
     get('[data-srm-summary]').hidden = false;
-    get('[data-srm-clear]').addEventListener('click', () => { items.forEach(item => { item.input.value = '0'; }); render(); });
+    get('[data-srm-clear]').addEventListener('click', () => {
+      items.forEach(item => { item.input.value = '0'; }); render();
+      get('[data-srm-summary-heading]').focus();
+    });
     get('[data-srm-review]').addEventListener('click', () => { get('[data-srm-checkout]').scrollIntoView({block:'start', behavior:'auto'}); get('[name="customer"]').focus({preventScroll:true}); });
     form.addEventListener('submit', event => {
       if (submitting) { event.preventDefault(); return; }
