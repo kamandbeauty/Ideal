@@ -1293,6 +1293,8 @@ function dashboardView(b){
 }
 function emeraldIcon(name){
  const paths={plus:'M12 5v14M5 12h14',building:'M3 21h18M5 21V5h9v16m0-12h5v12M8 9h3m-3 4h3m-3 4h3',document:'M6 3h8l4 4v14H6zM9 11h6m-6 4h6',chart:'M4 20h16M7 16v-5m5 5V7m5 9V4',wallet:'M3 7h17v13H3zM3 7l13-4 2 4m2 5h-5v4h5',bell:'M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-8 12a2 2 0 0 0 4 0'};
+ paths.home='M3 11l9-8 9 8M5 10v11h14V10m-9 11v-6h4v6';
+ paths.grid='M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z';
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';
 }
 const navGroups=[
@@ -1300,19 +1302,20 @@ const navGroups=[
  ['حسابداری',['invoice','charge_batch','payment','expense','list','debtors','ledger','funds','checks','finance','recurring','advances','reversals','reports','payment_receipts','receipts','settlements']],
  ['ساختمان و خدمات',['units','tenancies','staff','repair','repairs','meters','rentals','spaces']]
 ];
+let desktopMenuCollapsed=false;
 function groupedNav(b){
  const allowed=key=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances','tenancies'].includes(key);
- return '<button class="ideal-menu-toggle" type="button" data-page="menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="false">منوی امکانات <span aria-hidden="true">⌄</span></button><nav id="ideal-feature-menu" aria-label="منوی آپارتانو" data-expanded="false" class="ideal-grouped-nav">'+navGroups.map(([label,keys])=>{
+ return '<button class="ideal-menu-toggle" type="button" data-page="menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="false">منوی امکانات <span aria-hidden="true">⌄</span></button><button class="ideal-desktop-menu-toggle" type="button" data-page="desktop_menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="'+!desktopMenuCollapsed+'">'+(desktopMenuCollapsed?'باز کردن منوی کناری':'جمع کردن منوی کناری')+'</button><nav id="ideal-feature-menu" aria-label="منوی آپارتانو" data-expanded="false" data-desktop-collapsed="'+desktopMenuCollapsed+'" class="ideal-grouped-nav">'+navGroups.map(([label,keys])=>{
   const visible=keys.filter(k=>names[k]&&allowed(k));
   if(!visible.length)return '';
   return '<section class="ideal-nav-group"><span>'+esc(label)+'</span><div>'+visible.map(k=>button(k,k==='notifications'&&(b.notifications||[]).some(n=>!n.read)?names[k]+' · '+fmt(b.notifications.filter(n=>!n.read).length):names[k])).join('')+'</div></section>';
  }).join('')+'</nav>';
 }
 function mobileNav(){
- const links=staffOnly()?[['home','خانه'],['staff','کارها']]:[['home','خانه'],['list','صورتحساب‌ها'],['community','تابلو'],['repairs','تعمیرات']];
- return '<nav class="ideal-mobile-nav" aria-label="میانبرهای موبایل">'+links.map(([key,label])=>
-  '<button type="button" data-page="'+key+'" aria-label="میانبر '+label+'"'+(key===page?' aria-current="page"':'')+'>'+label+'</button>'
- ).join('')+'<button type="button" data-page="mobile_more">همهٔ امکانات</button></nav>';
+ const links=staffOnly()?[['home','خانه','خانه','home'],['staff','کارها','کارها','document']]:[['home','خانه','خانه','home'],['units','ساختمان','ساختمان','building'],['list','مالی','صورتحساب‌ها','wallet'],['community','تابلو','تابلو','bell']];
+ return '<nav class="ideal-mobile-nav" aria-label="میانبرهای موبایل">'+links.map(([key,label,accessible,icon])=>
+  '<button type="button" data-page="'+key+'" aria-label="میانبر '+accessible+'"'+(key===page?' aria-current="page"':'')+'>'+emeraldIcon(icon)+'<span>'+label+'</span></button>'
+ ).join('')+'<button type="button" data-page="mobile_more" aria-label="همهٔ امکانات">'+emeraldIcon('grid')+'<span>بیشتر</span></button></nav>';
 }
 function focusWorkspaceHeading(){
  const heading=root.querySelector(':scope > h2');
@@ -1783,6 +1786,15 @@ root.addEventListener('click',ev=>{
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
+ if(next==='desktop_menu_toggle'){
+  const menu=root.querySelector('#ideal-feature-menu');
+  if(!menu)return;
+  desktopMenuCollapsed=!desktopMenuCollapsed;
+  menu.dataset.desktopCollapsed=String(desktopMenuCollapsed);
+  btn.setAttribute('aria-expanded',String(!desktopMenuCollapsed));
+  btn.textContent=desktopMenuCollapsed?'باز کردن منوی کناری':'جمع کردن منوی کناری';
+  return;
+ }
  if(next==='mobile_more'||next==='menu_toggle'){
   const menu=root.querySelector('#ideal-feature-menu'),toggle=root.querySelector('.ideal-menu-toggle');
   if(!menu||!toggle)return;

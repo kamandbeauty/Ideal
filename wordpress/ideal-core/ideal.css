@@ -308,3 +308,19 @@
  .ideal-shell #ideal-app nav.ideal-mobile-nav {border-radius:24px 24px 0 0;box-shadow:0 -6px 24px #003f2e1a}
  .ideal-shell #ideal-app .ideal-mobile-nav button[aria-current] {background:linear-gradient(145deg,#00834a,#003f2e)}
 }
+#ideal-app .ideal-desktop-menu-toggle {display:none}
+#ideal-app .ideal-mobile-nav button {display:grid;justify-items:center;align-content:center;gap:3px}
+#ideal-app .ideal-mobile-nav svg {width:20px;height:20px}
+@media screen and (min-width:1050px) {
+ .ideal-shell #ideal-app {display:flow-root}
+ .ideal-shell #ideal-app .ideal-desktop-menu-toggle {display:block;margin-inline-start:0}
+ .ideal-shell #ideal-app nav.ideal-grouped-nav {
+  float:right;position:sticky;top:14px;width:210px;
+  display:grid;grid-template-columns:1fr;max-height:calc(100vh - 28px);overflow:auto;
+  box-shadow:var(--ap-shadow);margin-block:0;
+ }
+ .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=true] {display:none}
+ .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=false]~:not(.ideal-mobile-nav) {margin-inline-start:226px}
+ .ideal-shell #ideal-app .ideal-nav-group div {display:grid;gap:3px}
+ .ideal-shell #ideal-app .ideal-nav-group button {text-align:start;margin:0}
+}
