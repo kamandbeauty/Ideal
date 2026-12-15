@@ -15,12 +15,15 @@ function publicNavigation(showAccount){
 }
 function landing(){
  const fields=otpDetails
-  ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button>تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
-  : '<label>شماره موبایل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button>دریافت کد در بله</button>';
+  ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="ideal-login-primary">تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
+  : '<label>شماره موبایل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="۰۹xxxxxxxxx" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button class="ideal-login-primary">دریافت کد در بله</button>';
  const login=config.requestCode?'<form id="ideal-otp" novalidate>'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
- const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" decoding="async">':'';
- const heading=inviteToken?logo+'<h1>پذیرش دعوت ساختمان</h1>':'<h1>'+(logo||'آپارتانو')+'</h1>';
- root.innerHTML='<section class="ideal-login">'+heading+login+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+(!inviteToken?publicNavigation(leftGuest):'')+privacyPolicyLink()+'<p id="ideal-otp-status" role="alert"></p></section>';
+ const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" fetchpriority="high">':'';
+ const title=inviteToken?'پذیرش دعوت ساختمان':signup?'ثبت‌نام مدیر ساختمان':'ورود به آپارتانو';
+ const guidance=otpDetails?'کدی که در بله دریافت کردی اینجا وارد کن.':signup?'با نام و شمارهٔ موبایل، حساب مدیریت ساختمان بساز.':'حساب ساختمان، از شارژ واحدها تا گزارش صندوق.';
+ root.innerHTML='<section class="ideal-login" aria-labelledby="ideal-login-title"><div class="ideal-login-brand">'+logo+'<h1 id="ideal-login-title">'+title+'</h1><p>'+guidance+'</p></div>'+
+ login+'<p id="ideal-otp-status" role="alert"></p><div class="ideal-login-actions">'+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'</div>'+
+ (!inviteToken?publicNavigation(leftGuest):'')+privacyPolicyLink()+'</section>';
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
@@ -1264,7 +1267,7 @@ const navGroups=[
 ];
 function groupedNav(b){
  const allowed=key=>staffOnly()?['home','staff'].includes(key):key==='staff'?canManage()||staffRoles().length>0:settlementPages.includes(key)?key==='settlements'&&central():canManage()||['home','list','units','community','polls','receipts','repair','repairs','rentals','spaces','messages','notifications','reports','payment_receipts','advances','tenancies'].includes(key);
- return '<nav aria-label="منوی آپارتانو" class="ideal-grouped-nav">'+navGroups.map(([label,keys])=>{
+ return '<button class="ideal-menu-toggle" type="button" data-page="menu_toggle" aria-controls="ideal-feature-menu" aria-expanded="false">منوی امکانات <span aria-hidden="true">⌄</span></button><nav id="ideal-feature-menu" aria-label="منوی آپارتانو" data-expanded="false" class="ideal-grouped-nav">'+navGroups.map(([label,keys])=>{
   const visible=keys.filter(k=>names[k]&&allowed(k));
   if(!visible.length)return '';
   return '<section class="ideal-nav-group"><span>'+esc(label)+'</span><div>'+visible.map(k=>button(k,k==='notifications'&&(b.notifications||[]).some(n=>!n.read)?names[k]+' · '+fmt(b.notifications.filter(n=>!n.read).length):names[k])).join('')+'</div></section>';
@@ -1286,13 +1289,13 @@ function render(target=''){
  requestId=crypto.randomUUID();
  const b=current();
  if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':managerWriteDestinations[page]||'home';
- let html='<header><strong>مدیریت ساختمان</strong>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
+ let html='<header class="ideal-workspace-header"><div><strong>مدیریت ساختمان</strong><small>آپارتانو</small></div>'+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</header>';
  if(guest)html+=publicNavigation(true);
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(!guest&&config.privacyRequest)html+=button('privacy_request','درخواست حذف داده‌های حساب');
  html+=privacyPolicyLink();
  if(page==='home')html+='<p>'+esc(guest?'آقای فلاحی':config.name||'مدیر')+'، خوش آمدید · '+date(Date.now())+'</p>';
- if(guest)html+='<p>شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.</p>';
+ if(guest)html+='<p class="ideal-guest-notice"><strong>حالت مهمان</strong> شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.</p>';
  if(guest||config.url||config.central)html+=button('building_create','ساختمان جدید');
  if(page==='building_create')html+=propertyForm(page,null,[])+membershipQuoteMarkup();
  else if(!b)html+='<p>برای راه‌اندازی ساختمان، «ساختمان جدید» را انتخاب کنید. اگر مالک یا مستأجر هستید، پیوند دعوت مدیر را باز کنید.</p>';
@@ -1742,8 +1745,12 @@ root.addEventListener('click',ev=>{
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
- if(next==='mobile_more'){
-  root.querySelector('.ideal-grouped-nav button:not(:disabled)')?.focus();
+ if(next==='mobile_more'||next==='menu_toggle'){
+  const menu=root.querySelector('#ideal-feature-menu'),toggle=root.querySelector('.ideal-menu-toggle');
+  if(!menu||!toggle)return;
+  const open=next==='mobile_more'||menu.dataset.expanded!=='true';
+  menu.dataset.expanded=String(open);toggle.setAttribute('aria-expanded',String(open));
+  if(next==='mobile_more')menu.querySelector('button:not(:disabled)')?.focus();
   return;
  }
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}

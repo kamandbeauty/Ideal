@@ -184,3 +184,33 @@
 }
 #ideal-app #ideal-ledger-amount-error:empty{margin:0}
 #ideal-app #ideal-ledger-amount-error:not(:empty){color:#922018;margin:-7px 0 12px}
+
+/* Standalone login and mobile workspace hierarchy. */
+@media screen{
+ .ideal-shell{background:#edf5f1}
+ #ideal-app .ideal-login{width:min(100%,464px);margin:clamp(20px,7vh,84px) auto;padding:clamp(20px,5vw,36px);gap:12px;border-top:4px solid #08795a;box-shadow:0 20px 55px #123c2d12}
+ #ideal-app .ideal-login-brand{display:grid;justify-items:center;gap:4px}
+ #ideal-app .ideal-login-logo{width:clamp(160px,54vw,215px);margin:0 auto 8px}
+ #ideal-app .ideal-login h1{font-size:clamp(23px,5.5vw,30px);line-height:1.55}
+ #ideal-app .ideal-login-brand p{color:#4a665a;font-size:14px}
+ #ideal-app #ideal-otp{padding:0;margin:8px 0 0;border:none;text-align:right}
+ #ideal-app #ideal-otp label{font-weight:650}
+ #ideal-app #ideal-otp input{margin-top:5px;background:#fcfefc;padding:9px 13px}
+ #ideal-app #ideal-otp .ideal-login-primary{background:#086449;color:#fff;width:100%;margin:2px 0;min-height:48px;font-weight:750}
+ #ideal-app #ideal-otp-status:empty{display:none}
+ #ideal-app .ideal-login-actions{display:flex;flex-wrap:wrap;gap:8px}
+ #ideal-app .ideal-login-actions button{flex:1 1 124px;margin:0;font-size:14px}
+ #ideal-app .ideal-login .ideal-public-navigation{margin:0;font-size:13px}
+ #ideal-app .ideal-login>p a{background:transparent;color:#075e48!important;padding:4px}
+ #ideal-app .ideal-workspace-header>div{display:grid;line-height:1.55}
+ #ideal-app .ideal-workspace-header small{font-size:12px;color:#d4ede4;font-weight:650}
+ #ideal-app .ideal-guest-notice{display:flex;align-items:center;flex-wrap:wrap;gap:8px;background:#f8fffb;border:1px solid #cfe6dc;border-radius:12px;padding:8px 12px;color:#274e40}
+ #ideal-app .ideal-guest-notice strong{background:#dcefe5;color:#134933;border-radius:7px;padding:1px 9px;font-size:12px}
+ #ideal-app .ideal-menu-toggle{display:none}
+ @media(max-width:600px){
+  #ideal-app .ideal-menu-toggle{display:flex;align-items:center;justify-content:space-between;width:100%;margin:10px 0;padding-inline:14px;background:#fff;color:#075e48;border:1px solid #b5d8ca;font-weight:750}
+  #ideal-app .ideal-menu-toggle[aria-expanded=true] span{transform:rotate(180deg)}
+  #ideal-app .ideal-grouped-nav[data-expanded=false]{display:none}
+  #ideal-app .ideal-login{margin:16px auto}
+ }
+}
