@@ -15,7 +15,7 @@ it('opens guest manager forms without making any writes or changing sample data'
   const submit=()=>fireEvent.submit(document.querySelector('form')!);
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
-  expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(1);
+  expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(2);
   expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
   for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){
    click(name);
@@ -572,4 +572,51 @@ it('opens the in-app Persian calendar from the date field and supports month and
   expect(panel.hidden).toBe(true);
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
+});
+
+it('shows two populated guest buildings and multiple months of elevator and guard expenses',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const original=location.pathname+location.search+location.hash;
+ history.replaceState(null,'','/?ideal_app=1&mode=guest');
+ vi.stubGlobal('idealConfig',{url:'/test',siteHome:'https://example.test'});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  const picker=await screen.findByLabelText('ساختمان');
+  const nav=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
+  expect([...picker.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['مجتمع آفتاب','مجتمع بهار']);
+  nav('finance');
+  const [y,m]=document.querySelector<HTMLInputElement>('[data-finance-month]')!.value.split('-').map(Number);
+  for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
+   fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:String(index)}});
+   nav('units');
+   const links=Array.from(document.querySelectorAll<HTMLButtonElement>('main details [data-page="unit_save"]'));
+   expect(links).toHaveLength(units);
+   expect(document.querySelectorAll('main details [data-page="floor_save"]')).toHaveLength(floors);
+   if(index===0){
+    expect(screen.getByText('همکف · فقط لابی و نگهبانی')).toBeTruthy();
+    const counts=new Map<string,number>();
+    for(const link of links){
+     const label=link.closest('details')?.querySelector('summary')?.textContent||'';
+     expect(label).not.toContain('همکف');
+     const level=label.split(' · ').at(-1)!;
+     counts.set(level,(counts.get(level)||0)+1);
+    }
+    expect([...counts.values()]).toEqual(Array(12).fill(2));
+   }
+   nav('finance');
+   for(const offset of [2,5]){
+    const target=new Date(Date.UTC(y,m-1-offset,1)).toISOString().slice(0,7);
+    fireEvent.change(document.querySelector('[data-finance-month]')!,{target:{value:target}});
+    fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'}));
+    for(const name of ['سرویس و نگهداری آسانسور','تعمیر آسانسور','حقوق نگهبان']){
+     expect(screen.getByText(name)).toBeTruthy();
+    }
+    nav('finance');
+   }
+  }
+  expect(api).not.toHaveBeenCalled();
+ }finally{history.replaceState(null,'',original);vi.unstubAllGlobals()}
 });

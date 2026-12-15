@@ -24,7 +24,8 @@ function landing(){
 }
 const fmt=n=>n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
-const date=t=>new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'}).format(new Date(t));
+const dateFormatter=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'});
+const date=t=>dateFormatter.format(new Date(t));
 const esc=x=>String(x??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 function privacyPolicyLink(){
  return config.privacyPolicy?'<p><a href="'+esc(config.privacyPolicy)+'">سیاست حریم خصوصی</a></p>':'';
@@ -139,29 +140,58 @@ const names={receipts:'پرداخت‌های آنلاین',payment_receipts:'ر�
 const publicGuestRequested=Boolean(config.siteHome)&&!inviteToken&&new URLSearchParams(location.search).get('mode')==='guest';
 let buildings=[],guest=publicGuestRequested,index=0,page='home',busy=false,requestId;
 function sample(){
- return ['آفتاب'].map((name,k)=>{
-  const units=Array.from({length:5},(_,i)=>({id:k+'-'+i,number:String(i+1),area:70+i*12,occupants:i===4?0:i+1,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]}));
-  const events=units.map((u,i)=>({id:'i'+i,type:'invoice',unit:u.id,number:i+1,role:i===4?'owner':'resident',amount:675000+30000*i,title:'شارژ ماه جاری',at:new Date(Date.now()-86400000).toISOString()}));
-  events.push({id:'p1',number:6,type:'payment',target:'i0',amount:675000,reference:'TEST-'+k+'901',method:'bank',at:new Date().toISOString()});
-  events.push({id:'bank'+k,type:'fund_create',title:'حساب بانکی',kind:'bank',amount:0,at:new Date().toISOString()});
-  events.push({id:'parking'+k,type:'rental_asset',kind:'parking',title:'پارکینگ ۱',unit:units[0].id,at:new Date().toISOString()});
-  const month=new Date().toISOString().slice(0,7);
+ const now=new Date(),atNow=now.toISOString(),today=tehranIsoDate(now),month=today.slice(0,7);
+ const [year,number]=month.split('-').map(Number);
+ const period=offset=>new Date(Date.UTC(year,number-1+offset,1)).toISOString().slice(0,7);
+ const stamp=(p,day)=>p+'-'+String(day).padStart(2,'0')+'T08:30:00Z';
+ return ['آفتاب','بهار'].map((name,k)=>{
+  const tower=k===0,bank='bank'+k;
+  const floors=tower?[{id:'f0-lobby',name:'همکف · فقط لابی و نگهبانی'},...Array.from({length:12},(_,i)=>({id:'f0-'+(i+1),name:'طبقه '+fmt(i+1)}))]:Array.from({length:5},(_,i)=>({id:'f1-'+(i+1),name:'طبقه '+fmt(i+1)}));
+  const units=Array.from({length:tower?24:5},(_,i)=>{
+   const level=tower?Math.floor(i/2)+1:i+1;
+   return {id:k+'-'+i,floor:'f'+k+'-'+level,number:String(tower?level*100+i%2+1:i+1),area:tower?85+i%2*20:70+i*12,occupants:i%5===4?0:i%4+1,people:[{kind:'owner',name:'مالک '+fmt(i+1)},{kind:'tenant',name:'ساکن '+fmt(i+1)}]};
+  });
+  const events=[{id:bank,type:'fund_create',title:'حساب بانکی',kind:'bank',amount:0,at:stamp(period(-5),1)}];
+  let serial=0;
+  const owner=i=>units[i].occupants===0?'owner':'resident';
+  const upkeep=(p,stampFor,variation)=>{
+   events.push(
+    {id:'service-'+k+'-'+p,type:'expense',title:'سرویس و نگهداری آسانسور',category:'maintenance',fund:bank,amount:(tower?2400000:720000)+variation*40000,at:stampFor(15)},
+    {id:'guard-'+k+'-'+p,type:'expense',title:'حقوق نگهبان',category:'staff',fund:bank,amount:tower?15500000:4250000,at:stampFor(20)},
+    {id:'repair-expense-'+k+'-'+p,type:'expense',title:'تعمیر آسانسور',category:'maintenance',fund:bank,amount:tower?2750000:550000,at:stampFor(24)}
+   );
+  };
+  for(let offset=-5;offset<0;offset++){
+   const p=period(offset);
+   units.forEach((u,i)=>events.push({id:'historical-'+p+'-'+i,type:'invoice',unit:u.id,number:++serial,role:owner(i),amount:(tower?1150000:1500000)+10000*i,title:'شارژ دوره '+jalaliDisplay(p+'-01'),at:stamp(p,2)}));
+   units.forEach((u,i)=>{
+    const amount=(tower?1150000:1500000)+10000*i;
+    events.push({id:'received-'+p+'-'+i,type:'payment',target:'historical-'+p+'-'+i,number:++serial,amount:i===units.length-1?amount-100000:amount,reference:'DEMO-'+k+'-'+p+'-'+i,method:'bank',fund:bank,at:stamp(p,8+i%6)});
+   });
+   upkeep(p,day=>stamp(p,day),offset+5);
+   events.push({id:'budget-service-'+k+'-'+p,type:'budget_save',period:p,category:'maintenance',amount:tower?5800000:1400000,at:stamp(p,1)});
+  }
+  units.forEach((u,i)=>events.push({id:'i'+i,type:'invoice',unit:u.id,number:++serial,role:owner(i),amount:(tower?1150000:1500000)+10000*i,title:'شارژ ماه جاری',at:atNow}));
+  units.forEach((u,i)=>{
+   if(i%3===1)return;
+   const amount=(tower?1150000:1500000)+10000*i;
+   events.push({id:'current-payment-'+i,type:'payment',target:'i'+i,number:++serial,amount,reference:'TEST-'+k+'-'+i,method:'bank',fund:bank,at:atNow});
+  });
+  upkeep(month,()=>atNow,5);
+  events.push({id:'parking'+k,type:'rental_asset',kind:'parking',title:'پارکینگ ۱',unit:units[0].id,at:atNow});
   const last=new Date(Date.UTC(Number(month.slice(0,4)),Number(month.slice(5)),0)).getUTCDate();
-  events.push({id:'rent'+k,type:'rental_request',asset:'parking'+k,unit:units[1].id,owner_unit:units[0].id,role:'resident',start:month+'-01',end:month+'-'+String(last).padStart(2,'0'),amount:200000,at:new Date().toISOString()});
-  events.push({id:'approved'+k,type:'rental_approve',target:'rent'+k,at:new Date().toISOString()});
+  events.push({id:'rent'+k,type:'rental_request',asset:'parking'+k,unit:units[1].id,owner_unit:units[0].id,role:'resident',start:month+'-01',end:month+'-'+String(last).padStart(2,'0'),amount:200000,at:atNow});
+  events.push({id:'approved'+k,type:'rental_approve',target:'rent'+k,at:atNow});
   events.push({id:'meter'+k,type:'meter_create',title:'آب مشترک',kind:'water',scope:'shared',reading:100,on:'2026-11-01'});
   events.push({id:'read'+k,type:'meter_read',target:'meter'+k,previous:100,reading:125,consumption:25,previous_on:'2026-11-01',on:'2026-12-01'});
   events.push({id:'space'+k,type:'space_save',space_id:'space'+k,title:'سالن اجتماعات',opens:'08:00',closes:'22:00',days:[0,1,2,3,4,5,6],fee:150000,capacity:20,limit:2,active:true});
-  const today=new Date().toISOString().slice(0,10);
-  events.push({id:'expense'+k,type:'expense',title:'نظافت مشاعات',category:'cleaning',fund:'default',amount:120000,at:new Date().toISOString()});
-  events.push({id:'budget'+k,type:'budget_save',period:month,category:'cleaning',amount:500000,at:new Date().toISOString()});
-  events.push({id:'check'+k,type:'check_create',direction:'issued',reference:'SAMPLE-101',bank:'بانک نمونه',party:'تأمین‌کننده خدمات',fund:'default',amount:150000,due:today,title:'خدمات ساختمان',at:new Date().toISOString()});
-  const tomorrow=new Date(Date.now()+86400000).toISOString().slice(0,10);
-  events.push({id:'booking'+k,type:'space_book',space:'space'+k,title:'سالن اجتماعات',unit:units[2].id,role:'resident',on:tomorrow,start:'15:00',end:'17:00',guests:4,fee:150000,at:new Date().toISOString()});
-  const floors=[{id:'f'+k,name:'طبقه همکف'}];
-  units.forEach(u=>u.floor=floors[0].id);
-  events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:new Date().toISOString()});
-  return {id:String(k),name:'مجتمع '+name,units,floors,events,payment_receipts:[{id:'sample-receipt-'+k,target:'i1',unit:units[1].id,role:'resident',amount:300000,reference:'SAMPLE-RECEIPT-01',at:new Date().toISOString(),status:'pending',has_image:false}],notifications:[{id:'sample-notice-'+k,title:'درخواست تعمیر جدید',at:new Date().toISOString(),page:'repairs',target:'',read:false}],messages:[{id:'sample-thread-'+k,unit:units[0].id,role:'resident',member:'ساکن نمونه',active:true,unread:1,messages:[{id:'sample-message-'+k,side:'member',body:'سلام، لطفاً وضعیت سرویس آسانسور را اعلام کنید.',at:new Date().toISOString()}]}],polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
+  events.push({id:'expense'+k,type:'expense',title:'نظافت مشاعات',category:'cleaning',fund:bank,amount:120000,at:atNow});
+  events.push({id:'budget'+k,type:'budget_save',period:month,category:'cleaning',amount:500000,at:atNow});
+  events.push({id:'check'+k,type:'check_create',direction:'issued',reference:'SAMPLE-101',bank:'بانک نمونه',party:'تأمین‌کننده خدمات',fund:bank,amount:150000,due:today,title:'خدمات ساختمان',at:atNow});
+  const tomorrow=tehranIsoDate(new Date(now.getTime()+86400000));
+  events.push({id:'booking'+k,type:'space_book',space:'space'+k,title:'سالن اجتماعات',unit:units[2].id,role:'resident',on:tomorrow,start:'15:00',end:'17:00',guests:4,fee:150000,at:atNow});
+  events.push({id:'r'+k,type:'repair',unit:units[0].id,title:'سرویس آسانسور',body:'درخواست نمونه',at:atNow});
+  return {id:String(k),name:'مجتمع '+name,units,floors,events,payment_receipts:[{id:'sample-receipt-'+k,target:'i1',unit:units[1].id,role:'resident',amount:300000,reference:'SAMPLE-RECEIPT-01',at:atNow,status:'pending',has_image:false}],notifications:[{id:'sample-notice-'+k,title:'درخواست تعمیر جدید',at:atNow,page:'repairs',target:'',read:false}],messages:[{id:'sample-thread-'+k,unit:units[0].id,role:'resident',member:'ساکن نمونه',active:true,unread:1,messages:[{id:'sample-message-'+k,side:'member',body:'سلام، لطفاً وضعیت سرویس آسانسور را اعلام کنید.',at:atNow}]}],polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
  });
 }
 async function api(body){

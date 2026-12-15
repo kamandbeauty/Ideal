@@ -295,6 +295,10 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - [ ] R32 (P1, with R11 and R12). Add a resident advance balance with explicit permission for deductions, linked ledger entries and auditable reversals. Keep SMS credit separate. Add manager-controlled, building-scoped resident visibility for the fund ledger. Protect personal payment evidence, references and private account information. Verify cross-building isolation and visibility defaults.
 - [ ] R33 (P0 acceptance with R29). Continue static analysis fixes by priority. Record the original counts of 8,353 PHPCS errors, 557 WPCS warnings and 22 PHPStan findings. Re-run both tools and regression tests after each batch. Require zero reported errors and warnings without broad suppressions. Keep the existing audit queue open until its acceptance checks pass.
 
+### Guest demo fixtures · 2026-12-16 Tehran
+
+- Two isolated synthetic buildings: Aftab with 12 residential floors and two units per floor above separate lobby/guard ground level, and Bahar with five units. Five previous months plus current demo charges, receipts, and elevator maintenance, repairs and guard payroll appear in reports. Guest mode still performs no workspace writes.
+
 ### Persian calendar requirement · 2026-12-16 Tehran
 
 - User-facing dates must be Persian (Solar Hijri), including forms, dashboard, reports and exports. Keep ISO dates internally without migrating existing records. Meter histories, check due dates, installment rows, tenancy periods, rent and reservation dates, and purchase/sale dates now show Persian dates. Date inputs already use the native app's Persian calendar.
