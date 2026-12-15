@@ -1,0 +1,142 @@
+#!/usr/bin/env python3
+"""Exercise Menoma on a disposable, loopback-only WordPress installation."""
+
+import argparse
+import http.cookiejar
+import json
+import secrets
+from html.parser import HTMLParser
+from urllib.parse import parse_qs, urlencode, urljoin, urlsplit
+from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandler, Request, build_opener
+
+
+def ensure(condition, message):
+    if not condition:
+        raise AssertionError(message)
+
+
+class Inputs(HTMLParser):
+    def __init__(self, html):
+        super().__init__()
+        self.forms = []
+        self.tags = []
+        self.form = None
+        self.feed(html)
+
+    def handle_starttag(self, tag, raw):
+        attrs = dict(raw)
+        self.tags.append((tag, attrs))
+        if tag == 'form':
+            self.form = {}
+            self.forms.append(self.form)
+        if self.form is not None and tag == 'input' and 'name' in attrs:
+            self.form[attrs['name']] = attrs.get('value', '')
+
+    def handle_endtag(self, tag):
+        if tag == 'form':
+            self.form = None
+
+    def fields(self, action):
+        return next(form for form in self.forms if form.get('action') == action)
+
+    def tag(self, **expected):
+        return next(attrs for _, attrs in self.tags
+                    if all(attrs.get(k) == v for k, v in expected.items()))
+
+
+def check(base, dashboard):
+    class LocalRedirect(HTTPRedirectHandler):
+        def redirect_request(self, req, fp, code, msg, headers, newurl):
+            ensure(urlsplit(newurl)[:2] == urlsplit(base)[:2], 'Unexpected non-local redirect')
+            return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+    def client():
+        return build_opener(ProxyHandler({}), LocalRedirect(),
+                            HTTPCookieProcessor(http.cookiejar.CookieJar()))
+
+    def request(browser, path, data=None):
+        target = urljoin(base, path)
+        ensure(urlsplit(target)[:2] == urlsplit(base)[:2], 'Unexpected non-local URL')
+        body = None if data is None else urlencode(data).encode()
+        with browser.open(Request(target, data=body), timeout=12) as result:
+            return result.read().decode('utf-8'), result.url
+
+    def q(path, **args):
+        return path + ('&' if '?' in path else '?') + urlencode(args)
+
+    stamp = secrets.token_hex(4)
+    restaurants = []
+    for label in ('A', 'B'):
+        manager = client()
+        title = 'QA Restaurant ' + label + ' ' + stamp
+        menu_item = 'QA Food ' + label + ' ' + stamp
+        html, _ = request(manager, dashboard)
+        signup = Inputs(html).fields('srm_register')
+        signup.update(restaurant_name=title, email=label.lower() + stamp + '@example.invalid',
+                      password=secrets.token_urlsafe(24))
+        html, result = request(manager, '/wp-admin/admin-post.php', signup)
+        rid = parse_qs(urlsplit(result).query).get('restaurant', [None])[0]
+        ensure(rid and title in html, 'Manager could not register and open its own restaurant')
+        food = Inputs(html).fields('srm_save_food')
+        food.update(food_name=menu_item, price='45000', available='1', category='پیش‌غذا')
+        html, _ = request(manager, '/wp-admin/admin-post.php', food)
+        ensure(menu_item in html, 'Manager could not save sample food')
+
+        qr, _ = request(manager, q('/', srm_qr=rid))
+        qr_elements = Inputs(qr)
+        menu = qr_elements.tag(id='srm-qr-form')['data-menu-url']
+        ensure(parse_qs(urlsplit(menu).query)['srm_menu'] == [rid],
+               'QR page points to the wrong restaurant')
+        qr_elements.tag(id='srm-qr-canvas')
+        restaurants.append((manager, rid, title, menu_item, menu))
+
+    guests = client()
+    buyers = ['QA Guest with table ' + stamp, 'QA Guest without table ' + stamp]
+    for i, (_, rid, title, food, menu) in enumerate(restaurants):
+        other = restaurants[1 - i]
+        table = '۱۲' if i == 0 else ''
+        menu_url = q(menu, srm_table=table) if table else menu
+        html, _ = request(guests, menu_url)
+        parsed = Inputs(html)
+        ensure(title in html and food in html and other[3] not in html,
+               'Public menu is not restaurant-specific')
+        inputs = parsed.fields('srm_order')
+        ensure(inputs['table'] == table, 'QR table value not restored in checkout')
+        fields = {'action': 'srm_order', 'restaurant': rid, 'srm_nonce': inputs['srm_nonce'],
+                  'customer': buyers[i], 'table': table}
+        quantity = next(name for name in inputs if name.startswith('qty['))
+        fields[quantity] = '2'
+        html, done = request(guests, '/wp-admin/admin-post.php', fields)
+        query = parse_qs(urlsplit(done).query)
+        ensure(query.get('srm_sent') == ['1'] and query.get('srm_menu') == [rid] and
+               query.get('srm_table', [''])[0] == table and 'سفارش شما ثبت شد' in html,
+               'Guest order did not finish in the correct menu')
+        request(guests, done)  # Refresh the success GET, not a second order POST.
+
+    for i, (manager, rid, _, food, _) in enumerate(restaurants):
+        html, _ = request(manager, q(dashboard, restaurant=rid))
+        live = Inputs(html).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+        ensure(len(json.loads(live['data-ids'])) == 1, 'Expected exactly one private order')
+        result, _ = request(manager, '/wp-admin/admin-ajax.php',
+                            {'action': 'srm_live_orders', 'restaurant': rid, 'nonce': live['data-nonce']})
+        payload = json.loads(result)
+        ensure(payload['success'] and len(payload['data']['ids']) == 1, 'Live order list failed')
+        order = payload['data']['html']
+        ensure(buyers[i] in order and buyers[1-i] not in order and
+               food in order and restaurants[1-i][3] not in order,
+               'Live orders are not isolated by restaurant')
+        ensure(('۱۲' in order) == (i == 0), 'Order did not preserve the optional table')
+    print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
+          'guest orders with/without table, no duplicate on refresh, isolated live lists.')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('origin', help='HTTP loopback origin of a disposable WordPress site')
+    parser.add_argument('dashboard', help='Dashboard path/query, e.g. /?page_id=4')
+    args = parser.parse_args()
+    origin = urlsplit(args.origin)
+    ensure(origin.scheme == 'http' and origin.hostname == '127.0.0.1' and origin.port
+           and not origin.username and origin.path in ('', '/') and not origin.query
+           and not origin.fragment, 'Use an explicit 127.0.0.1 port for a disposable site')
+    check(args.origin.rstrip('/') + '/', args.dashboard)
