@@ -1,0 +1,58 @@
+// @vitest-environment jsdom
+import {afterEach, expect, it, vi} from 'vitest';
+import {fireEvent, screen, waitFor} from '@testing-library/dom';
+
+afterEach(()=>{
+ vi.unstubAllGlobals();
+ document.body.replaceChildren();
+});
+
+it.each(['confirmed','offline','mismatch','invalid'] as const)('handles an expense save with %s result without automatic retries',async mode=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'b',name:'ساختمان',floors:[],units:[],canManage:true,events:[] as Record<string,unknown>[]};
+ let reads=0;
+ const writes:Record<string,unknown>[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   writes.push(body);
+   if(mode==='invalid')return {ok:false,status:400,json:async()=>({message:'مبلغ رد شد'})};
+   if(writes.length>1)return {ok:false,status:409,json:async()=>({message:'ثبت تکراری'})};
+   building.events.push({...body,amount:mode==='mismatch'?4501:body.amount,at:'2026-12-15T08:00:00Z'});
+   throw new TypeError('response lost after save');
+  }
+  reads++;
+  if(mode==='offline'&&reads===2)throw new TypeError('offline');
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت هزینه'}))[0]);
+ const form=document.querySelector('form')!;
+ fireEvent.input(screen.getByLabelText('عنوان'),{target:{value:'سرویس آسانسور'}});
+ fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۴۵۰۰'}});
+ fireEvent.submit(form);
+ if(mode==='offline'){
+  await screen.findByText(/نتیجهٔ ثبت مشخص نیست/);
+  expect(writes).toHaveLength(1);
+  expect(document.querySelector('form')).toBe(form);
+  fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۴۶۰۰'}});
+  fireEvent.submit(form);
+  await screen.findByText(/نتیجهٔ ثبت قبلی هنوز مشخص نیست/);
+  expect(writes).toHaveLength(1);
+  fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۴۵۰۰'}});
+  fireEvent.submit(form);
+ }
+ if(mode==='mismatch')await screen.findByText(/با اطلاعات فعلی فرق دارد/);
+ else if(mode==='invalid')await screen.findByText('مبلغ رد شد');
+ else{
+  await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('ثبت شد'));
+  expect(screen.getByText(/هزینه · سرویس آسانسور/)).toBeTruthy();
+ }
+ expect(reads).toBe(mode==='offline'?3:mode==='invalid'?1:2);
+ expect(writes).toHaveLength(mode==='offline'?2:1);
+ expect(building.events).toHaveLength(mode==='invalid'?0:1);
+ if(mode==='offline')expect(writes[1].id).toBe(writes[0].id);
+});

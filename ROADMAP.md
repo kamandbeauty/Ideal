@@ -368,3 +368,7 @@ Reserve and petty cash, clearance certificates, scheduled report delivery, minut
 ### 0.16.4 candidate: unit labels on issued invoices
 
 New invoices keep the unit number, block and floor label captured at issuance. The print and PDF views use those labels even when a manager later renumbers the unit or renames the floor. Before this release, invoices do not contain a historical unit label; their print view continues to use the current label. No personal data is copied into the new field. This change addresses the document-snapshot portion of R30, not the entire release checklist.
+
+### 0.16.5 candidate: recover an interrupted financial save
+
+If an invoice, manual receipt or expense save loses its response, the app reads the authorized workspace for that same building and matches the request ID and document fields before saying that it saved. It does not send an automatic second write. A manual retry from the same form retains its ID. If the read is also unavailable, the form stays open and explicitly says the result is unknown. This does not add cross-device or cross-reload reconciliation, and does not change gateway or bulk issuance behavior.

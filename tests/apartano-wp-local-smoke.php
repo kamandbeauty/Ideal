@@ -113,3 +113,13 @@ $member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 
 check_qa( $member_events[ $issued['id'] ]['print_unit'] === $issued['print_unit'], 'existing invoice does not change after unit edit' );
 check_qa( $member_events[ $new_doc ]['print_unit'] === array( 'number'=>'10', 'block'=>'B', 'floor'=>'QA renamed floor' ), 'new invoice uses edited unit labels' );
 echo "Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.", PHP_EOL;
+
+as_manager_qa( 1 );
+$expense_id = wp_generate_uuid4();
+$new_expense = array( 'type'=>'expense', 'building'=>$ids[1], 'id'=>$expense_id, 'amount'=>4500, 'title'=>'QA elevator expense', 'category'=>'maintenance' );
+ok_qa( $new_expense );
+check_qa( 409 === rest_qa( 'POST', $new_expense )->get_status(), 'a retry with the same request ID cannot insert a duplicate expense' );
+$workspace = rest_qa( 'GET' )->get_data()[0];
+$matching = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
+check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
+echo "Expense retry keeps exactly one persisted document and the workspace confirms its amount.", PHP_EOL;

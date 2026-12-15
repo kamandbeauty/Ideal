@@ -135,7 +135,7 @@ function sample(){
 async function api(body){
  const res=await fetch(idealConfig.url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const data=await res.json();
- if(!res.ok)throw Error(data.message||'خطای ارتباط');
+ if(!res.ok)throw Object.assign(Error(data.message||'خطای ارتباط'),{httpStatus:res.status});
  return data;
 }
 const current=()=>buildings[index];
@@ -1154,6 +1154,7 @@ function groupedNav(b){
  }).join('')+'</nav>';
 }
 function render(target=''){
+ pendingLedgerWrite=null;
  chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
@@ -1315,6 +1316,41 @@ async function load(){
  catch(e){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}
  finally{busy=false}
 }
+// A lost response is not proof of failure. Re-read the same building before
+// telling the manager to retry, without ever issuing a second POST here.
+let pendingLedgerWrite=null;
+async function saveWorkspaceEntry(entry){
+ if(!['invoice','payment','expense'].includes(entry.type))return {saved:await api(entry),workspace:null};
+ const fingerprint=JSON.stringify(entry);
+ const sameForm=pendingLedgerWrite?.id===entry.id;
+ if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
+ try{
+  const saved=await api(entry);
+  pendingLedgerWrite=null;
+  return {saved,workspace:null};
+ }
+ catch(err){
+  if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
+  pendingLedgerWrite={id:entry.id,fingerprint};
+  let workspace;
+  try{workspace=await api();}catch{
+   throw Error('نتیجهٔ ثبت مشخص نیست. وقتی اینترنت وصل شد، از همین فرم دوباره تلاش کنید.');
+  }
+  const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.building):null;
+  if(!building)throw Error('نتیجهٔ ثبت مشخص نیست؛ برای بررسی، دسترسی به همین ساختمان لازم است.');
+  const document=building.events?.find(e=>e.id===entry.id);
+  if(!document){
+   if(err.httpStatus===409)throw err;
+   throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
+  }
+  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund'],expense:['title','fund','category']}[entry.type];
+  const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===entry[key].trim():(document[key]??'')===(entry[key]??''))
+   &&(entry.type!=='expense'||!!document.has_image===!!entry.image);
+  if(!matches)throw Error('سند قبلی با همین شناسه ثبت شده، اما با اطلاعات فعلی فرق دارد. قبل از ثبت سند جدید، دفتر مالی را بررسی کنید.');
+  pendingLedgerWrite=null;
+  return {saved:{saved:true},workspace};
+ }
+}
 async function save(e){
  if(busy)return;
  if(guest){
@@ -1402,9 +1438,9 @@ async function save(e){
   }
   let invite='';
   {
-   const saved=await api(e);
+   const {saved,workspace}=await saveWorkspaceEntry(e);
    invite=saved.invite||'';
-   try{buildings=await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
+   try{buildings=workspace??await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
   page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';

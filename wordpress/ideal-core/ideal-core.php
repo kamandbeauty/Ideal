@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: آپارتانو | مدیریت آپارتمان
- * Version: 0.16.4
+ * Version: 0.16.5
  * Requires PHP: 8.0
  * Requires at least: 6.2
  *
@@ -110,8 +110,8 @@ add_action(
 		if ( 'toplevel_page_ideal-core' !== $hook ) {
 			return;
 		}
-		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.4' );
-		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.4', true );
+		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.5' );
+		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.5', true );
 		wp_localize_script(
 			'ideal-core',
 			'idealConfig',
@@ -1349,8 +1349,8 @@ add_action(
 			$config['payService'] = (bool) ideal_gateway_pin( 'sms' );
 			$config['payCharge']  = false; // Online charge collection is deferred to version two.
 		}
-		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.4' );
-		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.4', true );
+		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.5' );
+		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.5', true );
 		wp_add_inline_script( 'ideal-app-public', 'window.idealConfig=' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 		status_header( 200 );
 		?><!doctype html><html lang="fa" dir="rtl"><head>
