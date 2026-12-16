@@ -34,6 +34,10 @@ $b = array(
 		),
 	),
 );
+function verify_same_building( $before, $after ) {
+	verify( $before === $after, 'original snapshot unchanged' );
+}
+$original = $b;
 verify( ideal_unit_number( '۰۰۱' ) === '1', 'normalized unit number' );
 verify( ideal_unit_number( '0' ) === '', 'zero invalid' );
 $rows  = array(
@@ -59,5 +63,5 @@ verify( is_wp_error( ideal_bulk_units( $b, 'f', $rows ) ), 'negative count block
 $rows[0]['occupants']   = 0;
 $rows[0]['owner_phone'] = '123';
 verify( is_wp_error( ideal_bulk_units( $b, 'f', $rows ) ), 'invalid phone blocked' );
-verify( count( $b['units'] ) === 1, 'original snapshot unchanged' );
+verify_same_building( $original, $b );
 echo "Unit details contract tests passed.\n";

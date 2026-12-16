@@ -6,11 +6,20 @@
  */
 
 define( 'ABSPATH', __DIR__ );
+class WP_Error {
+	private $data;
+	public function __construct( $code, $message, $data = array() ) {
+		$this->data = $data;
+	}
+	public function get_error_data( $code = '' ) {
+		return $this->data;
+	}
+}
 function ideal_fail( $message, $status = 400 ) {
-	return new RuntimeException( $message, $status );
+	return new WP_Error( 'ideal_error', $message, array( 'status' => $status ) );
 }
 function is_wp_error( $value ) {
-	return $value instanceof RuntimeException;
+	return $value instanceof WP_Error;
 }
 function sanitize_text_field( $value ) {
 	return trim( strip_tags( $value ) );
@@ -79,7 +88,7 @@ $history = array_merge( $history, $result['documents'], array( $result['entry'] 
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-31' ) ), 'same month duplicate' );
 $run['id'] = 'run2';
 $stale_run = ideal_recurring_prepare( $run + array( 'period' => '2027-01' ), $building, $history, 1, '2027-02-28' );
-verify( is_wp_error( $stale_run ) && 409 === $stale_run->getCode(), 'old confirmation rejected after month rollover' );
+verify( $stale_run instanceof WP_Error && 409 === $stale_run->get_error_data()['status'], 'old confirmation rejected after month rollover' );
 $result    = ideal_recurring_prepare( $run, $building, $history, 1, '2027-02-28' );
 verify( $result['entry']['due'] === '2027-02-28', 'clamp to last day of shorter month' );
 $stop      = ideal_recurring_prepare(

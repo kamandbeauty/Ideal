@@ -19,8 +19,31 @@ function admin_url( $path = '', $scheme = 'admin' ) { return '/wp-admin/' . $pat
 function wp_safe_redirect( $url, $status = 302, $x_redirect_by = 'WordPress' ) { throw new RuntimeException( 'redirect: ' . $url ); }
 function ideal_app_session() { return $GLOBALS['session']; }
 function ideal_phone( $value ) { return preg_match( '/^09[0-9]{9}$/D', $value ) ? $value : ''; }
-function ideal_fail( $message, $status ) { return array( 'status' => $status ); }
-function rest_ensure_response( $value ) { return $value; }
+// Match the real REST response shapes rather than using arrays for both branches.
+class WP_Error {
+	private $data;
+	public function __construct( $code, $message, $data = array() ) {
+		$this->data = $data;
+	}
+	public function get_error_data( $code = '' ) {
+		return $this->data;
+	}
+}
+class WP_REST_Response {
+	private $data;
+	public function __construct( $data = null ) {
+		$this->data = $data;
+	}
+	public function get_data() {
+		return $this->data;
+	}
+}
+function ideal_fail( $message, $status ) {
+	return new WP_Error( 'ideal_error', $message, array( 'status' => $status ) );
+}
+function rest_ensure_response( $value ) {
+	return new WP_REST_Response( $value );
+}
 function add_option( $key, $value, ...$args ) {
 	if ( isset( $GLOBALS['options'][ $key ] ) ) { return false; }
 	$GLOBALS['options'][ $key ] = $value;
@@ -31,26 +54,34 @@ function update_option( $key, $value, ...$args ) { $GLOBALS['options'][ $key ] =
 function privacy_test_options() { return $GLOBALS['options']; }
 function privacy_test_hook( $name ) { return $GLOBALS['actions'][ $name ]; }
 function check( $condition, $label ) { if ( ! $condition ) { throw new RuntimeException( $label ); } }
-class Request {
+class WP_REST_Request {
 	public $payload = array( 'kind' => 'erasure' );
 	public function get_json_params() { return $this->payload; }
 }
 require __DIR__ . '/../wordpress/ideal-core/privacy.php';
-$request = new Request();
-check( 401 === ideal_app_privacy_request( $request )['status'], 'anonymous rejected' );
+function privacy_test_status( $request ) {
+	$response = ideal_app_privacy_request( $request );
+	return $response instanceof WP_Error ? $response->get_error_data()['status'] : 200;
+}
+function privacy_test_saved( $request ) {
+	$response = ideal_app_privacy_request( $request );
+	return $response instanceof WP_REST_Response && true === ( $response->get_data()['saved'] ?? false );
+}
+$request = new WP_REST_Request();
+check( 401 === privacy_test_status( $request ), 'anonymous rejected' );
 $session = array( 'phone' => '09000000001' );
 $request->payload['phone'] = '09000000002';
-check( 400 === ideal_app_privacy_request( $request )['status'] && ! privacy_test_options(), 'cannot submit for someone else' );
+check( 400 === privacy_test_status( $request ) && ! privacy_test_options(), 'cannot submit for someone else' );
 unset( $request->payload['phone'] );
-check( ideal_app_privacy_request( $request )['saved'], 'authenticated request accepted' );
-check( ideal_app_privacy_request( $request )['saved'] && 1 === count( privacy_test_options() ), 'repeat deduped' );
+check( privacy_test_saved( $request ), 'authenticated request accepted' );
+check( privacy_test_saved( $request ) && 1 === count( privacy_test_options() ), 'repeat deduped' );
 $first = array_key_first( privacy_test_options() );
 check( '09000000001' === privacy_test_options()[$first]['phone'], 'verified account identity' );
 $session['phone'] = '09000000002';
-check( ideal_app_privacy_request( $request )['saved'] && 2 === count( privacy_test_options() ), 'distinct accounts separated' );
+check( privacy_test_saved( $request ) && 2 === count( privacy_test_options() ), 'distinct accounts separated' );
 $GLOBALS['options'][$first]['status'] = 'reviewed';
 $session['phone'] = '09000000001';
-check( ideal_app_privacy_request( $request )['saved'] && 'pending' === privacy_test_options()[$first]['status'] && 2 === count( privacy_test_options() ), 'reviewed account can submit again' );
+check( privacy_test_saved( $request ) && 'pending' === privacy_test_options()[$first]['status'] && 2 === count( privacy_test_options() ), 'reviewed account can submit again' );
 // The list page is read-only and requires administrator capability.
 $_GET = array();
 check( 1 === ideal_privacy_page_number(), 'default page' );
