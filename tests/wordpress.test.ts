@@ -15,6 +15,9 @@ it('opens guest manager forms without making any writes or changing sample data'
   const submit=()=>fireEvent.submit(document.querySelector('form')!);
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
+  expect(screen.getByText('ماه شمسی · تومان · مبالغ خالص پس از برگشت')).toBeTruthy();
+  expect(document.querySelectorAll('.ideal-month-row')).toHaveLength(6);
+  expect(document.querySelector('.ideal-month-row span')?.textContent).toMatch(/[آ-ی]+ [۰-۹]{4}/);
   expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(2);
   expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
   for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){

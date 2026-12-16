@@ -33,14 +33,14 @@ assert.equal(r.groups[0].tenancy,'new');
 assert.equal(r.groups[0].amount,500);
 assert.equal(r.groups[1].amount,400);
 assert.equal(r.months.length,6);
-assert.equal(r.months[0].month,'2026-07');
+assert.equal(r.months[0].month,'1405/04');
 assert.equal(r.months[4].income,100);
 assert.equal(r.months[5].income,500);
 assert.equal(r.months[5].expense,0);
 const empty=calculate([],new Date('2026-01-01T12:00:00Z'));
 assert.equal(empty.due,0);
 assert.equal(empty.count,0);
-assert.equal(empty.months[0].month,'2025-08');
+assert.equal(empty.months[0].month,'1404/05');
 const cutoff=[
  {type:'payment',amount:120,at:'2026-12-31T20:29:59Z'},
  {type:'payment',amount:200,at:'2026-12-31T20:30:00Z'},
@@ -51,14 +51,29 @@ const cutoff=[
  {type:'expense',category:'maintenance',amount:500,at:'2027-01-01T12:00:00'},
 ];
 const local=calculate(cutoff,new Date('2026-12-31T21:00:00Z'));
-assert.equal(local.months[5].month,'2027-01');
-assert.equal(local.months[5].income,250);
-assert.equal(local.months[5].expense,40);
-assert.equal(local.months[4].income,120);
-assert.equal(local.months[4].expense,30);
+assert.equal(local.months[5].month,'1405/10');
+assert.equal(local.months[5].income,370);
+assert.equal(local.months[5].expense,70);
+const newYear=[
+ {type:'expense',amount:6,at:'2025-03-20T20:29:59Z'},
+ {type:'payment',amount:12,at:'2025-03-20T20:30:00Z'},
+ {type:'financial_reverse',cash_delta:-2,at:'2025-03-21T07:00:00Z'},
+ {type:'expense',amount:100,on:'2025-04-21'},
+];
+const solar=calculate(newYear,new Date('2025-03-20T20:30:00Z'));
+assert.equal(solar.months[4].month,'1403/12');
+assert.equal(solar.months[4].expense,6);
+assert.equal(solar.months[5].month,'1404/01');
+assert.equal(solar.months[5].expense,0);
+assert.equal(solar.months[5].income,10);
+for(const m of solar.months){
+ const report=financeReport({events:newYear},'j-'+m.month.replace('/','-'));
+ assert.equal(m.income,report.income);
+ assert.equal(m.expense,report.expense);
+}
 assert.equal(financeReport({events:cutoff},'2027-01').income,250);
 assert.equal(financeReport({events:cutoff},'2027-01').expense,40);
 assert.equal(financeReport({events:cutoff},'2026').income,120);
 assert.equal(financeReport({events:cutoff},'2026').expense,30);
 assert.equal(financeEventDay({on:'2026-12-31',at:'2027-01-01T12:00:00Z'}),'2026-12-31');
-console.log('28 dashboard balance, period separation and Tehran cash-flow assertions passed.');
+console.log('Dashboard and financial report reconcile across Persian month and Tehran midnight boundaries.');

@@ -1238,18 +1238,25 @@ function dashboardMetrics(events,now=new Date()){
   const group=groups.get(key);group.amount+=item.due;group.invoices.push(e);
  }
  const months=[];
- const [year,month]=tehranIsoDate(now).split('-').map(Number);
- for(let i=5;i>=0;i--){
-  const m=new Date(Date.UTC(year,month-1-i,1));
-  months.push({month:m.toISOString().slice(0,7),income:0,expense:0});
+ let [year,month]=isoToJalali(tehranIsoDate(now)).split('/').map(Number);
+ for(let i=0;i<6;i++){
+  const key=year+'/'+String(month).padStart(2,'0');
+  const [start,end]=financeJalaliBounds('j-'+key.replace('/','-'));
+  months.unshift({month:key,start,end,income:0,expense:0});
+  if(--month===0){year--;month=12;}
  }
- const monthMap=new Map(months.map(m=>[m.month,m]));
  for(const e of events){
-  const m=monthMap.get(financeEventDay(e).slice(0,7));if(!m)continue;
-  if(['payment','sale_doc','advance_deposit'].includes(e.type))m.income+=e.amount;
-  if(['expense','purchase_doc'].includes(e.type))m.expense+=e.amount;
-  if(e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)){
-   if(e.cash_delta<0)m.income+=e.cash_delta;else m.expense-=e.cash_delta;
+  const day=financeEventDay(e);
+  if(!day)continue;
+  const movement=financeMovement(e);
+  if(!movement)continue;
+  for(let i=months.length-1;i>=0;i--){
+   const m=months[i];
+   if(day<m.start)continue;
+   if(day<=m.end){
+    m.income+=movement.income;m.expense+=movement.expense;
+   }
+   break;
   }
  }
  return {due,settled,gross,paid,credit,count:balances.size,groups:Array.from(groups.values()).sort((a,b)=>b.amount-a.amount),months};
@@ -1259,8 +1266,8 @@ function dashTile(label,value,link,sub=''){
 }
 function dashChart(months){
  const max=Math.max(1,...months.flatMap(m=>[Math.abs(m.income),Math.abs(m.expense)]));
- return '<section class="ideal-dash-panel"><h3>گردش مالی ۶ ماه اخیر</h3><p class="ideal-muted">ماه میلادی · تومان · مبالغ خالص پس از برگشت</p><div class="ideal-legend"><span>دریافتی</span><span>پرداختی</span></div>'+
- months.map(m=>'<div class="ideal-month-row"><span dir="ltr">'+esc(m.month)+'</span><div class="ideal-bars">'+['income','expense'].map(k=>'<div class="ideal-bar-row"><div class="ideal-track"><span class="ideal-bar '+k+(m[k]<0?' negative':'')+'" style="width:'+Math.min(100,Math.abs(m[k])*100/max).toFixed(2)+'%"></span></div><b>'+money(m[k])+'</b></div>').join('')+'</div></div>').join('')+'</section>';
+ return '<section class="ideal-dash-panel"><h3>گردش مالی ۶ ماه اخیر</h3><p class="ideal-muted">ماه شمسی · تومان · مبالغ خالص پس از برگشت</p><div class="ideal-legend"><span>دریافتی</span><span>پرداختی</span></div>'+
+ months.map(m=>{const [year,month]=m.month.split('/').map(Number);const label=jalaliMonths[month-1]+' '+fmt(year).replace(/[,٬]/g,'');return '<div class="ideal-month-row"><span>'+esc(label)+'</span><div class="ideal-bars">'+['income','expense'].map(k=>'<div class="ideal-bar-row"><div class="ideal-track"><span class="ideal-bar '+k+(m[k]<0?' negative':'')+'" style="width:'+Math.min(100,Math.abs(m[k])*100/max).toFixed(2)+'%"></span></div><b>'+money(m[k])+'</b></div>').join('')+'</div></div>';}).join('')+'</section>';
 }
 const debtAccountLabel=(b,g)=>unit(g.unit)+' · '+(g.role==='owner'?'مالک':'ساکن')+' · '+esc(tenancyLabel(b,g.tenancy));
 function debtorView(b){
