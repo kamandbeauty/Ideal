@@ -6,6 +6,7 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+require_once __DIR__ . '/persian-calendar.php';
 
 /**
  * Reconstruct recurring rules and completed cycles.
@@ -56,6 +57,10 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 		$title = sanitize_text_field( $p['title'] ?? '' );
 		$kind  = $p['kind'] ?? '';
 		$start = $p['on'] ?? '';
+		$calendar = $p['calendar'] ?? 'gregorian';
+		if ( ! in_array( $calendar, array( 'gregorian', 'persian' ), true ) || ( 'persian' === $calendar && null === ideal_persian_date_parts( $start ) ) ) {
+			return ideal_fail( 'تقویم یا تاریخ شروع معتبر نیست.' );
+		}
 		if ( '' === $title || strlen( $title ) > 400 || ! ideal_check_date( $start ) || $start < $today || count( $state['rules'] ) >= 100 ) {
 			return ideal_fail( 'عنوان و تاریخ شروع معتبر لازم است؛ حداکثر ۱۰۰ برنامه.' );
 		}
@@ -64,6 +69,9 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 			'kind'  => $kind,
 			'on'    => $start,
 		);
+		if ( 'persian' === $calendar ) {
+			$rule['calendar'] = $calendar;
+		}
 		if ( 'charge' === $kind ) {
 			$role = $p['role'] ?? '';
 			if ( ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
@@ -118,12 +126,22 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 			'documents' => array(),
 		);
 	}
-	$period = substr( $today, 0, 7 );
-	if ( isset( $p['period'] ) && $p['period'] !== $period ) {
+	$persian = 'persian' === ( $rule['calendar'] ?? '' );
+	if ( $persian ) {
+		$cycle = ideal_persian_recurring_cycle( $rule['on'], $today );
+		if ( null === $cycle ) {
+			return ideal_fail( 'تاریخ برنامه خارج از بازه تقویم شمسی است.', 409 );
+		}
+		$period = $cycle['period'];
+		$due    = $cycle['due'];
+	} else {
+		$period = substr( $today, 0, 7 );
+		$month  = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
+		$due    = $period . '-' . sprintf( '%02d', min( (int) substr( $rule['on'], 8, 2 ), (int) $month->format( 't' ) ) );
+	}
+	if ( ( $persian || isset( $p['period'] ) ) && ( $p['period'] ?? null ) !== $period ) {
 		return ideal_fail( 'دوره عوض شده است. برنامه را دوباره باز کنید و دورهٔ جاری را تأیید کنید.', 409 );
 	}
-	$month = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
-	$due   = $period . '-' . sprintf( '%02d', min( (int) substr( $rule['on'], 8, 2 ), (int) $month->format( 't' ) ) );
 	if ( 'recurring_run' !== $type || $today < $rule['on'] || $today < $due || isset( $state['cycles'][ $target ][ $period ] ) ) {
 		return ideal_fail( 'این دوره هنوز سررسید نشده یا قبلاً ثبت شده است.', 409 );
 	}

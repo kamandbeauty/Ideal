@@ -767,7 +767,16 @@ function tehranIsoDate(at=new Date()){
  const p=Object.fromEntries(parts.map(({type,value})=>[type,value]));
  return p.year+'-'+p.month+'-'+p.day;
 }
-function recurringCycle(start,today){
+function recurringCycle(start,today,calendar){
+ if(calendar==='persian'){
+  const first=isoToJalali(start),current=isoToJalali(today);
+  if(!first||!current)return null;
+  const [year,month]=current.split('/').map(Number),period='j-'+current.slice(0,7).replace('/','-');
+  if(!financeJalaliBounds(period))return null;
+  const day=Math.min(Number(first.slice(8,10)),jalaliMonthGrid(year,month).length);
+  const due=jalaliToIso(year+'/'+month+'/'+day);
+  return {period,due,eligible:today>=start&&today>=due};
+ }
  const period=today.slice(0,7);
  const last=new Date(Date.UTC(Number(period.slice(0,4)),Number(period.slice(5,7)),0)).getUTCDate();
  const due=period+'-'+String(Math.min(Number(start.slice(8,10)),last)).padStart(2,'0');
@@ -775,20 +784,20 @@ function recurringCycle(start,today){
 }
 function recurringView(b,today=tehranIsoDate()){
  const rules=b.events.filter(e=>e.type==='recurring_save'),stopped=new Set(b.events.filter(e=>e.type==='recurring_stop').map(e=>e.target));
- return button('recurring_save','تعریف برنامه ماهانه')+'<p>سررسید بر اساس ماه میلادی و ساعت تهران است؛ تاریخ‌ها شمسی نمایش داده می‌شوند. صدور فقط با تأیید مدیر انجام می‌شود.</p>'+
+ return button('recurring_save','تعریف برنامه ماهانه')+'<p>برنامه‌های تازه بر اساس ماه شمسی و ساعت تهران‌اند. برنامه‌های قبلی، دورهٔ خودشان را حفظ می‌کنند. صدور فقط با تأیید مدیر انجام می‌شود.</p>'+
  (rules.map(r=>{
- const cycle=recurringCycle(r.on,today),history=b.events.filter(e=>e.type==='recurring_run'&&e.target===r.id),
- done=history.some(e=>e.period===cycle.period),active=!stopped.has(r.id);
- const state=!active?'متوقف':done?'این ماه ثبت شد':today<r.on?'هنوز شروع نشده':cycle.eligible?'آمادهٔ ثبت':'هنوز سررسید نشده';
- const due=active&&today>=r.on?' · سررسید این دوره: '+jalaliDisplay(cycle.due):'';
- const run=active&&!done&&cycle.eligible?'<button type="button" data-page="recurring_run" data-target="'+esc(r.id)+'" data-period="'+esc(cycle.period)+'"'+managerWriteAttributes('recurring_run')+'>ثبت دوره جاری</button>':'';
- return row(esc(r.title)+' · '+({charge:'شارژ',expense:'هزینه',repair:'سرویس'}[r.kind]||''),'<p>شروع: '+jalaliDisplay(r.on)+' · '+state+due+'</p>'+
+ const cycle=recurringCycle(r.on,today,r.calendar),history=b.events.filter(e=>e.type==='recurring_run'&&e.target===r.id),
+ done=history.some(e=>e.period===cycle?.period),active=!stopped.has(r.id);
+ const state=!active?'متوقف':done?'این ماه ثبت شد':!cycle?'تاریخ خارج از بازهٔ تقویم':today<r.on?'هنوز شروع نشده':cycle.eligible?'آمادهٔ ثبت':'هنوز سررسید نشده';
+ const due=cycle&&active&&today>=r.on?' · سررسید این دوره: '+jalaliDisplay(cycle.due):'';
+ const run=active&&!done&&cycle?.eligible?'<button type="button" data-page="recurring_run" data-target="'+esc(r.id)+'" data-period="'+esc(cycle.period)+'"'+managerWriteAttributes('recurring_run')+'>ثبت دوره جاری</button>':'';
+ return row(esc(r.title)+' · '+({charge:'شارژ',expense:'هزینه',repair:'سرویس'}[r.kind]||''),'<p>شروع: '+jalaliDisplay(r.on)+' · '+(r.calendar==='persian'?'ماه شمسی':'دورهٔ قبلی (میلادی)')+' · '+state+due+'</p>'+
  run+(active?button('recurring_stop','توقف برنامه',r.id):'')+
- history.map(e=>'<p>دوره '+historicalPeriodLabel(e.period)+' · '+fmt(e.documents.length)+' سند</p>').join(''));}).join('')||'<p>برنامه‌ای ثبت نشده است.</p>');
+ history.map(e=>'<p>دوره '+financePeriodLabel(e.period)+' · '+fmt(e.documents.length)+' سند</p>').join(''));}).join('')||'<p>برنامه‌ای ثبت نشده است.</p>');
 }
 function recurringForm(b){
  const options=b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('');
- return '<form><label>عنوان<input name="title" maxlength="160" required></label><label>نوع برنامه<select name="kind" data-recurring-kind><option value="charge">صدور شارژ</option><option value="expense">هزینه پرداخت‌شده</option><option value="repair">درخواست سرویس</option></select></label><label>تاریخ اولین سررسید<input type="date" name="on" value="'+tehranIsoDate()+'" required></label>'+
+ return '<form><input type="hidden" name="calendar" value="persian"><p>سررسید ماهانه بر اساس تقویم شمسی است.</p><label>عنوان<input name="title" maxlength="160" required></label><label>نوع برنامه<select name="kind" data-recurring-kind><option value="charge">صدور شارژ</option><option value="expense">هزینه پرداخت‌شده</option><option value="repair">درخواست سرویس</option></select></label><label>تاریخ اولین سررسید<input type="date" name="on" value="'+tehranIsoDate()+'" required></label>'+
  '<section data-recurring-panel="charge"><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label><label>روش<select name="charge_method">'+Object.entries(chargeMethods).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label><label>واحد خالی<select name="vacancy"><option value="include">طبق فرمول</option><option value="exclude">معاف</option></select></label>'+Object.entries(rateLabels).map(([k,v])=>'<label data-charge-rate="'+k+'" '+(k==='fixed'?'':'hidden')+'>'+esc(v)+'<input name="rate_'+k+'" inputmode="numeric" value="0"></label>').join('')+'</section>'+
  '<section data-recurring-panel="expense" hidden><label>مبلغ<input name="amount" inputmode="numeric" disabled></label><label>صندوق<select name="fund" disabled>'+fundOptions(b)+'</select></label><label>دسته<select name="category" disabled>'+categoryOptions()+'</select></label></section>'+
  '<section data-recurring-panel="repair" hidden><label>واحد مرتبط<select name="unit" disabled>'+options+'</select></label><label>شرح سرویس<textarea name="body" disabled></textarea></label></section><button>ثبت برنامه</button></form>';
@@ -1829,7 +1838,7 @@ root.addEventListener('click',ev=>{
  }
  if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
  if(next==='attachment_view')return showPrivateImage(target);
- if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد بازهٔ '+historicalPeriodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
+ if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد بازهٔ '+financePeriodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}

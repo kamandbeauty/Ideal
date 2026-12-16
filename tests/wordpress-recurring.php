@@ -139,4 +139,26 @@ $result = ideal_recurring_prepare(
 	'2026-12-14'
 );
 verify( $result['documents'][0]['body'] === 'Inspect', 'repair body sanitized' );
-echo "13 recurring cycle checks passed.\n";
+$solar_rule = ideal_recurring_prepare(
+ array_replace( $repair, array( 'id' => 'solar', 'on' => '2024-04-19', 'calendar' => 'persian' ) ),
+ $building,
+ array(),
+ 1,
+ '2024-04-19'
+);
+verify( $solar_rule['entry']['calendar'] === 'persian' && count( $solar_rule['documents'] ) === 0, 'Solar Hijri schedule only saves a rule' );
+$solar_history = array( $solar_rule['entry'] );
+$solar_run     = array( 'id' => 'solar-run', 'type' => 'recurring_run', 'target' => 'solar', 'period' => 'j-1403-12' );
+verify( is_wp_error( ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2025-03-19' ) ), 'before leap Esfand due date' );
+$confirmed = ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2025-03-20' );
+verify( $confirmed['documents'][0]['recurring_period'] === 'j-1403-12' && $confirmed['entry']['due'] === '2025-03-20', 'leap Esfand cycle has exact period and due date' );
+$solar_history[] = $confirmed['entry'];
+verify( is_wp_error( ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2025-03-20' ) ), 'same month cannot issue twice' );
+verify( is_wp_error( ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2025-04-20' ) ), 'stale confirmation rejected after Nowruz' );
+unset( $solar_run['period'] );
+verify( is_wp_error( ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2025-04-20' ) ), 'explicit Solar Hijri period required' );
+$solar_run['period'] = 'j-1404-12';
+verify( is_wp_error( ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2026-03-19' ) ), 'before ordinary Esfand close' );
+$ordinary = ideal_recurring_prepare( $solar_run, $building, $solar_history, 1, '2026-03-20' );
+verify( $ordinary['entry']['due'] === '2026-03-20', 'short month clamps to its last day' );
+echo "Legacy and Persian recurring cycle checks passed.\n";
