@@ -222,3 +222,62 @@ it('downloads only currently filtered cash ledger rows and leaves the workspace 
  expect(full).not.toContain('6789');
  expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month across month and building boundaries',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-21T20:29:59Z',next='2026-12-21T20:30:00Z';
+ const deposit={type:'advance_deposit',unit:'u',role:'resident',method:'pos',fund:'bank',at};
+ const buildings=[{id:'one',name:'ساختمان الف',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'},{id:'v',number:'۲۰۳'}],events:[
+  {type:'fund_create',id:'bank',title:'حساب بانک',kind:'bank',amount:0,at},
+  {...deposit,id:'pos',amount:12345,reference:'000012345'},
+  {...deposit,id:'other-unit',unit:'v',amount:28001,reference:'OTHER-UNIT'},
+  {...deposit,id:'other-month',at:next,amount:29001,reference:'OTHER-MONTH'},
+  {...deposit,id:'other-fund',fund:'default',amount:30001,reference:'OTHER-FUND'},
+  {type:'financial_reverse',source_type:'advance_deposit',id:'reverse',reverses:'pos',cash_delta:-12345,amount:12345,fund:'bank',at:next},
+ ]},{id:'two',name:'ساختمان ب',canManage:true,floors:[],units:[{id:'u',number:'۳۰۴'}],events:[
+  {...deposit,id:'pos',fund:'default',amount:41001,reference:'OTHER-BUILDING'},
+ ]}];
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone(buildings)}));
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/ledger-lookup');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,signout:'/signout'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف',exact:true}));
+ const openLedger=()=>fireEvent.click(document.querySelector('[data-page="ledger"]')!);
+ openLedger();
+ const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ const shown=()=>Array.from(document.querySelector('[data-ledger-rows]')!.children).filter(e=>!e.hasAttribute('hidden'));
+ const balance=document.querySelector('[data-ledger-balance]')!.textContent;
+ choose('شماره واحد دریافت','u');
+ choose('فیلتر صندوق','bank');
+ expect(shown().map(e=>e.getAttribute('data-ledger-month'))).toEqual(['1405/10','1405/09']);
+ choose('ماه شمسی دریافت','1405/09');
+ expect(shown()).toHaveLength(1);
+ expect(shown()[0].textContent).toContain('000012345');
+ expect(shown()[0].textContent).toContain('برگشت‌خورده');
+ expect(document.querySelector('[data-ledger-balance]')!.textContent).toBe(balance);
+ fireEvent.click(screen.getByRole('button',{name:'اکسل گردش نمایش‌داده‌شده'}));
+ const files=zipEntries(await readBlob(download.mock.calls[0][0]));
+ const scope=files.get('xl/worksheets/sheet1.xml')!,rows=files.get('xl/worksheets/sheet2.xml')!;
+ expect(scope).toContain('واحد ۱۰۲');
+ expect(scope).toContain('آذر ۱۴۰۵');
+ expect(scope).toContain('همهٔ روش‌های دریافت از واحد');
+ expect(rows).toContain('<c r="F2" t="n"><v>12345</v>');
+ expect(rows).toContain('برگشت‌خورده');
+ expect(rows).not.toMatch(/000012345|28001|29001|30001|سند معکوس/);
+ choose('ماه شمسی دریافت','1405/10');
+ expect(shown().map(e=>e.textContent)).toEqual([expect.stringContaining('OTHER-MONTH')]);
+ fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+ fireEvent.click(screen.getByRole('button',{name:'ساختمان ب',exact:true}));
+ openLedger();
+ expect((screen.getByLabelText('شماره واحد دریافت') as HTMLSelectElement).value).toBe('');
+ expect((screen.getByLabelText('ماه شمسی دریافت') as HTMLSelectElement).value).toBe('');
+ expect(screen.getByLabelText('شماره واحد دریافت').textContent).toContain('۳۰۴');
+ expect(screen.getByLabelText('شماره واحد دریافت').textContent).not.toContain('۱۰۲');
+ expect(shown().map(e=>e.textContent)).toEqual([expect.stringContaining('OTHER-BUILDING')]);
+ expect(api).toHaveBeenCalledTimes(1);
+});
