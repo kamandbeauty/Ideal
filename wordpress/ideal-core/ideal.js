@@ -920,7 +920,8 @@ function notificationView(b){
  const notices=b.notifications||[];
  return '<p>اعلان‌های خوانده‌نشده: '+fmt(notices.filter(n=>!n.read).length)+'</p>'+button('notifications','بازخوانی اعلان‌ها')+
  (canManage()?button('debt_reminder','یادآوری بدهی شارژ'):'<form><input type="hidden" name="kind" value="notice_preference"><label><input type="checkbox" name="sms" '+(b.sms_consent?'checked':'')+'>رضایت دریافت پیامک یادآوری بدهی</label><button>ذخیره تنظیمات پیامک</button></form>')+
- (notices.map(n=>row((n.read?'':'● ')+esc(n.title),'<p>'+date(n.at)+'</p>'+button(n.page,'مشاهده جزئیات',n.target||'')+(!n.read?button('notice_read','علامت‌گذاری خوانده‌شده',n.id):''))).join('')||'<p>اعلانی وجود ندارد.</p>')+
+ '<section class="ideal-record-grid" aria-label="فهرست اعلان‌ها">'+
+ (notices.map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button(n.page,'مشاهده جزئیات',n.target||'')+(!n.read?button('notice_read','علامت‌گذاری خوانده‌شده',n.id):''))).join('')||'<p>اعلانی وجود ندارد.</p>')+'</section>'+
  (canManage()?'<h3>صف آماده‌سازی پیامک</h3><p>سرویس ارسال هنوز متصل نیست؛ هیچ پیامکی ارسال نشده و اعتباری کسر نمی‌شود.</p>'+((b.sms_outbox||[]).map(x=>'<p>'+date(x.at)+' · '+fmt(x.count)+' گیرنده مجاز · در انتظار اتصال سرویس</p>').join('')||'<p>درخواستی ثبت نشده است.</p>'):'');
 }
 function debtReminderForm(b){
