@@ -428,3 +428,7 @@ If an invoice, manual receipt or expense save loses its response, the app reads 
 - App users can request a privacy review from their own signed-in account; the WordPress administrator can review one pending request per account. Guest writes are not permitted and nothing is erased automatically.
 - Login and account views link to the public WordPress privacy policy when configured. Signup and OTP reset restore focus to the phone field; input borders and keyboard focus are more visible.
 - See [the trust checklist](docs/trust/release-checklist.md) for conditional items and the separate readiness gates for provider checks, data retention and paid membership.
+
+### انتشار رابط زمردی وردپرس (۰٫۱۶٫۱۱)
+- چیدمان زمردی، نمودار ماهانهٔ تعاملی، منوی جمع‌شونده دسکتاپ، میانبرهای موبایل، تقویم ساختمان و کارت‌های اطلاعات روی مسیر اصلی وردپرس ادغام شد.
+- محاسبات ثبت‌شده، انتخاب ساختمان، تنظیم جداگانهٔ فرمول شارژ، دوره‌های شمسی و بازه‌های قبلی، کنترل دسترسی و حالت مهمان بدون ذخیره حفظ شدند. نصب جایگزین نباید تنظیمات یا اسناد موجود را تغییر دهد.

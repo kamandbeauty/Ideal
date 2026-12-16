@@ -214,8 +214,334 @@
  }
 }
 
+/* Emerald workspace tokens and responsive dashboard composition. */
+.ideal-shell {
+ --ap-deep:#003f2e;
+ --ap-emerald:#006c40;
+ --ap-mint:#e5f5ed;
+ --ap-ink:#10221f;
+ --ap-muted:#52645f;
+ --ap-danger:#b3212b;
+ --ap-surface:#fff;
+ --ap-radius:20px;
+ --ap-gap:12px;
+ --ap-shadow:0 6px 20px #003f2e14;
+ background:#f4f7f9;
+}
+.ideal-shell #ideal-app {max-width:1440px;color:var(--ap-ink);direction:rtl}
+.ideal-shell #ideal-app .ideal-workspace-header {
+ background:linear-gradient(125deg,#002a20,var(--ap-emerald));
+ border-radius:0 0 34% 15% / 0 0 24% 18%;
+ min-height:82px;
+ padding:14px 18px 22px;
+}
+#ideal-app .ideal-workspace-header img {width:118px;height:auto;display:block}
+#ideal-app .ideal-workspace-header .ideal-header-actions {display:flex;align-items:center;gap:4px}
+#ideal-app .ideal-header-alerts {position:relative;display:grid;place-items:center;padding:8px;min-width:44px}
+#ideal-app .ideal-header-alerts svg,#ideal-app .ideal-emerald-activity svg {width:22px;height:22px;flex-shrink:0}
+#ideal-app .ideal-header-alerts span {
+ position:absolute;inset:0 auto auto 0;background:#b3212b;color:#fff;min-width:18px;border-radius:20px;font-size:10px;padding-inline:3px;
+}
+#ideal-app .ideal-emerald-activity details {padding:4px 8px;background:#f7faf9;border-color:#e0ede6}
+#ideal-app .ideal-emerald-activity summary {min-height:44px;display:flex;align-items:center;gap:8px;line-height:1.55}
+#ideal-app .ideal-emerald-activity summary strong {flex:1;min-width:0}
+#ideal-app .ideal-emerald-activity .incoming {color:#006c40}
+#ideal-app .ideal-emerald-activity .outgoing {color:#b3212b}
+#ideal-app .ideal-emerald-welcome {
+ display:grid;gap:3px;padding:16px;margin-block:12px;background:var(--ap-mint);
+ border-radius:var(--ap-radius);min-height:96px;
+}
+#ideal-app .ideal-emerald-welcome time {color:var(--ap-muted)}
+.ideal-shell #ideal-app .ideal-emerald-welcome {
+ padding-inline-end:39%;background:linear-gradient(90deg,transparent 15%,#e5f5ed 43%),url(emerald-building.webp) left center/42% auto no-repeat,#e5f5ed;
+}
 #ideal-app .ideal-building-context {
  display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-block:12px;overflow-wrap:anywhere;
 }
 #ideal-app .ideal-building-choices {display:grid;gap:8px}
 #ideal-app .ideal-building-choices button {margin:0;min-height:48px;overflow-wrap:anywhere}
+#ideal-app .ideal-emerald-dashboard,.ideal-emerald-kpis,.ideal-emerald-shortcuts {
+ display:grid;gap:var(--ap-gap,12px);min-width:0;
+}
+#ideal-app .ideal-emerald-dashboard {margin-block:12px}
+.ideal-emerald-kpis {grid-template-columns:repeat(2,minmax(0,1fr))}
+#ideal-app .ideal-emerald-kpis button,#ideal-app .ideal-emerald-shortcuts button {
+ margin:0;min-width:0;border-radius:var(--ap-radius,20px);box-shadow:var(--ap-shadow);
+ overflow-wrap:anywhere;
+}
+#ideal-app button.ideal-fund-card {
+ grid-column:1/-1;text-align:start;padding:18px;min-height:145px;
+ color:#fff;background:radial-gradient(ellipse at 12% 10%,#16894d,transparent 58%),linear-gradient(125deg,#007447,#003f2e);
+ display:grid;gap:3px;justify-items:start;
+}
+#ideal-app .ideal-fund-card strong {font-size:clamp(20px,5vw,36px);line-height:1.55}
+.ideal-shell #ideal-app button.ideal-fund-card {
+ padding-inline-end:37%;
+ background:url(emerald-safe.webp) left bottom/min(36%,190px) auto no-repeat,linear-gradient(125deg,#007447,#003f2e);
+}
+#ideal-app .ideal-fund-card svg,#ideal-app .ideal-emerald-shortcuts svg {width:27px;height:27px}
+#ideal-app .ideal-emerald-kpis .ideal-kpi {background:#e5f5ed;color:#153c2c;padding:10px}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child {color:#85252b;background:#fff0ef}
+.ideal-emerald-shortcuts {grid-template-columns:repeat(4,minmax(0,1fr))}
+#ideal-app .ideal-emerald-shortcuts button {
+ display:grid;justify-items:center;align-content:center;gap:5px;padding:8px 3px;min-height:72px;
+ font-size:clamp(10px,2.9vw,14px);background:#fff;color:#005338;
+}
+#ideal-app .ideal-emerald-shortcuts button:first-child {background:linear-gradient(140deg,#008045,#003f2e);color:#fff}
+#ideal-app .ideal-emerald-chart {margin:0;min-width:0}
+.ideal-emerald-months {display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;align-items:start}
+#ideal-app .ideal-emerald-months details {margin:0;padding:4px;border:0;text-align:center;min-width:0}
+#ideal-app .ideal-emerald-months summary {list-style:none;font-size:12px}
+#ideal-app .ideal-emerald-months details[open] {grid-column:span 2;background:#edf7f1}
+.ideal-column-pair {display:flex;align-items:end;justify-content:center;gap:3px;height:64px}
+.ideal-column-pair i {display:block;width:min(34%,16px);border-radius:5px 5px 0 0;background:#007d48}
+.ideal-column-pair i.expense {background:#c8575b}
+#ideal-app .ideal-emerald-months p {font-size:12px;margin:4px 0}
+.ideal-shell #ideal-app :is(button,input,select,summary,a):focus-visible {outline:3px solid #087549;outline-offset:3px}
+@media(min-width:1050px) {
+ .ideal-shell #ideal-app .ideal-emerald-dashboard {grid-template-columns:repeat(12,minmax(0,1fr))}
+ #ideal-app .ideal-emerald-dashboard>* {grid-column:span 6}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-kpis {grid-column:1/-1;grid-template-columns:2fr 1fr 1fr}
+ #ideal-app .ideal-emerald-kpis .ideal-fund-card {grid-column:auto}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-chart {grid-column:span 8}
+ #ideal-app .ideal-emerald-dashboard>.ideal-emerald-shortcuts {grid-column:span 4;grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:600px) {
+ .ideal-shell:has(#ideal-app .ideal-emerald-dashboard) {padding:8px}
+ .ideal-shell #ideal-app nav.ideal-mobile-nav {border-radius:24px 24px 0 0;box-shadow:0 -6px 24px #003f2e1a}
+ .ideal-shell #ideal-app .ideal-mobile-nav button[aria-current] {background:linear-gradient(145deg,#00834a,#003f2e)}
+}
+#ideal-app .ideal-desktop-menu-toggle {display:none}
+#ideal-app .ideal-mobile-nav button {display:grid;justify-items:center;align-content:center;gap:3px}
+#ideal-app .ideal-mobile-nav svg {width:20px;height:20px}
+#ideal-app .ideal-agenda-head {display:flex;align-items:center;justify-content:space-between;gap:4px}
+#ideal-app .ideal-agenda-head button {padding-inline:7px;white-space:nowrap}
+#ideal-app .ideal-agenda-grid {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center}
+#ideal-app .ideal-agenda-grid small {font-size:clamp(8px,2.4vw,13px)}
+#ideal-app .ideal-agenda-grid :is(span,button) {
+ display:grid;place-items:center;min-height:44px;min-width:0;margin:0;padding:0;border-radius:8px;
+}
+#ideal-app .ideal-agenda-grid .has-events {background:#d9f3e5;color:#004b31;font-weight:750}
+#ideal-app .ideal-agenda-grid [aria-current=date] {box-shadow:inset 0 0 0 2px #087549;font-weight:750}
+@media screen and (max-width:480px) {
+ #ideal-app .ideal-agenda-head {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ideal-app .ideal-agenda-head h3 {grid-column:1/-1;grid-row:1;margin:0;text-align:center}
+ #ideal-app .ideal-agenda-head button {grid-row:2;margin:0}
+ #ideal-app .ideal-agenda-grid small {overflow-wrap:anywhere;line-height:1.5}
+}
+@media screen and (min-width:1050px) {
+ .ideal-shell #ideal-app {display:flow-root}
+ .ideal-shell #ideal-app .ideal-desktop-menu-toggle {display:block;margin-inline-start:0}
+ .ideal-shell #ideal-app nav.ideal-grouped-nav {
+  float:right;position:sticky;top:14px;width:210px;
+  display:grid;grid-template-columns:1fr;max-height:calc(100vh - 28px);overflow:auto;
+  box-shadow:var(--ap-shadow);margin-block:0;
+ }
+ .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=true] {display:none}
+ .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=false]~:not(.ideal-mobile-nav) {margin-inline-start:226px}
+ .ideal-shell #ideal-app .ideal-nav-group div {display:grid;gap:3px}
+ .ideal-shell #ideal-app .ideal-nav-group button {text-align:start;margin:0}
+}
+
+#ideal-app .ideal-record-grid {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
+ align-items:start;
+ gap:var(--ap-gap,12px);
+ min-width:0;
+ margin-block:12px;
+}
+#ideal-app .ideal-invoice-entry {min-width:0}
+#ideal-app .ideal-invoice-entry:has(>details[open]) {grid-column:1/-1}
+#ideal-app .ideal-record-grid>details,
+#ideal-app .ideal-invoice-entry>details {
+ min-width:0;
+ margin:0;
+ padding:0 12px;
+ border:1px solid #dcebe3;
+ border-radius:var(--ap-radius,20px);
+ background:var(--ap-surface,#fff);
+ box-shadow:var(--ap-shadow);
+ overflow-wrap:anywhere;
+}
+#ideal-app .ideal-record-grid>details>summary,
+#ideal-app .ideal-invoice-entry>details>summary {
+ min-height:44px;
+ padding-block:10px;
+ line-height:1.55;
+ color:#005338;
+}
+#ideal-app .ideal-record-grid>details[open],
+#ideal-app .ideal-invoice-entry>details[open] {
+ grid-column:1/-1;
+ padding-block-end:12px;
+ border-color:#a9d8bd;
+}
+
+#ideal-app .ideal-receipt-status {
+ display:inline-block;
+ margin-inline-start:8px;
+ padding:2px 8px;
+ border-radius:999px;
+ background:#eef1f0;
+ color:#34443e;
+ font-size:.8rem;
+}
+#ideal-app .ideal-receipt-status[data-status="pending"] {background:#fff1cf;color:#694300}
+#ideal-app .ideal-receipt-status[data-status="approved"] {background:#def4e7;color:#005338}
+#ideal-app .ideal-receipt-status[data-status="rejected"] {background:#fce7e7;color:#8c2630}
+
+#ideal-app .ideal-fund-overview {
+ display:grid;
+ gap:4px;
+ padding:16px;
+ margin-block:12px;
+ border-radius:var(--ap-radius,20px);
+ background:linear-gradient(125deg,#007447,#003f2e);
+ color:#fff;
+ overflow-wrap:anywhere;
+}
+#ideal-app .ideal-fund-overview strong {font-size:clamp(20px,4vw,32px)}
+
+#ideal-app :is(.ideal-finance-filters,.ideal-finance-metrics) {
+ display:grid;
+ grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));
+ gap:var(--ap-gap,12px);
+ margin-block:12px;
+}
+#ideal-app .ideal-finance-metrics>div {
+ min-width:0;
+ padding:12px;
+ border:1px solid #dcebe3;
+ border-radius:var(--ap-radius,20px);
+ background:var(--ap-mint,#e5f5ed);
+ color:#005338;
+ overflow-wrap:anywhere;
+}
+#ideal-app .ideal-finance-metrics dd {
+ margin:4px 0 0;
+ font-size:clamp(17px,3vw,24px);
+ font-weight:750;
+}
+
+#ideal-app .ideal-emerald-kpis .ideal-kpi {
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ align-content:center;
+ align-items:center;
+ gap:3px 8px;
+ background:linear-gradient(115deg,#eefaf7,#ccf3e5);
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child {
+ background:linear-gradient(115deg,#eefaf7,#ffe8e5);
+ color:#10221f;
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi svg {
+ grid-row:span 2;
+ width:clamp(23px,6vw,36px);
+ color:#006c40;
+ filter:drop-shadow(0 3px 3px #006c4033);
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child svg {color:#b3212b}
+#ideal-app .ideal-emerald-kpis .ideal-kpi strong {overflow-wrap:anywhere;font-size:clamp(13px,3vw,19px)}
+#ideal-app .ideal-emerald-activity summary {cursor:pointer;padding-block:6px;flex-wrap:wrap}
+#ideal-app .ideal-emerald-activity summary strong {flex:1 1 6rem;overflow-wrap:anywhere}
+#ideal-app .ideal-emerald-activity summary b {max-width:100%;overflow-wrap:anywhere}
+#ideal-app .ideal-activity time {font-size:11px;color:#425c53;margin-inline-start:auto}
+#ideal-app .ideal-activity-icon {
+ display:grid;
+ place-items:center;
+ width:32px;
+ height:32px;
+ border-radius:11px;
+ background:#e5f5ed;
+ color:#006c40;
+}
+#ideal-app .ideal-activity-icon.expense {background:#ffe9e8;color:#ad242a}
+#ideal-app .ideal-activity-icon.repair {background:#fff1df;color:#874100}
+@media(max-width:390px){
+ #ideal-app .ideal-emerald-kpis .ideal-kpi {grid-template-columns:1fr auto;padding:8px;gap:4px}
+ #ideal-app .ideal-emerald-kpis .ideal-kpi svg {grid-row:1;grid-column:2}
+ #ideal-app .ideal-emerald-kpis .ideal-kpi strong {grid-column:1/-1}
+}
+
+/* Building calendar */
+#ideal-app .ideal-agenda-head {
+ background:linear-gradient(130deg,#003f2e,#006c40);
+ border-radius:18px;
+ color:#fff;
+ padding:12px;
+}
+#ideal-app .ideal-agenda-head h3 {color:inherit;margin:0;text-align:center}
+#ideal-app .ideal-agenda-head button {
+ margin:0;
+ background:#fff;
+ color:#003f2e;
+ min-height:44px;
+}
+#ideal-app .ideal-agenda-grid {
+ margin-block:12px 20px;
+ padding:clamp(4px,1.8vw,14px);
+ border:1px solid #dcebe3;
+ border-radius:18px;
+ background:#f4f7f9;
+}
+#ideal-app .ideal-agenda-grid small {
+ display:grid;
+ place-items:center;
+ min-height:32px;
+ color:#425c53;
+}
+#ideal-app .ideal-agenda-grid :is(span,button) {
+ position:relative;
+ min-height:44px;
+ border-radius:10px;
+}
+#ideal-app .ideal-agenda-grid span:not([aria-hidden]) {background:#fff}
+#ideal-app .ideal-agenda-grid button.has-events {padding-block:3px 11px}
+#ideal-app .ideal-agenda-grid button.has-events::after {
+ content:"";
+ position:absolute;
+ inset-inline:0;
+ inset-block-end:5px;
+ margin-inline:auto;
+ width:5px;
+ height:5px;
+ border-radius:50%;
+ background:currentColor;
+}
+#ideal-app .ideal-agenda-grid [aria-current=date] {
+ background:#e5f5ed;
+ color:#003f2e;
+}
+#ideal-app .ideal-agenda details {
+ background:#fff;
+ border-color:#dcebe3;
+ border-radius:12px;
+}
+#ideal-app .ideal-agenda details[open] {background:#e5f5ed}
+#ideal-app .ideal-agenda details summary {cursor:pointer;color:#003f2e}
+
+/* Keep the green wordmark legible and put primary context on one row. */
+.ideal-shell #ideal-app .ideal-workspace-header {
+ flex-wrap:nowrap;gap:8px;
+}
+#ideal-app .ideal-workspace-header img {
+ width:118px;height:auto;padding:3px 6px;border-radius:10px;background:#f3fff8;
+}
+.ideal-shell #ideal-app .ideal-workspace-header .ideal-header-actions button {
+ margin:0;padding:7px 10px;white-space:nowrap;font-size:13px;
+}
+#ideal-app .ideal-building-context {gap:5px 10px;margin-block:8px}
+#ideal-app .ideal-building-context button {margin:0;font-size:13px}
+#ideal-app .ideal-building-context [data-page="building_create"] {
+ margin-inline-start:auto;background:#fff;color:#075e48;border:1px solid #b2d8c8;
+}
+@media (max-width:480px) {
+ .ideal-shell #ideal-app .ideal-workspace-header {min-height:74px;padding:10px 12px 15px;margin-block:9px}
+ #ideal-app .ideal-workspace-header .ideal-header-actions {gap:5px}
+ #ideal-app .ideal-emerald-welcome {min-height:80px;margin-block:8px;padding-block:10px}
+ #ideal-app .ideal-guest-notice {display:block;margin-block:8px;line-height:1.75;font-size:13px}
+ #ideal-app .ideal-guest-notice strong {margin-inline-end:5px}
+ #ideal-app .ideal-building-context button {padding-inline:7px}
+}

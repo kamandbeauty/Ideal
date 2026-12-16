@@ -16,8 +16,8 @@ it('opens guest manager forms without making any writes or changing sample data'
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
   expect(screen.getByText('ماه شمسی · تومان · مبالغ خالص پس از برگشت')).toBeTruthy();
-  expect(document.querySelectorAll('.ideal-month-row')).toHaveLength(6);
-  expect(document.querySelector('.ideal-month-row span')?.textContent).toMatch(/[آ-ی]+ [۰-۹]{4}/);
+  expect(document.querySelectorAll('.ideal-month-column')).toHaveLength(6);
+  expect(document.querySelector('.ideal-month-column summary')?.getAttribute('aria-label')).toMatch(/[آ-ی]+ [۰-۹]{4}/);
   expect(screen.getByRole('button',{name:'تعویض ساختمان'})).toBeTruthy();
   expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
   click('صدور گروهی شارژ');
