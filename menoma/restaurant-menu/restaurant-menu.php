@@ -87,8 +87,8 @@ add_shortcode('srm_menu',function($attrs){
     $rid=absint(shortcode_atts(array('restaurant'=>0),$attrs)['restaurant']);
     if(get_post_type($rid)!=='srm_restaurant'||get_post_status($rid)!=='publish'){return 'منو یافت نشد.';}
     if (!srm_subscription_access($rid,'menu')) { return '<p>منوی رستوران فعلاً در دسترس نیست.</p>'; }
-    $can_order=srm_subscription_access($rid,'order');
     $foods=srm_foods($rid); $groups=srm_group_foods($foods);
+    $can_order=$foods&&srm_subscription_access($rid,'order');
     $prefix=wp_unique_id('srm-menu-'.$rid.'-');
     $anchors=array();
     foreach($groups as $category=>$unused){$anchors[$category]=$prefix.'-category-'.(count($anchors)+1);}
@@ -102,15 +102,15 @@ add_shortcode('srm_menu',function($attrs){
       <?php if(count($groups)>1): ?><nav class="srm-category-links" aria-label="دسته‌بندی منو">
         <?php foreach($anchors as $category=>$id): ?><a href="#<?php echo esc_attr($id); ?>"><?php echo esc_html($category); ?></a><?php endforeach; ?>
       </nav><?php endif; ?>
-      <?php if($can_order&&$foods): ?><a class="srm-order-shortcut" href="#<?php echo esc_attr($prefix.'-checkout'); ?>">رفتن به فرم سفارش</a><?php endif; ?>
+      <?php if($can_order): ?><a class="srm-order-shortcut" href="#<?php echo esc_attr($prefix.'-checkout'); ?>">رفتن به فرم سفارش</a><?php endif; ?>
       <?php if(isset($_GET['srm_sent']) && $_GET['srm_sent']==='1'): ?><p class="srm-success" role="status">سفارش شما ثبت شد و برای رستوران ارسال شد.</p><?php endif; ?>
       <?php if($can_order): ?><form class="srm-cart-form" data-coupon-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="srm_order"><input type="hidden" name="restaurant" value="<?php echo esc_attr($rid); ?>">
         <?php wp_nonce_field('srm_order_'.$rid,'srm_nonce'); ?>
         <input type="hidden" name="srm_attempt" value="<?php echo esc_attr(srm_order_attempt($rid)); ?>">
         <input type="hidden" name="quoted_total" value="" disabled data-srm-quote>
-        <?php else: ?><div class="srm-read-only-menu"><p>این منو فقط برای مشاهده است.</p><?php endif; ?>
-        <?php if(!$foods): ?><p>در حال حاضر غذای قابل سفارش وجود ندارد.</p><?php endif; ?>
+        <?php else: ?><div class="srm-read-only-menu"><?php if($foods): ?><p>این منو فقط برای مشاهده است.</p><?php endif; ?><?php endif; ?>
+        <?php if(!$foods): ?><p>فعلاً غذایی در منو موجود نیست. لطفاً بعداً دوباره منو را ببینید.</p><?php endif; ?>
         <?php foreach($groups as $category=>$group): ?><h3 class="srm-category" id="<?php echo esc_attr($anchors[$category]); ?>" tabindex="-1"><?php echo esc_html($category); ?></h3><div class="srm-food-group">
         <?php foreach($group as $food): $photo=srm_image_info($food); $image=$photo['url']; $price=(int)get_post_meta($food->ID,'_srm_price',true); ?>
         <article class="srm-food-card" data-srm-item data-price="<?php echo esc_attr($price); ?>" data-title="<?php echo esc_attr($food->post_title); ?>">
@@ -125,7 +125,7 @@ add_shortcode('srm_menu',function($attrs){
           <div hidden data-srm-summary><p data-srm-empty>سبد سفارش شما خالی است.</p><ul data-srm-lines></ul><div class="srm-total" aria-live="polite"><span><b data-srm-count>۰</b> عدد غذا</span><strong><span data-srm-total>۰</span> تومان</strong></div><button hidden type="button" class="srm-clear" data-srm-clear>خالی کردن سبد</button><p class="srm-cart-error" role="alert" data-srm-error></p></div>
           <div class="srm-fields"><label>نام شما <input name="customer" required maxlength="80" autocomplete="name"></label><label>شماره میز (اختیاری) <input name="table" maxlength="20" value="<?php echo esc_attr($table); ?>"></label></div>
           <div class="srm-promotion"><label>کد تخفیف (اختیاری) <input name="coupon" maxlength="32" dir="ltr" autocomplete="off"></label> <button type="button" data-srm-apply hidden>اعمال کد</button><input type="hidden" name="quoted_discount" value="" disabled data-srm-discount-quote><p data-srm-coupon-status role="status"></p><p hidden data-srm-net>تخفیف: <b data-srm-discount>۰</b> تومان | مبلغ نهایی: <b data-srm-payable>۰</b> تومان</p><noscript>تخفیف هنگام ثبت سفارش در سرور محاسبه می‌شود.</noscript></div>
-          <button class="srm-submit" type="submit" data-srm-submit <?php disabled(empty($foods)); ?>>ثبت سفارش</button>
+          <button class="srm-submit" type="submit" data-srm-submit>ثبت سفارش</button>
           <p class="srm-note">بدون نیاز به ثبت‌نام یا شماره موبایل</p>
           <details class="srm-promotion srm-club">
             <summary>باشگاه مشتریان (اختیاری)</summary>

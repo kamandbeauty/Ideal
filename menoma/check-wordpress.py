@@ -411,6 +411,27 @@ def check(base, dashboard, concurrent=False, video=None):
     ensure(panel.count(club_buyer) >= 3, 'Order history is preserved')
     remaining, _ = request(manager, '/wp-admin/admin-post.php', preview)
     ensure(Inputs(remaining).tag(**{'data-srm-club-matches': '0'}), 'Confirmed contacts no longer match')
+    # Sold-out last dish leaves an informative QR page, not an empty checkout.
+    empty_panel, _ = request(manager, q(dashboard, restaurant=rid))
+    last_id = available_quantity.removeprefix('qty[').removesuffix(']')
+    last_dish = next(form for form in Inputs(empty_panel).forms
+                     if form.get('action') == 'srm_save_food' and form.get('food') == last_id)
+    last_dish.update(food_name='QA Beverage '+stamp, price='18000', category='نوشیدنی')
+    last_dish.pop('available', None)
+    request(manager, '/wp-admin/admin-post.php', last_dish)
+    empty_html, empty_url = request(guests, reopen)
+    empty_menu = Inputs(empty_html)
+    ensure('فعلاً غذایی در منو موجود نیست' in empty_html, 'Empty QR menu should explain that there are no dishes')
+    ensure(not any(form.get('action') == 'srm_order' for form in empty_menu.forms)
+           and not any(attrs.get('class') == 'srm-order-shortcut' for _, attrs in empty_menu.tags),
+           'An empty menu must not offer a cart or collect customer details')
+    ensure(parse_qs(urlsplit(empty_url).query).get('srm_table') == [table],
+           'Empty menu does not change the original table QR link')
+    last_dish['available'] = '1'
+    request(manager, '/wp-admin/admin-post.php', last_dish)
+    restored, _ = request(guests, reopen)
+    ensure(Inputs(restored).fields('srm_order')['table'] == table,
+           'Restocking brings the order form back without changing the table')
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
     print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
