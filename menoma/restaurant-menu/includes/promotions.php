@@ -160,6 +160,9 @@ function srm_club_preview_proof_matches($proof,$current,$now) {
     $expected=srm_club_preview_proof($current,$issued);
     return $expected!==null && hash_equals($expected,$proof);
 }
+/** Keep the same explicit bulk limit in preview and confirmation. */
+function srm_club_bulk_limit() { return 30; }
+
 /**
  * Internal bounded bulk operation. No admin-post action is registered for this.
  * Re-check the manager and each order; stop at the first mismatch or conflict.
@@ -181,7 +184,7 @@ function srm_club_remove_verified_contacts($rid,$raw_phone,$proof,$nonce,$confir
         return $result;
     }
     $result['matched']=count($ids);
-    if ($result['matched']>30) {
+    if ($result['matched']>srm_club_bulk_limit()) {
         $result['status']='limit';
         return $result;
     }

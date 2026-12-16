@@ -40,9 +40,11 @@ echo "MenuMa local WordPress: scoped club removal, exact order preservation and 
 // A preview includes accepted, pending and archived contacts, but never foreign or public records.
 $archived=wp_insert_post(array('post_type'=>'srm_order','post_status'=>'private','post_title'=>'QA old order','post_date'=>'2024-01-02 12:00:00','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>array_replace($original,array('club_phone'=>'۰۹۰۰۰۰۰۰۰۰۱','club_consent'=>true)),'_srm_order_state'=>'new')),true);
 club_check(is_int($archived)&&$archived>0,'Older private order seeded');
+$filler_ids=array();
 for ($i=0;$i<200;$i++) {
     $fixture=wp_insert_post(array('post_type'=>'srm_order','post_status'=>'private','post_title'=>'QA later order','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>$original)),true);
     club_check(is_int($fixture)&&$fixture>0,'New order fills first page');
+    $filler_ids[]=$fixture;
 }
 foreach (array(array('publish',$rid),array('private',$other_rid)) as [$status,$payload_owner]) {
     $fixture=wp_insert_post(array('post_type'=>'srm_order','post_status'=>$status,'post_title'=>'QA excluded order','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>array('restaurant'=>$payload_owner,'club_phone'=>'09000000001','club_consent'=>true))),true);
@@ -120,4 +122,17 @@ club_check(srm_club_remove_verified_contacts($rid,'09000000001',$fresh,$bulk_non
 club_check(get_post_meta($archived,'_srm_data',true)===$expected_archive && get_post_meta($archived,'_srm_order_state',true)==='new','Archived order contents and state preserved');
 club_check(get_post_meta($other_order,'_srm_data',true)===$other_original,'Foreign restaurant order preserved');
 echo "MenuMa local WordPress: guarded batch, partial reporting and fresh preview verified.
+";
+
+$limit_phone='09000000003';
+$limit_data=array_replace($original,array('club_phone'=>$limit_phone,'club_consent'=>true));
+$over_cap=array_slice($filler_ids,0,srm_club_bulk_limit()+1);
+foreach ($over_cap as $id) { update_post_meta($id,'_srm_data',wp_slash($limit_data)); }
+$limit_preview=srm_club_removal_preview($rid,$limit_phone);
+club_check($limit_preview['matches']===31,'Preview reports the true count rather than truncating to the write limit');
+$limit_proof=srm_club_preview_proof($limit_preview,time());
+$over=srm_club_remove_verified_contacts($rid,$limit_phone,$limit_proof,$bulk_nonce,true);
+club_check($over===array('status'=>'limit','matched'=>31,'removed'=>0),'Over-limit bulk run rejects the whole batch');
+foreach ($over_cap as $id) { club_check(get_post_meta($id,'_srm_data',true)===$limit_data,'No order is changed on over-limit rejection'); }
+echo "MenuMa local WordPress: all 31 checked records retain contact data when the batch limit is exceeded.
 ";
