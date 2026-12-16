@@ -35,8 +35,8 @@ function srm_cart_food($id) {
     return array('title'=>$food->post_title,'type'=>$food->post_type,'status'=>$food->post_status,'restaurant'=>get_post_meta($id,'_srm_restaurant',true),'available'=>get_post_meta($id,'_srm_available',true),'price'=>get_post_meta($id,'_srm_price',true));
 }
 function srm_cart_assets() {
-    wp_enqueue_style('srm-cart',plugins_url('assets/cart.css',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.4');
-    wp_enqueue_script('srm-cart',plugins_url('assets/cart.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.2',true);
+    wp_enqueue_style('srm-cart',plugins_url('assets/cart.css',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.5');
+    wp_enqueue_script('srm-cart',plugins_url('assets/cart.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.13.3',true);
 }
 // Register early for shortcode pages; the independent menu route emits its own assets.
 add_action('wp_enqueue_scripts',function(){

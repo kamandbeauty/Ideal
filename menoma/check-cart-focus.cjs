@@ -4,10 +4,10 @@ const path = require('node:path');
 const { JSDOM } = require('jsdom');
 const root = path.join(__dirname, 'restaurant-menu');
 const markup = fs.readFileSync(path.join(root, 'restaurant-menu.php'), 'utf8');
-const heading = markup.match(/<h3 tabindex="-1" data-srm-summary-heading>[^<]+<\/h3>/)?.[0];
+const heading = markup.match(/<h3 id="<\?php[^\n]*?\?>" (tabindex="-1" data-srm-summary-heading)>[^<]+<\/h3>/)?.[0]?.replace(/ id="<\?php.*?\?>"/,'');
 assert.ok(heading, 'the real cart heading must be programmatically focusable');
 const rows = ['سوپ', 'سالاد', 'برنج'].map(title => `<article data-srm-item data-price="45000" data-title="${title}">
-  <button type="button" data-srm-minus>−</button><input data-srm-qty value="0"><button type="button" data-srm-plus>+</button>
+  <button type="button" data-srm-minus>−</button><input data-srm-qty type="number" min="0" max="20" step="1" value="0"><button type="button" data-srm-plus>+</button>
 </article>`).join('');
 const spans = ['discount','payable','count','total','bar-count','bar-total','error','coupon-status','empty','net']
   .map(which=>`<span data-srm-${which}></span>`).join('');
@@ -51,6 +51,25 @@ plus[0].click(); plus[1].click();
 activate(query('[data-srm-clear]'));
 assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
 assert.ok(all('[data-srm-qty]').every(input => input.value === '0'));
+const changeQuantity = (value) => {
+  firstQty.value = value;
+  firstQty.dispatchEvent(new dom.window.Event('input', {bubbles:true}));
+  firstQty.dispatchEvent(new dom.window.Event('change', {bubbles:true}));
+};
+plus[1].click();
+for (const value of ['21','1.5','-1','1e1']) {
+  changeQuantity(value);
+  assert.equal(firstQty.value, value, 'Invalid entries must not be changed into another order');
+  assert.equal(firstQty.getAttribute('aria-invalid'), 'true');
+  assert.equal(plus[0].disabled, true);
+  assert.equal(minus[0].disabled, true);
+  assert.equal(query('[data-srm-submit]').disabled, true);
+  assert.match(query('[data-srm-error]').textContent, /بین ۰ و ۲۰/);
+}
+changeQuantity('2');
+assert.equal(firstQty.getAttribute('aria-invalid'), null);
+assert.equal(query('[data-srm-submit]').disabled, false);
+assert.equal(query('[data-srm-quote]').value, '135000');
 const club = query('details');
 const phone = query('[name="club_phone"]');
 const consent = query('[name="club_consent"]');

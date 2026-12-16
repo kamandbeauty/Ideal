@@ -1,6 +1,8 @@
 (() => {
   'use strict';
   const fmt = new Intl.NumberFormat('fa-IR');
+  const quantityError = 'تعداد هر غذا باید عددی صحیح بین ۰ و ۲۰ باشد.';
+  const validQuantity = input => !input.validity.badInput && (input.value === '' || /^[0-9]{1,2}$/.test(input.value) && Number(input.value) <= 20);
   const clamp = value => Math.max(0, Math.min(20, Math.trunc(Number(value) || 0)));
   function mount(form) {
     const get = selector => form.querySelector(selector);
@@ -36,10 +38,15 @@
     });
     const set = (selector, value) => { get(selector).textContent = fmt.format(value); };
     function render() {
-      let units = 0, total = 0;
+      let units = 0, total = 0, invalidQuantity = false;
       lines.replaceChildren();
       items.forEach(item => {
-        const qty = clamp(item.input.value);
+        const valid = validQuantity(item.input);
+        invalidQuantity ||= !valid;
+        item.input.setCustomValidity(valid ? '' : quantityError);
+        if (valid) item.input.removeAttribute('aria-invalid');
+        else item.input.setAttribute('aria-invalid','true');
+        const qty = valid ? clamp(item.input.value) : 0;
         units += qty; total += qty * item.price;
         item.minus.disabled = qty === 0;
         item.el.classList.toggle('srm-selected', qty > 0);
@@ -56,21 +63,21 @@
         });
         li.append(name, price, remove); lines.append(li);
       });
-      items.forEach(item => { item.plus.disabled = clamp(item.input.value) >= 20 || units >= 100; });
+      items.forEach(item => { item.plus.disabled = !validQuantity(item.input) || clamp(item.input.value) >= 20 || units >= 100; });
       subtotal = total;
       if (applied && !validCoupon()) { applied = null; couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.'; }
       const discount = validCoupon() ? applied.discount : 0;
       get('[data-srm-net]').hidden = !validCoupon();
       set('[data-srm-discount]', discount); set('[data-srm-payable]', total - discount);
       discountQuote.value = String(discount);
-      apply.disabled = previewing || !couponKey() || !units || units > 100;
+      apply.disabled = previewing || !couponKey() || invalidQuantity || !units || units > 100;
       set('[data-srm-count]', units); set('[data-srm-total]', total);
       set('[data-srm-bar-count]', units); set('[data-srm-bar-total]', total - discount);
       get('[data-srm-empty]').hidden = units !== 0;
       get('[data-srm-clear]').hidden = units === 0;
       get('[data-srm-bar]').hidden = units === 0;
-      get('[data-srm-error]').textContent = units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
-      submit.disabled = submitting || previewing || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
+      get('[data-srm-error]').textContent = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
+      submit.disabled = submitting || previewing || invalidQuantity || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
       quote.value = String(total);
       return units;
     }
@@ -88,7 +95,7 @@
       item.plus.addEventListener('click', () => step(item.plus, 1));
       item.minus.addEventListener('click', () => step(item.minus, -1));
       item.input.addEventListener('input', () => { render(); });
-      item.input.addEventListener('change', () => { item.input.value = String(clamp(item.input.value)); render(); });
+      item.input.addEventListener('change', () => { if (validQuantity(item.input)) item.input.value = String(clamp(item.input.value)); render(); });
     });
     get('[data-srm-summary]').hidden = false;
     get('[data-srm-clear]').addEventListener('click', () => {

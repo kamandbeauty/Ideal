@@ -238,9 +238,9 @@ add_action('template_redirect',function(){
     status_header(200); header('Content-Type: text/html; charset=UTF-8');
     $ordering=false;
     $menu=srm_menu_render(array('restaurant'=>$rid),$ordering);
-    $script=$ordering?'<script src="'.esc_url(plugins_url('assets/cart.js',dirname(__DIR__).'/restaurant-menu.php')).'?ver=0.13.2" defer></script>':'';
+    $script=$ordering?'<script src="'.esc_url(plugins_url('assets/cart.js',dirname(__DIR__).'/restaurant-menu.php')).'?ver=0.13.3" defer></script>':'';
 
-    echo '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.esc_html(get_the_title($rid)).'</title><style>body{margin:0;padding:clamp(6px,3vw,20px);background:#faf9f6;color:#242424;font:16px system-ui,sans-serif}input,button,select{font:inherit;padding:8px;border-radius:8px;border:1px solid #ccc}button{background:#176849;color:#fff;cursor:pointer}img{flex-shrink:0}</style><link rel="stylesheet" href="'.esc_url(plugins_url('assets/cart.css',dirname(__DIR__).'/restaurant-menu.php')).'?ver=0.13.4"></head><body>'.$menu.$script.'</body></html>'; exit;
+    echo '<!doctype html><html lang="fa" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>'.esc_html(get_the_title($rid)).'</title><style>body{margin:0;padding:clamp(6px,3vw,20px);background:#faf9f6;color:#242424;font:16px system-ui,sans-serif}input,button,select{font:inherit;padding:8px;border-radius:8px;border:1px solid #ccc}button{background:#176849;color:#fff;cursor:pointer}img{flex-shrink:0}</style><link rel="stylesheet" href="'.esc_url(plugins_url('assets/cart.css',dirname(__DIR__).'/restaurant-menu.php')).'?ver=0.13.5"></head><body>'.$menu.$script.'</body></html>'; exit;
 },0);
 // Index existing prototype orders in small batches without changing their data.
 add_action('admin_init',function(){

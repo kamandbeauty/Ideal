@@ -55,3 +55,5 @@
 .srm-menu .srm-club summary{cursor:pointer;font-weight:600}.srm-menu .srm-club summary:focus-visible{outline:2px solid currentColor;outline-offset:3px}
 
 .srm-menu-table{margin:.65rem 0;text-align:center;color:var(--srm-muted,#46554d);overflow-wrap:anywhere}
+
+.srm-menu .srm-quantity input[aria-invalid="true"]{border:2px solid #b42318}
