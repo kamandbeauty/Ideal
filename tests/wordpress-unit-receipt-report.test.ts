@@ -147,7 +147,11 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  document.body.innerHTML='<main id="ideal-app"></main>';
  const at='2026-12-16T08:00:00Z';
  const common={unit:'u',role:'resident',tenancy:'t',at};
- const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'},{id:'empty',number:'۲۰۳'}],canManage:true,events:[
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'},{id:'empty',number:'۲۰۳'}],canManage:true,tenancy_periods:[
+  {id:'t',unit:'u',role:'resident',start:'2026-09-10'},
+  {id:'past',unit:'u',role:'resident',start:'2026-06-01',end:'2026-09-10'},
+  {id:'other',unit:'empty',role:'resident',start:'2026-01-15'},
+ ],events:[
   {...common,id:'invoice',type:'invoice',number:1,title:'شارژ نمونه',amount:100000},
   {...common,id:'bank',type:'payment',target:'invoice',amount:25000,method:'bank',number:2},
   {...common,id:'cash',type:'payment',target:'invoice',amount:12000,method:'cash',number:3},
@@ -157,7 +161,7 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
   {...common,id:'applied',type:'advance_apply',target:'invoice',amount:10000},
   {...common,id:'prior',tenancy:'past',type:'advance_deposit',amount:8000,method:'cash',fund:'default'},
   {...common,id:'prior-reverse',tenancy:'past',type:'financial_reverse',source_type:'advance_deposit',reverses:'prior',amount:8000,cash_delta:-8000,fund:'default'},
-  {...common,id:'owner-credit',role:'owner',type:'advance_deposit',amount:4000,method:'bank',fund:'default'},
+  {...common,id:'owner-credit',role:'owner',tenancy:'',type:'advance_deposit',amount:4000,method:'bank',fund:'default'},
   {...common,id:'other-credit',unit:'empty',type:'advance_deposit',amount:19000,method:'pos',fund:'default'},
 
  ]};
@@ -205,8 +209,22 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  expect(credits).toContain('دریافت پیش‌پرداخت · ۸٬۰۰۰ تومان · برگشت‌خورده');
  expect(credits).not.toMatch(/۴٬۰۰۰|۱۹٬۰۰۰/);
  expect(within(owner).getByRole('listitem').textContent).toContain('۴٬۰۰۰ تومان · بانکی');
+ const filter=()=>screen.getByLabelText('دورهٔ مالکیت یا سکونت') as HTMLSelectElement;
+ expect([...filter().options].map(o=>o.value)).toEqual(['','period:t','period:past','unassigned']);
+ fireEvent.change(filter(),{target:{value:'period:past'}});
+ expect(document.activeElement).toBe(filter());
+ expect(screen.queryByText(/شارژ نمونه|۵۰٬۰۰۰ تومان|۴٬۰۰۰ تومان|۱۹٬۰۰۰ تومان/)).toBeNull();
+ expect(screen.getByText(/برگشت دریافت پیش‌پرداخت · ۸٬۰۰۰ تومان/)).toBeTruthy();
+ fireEvent.change(filter(),{target:{value:'period:t'}});
+ expect(screen.getByText(/شارژ نمونه · ماندهٔ صورتحساب: ۶۰٬۰۰۰ تومان/)).toBeTruthy();
+ expect(screen.queryByText(/۸٬۰۰۰ تومان/)).toBeNull();
+ fireEvent.change(filter(),{target:{value:'unassigned'}});
+ expect(screen.getByText(/۴٬۰۰۰ تومان · بانکی/)).toBeTruthy();
+ expect(screen.queryByText(/شارژ نمونه|۸٬۰۰۰ تومان/)).toBeNull();
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'empty'}});
  expect(screen.getByRole('heading',{name:'صورتحساب‌های واحد ۲۰۳'})).toBeTruthy();
+ expect(filter().value).toBe('');
+ expect([...filter().options].map(o=>o.value)).not.toContain('period:t');
  expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
  expect(api).toHaveBeenCalledTimes(1);
 });
