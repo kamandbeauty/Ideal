@@ -115,6 +115,23 @@ function srm_club_removal_preview($rid,$raw_phone) {
     }
     return array('matches'=>$matches,'complete'=>false);
 }
+function srm_club_preview_contact_post() {
+    nocache_headers();
+    header('Cache-Control: no-store, private',true);
+    $rid=absint(srm_text('restaurant'));
+    srm_require_post('srm_club_preview_'.$rid);
+    if (!srm_owns_restaurant(get_current_user_id(),$rid)) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
+    $preview=srm_club_removal_preview($rid,srm_text('club_phone'));
+    if ($preview===null) { srm_go('invalid',$rid); }
+    $back=add_query_arg('restaurant',$rid,srm_dashboard_url()).'#srm-club';
+    header('Content-Type: text/html; charset=UTF-8',true);
+    echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>پیش‌نمایش اطلاعات باشگاه | منوما</title><body><main>';
+    echo '<h1>پیش‌نمایش اطلاعات باشگاه</h1><p>سفارش‌های منطبق: <strong data-srm-club-matches="'.esc_attr($preview['matches']).'">'.esc_html(number_format_i18n($preview['matches'])).'</strong></p>';
+    if (!$preview['complete']) { echo '<p>فقط ۵۰۰۰ سفارش اخیر بررسی شد. این تعداد مربوط به همین بخش از سفارش‌هاست.</p>'; }
+    echo '<p>هیچ اطلاعاتی پاک یا تغییر داده نشد.</p><p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
+    exit;
+}
+add_action('admin_post_srm_club_preview_contact','srm_club_preview_contact_post');
 function srm_club_remove_contact_post() {
     $rid=absint(srm_text('restaurant'));
     srm_require_post('srm_club_remove_'.$rid);
@@ -144,7 +161,7 @@ function srm_promotions_panel($uid,$rid) {
         echo '<p><bdi>'.esc_html($code).'</bdi> — '.esc_html($rule['value'].($rule['kind']==='percent'?'٪':' تومان')).' | حداقل '.esc_html($rule['minimum']).' | '.esc_html($rule['expires']?:'بدون انقضا').' | '.esc_html($rule['active']?'فعال':'غیرفعال').'</p>';
         srm_tenant_form_start('srm_save_coupon',$rid); echo '<input type="hidden" name="coupon" value="'.esc_attr($code).'"><input type="hidden" name="remove" value="1"><button>حذف کوپن</button></form>';
     }
-    echo '</section><section><h3>باشگاه مشتریان</h3><p>فقط مشتریان رضایت‌داده با سفارش تحویل‌شده. شماره‌ها هنوز با پیامک تأیید نشده‌اند.</p>';
+    echo '</section><section id="srm-club"><h3>باشگاه مشتریان</h3><p>فقط مشتریان رضایت‌داده با سفارش تحویل‌شده. شماره‌ها هنوز با پیامک تأیید نشده‌اند.</p>';
     $members=array(); $complete=true;
     for($page=1;$page<=25;$page++) {
         $orders=srm_order_query($rid,200,$page);
@@ -154,7 +171,11 @@ function srm_promotions_panel($uid,$rid) {
     if (!$complete) { echo '<p role="alert">فهرست محدود به ۵۰۰۰ سفارش اخیر است.</p>'; }
     echo '<p>تعداد مشتریان: '.esc_html(count($members)).'</p><table><thead><tr><th>نام</th><th>شماره</th><th>سفارش تحویل‌شده</th><th>مجموع خرید (تومان)</th></tr></thead><tbody>';
     foreach($members as $phone=>$member) { echo '<tr><td>'.esc_html($member['name']).'</td><td dir="ltr">'.esc_html($phone).'</td><td>'.esc_html($member['orders']).'</td><td>'.esc_html(number_format_i18n($member['total'])).'</td></tr>'; }
-    echo '</tbody></table><details><summary>پاک‌کردن شمارهٔ باشگاه از یک سفارش</summary>';
+    echo '</tbody></table><details><summary>بررسی تعداد سفارش‌های یک شماره</summary><p>این بررسی فقط تعداد را نشان می‌دهد و هیچ داده‌ای را تغییر نمی‌دهد.</p>';
+    echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="srm_club_preview_contact"><input type="hidden" name="restaurant" value="'.esc_attr($rid).'">';
+    wp_nonce_field('srm_club_preview_'.$rid,'srm_nonce',false);
+    echo '<label>موبایل باشگاه برای بررسی <input type="tel" name="club_phone" maxlength="24" autocomplete="off" dir="ltr" required></label> <button type="submit">بررسی تعداد سفارش‌ها</button></form></details>';
+    echo '<details><summary>پاک‌کردن شمارهٔ باشگاه از یک سفارش</summary>';
     echo '<p>شمارهٔ سفارش و موبایل را وارد کنید. فقط شماره و رضایت باشگاه از همین سفارش پاک می‌شوند؛ نام، مبلغ و اقلام سفارش می‌مانند.</p>';
     echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="srm_club_remove_contact"><input type="hidden" name="restaurant" value="'.esc_attr($rid).'">';
     wp_nonce_field('srm_club_remove_'.$rid,'srm_nonce',false);

@@ -325,6 +325,27 @@ def check(base, dashboard, concurrent=False, video=None):
     other_manager, other_rid, _, _, _ = restaurants[1]
     other_panel, _ = request(other_manager, q(dashboard, restaurant=other_rid))
     other_form = Inputs(other_panel).fields('srm_club_remove_contact')
+    preview = {**Inputs(panel).fields('srm_club_preview_contact'), 'club_phone': phone}
+    preview_html, preview_url = request(manager, '/wp-admin/admin-post.php', preview)
+    ensure(phone not in preview_url and phone not in preview_html
+           and Inputs(preview_html).tag(**{'data-srm-club-matches': '1'}),
+           'Preview shows only the count, not the phone')
+    preview_other = {**Inputs(other_panel).fields('srm_club_preview_contact'), 'club_phone': phone}
+    other_count, _ = request(other_manager, '/wp-admin/admin-post.php', preview_other)
+    ensure(Inputs(other_count).tag(**{'data-srm-club-matches': '0'}), 'Matching contact is not visible to other manager')
+    for actor, submitted, codes in (
+        (manager, {**preview, 'srm_nonce': 'wrong'}, {403}),
+        (other_manager, preview, {403}),
+        (guests, preview, {400, 403}),
+    ):
+        try:
+            request(actor, '/wp-admin/admin-post.php', submitted)
+        except HTTPError as exc:
+            ensure(exc.code in codes, 'Invalid nonce, anonymous or foreign preview must be denied')
+        else:
+            raise AssertionError('The club preview accepted an unauthorized request')
+    panel_after_preview, _ = request(manager, q(dashboard, restaurant=rid))
+    ensure(phone in panel_after_preview and club_buyer in panel_after_preview, 'Preview must not change the order')
     for actor, submitted in (
         (manager, {**remove, 'srm_nonce': 'wrong', 'confirm_remove': '1'}),
         (other_manager, {**other_form, 'order': order, 'club_phone': phone, 'confirm_remove': '1'}),
@@ -340,6 +361,9 @@ def check(base, dashboard, concurrent=False, video=None):
            'Removal must redirect safely without the phone')
     ensure(phone not in panel and club_buyer in panel and ('سفارش #' + order) in panel,
            'Only club details should disappear; order remains visible')
+    final_count, _ = request(manager, '/wp-admin/admin-post.php', preview)
+    ensure(Inputs(final_count).tag(**{'data-srm-club-matches': '0'}), 'Preview reflects the confirmed removal')
+    print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
     print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
           'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
