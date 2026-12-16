@@ -1,7 +1,10 @@
 """Capture the WordPress client with offline guest data in four viewports."""
 from pathlib import Path
 import json
+import re
 import shutil
+import zipfile
+import xml.etree.ElementTree as ET
 from playwright.sync_api import sync_playwright
 
 assets = Path('wordpress/ideal-core').resolve()
@@ -41,8 +44,118 @@ def capture(page, name, width):
         issues.append(f"{width} {name} horizontal overflow: {report['overflow']}px")
 
 
+
+def statement_acceptance(browser, width, height):
+    """Check the rendered account and actual downloads, using an isolated manager fixture."""
+    fixture = {
+        'id': 'acceptance', 'name': 'ساختمان آزمون', 'canManage': True,
+        'floors': [{'id': 'f1', 'name': 'اول'}, {'id': 'f2', 'name': 'دوم'}],
+        'units': [{'id': 'empty', 'number': '12', 'block': 'A', 'floor': 'f1', 'area': 70},
+                  {'id': 'active', 'number': '12', 'block': 'B', 'floor': 'f2', 'area': 70}],
+        'tenancy_periods': [{'id': 'old', 'unit': 'active', 'role': 'resident',
+                             'start': '2025-01-01', 'end': '2026-01-01'},
+                            {'id': 'new', 'unit': 'active', 'role': 'resident', 'start': '2026-01-02'}],
+        'events': [
+            {'id': 'old', 'type': 'invoice', 'unit': 'active', 'role': 'resident', 'tenancy': 'old',
+             'number': 1, 'title': 'سند دوره قبلی', 'amount': 50000, 'at': '2025-12-01T08:00:00Z'},
+            {'id': 'opening', 'type': 'invoice', 'unit': 'active', 'role': 'resident', 'tenancy': 'new',
+             'number': 2, 'title': 'شارژ پذیرش', 'amount': 120000, 'at': '2026-03-21T08:00:00Z'},
+            {'id': 'received', 'type': 'payment', 'target': 'opening', 'unit': 'active', 'role': 'resident',
+             'tenancy': 'new', 'number': 3, 'amount': 30000, 'method': 'cash', 'at': '2026-03-22T08:00:00Z'},
+            {'id': 'later', 'type': 'invoice', 'unit': 'active', 'role': 'resident', 'tenancy': 'new',
+             'number': 4, 'title': 'خارج از بازه', 'amount': 10000, 'at': '2026-03-23T08:00:00Z'}]
+    }
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR',
+                            timezone_id='Asia/Tehran', accept_downloads=True)
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    def manager_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test' and route.request.method == 'GET':
+            return route.fulfill(json=[fixture])
+        return local_only(route)
+    page.route('**/*', manager_route)
+    page.add_init_script("""() => {
+      window.printedRows = [];
+      window.print = () => { window.printedRows = [...document.querySelectorAll('.ideal-statement-paper tbody tr')].map(tr=>[...tr.cells].map(td=>td.textContent)); };
+      window.pdfLines = [];
+      const draw = CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
+        window.pdfLines.push(String(text)); return draw.call(this,text,...args);
+      };
+    }""")
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=unit_statement]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=unit_statement]').first.click()
+    search = page.locator('[data-unit-search]')
+    search.focus()
+    page.keyboard.press('Tab')
+    assert page.locator('[data-statement-block]').evaluate('(el)=>el===document.activeElement && getComputedStyle(el).outlineStyle==="solid"')
+    page.locator('[data-statement-block]').select_option('B')
+    page.locator('[data-statement-floor]').select_option('f2')
+    picker = page.locator('[data-statement-unit]')
+    picker.focus()
+    picker.press('ArrowDown')
+    page.wait_for_function("document.querySelector('[data-statement-unit]').value === 'active'")
+    assert picker.evaluate('(el)=>el===document.activeElement')
+    resident = page.get_by_role('region', name='حساب ساکن')
+    resident.locator('[data-statement-tenancy]').select_option('1')
+    old = resident.locator('[data-period-index="0"]')
+    current = resident.locator('[data-period-index="1"]')
+    assert not old.is_visible() and current.is_visible()
+    page.locator('[data-period-start]').fill('۱۴۰۵/۰۱/۰۲')
+    page.locator('[data-period-end]').fill('۱۴۰۵/۰۱/۰۲')
+    page.locator('[data-page=statement_filter]').click()
+    rows = current.locator('tr[data-posted]')
+    assert rows.count() == 3 and rows.nth(1).is_visible()
+    assert not rows.nth(0).is_visible() and not rows.nth(2).is_visible(), 'Filtered rows leak into the visual ledger'
+    assert '۱۲۰٬۰۰۰' in current.locator('[data-period-balance]').inner_text()
+    assert '۹۰٬۰۰۰' in current.locator('[data-period-balance]').inner_text()
+    capture(page, 'statement-filtered', width)
+    current.locator('[data-page=statement_print]').click()
+    printed = page.evaluate('window.printedRows')
+    assert len(printed) == 3 and printed[0][-1] == '۱۲۰٬۰۰۰' and printed[-1][-1] == '۹۰٬۰۰۰'
+    assert printed[1][3:] == ['۳۰٬۰۰۰', '۹۰٬۰۰۰']
+    for extension in ['xlsx', 'pdf']:
+        with page.expect_download() as info:
+            current.locator('[data-page=statement_'+extension+']').click()
+        target = output / f'{width}-statement.{extension}'
+        info.value.save_as(target)
+        assert info.value.suggested_filename == 'apartano-statement-resident.'+extension
+        if extension == 'xlsx':
+            ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+            with zipfile.ZipFile(target) as book:
+                assert book.testzip() is None
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                cells = {c.attrib['r']: c for c in sheet.findall('.//s:c', ns)}
+                for ref, amount in [('E4',120000), ('C5',0), ('D5',30000), ('E5',90000), ('E6',90000)]:
+                    assert cells[ref].attrib['t'] == 'n' and int(cells[ref].find('s:v', ns).text) == amount
+                assert len(sheet.findall('.//s:row', ns)) == 6
+                assert 'ساختمان آزمون' in ''.join(sheet.itertext())
+        else:
+            pdf = target.read_bytes()
+            assert pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')
+            xref = int(re.search(rb'startxref\s+(\d+)', pdf).group(1))
+            assert pdf[xref:xref+4] == b'xref' and b'/Subtype /Image' in pdf
+            lines = ' '.join(page.evaluate('window.pdfLines'))
+            assert '۱۲۰٬۰۰۰' in lines and '۳۰٬۰۰۰' in lines and '۹۰٬۰۰۰' in lines
+            assert 'خارج از بازه' not in lines and 'سند دوره قبلی' not in lines
+    page.locator('[data-page=statement_reset]').click()
+    assert all(rows.nth(i).is_visible() for i in range(3))
+    page.locator('[data-statement-block]').select_option('')
+    page.locator('[data-statement-floor]').select_option('')
+    picker.select_option('empty')
+    assert page.locator('.ideal-statement-ledger').count() == 0
+    assert 'شارژ پذیرش' not in page.locator('#ideal-app').inner_text()
+    page.close()
+    print(f'{width}: keyboard, date visibility, print, XLSX and PDF records match')
+
+
 with sync_playwright() as runtime:
-    browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome'))
+    browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
         page = browser.new_page(viewport={'width':width,'height':height}, locale='fa-IR', timezone_id='Asia/Tehran')
         page.on('pageerror', lambda error: issues.append(str(error)))
@@ -74,6 +187,8 @@ with sync_playwright() as runtime:
         page.locator('[data-directory-query]').fill('۱')
         capture(page, 'units', width)
         page.close()
+    for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
+        statement_acceptance(browser, width, height)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))
 if issues:

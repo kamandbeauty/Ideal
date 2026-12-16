@@ -546,6 +546,15 @@
 #ideal-app .ideal-statement-picker :is(input,select) {width:100%;min-width:0;min-height:44px;background:white;color:#10221f}
 #ideal-app .ideal-statement-picker label {margin:0;font-weight:700}
 #ideal-app .ideal-statement-picker select {margin-top:6px;color:#10221f;background:white}
+/* The picker is dark: a light keyboard focus ring is visible against it. */
+.ideal-shell #ideal-app .ideal-statement-picker :is(input,select):focus-visible {outline-color:#fff}
+#ideal-app .ideal-statement-ledger tr[hidden] {display:none!important}
+@media (min-width:1000px){
+ #ideal-app .ideal-statement-picker {grid-template-columns:repeat(4,minmax(0,1fr));align-items:end}
+ #ideal-app .ideal-statement-picker label:first-child {grid-column:span 2}
+ #ideal-app .ideal-statement-picker label:last-child {grid-column:span 2}
+ #ideal-app .ideal-statement-picker p {grid-column:span 2;align-self:center}
+}
 #ideal-app .ideal-account-columns>section {container-type:inline-size}
 #ideal-app .ideal-account-columns h3 {border-inline-start:4px solid #009b50;padding-inline-start:10px}
 #ideal-app .ideal-account-period dl>div:nth-child(4) {background:#003f2e;color:white;font-size:1.05em;padding:12px}

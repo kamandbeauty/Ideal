@@ -1417,14 +1417,15 @@ function filterStatement(reset){
  return true;
 }
 async function exportStatement(block,format){
- if(!block||!filterStatement(false))return;
- const unitLabel=root.querySelector('[data-statement-unit]').selectedOptions[0].textContent;
+ if(busy||!block||block.hidden||!filterStatement(false))return;
+ // The rendered account, not the live picker, identifies the exported unit.
+ const unitLabel=root.querySelector('[data-statement-account-unit]').textContent;
  const role=block.closest('section').getAttribute('aria-label');
  const period=block.querySelector('h4').textContent;
  const from=root.querySelector('[data-period-start]').value||'ابتدا';
  const to=root.querySelector('[data-period-end]').value||'امروز';
  const title=(guest?'نمونه آزمایشی · ':'')+current().name+' · '+unitLabel+' · '+role;
- const subtitle=period+' · از '+from+' تا '+to+' · تومان';
+ const subtitle=period+' · از '+from+' تا '+to+' · تومان'+(guest?' · نمونه آزمایشی، فاقد اعتبار مالی':'');
  const headers=['شرح سند','تاریخ','بدهکار','بستانکار','مانده'];
  let balance=Number(block.querySelector('[data-period-balance]')?.dataset.opening||0);
  const rows=[['مانده ابتدای بازه','','','',balance]];
@@ -1459,7 +1460,7 @@ async function exportStatement(block,format){
    blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'});
   }
   const link=document.createElement('a'),url=URL.createObjectURL(blob);
-  link.href=url;link.download='apartano-statement-'+role+'.'+extension;
+  link.href=url;link.download='apartano-'+(guest?'sample-':'')+'statement-'+(role==='حساب مالک'?'owner':'resident')+'.'+extension;
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
@@ -1536,7 +1537,7 @@ function unitStatement(b,target){
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · نام فعلی: '+esc(name):'')+'</h3>'+
    selector+(blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
  }).join('');
- return picker+'<h3>'+unit(target)+'</h3>'+
+ return picker+'<h3 data-statement-account-unit>'+unit(target)+'</h3>'+
   '<div class="ideal-ledger-filters"><label>گردش از تاریخ<input type="date" data-period-start></label>'+
   '<label>گردش تا تاریخ<input type="date" data-period-end></label></div>'+
   button('statement_filter','اعمال بازه')+button('statement_reset','همه تاریخ‌ها')+
