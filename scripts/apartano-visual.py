@@ -50,6 +50,7 @@ with sync_playwright() as runtime:
         page.goto('http://localhost/?ideal_app=1')
         capture(page, 'login', width)
         page.get_by_role('button', name='ورود مهمان').first.click()
+        capture(page, 'building-picker', width)
         page.locator('[data-page=building_open]').first.click()
         capture(page, 'dashboard', width)
         if not page.locator('[data-page=unit_statement]').first.is_visible():
@@ -66,6 +67,11 @@ with sync_playwright() as runtime:
         page.locator('.ideal-ledger-actions [data-page=expense]').first.click()
         page.locator('form').first.wait_for()
         capture(page, 'expense-form', width)
+        if not page.locator('[data-page=units]').first.is_visible():
+            page.locator('[data-page=menu_toggle]').click()
+        page.locator('[data-page=units]').first.click()
+        page.locator('[data-directory-query]').fill('۱')
+        capture(page, 'units', width)
         page.close()
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))

@@ -640,3 +640,13 @@
   .ideal-shell #ideal-app :is(a,button,input,textarea,select,summary):focus-visible {outline-color:Highlight}
  }
 }
+
+@media screen {
+ #ideal-app .ideal-building-choice {display:grid;gap:4px;padding:10px;border:1px solid #d6e6de;border-radius:16px}
+ #ideal-app .ideal-building-choice small {color:#425c53}
+ #ideal-app .ideal-building-context {flex-wrap:wrap}
+ #ideal-app .ideal-access-tag,#ideal-app .ideal-account-state {display:inline-block;background:#e5f5ed;color:#003f2e;border-radius:20px;padding:3px 12px;font-weight:650}
+ #ideal-app .ideal-unit-summary>button {margin:12px 0 0;width:100%}
+ #ideal-app [data-directory-count] {align-self:center;font-weight:650;color:#003f2e}
+ #ideal-app [data-directory-list]>details[hidden] {display:none}
+}

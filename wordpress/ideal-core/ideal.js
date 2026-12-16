@@ -1498,7 +1498,9 @@ function unitStatement(b,target){
     '<p>'+date(e.at)+' · '+(e.type==='advance_deposit'?'واریز پیش‌پرداخت':'مصرف پیش‌پرداخت')+' · '+money(e.amount)+(reversalOf(e.id)?' · برگشت‌خورده':'')+'</p>').join('');
    const pending=(b.payment_receipts||[]).filter(r=>r.status==='pending'&&bills.some(e=>e.id===r.target)).map(r=>
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
-   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(tenancyLabel(b,period))+'</h4><dl>'+
+   const due=sum(left);
+   const state=due>0?'بدهکار':bills.length?'تسویه شده':'بدون صورتحساب';
+   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(tenancyLabel(b,period))+'</h4><p class="ideal-account-state">'+state+'</p><dl>'+
     stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
     pending+advances+(bills.length?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
   }).join('');
@@ -1554,6 +1556,10 @@ function dashboardView(b){
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
   dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
  let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
+ if(manager)html+='<section class="ideal-dash-panel ideal-unit-summary"><h3>حساب واحدها</h3>'+
+  '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
+  dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div>'+
+  button('unit_statement','مشاهده کارت حساب')+'</section>';
  if(manager)html+='<section class="ideal-dash-panel"><h3>بیشترین بدهی‌ها</h3>'+(m.groups.slice(0,5).map(g=>'<div class="ideal-debt-line"><span>'+debtAccountLabel(b,g)+'</span><strong>'+money(g.amount)+'</strong></div>').join('')||'<p>بدهی ثبت نشده است.</p>')+button('debtors','مشاهده همه بدهکاران')+'</section>';
  html+='<section class="ideal-dash-panel"><h3>کارهای در انتظار</h3><div class="ideal-quick">'+[dashTile('تعمیرات باز',fmt(repairs),'repairs'),dashTile('پیام‌های خوانده‌نشده',fmt(unread),'messages'),dashTile('اعلان‌ها',fmt(notifications),'notifications'),...(manager?[dashTile('درخواست رزرو',fmt(spaceState(b).bookings.filter(x=>x.status==='pending').length),'spaces'),dashTile('درخواست اجاره',fmt(rentalState(b).requests.filter(x=>x.status==='pending').length),'rentals')]:[])].join('')+'</div></section>';
  html+='<section class="ideal-dash-panel"><h3>دسترسی سریع</h3><div class="ideal-quick">'+(manager?button('charge_batch','صدور گروهی شارژ')+button('payment','ثبت دریافت')+button('expense','ثبت هزینه')+button('reports','گزارش‌ها'):button('list','صورتحساب‌ها')+button('repair','درخواست تعمیر')+button('spaces','رزرو مشاعات'))+'</div></section>';
@@ -1630,12 +1636,50 @@ function focusWorkspaceHeading(){
  const heading=root.querySelector(':scope > h2');
  if(heading){heading.tabIndex=-1;heading.focus();}
 }
+function buildingAccessLabel(b){
+ if(guest)return 'مدیر مهمان';
+ if(b.canManage===true||config.manager!==false&&b.canManage!==false)return 'مدیر ساختمان';
+ const roles=new Set(b.units.flatMap(u=>u.roles||[]));
+ const labels=[];
+ if(roles.has('owner'))labels.push('مالک');
+ if(roles.has('resident'))labels.push('ساکن');
+ if(b.staff?.roles?.length)labels.push('کارکنان');
+ return labels.join(' و ')||'عضو ساختمان';
+}
+function unitDirectoryFilters(b){
+ const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
+ return '<div class="ideal-ledger-filters" data-unit-directory>'+
+  '<label>جست‌وجوی واحد یا نام<input type="search" data-directory-query></label>'+
+  '<label>بلوک<select data-directory-block><option value="">همه بلوک‌ها</option>'+
+  blocks.map(block=>'<option value="'+esc(block)+'">'+esc(block)+'</option>').join('')+'</select></label>'+
+  '<label>طبقه<select data-directory-floor><option value="">همه طبقات</option>'+
+  (b.floors||[]).map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+  '<p aria-live="polite" data-directory-count>'+fmt(b.units.length)+' واحد</p></div>';
+}
+function filterUnitDirectory(){
+ const directory=root.querySelector('[data-unit-directory]');
+ if(!directory)return;
+ const query=digits(directory.querySelector('[data-directory-query]').value.trim()).toLowerCase();
+ const block=directory.querySelector('[data-directory-block]').value;
+ const floor=directory.querySelector('[data-directory-floor]').value;
+ let count=0;
+ const units=current().units;
+ root.querySelectorAll('[data-directory-list]>details').forEach((item,index)=>{
+  const u=units[index];
+  const names=(u.people||[]).map(person=>person.name);
+  if(canManage())names.push(u.owner_name,u.tenant_name);
+  const text=digits([u.number,u.block,...names].join(' ')).toLowerCase();
+  item.hidden=Boolean((block&&String(u.block)!==block)||(floor&&u.floor!==floor)||!text.includes(query));
+  if(!item.hidden)count++;
+ });
+ directory.querySelector('[data-directory-count]').textContent=count?fmt(count)+' واحد':'واحدی با این مشخصات پیدا نشد.';
+}
 function renderBuildingPicker(){
  const back=current()?button('building_picker_back','بازگشت به داشبورد'):guest?
   button('switch','خروج از مهمان'):config.signout?button('signout','خروج از حساب'):'';
  root.innerHTML='<section class="ideal-login ideal-building-picker" aria-labelledby="ideal-building-picker-title">'+
   '<h1 id="ideal-building-picker-title" tabindex="-1">کدام ساختمان را می‌خواهید ببینید؟</h1>'+
-  '<div class="ideal-building-choices">'+buildings.map(b=>button('building_open',esc(b.name),b.id)).join('')+'</div>'+
+  '<div class="ideal-building-choices">'+buildings.map(b=>'<div class="ideal-building-choice">'+button('building_open',esc(b.name),b.id)+'<small>'+buildingAccessLabel(b)+' · '+fmt(b.units.length)+' واحد در دسترس</small></div>').join('')+'</div>'+
   back+(guest?publicNavigation(true):'')+'</section><p role="alert"></p>';
  root.querySelector('#ideal-building-picker-title').focus();
 }
@@ -1666,7 +1710,7 @@ function render(target=''){
   if(staffOnly()&&!['home','staff'].includes(page))page='staff';
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
-  html+='<div class="ideal-building-context"><strong>'+esc(b.name)+'</strong>'+
+  html+='<div class="ideal-building-context"><strong>'+esc(b.name)+'</strong><span class="ideal-access-tag">'+buildingAccessLabel(b)+'</span>'+
    (buildings.length>1?button('building_picker','تعویض ساختمان'):'')+'</div>';
   html+=groupedNav(b)+'<h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',finance_print:'چاپ گزارش دوره',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(['print','print_thermal'].includes(page)){
@@ -1749,7 +1793,7 @@ function render(target=''){
    const entries=page==='floor_save'?b.floors:b.units;
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
   }
-  else if(page==='units')html+='<section class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
+  else if(page==='units')html+=unitDirectoryFilters(b)+'<section data-directory-list class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
   else if(page==='finance'&&canManage())html+=financeView(b);
   else if(page==='recurring'&&canManage())html+=recurringView(b);
   else if(page==='recurring_save'&&canManage())html+=recurringForm(b);
@@ -1982,6 +2026,7 @@ async function save(e){
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
+ if(ev.target.dataset?.directoryQuery!==undefined)return filterUnitDirectory();
  if(ev.target.dataset?.unitSearch!==undefined)return searchStatementUnits(ev);
  const el=ev.target;
  el.removeAttribute?.('aria-invalid');
@@ -2147,6 +2192,7 @@ async function exportLedger(format){
 }
 root.addEventListener('change',ev=>{
  const el=ev.target;
+ if(el.matches('[data-directory-block],[data-directory-floor]'))return filterUnitDirectory();
  if(el.matches('[data-statement-tenancy]')){
   for(const block of el.closest('section').querySelectorAll('[data-period-index]')){
    block.hidden=el.value!==''&&block.dataset.periodIndex!==el.value;

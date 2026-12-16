@@ -776,3 +776,28 @@ it('opens a unit statement with separate owner and resident balances and clears 
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('filters same-number units by block and floor without writing',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const building={id:'b',name:'ساختمان',canManage:true,events:[],
+  floors:[{id:'f1',name:'اول'},{id:'f2',name:'دوم'}],
+  units:[{id:'u1',number:'12',area:70,block:'A',floor:'f1'},{id:'u2',number:'12',area:80,block:'B',floor:'f2'}]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const shortcut=await screen.findByRole('button',{name:'مشاهده کارت حساب'});
+  expect(shortcut.dataset.page).toBe('unit_statement');
+  fireEvent.click(document.querySelector('[data-page=units]')!);
+  fireEvent.input(document.querySelector('[data-directory-query]')!,{target:{value:'۱۲'}});
+  fireEvent.change(document.querySelector('[data-directory-block]')!,{target:{value:'B'}});
+  const visible=()=>document.querySelectorAll('[data-directory-list]>details:not([hidden])');
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0].textContent).toContain('بلوک B');
+  fireEvent.change(document.querySelector('[data-directory-floor]')!,{target:{value:'f1'}});
+  expect(visible()).toHaveLength(0);
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
