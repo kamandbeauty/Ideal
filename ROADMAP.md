@@ -8,6 +8,14 @@ Reviewed 2026-12-12 · Branch `arena/82d35a90-ideal` · [Previous scope and acce
 
 Work from the first open item. If blocked, record the dependency and continue with the next independent item. Reuse earlier work after checking it against the current entry points. Keep deferred items out of the active queue until requested. Update this file in the same change as the work. Check a box only after recording the commit, test result and deployed version where applicable.
 
+## بررسی دروازهٔ انتشار ۰٫۱۶٫۹ · ۲۰۲۶-۱۲-۱۶
+
+- مبنای محلی `683ab02` شامل نمایش تاریخ مالی شمسی (`9933e4f`) و انتخاب ساختمان (`f8166b4`) است. فایل اصلی افزونه روی شاخهٔ گیت‌هاب در زمان بررسی همچنان نسخهٔ ۰٫۱۶٫۸ را نشان می‌داد.
+- روی مبنای محلی، ساخت PWA، ۱۰۸ تست رابط و ۹ مجموعهٔ جاوااسکریپت وردپرس موفق بودند. پوشش شامل دمو بدون نوشتن، انتخاب ساختمان، تبدیل شمسی و محدودیت‌های رابط است.
+- A1 و A3 باز می‌مانند. این محیط PHP CLI، PHPCS، PHPStan و نصب آزمایشی وردپرس ندارد. آزمون ارتقا و بازیابی با دادهٔ نمونهٔ مالی و پیوست و آزمون REST تفکیک ساختمان‌ها و نقش‌ها باید روی همان کاندید و در پایگاه دادهٔ آزمایشی اجرا شوند. تطبیق بصری موبایل نیز باز است.
+
+- همگام‌سازی محلی ۰٫۱۶٫۹: کارت‌های تعمیرات از `954f3a0` و بررسی‌کنندهٔ بسته از `9cc2f32` روی کاندید محلی اعمال شدند. ۱۰۸ تست رابط گذشت. بستهٔ تازه با ۲۹ فایل و چهار نسخهٔ دارایی با منبع تطبیق داشت و بررسی ZIP بستهٔ قبلی را به‌دلیل تفاوت `ideal.js` رد کرد. آزمون ارتقای وردپرس و بازیابی همچنان باز است.
+
 ## Migration checkpoint · 2026-12-14
 
 Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer local-only work was not available for inspection. Do not merge until the newer development history is reconciled. No production deployment or database migration was performed.

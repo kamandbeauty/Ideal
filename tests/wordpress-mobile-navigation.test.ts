@@ -16,6 +16,7 @@ it('navigates the guest workspace from mobile shortcuts without fetching or writ
  vi.stubGlobal('fetch',fetch);
  vi.stubGlobal('idealConfig',{url:'/test',siteHome:'https://apartano.example/'});
  await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'مجتمع آفتاب'}));
  const nav=()=>within(screen.getByRole('navigation',{name:'میانبرهای موبایل'}));
  expect(nav().getByRole('button',{name:'میانبر خانه'}).getAttribute('aria-current')).toBe('page');
  fireEvent.click(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}));

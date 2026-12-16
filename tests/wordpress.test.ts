@@ -15,8 +15,8 @@ it('opens guest manager forms without making any writes or changing sample data'
   const submit=()=>fireEvent.submit(document.querySelector('form')!);
   await screen.findByText('ورود مهمان');
   click('ورود مهمان');
-  expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(2);
-  expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
+  click('مجتمع آفتاب');
+  expect(screen.queryByText('مجتمع بهار')).toBeNull();
   for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){
    click(name);
    expect(document.querySelector('form')).toBeTruthy();
@@ -198,13 +198,13 @@ it('previews only the chosen financial period without changing the full report',
   await import('../wordpress/ideal-core/ideal.js');
   await screen.findByRole('button',{name:'بودجه و اسناد مالی'});
   click('بودجه و اسناد مالی');
-  fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
+  fireEvent.change(screen.getByLabelText(/بازه گزارش/),{target:{value:'2027-01'}});
   expect(screen.getByText('پرداختی واقعی').nextElementSibling?.textContent).toContain('۴۵');
   expect(screen.getByText('خالص جریان نقد').nextElementSibling?.textContent).toMatch(/[-−]۴۵/);
 
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
-  expect(screen.getAllByText('2027-01').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱').length).toBeGreaterThan(0);
   expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
   expect(screen.queryByText('هزینه بهمن‌ماه')).toBeNull();
   expect(screen.getByRole('button',{name:'دانلود مستقیم PDF دوره'})).toBeTruthy();
@@ -235,6 +235,7 @@ it('offers the site and real registration entry in guest mode and after leaving,
    expect(screen.getByRole('link',{name:'ورود یا ثبت‌نام'}).getAttribute('href')).toBe(cfg.accountEntry);
   };
   fireEvent.click(await screen.findByRole('button',{name:'ورود مهمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'مجتمع آفتاب'}));
   links();
   fireEvent.click(screen.getByRole('button',{name:'خروج از مهمان'}));
   links();
@@ -283,6 +284,8 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان منقضی'}));
+  expect(screen.queryByText('ساختمان فعال')).toBeNull();
   const units=()=>screen.getByRole('button',{name:'واحدها',exact:true});
   fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
   expect(screen.getByText(/70 متر مربع/)).toBeTruthy();
@@ -301,7 +304,13 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
    expect(document.querySelector('form')).toBeNull();
   }
   expect(api).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByRole('combobox',{name:'ساختمان'}),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به داشبورد'}));
+  expect(screen.getByText('ساختمان منقضی')).toBeTruthy();
+  expect(screen.queryByText('ساختمان فعال')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان فعال'}));
+  expect(screen.queryByText('ساختمان منقضی')).toBeNull();
   fireEvent.click(units());
   const add=screen.getByRole<HTMLButtonElement>('button',{name:'افزودن طبقه'});
   expect(add.disabled).toBe(false);
@@ -394,7 +403,10 @@ it('keeps funds and check history readable but blocks writes until membership is
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  const chooser=await screen.findByRole('heading',{name:'کدام ساختمان را می‌خواهید ببینید؟'});
+  expect(document.activeElement).toBe(chooser);
+  expect(screen.queryByRole('heading',{name:'خانه'})).toBeNull();
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-page="building_open"]')!);
   const open=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open('funds');
@@ -418,7 +430,8 @@ it('keeps funds and check history readable but blocks writes until membership is
   }
   expect(confirm).not.toHaveBeenCalled();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(document.querySelectorAll<HTMLButtonElement>('[data-page="building_open"]')[1]);
   open('funds');
   expect(control('صندوق جدید').disabled).toBe(false);
   fireEvent.click(control('صندوق جدید'));
@@ -441,12 +454,15 @@ it('keeps recurring plans readable and disables creation, execution and stop for
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  const chooser=await screen.findByRole('heading',{name:'کدام ساختمان را می‌خواهید ببینید؟'});
+  expect(document.activeElement).toBe(chooser);
+  expect(screen.queryByRole('heading',{name:'خانه'})).toBeNull();
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-page="building_open"]')!);
   const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="recurring"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open();
   fireEvent.click(screen.getByText(/سرویس آسانسور/));
-  expect(screen.getByText(/دوره 2020-01/)).toBeTruthy();
+  expect(screen.getByText(/دوره ۱۳۹۸\/۱۰\/۱۱ تا ۱۳۹۸\/۱۱\/۱۱/)).toBeTruthy();
   const names=['تعریف برنامه ماهانه','ثبت دوره جاری','توقف برنامه'];
   for(const name of names){
    const b=control(name);
@@ -457,7 +473,8 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   expect(document.querySelector('form')).toBeNull();
   expect(confirm).not.toHaveBeenCalled();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(document.querySelectorAll<HTMLButtonElement>('[data-page="building_open"]')[1]);
   open();
   fireEvent.click(screen.getByText(/سرویس آسانسور/));
   for(const name of names)expect(control(name).disabled).toBe(false);
@@ -484,7 +501,10 @@ it('shows meter readings and issued bills without offering writes to an expired 
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  const chooser=await screen.findByRole('heading',{name:'کدام ساختمان را می‌خواهید ببینید؟'});
+  expect(document.activeElement).toBe(chooser);
+  expect(screen.queryByRole('heading',{name:'خانه'})).toBeNull();
+  fireEvent.click(document.querySelector<HTMLButtonElement>('[data-page="building_open"]')!);
   const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   const expand=()=>{
@@ -505,7 +525,8 @@ it('shows meter readings and issued bills without offering writes to an expired 
   }
   expect(document.querySelector('form')).toBeNull();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(document.querySelectorAll<HTMLButtonElement>('[data-page="building_open"]')[1]);
   open();
   expand();
   for(const name of names)expect(control(name).disabled).toBe(false);
@@ -523,7 +544,8 @@ it('uses a Persian calendar for meter entry and keeps the existing ISO API paylo
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  await screen.findByRole('heading',{name:'خانه'});
+  expect(screen.queryByRole('button',{name:'تعویض ساختمان'})).toBeNull();
   fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
   fireEvent.click(screen.getByRole('button',{name:'تعریف کنتور جدید'}));
   expect(screen.getByRole('button',{name:'انتخاب تاریخ شمسی'})).toBeTruthy();
@@ -553,6 +575,7 @@ it('opens the in-app Persian calendar from the date field and supports month and
   await import('../wordpress/ideal-core/ideal.js');
   const guest=await screen.findByRole('button',{name:'ورود مهمان'});
   fireEvent.click(guest);
+  fireEvent.click(screen.getByRole('button',{name:'مجتمع آفتاب'}));
   fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
   fireEvent.click(screen.getByRole('button',{name:'تعریف کنتور جدید'}));
   const field=screen.getByLabelText(/تاریخ.*شمسی/) as HTMLInputElement;
@@ -591,13 +614,19 @@ it('shows two populated guest buildings and multiple months of elevator and guar
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  const picker=await screen.findByLabelText('ساختمان');
+  await screen.findByRole('heading',{name:'کدام ساختمان را می‌خواهید ببینید؟'});
   const nav=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
-  expect([...picker.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['مجتمع آفتاب','مجتمع بهار']);
+  const names=['مجتمع آفتاب','مجتمع بهار'];
+  const choose=(index:number)=>fireEvent.click(screen.getByRole('button',{name:names[index]}));
+  choose(0);
   nav('finance');
   const [y,m]=document.querySelector<HTMLInputElement>('[data-finance-month]')!.value.split('-').map(Number);
   for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
-   fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:String(index)}});
+   if(index){
+    fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+    choose(index);
+   }
+   expect(screen.queryByText(names[1-index])).toBeNull();
    nav('units');
    const links=Array.from(document.querySelectorAll<HTMLButtonElement>('main details [data-page="unit_save"]'));
    expect(links).toHaveLength(units);
