@@ -1,0 +1,38 @@
+<?php
+/** Test club contact removal only in a disposable local WordPress. */
+if (PHP_SAPI!=='cli' || $argc!==2 || getenv('MENOMA_DISPOSABLE_WP')!=='1') {
+    exit(2);
+}
+require rtrim($argv[1],'/').'/wp-load.php';
+function club_check($condition,$message) {
+    if (!$condition) { throw new RuntimeException($message); }
+}
+club_check(wp_get_environment_type()==='local'
+    && in_array(wp_parse_url(home_url(),PHP_URL_HOST),array('localhost','127.0.0.1','::1'),true)
+    && function_exists('srm_club_remove_order_contact'),'Disposable localhost WordPress with MenuMa required.');
+$fixtures=array();
+foreach (array('A','B') as $label) {
+    $login='club-qa-'.bin2hex(random_bytes(6));
+    $manager=wp_insert_user(array('user_login'=>$login,'user_pass'=>wp_generate_password(24),'user_email'=>$login.'@example.invalid','role'=>'srm_manager'));
+    club_check(is_int($manager)&&$manager>0,'Synthetic manager');
+    $rid=wp_insert_post(array('post_type'=>'srm_restaurant','post_status'=>'publish','post_title'=>'QA Restaurant '.$label,'post_author'=>$manager),true);
+    club_check(is_int($rid)&&$rid>0,'Synthetic restaurant');
+    $data=array('restaurant'=>$rid,'club_consent'=>true,'club_phone'=>'09000000001','name'=>'آزمایش','table'=>'۱۲','total'=>45000,'items'=>array(array('title'=>'نمونه \\ A','qty'=>1,'price'=>45000)));
+    $order=wp_insert_post(array('post_type'=>'srm_order','post_status'=>'private','post_title'=>'QA Order '.$label,'meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>wp_slash($data),'_srm_order_state'=>'served')),true);
+    club_check(is_int($order)&&$order>0,'Synthetic order');
+    $fixtures[]=array($manager,$rid,$order,get_post_meta($order,'_srm_data',true));
+}
+[[$manager,$rid,$order,$original],[$other_manager,$other_rid,$other_order,$other_original]]=$fixtures;
+wp_set_current_user(0);
+club_check(srm_club_remove_order_contact($rid,$order,'09000000001')==='denied','Not signed in');
+wp_set_current_user($manager);
+club_check(srm_club_remove_order_contact($other_rid,$other_order,'09000000001')==='denied','Foreign restaurant denied');
+club_check(srm_club_remove_order_contact($rid,$other_order,'09000000001')==='denied','Foreign order denied even with own restaurant');
+club_check(srm_club_remove_order_contact($rid,$order,'09000000002')==='unchanged','Wrong phone cannot remove a contact');
+club_check(get_post_meta($order,'_srm_data',true)===$original,'Wrong phone leaves order intact');
+club_check(srm_club_remove_order_contact($rid,$order,'۰۹۰۰۰۰۰۰۰۰۱')==='removed','Own matching order scrubbed');
+$original['club_phone']=''; $original['club_consent']=false;
+club_check(get_post_meta($order,'_srm_data',true)===$original && get_post_meta($order,'_srm_order_state',true)==='served','Only contact fields changed');
+club_check(srm_club_remove_order_contact($rid,$order,'09000000001')==='unchanged','Repeat is harmless');
+club_check(get_post_meta($other_order,'_srm_data',true)===$other_original,'Matching phone in another restaurant left untouched');
+echo "MenuMa local WordPress: scoped club removal, exact order preservation and repeat checks passed.\n";

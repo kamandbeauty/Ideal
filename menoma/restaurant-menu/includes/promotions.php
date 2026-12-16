@@ -76,6 +76,23 @@ function srm_club_scrub_order($data,$order_restaurant,$rid,$requested_phone) {
     $data['club_consent']=false;
     return $data;
 }
+/**
+ * Remove only the club fields on one private order owned by the signed-in manager.
+ * Internal operation: any future HTTP caller must additionally verify its POST nonce.
+ *
+ * @return string 'removed', 'unchanged', 'denied', or 'retry' after a conflicting write.
+ */
+function srm_club_remove_order_contact($rid,$order_id,$phone) {
+    $rid=(int)$rid; $order_id=(int)$order_id;
+    if ($rid<1 || $order_id<1 || !srm_owns_item(get_current_user_id(),$rid,$order_id,'srm_order')
+        || get_post_status($order_id)!=='private' || (int)get_post_meta($order_id,'_srm_restaurant',true)!==$rid) {
+        return 'denied';
+    }
+    $previous=get_post_meta($order_id,'_srm_data',true);
+    $updated=srm_club_scrub_order($previous,$rid,$rid,$phone);
+    if ($updated===null) { return 'unchanged'; }
+    return update_post_meta($order_id,'_srm_data',wp_slash($updated),$previous)?'removed':'retry';
+}
 function srm_club_add(&$members,$data,$state,$rid) {
     if ($state!=='served' || !is_array($data) || (int)($data['restaurant']??0)!==(int)$rid || empty($data['club_consent'])) { return; }
     $phone=srm_club_phone($data['club_phone']??'');
