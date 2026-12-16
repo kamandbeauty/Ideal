@@ -6,8 +6,10 @@ const { JSDOM } = require('jsdom');
 async function check() {
   const dom = new JSDOM(`<div data-srm-live data-url="/ajax" data-restaurant="1" data-nonce="sample" data-ids="[1]">
    <button data-srm-refresh>به‌روزرسانی</button><button data-srm-sound>صدا</button>
+   <label hidden data-srm-order-filter-label>وضعیت <select data-srm-order-filter><option value="">همه</option><option value="new">تازه</option><option value="ready">آماده</option></select></label>
+   <p hidden data-srm-filter-empty></p>
    <p role="status" data-srm-live-status></p><div data-srm-orders>
-     <select><option value="new">تازه</option><option value="ready">آماده</option></select>
+     <article data-srm-order-state="new"><select><option value="new">تازه</option><option value="ready">آماده</option></select></article>
    </div></div>`, {runScripts:'outside-only',pretendToBeVisual:true});
   const w = dom.window, d = w.document;
   try {
@@ -18,7 +20,7 @@ async function check() {
     w.confirm = () => confirm;
     w.fetch = async () => ({status:200, ok:true, json:async () => {
       fetches++;
-      return {success:true,data:{ids,html:ids.map(id=>'<p>سفارش '+id+'</p>').join('')}};
+      return {success:true,data:{ids,html:ids.map(id=>'<article data-srm-order-state="'+(id%2?'new':'ready')+'">سفارش '+id+'</article>').join('')}};
     }});
     w.eval(fs.readFileSync(path.join(__dirname,'restaurant-menu','assets','live-orders.js'),'utf8'));
     const list = d.querySelector('[data-srm-orders]'), status = d.querySelector('[role=status]');
@@ -35,7 +37,16 @@ async function check() {
     await repeat();
     assert.match(status.textContent,/۲ سفارش جدید در انتظار نمایش/);
     assert.equal(edit.value,'ready');
-    assert.equal(list.firstElementChild,edit);
+    assert.equal(list.firstElementChild.firstElementChild,edit);
+    const filter = d.querySelector('[data-srm-order-filter]'), empty=d.querySelector('[data-srm-filter-empty]');
+    assert.equal(filter.closest('label').hidden,false);
+    filter.value = 'ready';
+    filter.dispatchEvent(new w.Event('change',{bubbles:true}));
+    assert.equal(empty.hidden,false);
+    assert.equal(edit.value,'ready','Filtering must not alter an unsaved status');
+    filter.value = 'new';
+    filter.dispatchEvent(new w.Event('change',{bubbles:true}));
+    assert.equal(empty.hidden,true);
     refresh.focus();
     refresh.click();
     await tick();
@@ -47,6 +58,8 @@ async function check() {
     assert.equal(status.textContent,'۲ سفارش جدید');
     assert.equal(list.querySelector('select'),null);
     assert.match(list.textContent,/سفارش 3/);
+    const visibleOrders = () => [...list.children].filter(row=>!row.hidden).map(row=>row.textContent);
+    assert.deepEqual(visibleOrders(),['سفارش 3','سفارش 1']);
     await repeat();
     assert.equal(status.textContent,'سفارش‌ها به‌روز هستند.');
     assert.equal(finishTimer,null,'Successful requests clear the timer');
@@ -70,6 +83,10 @@ async function check() {
     await repeat();
     assert.equal(status.textContent,'۱ سفارش جدید');
     assert.match(list.textContent,/سفارش 4/);
+    assert.deepEqual(visibleOrders(),['سفارش 3','سفارش 1'],'Polling preserves the status selection');
+    filter.value = '';
+    filter.dispatchEvent(new w.Event('change',{bubbles:true}));
+    assert.deepEqual(visibleOrders(),['سفارش 4','سفارش 3','سفارش 2','سفارش 1']);
   } finally { w.close(); }
 }
 

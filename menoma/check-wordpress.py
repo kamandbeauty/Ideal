@@ -189,6 +189,9 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         payload = json.loads(result)
         ensure(payload['success'] and len(payload['data']['ids']) == 1, 'Live order list failed')
         order = payload['data']['html']
+        ensure(any(tag == 'label' and 'hidden' in attrs and 'data-srm-order-filter-label' in attrs
+                   for tag, attrs in Inputs(html).tags), 'The filter must be hidden until JavaScript enables it')
+        ensure('data-srm-order-state="new"' in order, 'The live response must expose the saved order state to the filter')
         ensure('جمع: ۹۰٬۰۰۰ تومان' in order, 'Restaurant order total should use the same Persian formatting')
         ensure(buyers[i] in order and buyers[1-i] not in order and
                food in order and restaurants[1-i][3] not in order,

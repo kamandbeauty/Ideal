@@ -4,6 +4,22 @@
     const list = root.querySelector('[data-srm-orders]');
     const status = root.querySelector('[data-srm-live-status]');
     const sound = root.querySelector('[data-srm-sound]');
+    const filter = root.querySelector('[data-srm-order-filter]');
+    const empty = root.querySelector('[data-srm-filter-empty]');
+    const applyFilter = () => {
+      if (!filter || !empty) return;
+      let shown = 0;
+      for (const order of list.querySelectorAll('[data-srm-order-state]')) {
+        order.hidden = Boolean(filter.value) && order.dataset.srmOrderState !== filter.value;
+        if (!order.hidden) shown++;
+      }
+      empty.hidden = !filter.value || shown > 0;
+    };
+    if (filter) {
+      filter.closest('[data-srm-order-filter-label]').hidden = false;
+      filter.addEventListener('change', applyFilter);
+      applyFilter();
+    }
     let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
     let audio = null, enabled = false, busy = false, stopped = false;
     const fmt = new Intl.NumberFormat('fa-IR');
@@ -39,6 +55,7 @@
         const pending = result.data.ids.filter(id => !shown.has(id)).length;
         if (!editing && !list.contains(document.activeElement)) {
           list.innerHTML = result.data.html;
+          applyFilter();
           shown = new Set(known);
           announce(pending ? `${fmt.format(pending)} سفارش جدید` : 'سفارش‌ها به‌روز هستند.');
         } else {

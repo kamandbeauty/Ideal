@@ -20,7 +20,8 @@ function srm_order_list($uid,$rid) {
     foreach(srm_order_query($rid) as $order) {
         if (!srm_owns_item($uid,$rid,$order->ID,'srm_order')) { continue; }
         $ids[]=(int)$order->ID;
-        echo '<article style="border-bottom:1px solid #ddd;padding:12px 0"><strong>سفارش #'.esc_html($order->ID).'</strong><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).'</p>'; srm_order_box($order);
+        $state=get_post_meta($order->ID,'_srm_order_state',true)?:'new';
+        echo '<article data-srm-order-state="'.esc_attr($state).'" style="border-bottom:1px solid #ddd;padding:12px 0"><strong>سفارش #'.esc_html($order->ID).'</strong><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).'</p>'; srm_order_box($order);
         srm_order_status_form($rid,$order->ID); echo '</article>';
     }
     if (!$ids) { echo '<p>هنوز سفارشی ثبت نشده است.</p>'; }
@@ -35,11 +36,14 @@ function srm_live_orders_ajax() {
 add_action('wp_ajax_srm_live_orders','srm_live_orders_ajax');
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
-    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.2',true);
+    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.3',true);
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
         echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1)).'">آرشیو سفارش‌های قدیمی</a></p>';
     }
-    echo '<div data-srm-live data-url="'.esc_url(admin_url('admin-ajax.php')).'" data-restaurant="'.esc_attr($rid).'" data-nonce="'.esc_attr(wp_create_nonce('srm_live_'.$rid)).'" data-ids="'.esc_attr(wp_json_encode($list['ids'])).'"><h3>سفارش‌های زنده (۵۰ مورد اخیر)</h3><button type="button" data-srm-sound>فعال کردن هشدار صوتی</button> <button type="button" data-srm-refresh>به‌روزرسانی</button><p role="status" data-srm-live-status>در انتظار به‌روزرسانی خودکار</p><div data-srm-orders>'.$list['html'].'</div><noscript><p>برای دریافت زنده JavaScript را فعال کنید.</p></noscript></div>';
+    $filter='<label hidden data-srm-order-filter-label>فیلتر وضعیت <select data-srm-order-filter><option value="">همهٔ سفارش‌ها</option>';
+    foreach(srm_order_states() as $key=>$label) { $filter.='<option value="'.esc_attr($key).'">'.esc_html($label).'</option>'; }
+    $filter.='</select></label><p hidden role="status" data-srm-filter-empty>در سفارش‌های اخیر چیزی با این وضعیت پیدا نشد.</p>';
+    echo '<div data-srm-live data-url="'.esc_url(admin_url('admin-ajax.php')).'" data-restaurant="'.esc_attr($rid).'" data-nonce="'.esc_attr(wp_create_nonce('srm_live_'.$rid)).'" data-ids="'.esc_attr(wp_json_encode($list['ids'])).'"><h3>سفارش‌های زنده (۵۰ مورد اخیر)</h3>'.$filter.'<button type="button" data-srm-sound>فعال کردن هشدار صوتی</button> <button type="button" data-srm-refresh>به‌روزرسانی</button><p role="status" data-srm-live-status>در انتظار به‌روزرسانی خودکار</p><div data-srm-orders>'.$list['html'].'</div><noscript><p>برای دریافت زنده JavaScript را فعال کنید.</p></noscript></div>';
 }
 /** Keep the live feed on its existing latest 50; older pages never poll for updates. */
 function srm_order_archive_page($value) {
