@@ -601,8 +601,10 @@ it('shows two populated guest buildings and multiple months of elevator and guar
   const nav=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
   expect([...picker.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['مجتمع آفتاب','مجتمع بهار']);
   nav('finance');
-  fireEvent.change(screen.getByLabelText('تقویم گزارش'),{target:{value:'legacy'}});
-  const [y,m]=document.querySelector<HTMLInputElement>('[data-finance-month]')!.value.split('-').map(Number);
+  expect(screen.queryByLabelText('تقویم گزارش')).toBeNull();
+  expect(document.querySelector('input[type=month]')).toBeNull();
+  const y=Number((screen.getByLabelText('سال شمسی') as HTMLSelectElement).value);
+  const m=Number((screen.getByLabelText('ماه شمسی') as HTMLSelectElement).value);
   for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
    fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:String(index)}});
    nav('units');
@@ -621,9 +623,11 @@ it('shows two populated guest buildings and multiple months of elevator and guar
     expect([...counts.values()]).toEqual(Array(12).fill(2));
    }
    nav('finance');
-   for(const offset of [2,5]){
-    const target=new Date(Date.UTC(y,m-1-offset,1)).toISOString().slice(0,7);
-    fireEvent.change(document.querySelector('[data-finance-month]')!,{target:{value:target}});
+   for(const offset of [1,2,3,4,5]){
+    const ordinal=y*12+m-1-offset;
+    fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:String(Math.floor(ordinal/12))}});
+    fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:String(ordinal%12+1)}});
+    expect(screen.getByText(new RegExp('بودجه '+(index===0?'۵٬۸۰۰٬۰۰۰':'۱٬۴۰۰٬۰۰۰')))).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'}));
     for(const name of ['سرویس و نگهداری آسانسور','تعمیر آسانسور','حقوق نگهبان']){
      expect(screen.getByText(name)).toBeTruthy();
