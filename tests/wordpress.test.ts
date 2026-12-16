@@ -692,7 +692,7 @@ it('filters the manager ledger by fund and Persian month without changing the ba
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  fireEvent.click(await screen.findByRole('button',{name:'گردش صندوق'}));
+  fireEvent.click((await screen.findAllByRole('button',{name:'گردش صندوق'}))[0]);
   const table=screen.getByRole('table',{name:'تراکنش‌های صندوق'});
   const ledger=table.closest('.ideal-ledger')!;
   const balance=ledger.querySelector('strong')?.textContent;
