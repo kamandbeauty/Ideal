@@ -1,6 +1,9 @@
 <?php
 // Run: php tests/wordpress-messages.php
 define( 'ABSPATH', __DIR__ );
+function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	return json_encode( $value, $flags, $depth );
+}
 class MessageTestError {
 	public $message;
 	public $status;

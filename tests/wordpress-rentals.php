@@ -1,6 +1,9 @@
 <?php
 // Run: php tests/wordpress-rentals.php
 define( 'ABSPATH', __DIR__ );
+function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	return json_encode( $value, $flags, $depth );
+}
 class RentalTestError {
 	public $status;
 	function __construct( $status ) {

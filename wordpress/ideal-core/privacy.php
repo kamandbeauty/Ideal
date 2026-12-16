@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
  */
 function ideal_app_privacy_request( $request ) {
 	$session = ideal_app_session();
-	$phone = $session ? ideal_phone( $session['phone'] ) : '';
+	$phone   = $session ? ideal_phone( $session['phone'] ) : '';
 	if ( ! $phone ) {
 		return ideal_fail( 'برای ثبت درخواست وارد حساب خود شوید.', 401 );
 	}

@@ -185,7 +185,7 @@ function ideal_bulk_units( $building, $floor, $rows ) {
 	$numbers = array();
 	foreach ( $units as $unit ) {
 		if ( ( $unit['floor'] ?? '' ) === $floor ) {
-			$numbers[ json_encode( array( $unit['block'] ?? '', ideal_unit_number( (string) $unit['number'] ) ) ) ] = true;
+			$numbers[ wp_json_encode( array( $unit['block'] ?? '', ideal_unit_number( (string) $unit['number'] ) ) ) ] = true;
 		}
 	}
 	foreach ( array_values( $rows ) as $index => $row ) {
@@ -201,7 +201,7 @@ function ideal_bulk_units( $building, $floor, $rows ) {
 		if ( ! $number || ! is_int( $area ) || $area < 1 || $area > 1000000 ) {
 			return ideal_fail( 'شماره واحد و متراژ مثبت لازم است؛ ردیف ' . ( $index + 1 ) );
 		}
-		$key = json_encode( array( $details['block'] ?? '', $number ) );
+		$key = wp_json_encode( array( $details['block'] ?? '', $number ) );
 		if ( isset( $numbers[ $key ] ) ) {
 			return ideal_fail( 'شماره واحد در طبقه و بلوک تکراری است؛ ردیف ' . ( $index + 1 ), 409 );
 		}

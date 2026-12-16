@@ -273,7 +273,7 @@ function ideal_rental_quote( $building, $history, $period, $role ) {
 		'period' => $period,
 		'role'   => $role,
 		'rows'   => $rows,
-		'token'  => hash( 'sha256', json_encode( array( $period, $role, $rows ) ) ),
+		'token'  => hash( 'sha256', wp_json_encode( array( $period, $role, $rows ) ) ),
 	);
 }
 

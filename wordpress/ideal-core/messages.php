@@ -23,7 +23,7 @@ function ideal_message_key( $unit, $role, $member, $tenancy = '' ) {
 	if ( '' !== $tenancy ) {
 		$identity[] = $tenancy;
 	}
-	return hash( 'sha256', json_encode( $identity ) );
+	return hash( 'sha256', wp_json_encode( $identity ) );
 }
 
 /**
