@@ -156,6 +156,7 @@ it('filters standalone receipts by method without changing the balance, entries 
   {...deposit,id:'legacy',number:1},
   {...deposit,id:'pos',number:2,method:'pos',has_image:true},
   {...deposit,id:'bank',number:3,method:'bank'},
+  {type:'financial_reverse',source_type:'advance_deposit',id:'reverse',number:5,reverses:'pos',amount:2500,cash_delta:-2500,fund:'default',unit:'u',role:'resident',reason:'اصلاح ثبت',at},
   {type:'expense',id:'expense',number:4,amount:500,title:'سرویس آسانسور',fund:'default',at},
  ]};
  const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
@@ -169,12 +170,16 @@ it('filters standalone receipts by method without changing the balance, entries 
  const rows=document.querySelector('[data-ledger-rows]')!;
  const visible=()=>Array.from(rows.children).filter(row=>!row.hasAttribute('hidden')).map(row=>row.querySelector('summary')!.textContent);
  const all=visible();
- expect(all).toHaveLength(4);
+ expect(all).toHaveLength(5);
+ expect(all).toContainEqual(expect.stringContaining('سند معکوس'));
  filter.focus();
  fireEvent.change(filter,{target:{value:'unit'}});
  expect(visible()).toEqual([expect.stringContaining('بانکی'),expect.stringContaining('کارت‌خوان')]);
  fireEvent.change(filter,{target:{value:'pos'}});
- expect(visible()).toEqual([expect.stringContaining('کارت‌خوان')]);
+ expect(visible()).toEqual([expect.stringMatching(/کارت‌خوان.*برگشت‌خورده/)]);
+ fireEvent.change(filter,{target:{value:'bank'}});
+ expect(visible()).toEqual([expect.stringContaining('بانکی')]);
+ expect(visible()[0]).not.toContain('برگشت‌خورده');
  fireEvent.change(filter,{target:{value:'cash'}});
  expect(visible()).toEqual([]);
  expect(document.querySelector('[data-ledger-empty]')?.hasAttribute('hidden')).toBe(false);

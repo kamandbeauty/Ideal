@@ -1060,6 +1060,7 @@ function cashLedgerView(b,invoices,cash){
  const action=canManage()?button('payment','ثبت دریافت از واحد'):'';
  const summary='<h3 data-ledger-balance>'+money(cash)+'</h3>'+action;
  if(!events.length)return summary+'<p>هنوز تراکنشی برای این ساختمان ثبت نشده است.</p>';
+ const reversedReceipts=new Set(b.events.filter(e=>e.type==='financial_reverse'&&e.source_type==='advance_deposit').map(e=>e.reverses));
  const hasUnitReceipts=events.some(e=>e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method));
  const filters=hasUnitReceipts?'<label>فیلتر دریافت از واحد<select data-ledger-filter><option value="">همهٔ تراکنش‌ها</option><option value="unit">همهٔ دریافت‌ها از واحد</option>'+
  Object.entries(unitReceiptMethods).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+
@@ -1072,7 +1073,7 @@ function cashLedgerView(b,invoices,cash){
   if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');
   if(e.type==='advance_deposit'){
    const method=Object.hasOwn(unitReceiptMethods,e.method)?e.method:'';
-   return row((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount),detail+when+unitReceiptDetails(e),method);
+   return row((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount)+(reversedReceipts.has(e.id)?' · برگشت‌خورده':''),detail+when+unitReceiptDetails(e),method);
   }
   if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);
   if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));
