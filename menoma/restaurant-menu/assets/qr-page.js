@@ -2,10 +2,10 @@
   'use strict';
   const form=document.querySelector('#srm-qr-form'); if(!form)return;
   const table=document.querySelector('#srm-qr-table'), canvas=document.querySelector('#srm-qr-canvas'), link=document.querySelector('#srm-qr-download'), print=document.querySelector('#srm-qr-print'), display=document.querySelector('#srm-qr-label'), output=document.querySelector('#srm-qr-url'), error=document.querySelector('#srm-qr-error');
-  const status=document.querySelector('#srm-qr-status');
-  let generatedNumber=null;
+  const status=document.querySelector('#srm-qr-status'), copy=document.querySelector('#srm-qr-copy');
+  let generatedNumber=null, cardVersion=0;
   function showCard(ready){
-    link.hidden=!ready;print.disabled=!ready;canvas.hidden=!ready;output.hidden=!ready;
+    cardVersion++;if(copy)copy.disabled=!ready;link.hidden=!ready;print.disabled=!ready;canvas.hidden=!ready;output.hidden=!ready;
     if(!ready){link.removeAttribute('href');display.textContent='منوی دیجیتال';}
   }
   function generate(){
@@ -28,6 +28,26 @@
     if(table.value.trim()===generatedNumber)return;
     generatedNumber=null;showCard(false);error.textContent='';
     status.textContent='برای این میز، دوباره «ساخت کد» را بزنید.';
+  });
+  copy?.addEventListener('click',async ()=>{
+    if(copy.disabled||generatedNumber===null||output.hidden)return;
+    const version=cardVersion, url=output.href;
+    copy.disabled=true;
+    try{
+      if(!navigator.clipboard?.writeText)throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(url);
+      if(version===cardVersion)status.textContent='لینک منو کپی شد.';
+    }catch{
+      if(version!==cardVersion)return;
+      const selection=window.getSelection();
+      if(selection){
+        const range=document.createRange();range.selectNodeContents(output);
+        selection.removeAllRanges();selection.addRange(range);
+      }
+      status.textContent='کپی خودکار ممکن نیست. لینک منو را از روی کارت کپی کنید.';
+    }finally{
+      if(version===cardVersion)copy.disabled=false;
+    }
   });
   print.addEventListener('click',()=>{if(!print.disabled)window.print();});generate();
 })();
