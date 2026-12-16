@@ -1,22 +1,48 @@
 <?php
-// Run: php tests/wordpress-notifications.php
+/**
+ * Run: php tests/wordpress-notifications.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
-class NoticeTestError {
-	public $message;
-	public $status;
-	function __construct( $m, $s ) {
-		$this->message = $m;
-		$this->status  = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-notifications/class-noticetesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return NoticeTestError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new NoticeTestError( $m, $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof NoticeTestError;}
+/**
+ * Determine the member roles for the fixture building.
+ *
+ * @param mixed $b Building data.
+ * @param mixed $a Account performing the operation.
+ * @return array Result of the fixture operation.
+ */
 function ideal_active_roles( $b, $a ) {
 	return $b['members'][ $a ] ?? array();}
 require __DIR__ . '/../wordpress/ideal-core/notifications.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $a        = 'app:09120000001';
@@ -107,10 +133,10 @@ $draft = array(
 );
 verify( is_wp_error( $append( $draft, $a ) ), 'member cannot issue reminder' );
 $r = $append( $draft, 1, true );
-verify( $r['amount'] === 400, 'remaining amount calculated server side' );
-verify( $r['sms_outbox']['recipients'] === array( '09120000001' ), 'only consenting matching role' );
+verify( 400 === $r['amount'], 'remaining amount calculated server side' );
+verify( array( '09120000001' ) === $r['sms_outbox']['recipients'], 'only consenting matching role' );
 verify( is_wp_error( $append( $draft, 1, true ) ), 'daily duplicate rejected' );
-verify( ideal_notice_outbox( $history )[0]['count'] === 1, 'outbox count' );
+verify( 1 === ideal_notice_outbox( $history )[0]['count'], 'outbox count' );
 verify( ! isset( ideal_notice_outbox( $history )[0]['recipients'] ), 'phone omitted from display' );
 verify( isset( array_column( ideal_notice_view( $building, $history, $a, false ), null, 'id' )['r'] ), 'recipient sees reminder' );
 verify( ! isset( array_column( ideal_notice_view( $building, $history, $b, false ), null, 'id' )['r'] ), 'owner excluded' );

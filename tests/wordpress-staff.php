@@ -1,19 +1,45 @@
 <?php
-// Run: php tests/wordpress-staff.php
+/**
+ * Run: php tests/wordpress-staff.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
-class StaffTestError {
-	public $message;
-	public $status;
-	function __construct( $m, $s ) {
-		$this->message = $m;
-		$this->status  = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-staff/class-stafftesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return StaffTestError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new StaffTestError( $m, $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof StaffTestError;}
+/**
+ * Normalize the fixture phone number.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function ideal_phone( $v ) {
 	return is_string( $v ) && preg_match( '/^09[0-9]{9}$/D', $v ) ? $v : '';}
+/**
+ * Construct a test accounting document.
+ *
+ * @param mixed $p        Proposed accounting document.
+ * @param mixed $building Building data.
+ * @param mixed $history  Recorded accounting documents.
+ * @param mixed $actor    Account performing the operation.
+ * @return array Result of the fixture operation.
+ */
 function ideal_entry( $p, $building, $history, $actor ) {
 	foreach ( $history as $e ) {
 		if ( ( $e['type'] ?? '' ) === 'done' && $e['target'] === $p['target'] ) {
@@ -21,7 +47,7 @@ function ideal_entry( $p, $building, $history, $actor ) {
 		}
 	}
 	foreach ( $history as $e ) {
-		if ( $e['id'] === $p['target'] && $e['type'] === 'repair' ) {
+		if ( $e['id'] === $p['target'] && 'repair' === $e['type'] ) {
 			return $p + array(
 				'actor' => $actor,
 				'at'    => gmdate( 'c' ),
@@ -33,8 +59,16 @@ function ideal_entry( $p, $building, $history, $actor ) {
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/spaces.php';
 require __DIR__ . '/../wordpress/ideal-core/staff.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $t       = 'app:09120000001';
@@ -118,7 +152,7 @@ verify( ideal_staff_roles( $b, $t ) === array( 'technician' ), 'technician activ
 verify( ideal_staff_roles( $b, $pending ) === array(), 'pending excluded' );
 verify( ideal_staff_roles( $b, $x ) === array(), 'resident not staff' );
 verify( count( ideal_staff_directory( $b ) ) === 4, 'directory includes pending' );
-verify( ideal_staff_view( $b, $history, $t )['repairs'] === array(), 'unassigned repair hidden' );
+verify( array() === ideal_staff_view( $b, $history, $t )['repairs'], 'unassigned repair hidden' );
 $assign = array(
 	'id'     => 'as',
 	'type'   => 'repair_assign',
@@ -132,7 +166,7 @@ $history[] = $assignment;
 verify( ideal_staff_can_repair( $b, $history, $t, 'r' ), 'assigned access' );
 verify( ! ideal_staff_can_repair( $b, $history, $g, 'r' ), 'guard no repair access' );
 $tv = ideal_staff_view( $b, $history, $t );
-verify( count( $tv['repairs'] ) === 1 && $tv['finance'] === array() && $tv['bookings'] === array(), 'technician scoped view' );
+verify( count( $tv['repairs'] ) === 1 && array() === $tv['finance'] && array() === $tv['bookings'], 'technician scoped view' );
 verify( ! isset( $tv['repairs'][0]['actor'] ), 'repair submitter hidden' );
 $done = array(
 	'id'     => 'd',
@@ -141,7 +175,7 @@ $done = array(
 );
 verify( is_wp_error( ideal_staff_entry( $done, $b, $history, $a, false ) ), 'accountant cannot complete' );
 $completion = ideal_staff_entry( $done, $b, $history, $t, false );
-verify( $completion['type'] === 'done', 'real repair completion' );
+verify( 'done' === $completion['type'], 'real repair completion' );
 $history[] = $completion;
 verify( is_wp_error( ideal_staff_entry( $done, $b, $history, $t, false ) ), 'double completion denied' );
 $gv = ideal_staff_view( $b, $history, $g );

@@ -202,10 +202,12 @@ function ideal_membership_record( $form ) {
 	if ( ! is_string( $id ) || ! wp_is_uuid( $id ) || ! $days || null === $paid || '' === $reference ) {
 		throw new InvalidArgumentException( 'ساختمان، مدت، مبلغ و شناسه سند را بررسی کنید.' );
 	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 		$raw  = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $id ) );
 		$data = json_decode( $raw ?? '', true );
 		if ( ! $data ) {
@@ -225,10 +227,12 @@ function ideal_membership_record( $form ) {
 			'actor'       => get_current_user_id(),
 			'recorded_at' => time(),
 		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 		if ( $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $data ) ), array( 'id' => $id ) ) !== 1 || $wpdb->query( 'COMMIT' ) === false ) {
 			throw new RuntimeException( 'ثبت عضویت ناموفق بود.' );
 		}
 	} finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
@@ -288,10 +292,12 @@ function ideal_sms_record( $form ) {
 	if ( ! wp_is_uuid( $id ) || ! $quantity || '' === $ref ) {
 		throw new InvalidArgumentException( 'ساختمان، مقدار مثبت و شناسه سند لازم است.' );
 	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		throw new RuntimeException( 'شروع تراکنش ناموفق بود.' );
 	}
 	try {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 		$data = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $id ) ) ?? '', true );
 		if ( ! $data ) {
 			throw new InvalidArgumentException( 'ساختمان پیدا نشد.' );
@@ -312,10 +318,12 @@ function ideal_sms_record( $form ) {
 			'at'    => gmdate( 'c' ),
 			'actor' => get_current_user_id(),
 		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 		if ( $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $data ) ), array( 'id' => $id ) ) !== 1 || $wpdb->query( 'COMMIT' ) === false ) {
 			throw new RuntimeException( 'ذخیره گردش ناموفق بود.' );
 		}
 	} finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
@@ -492,6 +500,7 @@ function ideal_plans_page() {
 	$settings  = get_option( 'ideal_plans', ideal_default_plans() );
 	[$table]   = ideal_tables();
 	$buildings = array();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current plan and SMS balances from the plugin-owned building table for the administrator page.
 	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $table ) ) as $row ) {
 		$buildings[ $row->id ] = json_decode( $row->snapshot, true );
 	}

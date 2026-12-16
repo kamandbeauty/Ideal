@@ -65,6 +65,7 @@ function ideal_privacy_admin_page() {
 	}
 	global $wpdb;
 	$page = ideal_privacy_page_number();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- List the current private request keys from the options table with a prepared prefix query; stale results would omit requests.
 	$keys = $wpdb->get_col(
 		$wpdb->prepare(
 			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 51 OFFSET %d",

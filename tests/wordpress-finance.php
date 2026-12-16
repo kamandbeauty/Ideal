@@ -1,23 +1,49 @@
 <?php
-// Run: php tests/wordpress-finance.php
+/**
+ * Run: php tests/wordpress-finance.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
-class FinanceTestError {
-	public $message;
-	public $status;
-	function __construct( $message, $status ) {
-		$this->message = $message;
-		$this->status  = $status;}
-}
+require_once __DIR__ . '/fixtures/wordpress-finance/class-financetesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return FinanceTestError Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new FinanceTestError( $message, $status );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof FinanceTestError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $v ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( (string) $v ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/finance.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $history = array(
@@ -71,8 +97,8 @@ $purchase = array(
 	),
 );
 $p        = $append( $purchase );
-verify( $p['amount'] === 350, 'line totals' );
-verify( ideal_fund_state( $history )['cash']['balance'] === 650, 'purchase fund debit' );
+verify( 350 === $p['amount'], 'line totals' );
+verify( 650 === ideal_fund_state( $history )['cash']['balance'], 'purchase fund debit' );
 verify( is_wp_error( $append( $purchase ) ), 'duplicate document rejected' );
 $sale              = $purchase;
 $sale['id']        = 's1';
@@ -85,8 +111,8 @@ $sale['lines']     = array(
 		'price' => 150,
 	),
 );
-verify( $append( $sale )['amount'] === 150, 'sale total' );
-verify( ideal_fund_state( $history )['cash']['balance'] === 800, 'sale fund credit' );
+verify( 150 === $append( $sale )['amount'], 'sale total' );
+verify( 800 === ideal_fund_state( $history )['cash']['balance'], 'sale fund credit' );
 $history[] = array(
 	'type'     => 'expense',
 	'amount'   => 50,
@@ -109,11 +135,11 @@ $history[] = array(
 );
 $r         = ideal_finance_report( $history, '2026-12' );
 $rows      = array_column( $r['rows'], null, 'category' );
-verify( $rows['supplies']['budget'] === 600, 'latest revision' );
-verify( $rows['supplies']['actual'] === 350 && $rows['supplies']['remaining'] === 250, 'budget variance' );
-verify( $r['income'] === 250 && $r['expense'] === 400 && $r['net'] === -150, 'actual cash performance' );
+verify( 600 === $rows['supplies']['budget'], 'latest revision' );
+verify( 350 === $rows['supplies']['actual'] && 250 === $rows['supplies']['remaining'], 'budget variance' );
+verify( 250 === $r['income'] && 400 === $r['expense'] && -150 === $r['net'], 'actual cash performance' );
 verify( array_sum( array_column( ideal_fund_state( $history ), 'balance' ) ) === 850, 'opening plus net reconciles' );
-verify( ideal_finance_report( $history, '2026' )['expense'] === 400, 'annual report' );
+verify( 400 === ideal_finance_report( $history, '2026' )['expense'], 'annual report' );
 $bad              = $purchase;
 $bad['reference'] = 'P2';
 $bad['fund']      = 'foreign';

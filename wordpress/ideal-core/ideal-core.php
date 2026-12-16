@@ -80,10 +80,12 @@ add_action(
 		}
 		global $wpdb;
 		[, $events] = ideal_tables();
-		$existing   = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name='building_seq'", $events ) );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect the live schema during plugin installation/upgrade before recording the schema version.
+		$existing = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name='building_seq'", $events ) );
 		if ( $wpdb->last_error ) {
 			return;
 		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.DirectDatabaseQuery.SchemaChange -- Add the missing index to the plugin-owned events table during the guarded one-time schema upgrade.
 		if ( ! $existing && $wpdb->query( $wpdb->prepare( 'ALTER TABLE %i ADD INDEX building_seq (building,seq)', $events ) ) === false ) {
 			return;
 		}
@@ -181,6 +183,7 @@ function ideal_member_workspace( $user ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
 	$items                = array();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and role membership from the plugin-owned table before constructing the authorized workspace.
 	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) ) as $row ) {
 		$snapshot = json_decode( $row->snapshot, true );
 		if ( ! is_array( $snapshot ) || ! is_array( $snapshot['units'] ?? null ) ) {
@@ -191,7 +194,8 @@ function ideal_member_workspace( $user ) {
 			$message_building = $snapshot;
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			$snapshot['canManage'] = true;
-			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
+			$snapshot['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $snapshot['events'] ) ) {
 				return $snapshot['events'];
 			}
@@ -229,7 +233,7 @@ function ideal_member_workspace( $user ) {
 		if ( ! $roles && ! $staff_roles ) {
 			continue;
 		}
-		$units   = array_values(
+		$units = array_values(
 			array_filter(
 				$snapshot['units'],
 				static function ( $unit ) use ( $roles ) {
@@ -237,7 +241,7 @@ function ideal_member_workspace( $user ) {
 				}
 			)
 		);
-		$units   = array_map(
+		$units = array_map(
 			static function ( $unit ) use ( $roles ) {
 				return array(
 					'id'     => $unit['id'],
@@ -249,6 +253,7 @@ function ideal_member_workspace( $user ) {
 			},
 			$units
 		);
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 		if ( is_wp_error( $history ) ) {
 			return $history;
@@ -351,6 +356,7 @@ function ideal_workspace( $request ) {
 			return ideal_member_workspace( 'app:' . $user );
 		}
 		$items = array();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and role membership from the plugin-owned table before constructing the authorized workspace.
 		foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i', $buildings ) ) as $row ) {
 			$building = json_decode( $row->snapshot, true );
 			if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
@@ -358,6 +364,7 @@ function ideal_workspace( $request ) {
 			}
 			$message_building = $building;
 			unset( $building['members'], $building['invites'] );
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $building['events'] ) ) {
 				return $building['events'];
@@ -408,6 +415,7 @@ function ideal_workspace( $request ) {
 			return ideal_fail( 'مقدار نامعتبر' );
 		}
 	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		return ideal_fail( 'خطای شروع تراکنش', 500 );
 	}
@@ -427,6 +435,7 @@ function ideal_workspace( $request ) {
 			if ( ! $admin ) {
 				$building['app_manager'] = $user;
 			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 			if ( ! $wpdb->insert(
 				$buildings,
 				array(
@@ -476,6 +485,7 @@ function ideal_workspace( $request ) {
 				}
 			}
 			foreach ( $rows as $b ) {
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 				if ( ! $wpdb->insert(
 					$buildings,
 					array(
@@ -491,7 +501,8 @@ function ideal_workspace( $request ) {
 			if ( ! wp_is_uuid( $p['building'] ?? '' ) || ! wp_is_uuid( $p['id'] ?? '' ) ) {
 				return ideal_fail( 'شناسه نامعتبر' );
 			}
-			$id       = $p['building'];
+			$id = $p['building'];
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 			$snapshot = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $buildings, $id ) );
 			if ( ! $snapshot ) {
 				return ideal_fail( 'دسترسی ندارید', 403 );
@@ -514,6 +525,7 @@ function ideal_workspace( $request ) {
 					return $polls;
 				}
 				$building['polls'] = $polls;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) !== 1
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ثبت نظرخواهی ناموفق بود', 500 );
@@ -550,6 +562,7 @@ function ideal_workspace( $request ) {
 					$profile[ $key ] = sanitize_text_field( $raw );
 				}
 				$building['print_profile'] = $profile;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false || $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره تنظیمات چاپ ناموفق بود.', 500 );
 				}
@@ -560,9 +573,10 @@ function ideal_workspace( $request ) {
 				if ( is_wp_error( $quote ) ) {
 					return $quote;
 				}
-				$role    = $p['role'] ?? '';
-				$period  = $p['rental_period'] ?? '';
-				$rental  = null;
+				$role   = $p['role'] ?? '';
+				$period = $p['rental_period'] ?? '';
+				$rental = null;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
 				if ( is_wp_error( $history ) ) {
 					return $history;
@@ -629,6 +643,7 @@ function ideal_workspace( $request ) {
 					if ( null !== $rental ) {
 						$entry['rental_breakdown'] = array_intersect_key( $row, array_flip( array( 'base', 'debit', 'credit', 'prior_credit', 'carry' ) ) ) + array( 'period' => $period );
 					}
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 					if ( ! $wpdb->insert(
 						$events,
 						array(
@@ -653,6 +668,7 @@ function ideal_workspace( $request ) {
 						'at'     => gmdate( 'c' ),
 						'actor'  => $admin ? $user : 'app:' . $user,
 					);
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 					if ( ! $wpdb->insert(
 						$events,
 						array(
@@ -665,6 +681,7 @@ function ideal_workspace( $request ) {
 					}
 				}
 				$building['charge_settings'] = $quote['settings'];
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره شارژ ناموفق بود.', 500 );
@@ -680,6 +697,7 @@ function ideal_workspace( $request ) {
 					return $units;
 				}
 				$building['units'] = $units;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) !== 1
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ثبت گروهی ناموفق بود', 500 );
@@ -747,6 +765,7 @@ function ideal_workspace( $request ) {
 					$items[ $position ] = $entry;
 				}
 				$building[ $key ] = $items;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره ناموفق بود', 500 );
@@ -762,6 +781,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'شماره شبای معتبر وارد کنید' );
 				}
 				$building['settlement_iban'] = $iban;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره حساب ناموفق بود', 500 );
@@ -789,6 +809,7 @@ function ideal_workspace( $request ) {
 					$managers[] = $phone;
 				}
 				$building['additional_managers'] = $managers;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره دسترسی مدیر ناموفق بود', 500 );
@@ -805,6 +826,7 @@ function ideal_workspace( $request ) {
 				}
 				$building['app_manager']         = $phone;
 				$building['additional_managers'] = array_values( array_diff( $building['additional_managers'] ?? array(), array( $phone ) ) );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره دسترسی ناموفق بود', 500 );
@@ -847,6 +869,7 @@ function ideal_workspace( $request ) {
 				if ( empty( $building['members'][ $member ] ) ) {
 					unset( $building['members'][ $member ] );
 				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره دسترسی ناموفق بود', 500 );
@@ -856,6 +879,7 @@ function ideal_workspace( $request ) {
 					'invite' => $invite,
 				);
 			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 			$history = $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) );
 			if ( $wpdb->last_error ) {
 				return ideal_fail( 'خطای خواندن', 500 );
@@ -870,6 +894,7 @@ function ideal_workspace( $request ) {
 				if ( is_wp_error( $changed ) ) {
 					return $changed;
 				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $changed['building'] ) ), array( 'id' => $id ) ) === false || $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ثبت دوره ناموفق بود.', 500 );
 				}
@@ -890,6 +915,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
 				$table = ideal_attachment_table();
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the private attachment by building and document after current authorization; never serve cached private image data.
 				$image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', $table, $id, $source['id'] ) );
 				if ( ! $image ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
@@ -909,6 +935,7 @@ function ideal_workspace( $request ) {
 					return $prepared;
 				}
 				foreach ( $prepared['documents'] as $document ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 					if ( ! $wpdb->insert(
 						$events,
 						array(
@@ -959,6 +986,7 @@ function ideal_workspace( $request ) {
 						}
 						$invoice['reservation_id'] = $booking['id'];
 						$invoice['tenancy']        = $booking['tenancy'] ?? '';
+						// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 						if ( ! $wpdb->insert(
 							$events,
 							array(
@@ -1003,6 +1031,7 @@ function ideal_workspace( $request ) {
 					}
 					$entry['meter_breakdown'] = array_intersect_key( $bill, array_flip( array( 'kind', 'scope', 'consumption', 'previous_on', 'on', 'billing_mode' ) ) );
 					$entry['meter_bill_id']   = $bill['id'];
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 					if ( ! $wpdb->insert(
 						$events,
 						array(
@@ -1037,6 +1066,7 @@ function ideal_workspace( $request ) {
 				if ( is_wp_error( $webp ) ) {
 					return $webp;
 				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Store the private attachment in the plugin-owned table within the same transaction as its document.
 				if ( ! $wpdb->insert(
 					ideal_attachment_table(),
 					array(
@@ -1049,6 +1079,7 @@ function ideal_workspace( $request ) {
 				}
 				$entry['has_image'] = true;
 			}
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 			if ( ! $wpdb->insert(
 				$events,
 				array(
@@ -1060,6 +1091,7 @@ function ideal_workspace( $request ) {
 				return ideal_fail( 'ثبت تکراری یا ناموفق', 409 );
 			}
 		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 		if ( $wpdb->query( 'COMMIT' ) === false ) {
 			return ideal_fail( 'تراکنش ناموفق بود', 500 );
 		}
@@ -1067,6 +1099,7 @@ function ideal_workspace( $request ) {
 	} catch ( Throwable $e ) {
 		return ideal_fail( 'خطای داخلی؛ عملیات ثبت نشد.', 500 );
 	} finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 		$wpdb->query( 'ROLLBACK' ); }
 }
 

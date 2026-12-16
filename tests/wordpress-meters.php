@@ -1,23 +1,49 @@
 <?php
-// Run: php tests/wordpress-meters.php
+/**
+ * Run: php tests/wordpress-meters.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
-class MeterTestError {
-	public $message;
-	public $status;
-	function __construct( $message, $status ) {
-		$this->message = $message;
-		$this->status  = $status;}
-}
+require_once __DIR__ . '/fixtures/wordpress-meters/class-metertesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return MeterTestError Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new MeterTestError( $message, $status );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof MeterTestError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $v ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( $v ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/meters.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $building = array( 'units' => array( array( 'id' => 'a' ), array( 'id' => 'b' ), array( 'id' => 'c' ) ) );
@@ -46,7 +72,7 @@ $read = array(
 	'reading' => 125,
 	'on'      => '2026-12-01',
 );
-verify( $append( $read )['consumption'] === 25, 'consumption' );
+verify( 25 === $append( $read )['consumption'], 'consumption' );
 $bad            = $read;
 $bad['id']      = 'bad';
 $bad['reading'] = 90;
@@ -79,16 +105,16 @@ $replace = array(
 	'title'   => 'تعویض',
 );
 verify( ! is_wp_error( $append( $replace ) ), 'replacement' );
-verify( ideal_meter_state( $history )['meters']['m']['current'] === 0, 'new baseline' );
+verify( 0 === ideal_meter_state( $history )['meters']['m']['current'], 'new baseline' );
 $read['id']      = 'r2';
 $read['reading'] = 5;
 $read['on']      = '2026-12-04';
-verify( $append( $read )['consumption'] === 5, 'consumption after replacement' );
+verify( 5 === $append( $read )['consumption'], 'consumption after replacement' );
 $bill['id']           = 'b2';
 $bill['target']       = 'r2';
 $bill['billing_mode'] = 'rate';
 $bill['amount']       = 20;
-verify( ideal_meter_bill( $bill, $building, $history, 'manager' )['amount'] === 100, 'rate calculation' );
+verify( 100 === ideal_meter_bill( $bill, $building, $history, 'manager' )['amount'], 'rate calculation' );
 $create['id']    = 'private';
 $create['title'] = 'برق ۲';
 $create['kind']  = 'electricity';
@@ -112,12 +138,12 @@ $bill['target'] = 'p';
 $bill['amount'] = 10;
 $entry          = ideal_meter_bill( $bill, $building, $history, 'manager' );
 verify(
-	$entry['rows'] === array(
+	array(
 		array(
 			'unit'   => 'b',
 			'amount' => 100,
 		),
-	),
+	) === $entry['rows'],
 	'private allocation'
 );
 $bill['target'] = 'foreign';

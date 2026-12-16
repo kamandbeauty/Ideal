@@ -1,31 +1,69 @@
 <?php
-// Run: php tests/wordpress-tenancies.php
+/**
+ * Run: php tests/wordpress-tenancies.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
 define( 'DAY_IN_SECONDS', 86400 );
-class TenancyError {
-	public $message;
-	public $status;
-	function __construct( $m, $s ) {
-		$this->message = $m;
-		$this->status  = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-tenancies/class-tenancyerror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return TenancyError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new TenancyError( $m, $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof TenancyError;}
+/**
+ * Normalize the fixture phone number.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function ideal_phone( $v ) {
 	return is_string( $v ) && preg_match( '/^09[0-9]{9}$/D', $v ) ? $v : '';}
+/**
+ * Build the fixture site URL.
+ *
+ * @param mixed $path Relative URL path.
+ * @return string Result of the fixture operation.
+ */
 function home_url( $path ) {
 	return 'https://example.test' . $path;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $v ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( (string) $v ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/rentals.php';
 require __DIR__ . '/../wordpress/ideal-core/spaces.php';
 require __DIR__ . '/../wordpress/ideal-core/adjustments.php';
 require_once __DIR__ . '/../wordpress/ideal-core/tenancies.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $a        = 'app:09120000001';
@@ -114,7 +152,7 @@ verify( ! is_wp_error( $end ), 'close period' );
 verify( ideal_tenancy_current( $end['building'], 'u', 'resident' ) === null, 'no active period' );
 verify( ! isset( $end['building']['members'][ $b ] ), 'access revoked' );
 verify( ideal_tenancy_view( $end['building'], $b, false ) === array(), 'former member view empty' );
-verify( ideal_tenancy_view( $end['building'], 1, true )[0]['end'] === '2026-12-15', 'manager archive' );
+verify( '2026-12-15' === ideal_tenancy_view( $end['building'], 1, true )[0]['end'], 'manager archive' );
 $next = ideal_tenancy_change(
 	array(
 		'id'     => 'period2',

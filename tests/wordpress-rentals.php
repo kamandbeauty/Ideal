@@ -1,25 +1,62 @@
 <?php
-// Run: php tests/wordpress-rentals.php
+/**
+ * Run: php tests/wordpress-rentals.php.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
+/**
+ * Encode the fixture value without loading WordPress.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @param mixed $flags JSON encoding flags.
+ * @param mixed $depth JSON encoding depth.
+ * @return string|false Result of the fixture operation.
+ */
 function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Serialize deterministic fixture data without loading WordPress.
 	return json_encode( $value, $flags, $depth );
 }
-class RentalTestError {
-	public $status;
-	function __construct( $status ) {
-		$this->status = $status;}
-}
+require_once __DIR__ . '/fixtures/wordpress-rentals/class-rentaltesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return RentalTestError Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new RentalTestError( $status );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $value ) {
 	return $value instanceof RentalTestError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $value ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( $value ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/rentals.php';
 require __DIR__ . '/../wordpress/ideal-core/charges.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ */
 function check( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $building = array(
@@ -108,7 +145,7 @@ check(
 	'overlapping approval rejected'
 );
 $q = ideal_rental_quote( $building, $history, '2026-12', 'resident' );
-check( $q['rows'][0]['credit'] === 160000 && $q['rows'][1]['debit'] === 160000, 'prorated balanced adjustment' );
+check( 160000 === $q['rows'][0]['credit'] && 160000 === $q['rows'][1]['debit'], 'prorated balanced adjustment' );
 $base = ideal_charge_calculate(
 	$building,
 	array(
@@ -118,9 +155,9 @@ $base = ideal_charge_calculate(
 );
 $rows = ideal_charge_confirm( $base, $base['rows'], true );
 $net  = ideal_rental_net( $q, $rows );
-check( $net[0]['amount'] === 0 && $net[0]['carry'] === 60000, 'carry credit' );
-check( $net[1]['amount'] === 260000, 'renter invoice' );
-check( $net[2]['amount'] === 100000, 'unrelated unit unchanged' );
+check( 0 === $net[0]['amount'] && 60000 === $net[0]['carry'], 'carry credit' );
+check( 260000 === $net[1]['amount'], 'renter invoice' );
+check( 100000 === $net[2]['amount'], 'unrelated unit unchanged' );
 check( array_sum( array_column( $net, 'credit' ) ) === array_sum( array_column( $net, 'debit' ) ), 'paired adjustment' );
 $history[] = array(
 	'type'   => 'rental_cycle',
@@ -131,14 +168,14 @@ $history[] = array(
 );
 check( is_wp_error( ideal_rental_quote( $building, $history, '2026-12', 'resident' ) ), 'duplicate period' );
 $next = ideal_rental_quote( $building, $history, '2027-01', 'resident' );
-check( $next['rows'][0]['prior_credit'] === 60000 && $next['rows'][0]['credit'] === 310000, 'carry and next month' );
+check( 60000 === $next['rows'][0]['prior_credit'] && 310000 === $next['rows'][0]['credit'], 'carry and next month' );
 $owner = ideal_rental_quote( $building, $history, '2026-12', 'owner' );
-check( $owner['rows'][0]['credit'] === 0, 'separate role' );
+check( 0 === $owner['rows'][0]['credit'], 'separate role' );
 $view = ideal_rental_view( $history, array( 'c' => array( 'resident' ) ), 'outsider' );
 check( count( $view['requests'] ) === 0, 'other unit privacy' );
 $view = ideal_rental_view( $history, array( 'b' => array( 'resident' ) ), 'user' );
 check( count( $view['requests'] ) === 1, 'requester view' );
 $view = ideal_rental_view( $history, array( 'a' => array( 'resident' ) ), 'lessor' );
 check( count( $view['requests'] ) === 1 && ! isset( $view['requests'][0]['unit'] ), 'lessor privacy' );
-check( ideal_fund_state( $history )['default']['balance'] === 0, 'no cash movement' );
+check( 0 === ideal_fund_state( $history )['default']['balance'], 'no cash movement' );
 echo "Rental contract tests passed.\n";

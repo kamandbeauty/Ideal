@@ -20,7 +20,7 @@ jobs:
           tools: composer:v2
           coverage: none
       - run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
-      - name: Produce a review-only formatting candidate
+      - name: Produce a review-only formatting candidate (fixture documentation and classes)
         shell: bash
         run: |
           bin=tools/wp-quality/vendor/bin
@@ -35,7 +35,7 @@ jobs:
           git diff --check -- tests
           for file in "${files[@]}"; do
             php -l "$file"
-            case "$file" in tests/apartano-wp-*.php) ;; *) php -d error_reporting=E_ALL "$file" ;; esac
+            case "$file" in tests/apartano-wp-*.php|tests/fixtures/*) ;; *) php -d error_reporting=E_ALL "$file" ;; esac
           done
           # Include only repository test files; the candidate is never pushed by CI.
           while IFS= read -r -d '' file; do

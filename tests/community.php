@@ -1,20 +1,71 @@
 <?php
+/**
+ * Standalone community regression contract.
+ *
+ * @package Apartano
+ */
 define( 'ABSPATH', __DIR__ );
+/**
+ * Encode the fixture value without loading WordPress.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @param mixed $flags JSON encoding flags.
+ * @param mixed $depth JSON encoding depth.
+ * @return string|false Result of the fixture operation.
+ */
 function wp_json_encode( $value, $flags = 0, $depth = 512 ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Serialize deterministic fixture data without loading WordPress.
 	return json_encode( $value, $flags, $depth );
 }
+/**
+ * Provide the hook registration used by this isolated contract.
+ *
+ * @param mixed ...$args Additional arguments accepted by the interface.
+ * @return void No return value.
+ */
 function add_action( ...$args ) {}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $value ) {
 	return $value instanceof RuntimeException; }
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $text Input text.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $text ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( $text ) ); }
+/**
+ * Provide the textarea sanitizer used by this isolated contract.
+ *
+ * @param mixed $text Input text.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_textarea_field( $text ) {
 	return sanitize_text_field( $text ); }
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return RuntimeException Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new RuntimeException( $message, $status ); }
+/**
+ * Generate a deterministic fixture identifier.
+ *
+ * @return string Result of the fixture operation.
+ */
 function wp_generate_uuid4() {
 	static $count = 0;
-	return 'unit-' . ++$count; }
+	return 'unit-' . ( ++$count ); }
 require dirname( __DIR__ ) . '/wordpress/ideal-core/community.php';
 
 $building = array(
@@ -41,7 +92,7 @@ $ok       = ideal_bulk_units(
 		),
 	)
 );
-if ( count( $ok ) !== 3 || $ok[1]['number'] !== '2' || $ok[1]['floor'] !== 'f' ) {
+if ( count( $ok ) !== 3 || '2' !== $ok[1]['number'] || 'f' !== $ok[1]['floor'] ) {
 	throw new Exception( 'bulk insert' );
 }
 foreach ( array(
@@ -85,7 +136,7 @@ $entry = ideal_community_entry(
 	),
 	42
 );
-if ( $entry['body'] !== 'متن' || $entry['actor'] !== 42 ) {
+if ( 'متن' !== $entry['body'] || 42 !== $entry['actor'] ) {
 	throw new Exception( 'community record' );
 }
 if ( ! ideal_community_entry(
@@ -129,7 +180,7 @@ $view  = ideal_poll_views(
 		'u2' => array( 'resident' ),
 	)
 )[0];
-if ( isset( $view['votes'] ) || isset( $view['counts'] ) || $view['eligible'] !== array( 'u2' ) ) {
+if ( isset( $view['votes'] ) || isset( $view['counts'] ) || array( 'u2' ) !== $view['eligible'] ) {
 	throw new Exception( 'hidden ballots' );
 }
 if ( ! ideal_poll_update(
@@ -165,7 +216,7 @@ $closed = ideal_poll_update(
 	true,
 	array()
 );
-if ( ideal_poll_views( $closed )[0]['counts'] !== array( 1, 0 ) ) {
+if ( array( 1, 0 ) !== ideal_poll_views( $closed )[0]['counts'] ) {
 	throw new Exception( 'poll counts' );
 }
 echo "PASS anonymous poll\n";

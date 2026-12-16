@@ -130,10 +130,12 @@ function ideal_gateway_start( $request ) {
 		return ideal_fail( 'درگاه این پرداخت هنوز فعال نشده است.', 503 );
 	}
 	[$table, $events] = ideal_tables();
-	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building_id ) ) ?? '', true );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building membership and settlement configuration from the plugin-owned table before accepting a payment request.
+	$building = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building_id ) ) ?? '', true );
 	if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 		return ideal_fail( 'ساختمان در دسترس نیست.', 404 );
 	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the current ordered accounting history from the plugin-owned events table; cached balances could permit duplicate or excess payment.
 	$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $building_id ) ) );
 	if ( $wpdb->last_error || is_wp_error( $history ) ) {
 		return ideal_fail( 'خواندن صورتحساب ناموفق بود.', 500 );
@@ -269,10 +271,12 @@ function ideal_gateway_apply( $order, $building, $history, $now ) {
 function ideal_gateway_post( $order ) {
 	global $wpdb;
 	[$table, $events] = ideal_tables();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 	if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 		return false;
 	}
 	try {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 		$building = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $order['building'] ) ) ?? '', true );
 		if ( ! $building ) {
 			return false;
@@ -280,11 +284,13 @@ function ideal_gateway_post( $order ) {
 		if ( isset( $building['online_receipts'][ $order['id'] ] ) ) {
 			return true;
 		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read the current ordered accounting history from the plugin-owned events table; cached balances could permit duplicate or excess payment.
 		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $order['building'] ) ) );
 		if ( $wpdb->last_error || is_wp_error( $history ) ) {
 			return false;
 		}
 		[$updated, $entry] = ideal_gateway_apply( $order, $building, $history, time() );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 		if ( $entry && ! $wpdb->insert(
 			$events,
 			array(
@@ -295,9 +301,11 @@ function ideal_gateway_post( $order ) {
 		) ) {
 			return false;
 		}
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 		return $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $updated ) ), array( 'id' => $order['building'] ) ) === 1
 			&& $wpdb->query( 'COMMIT' ) !== false;
 	} finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 		$wpdb->query( 'ROLLBACK' ); }
 }
 
