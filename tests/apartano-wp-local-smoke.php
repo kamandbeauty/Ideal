@@ -5,11 +5,6 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type()
     throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
 }
 global $wpdb;
-list( $apartano_smoke_buildings ) = ideal_tables();
-$apartano_smoke_count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
-if ( '0' !== (string) $apartano_smoke_count ) {
-    throw new RuntimeException( 'Test requires the installed plugin and an empty buildings table.' );
-}
 function check_qa($condition,$name){if(!$condition)throw new RuntimeException($name);}
 function as_manager_qa($i){
  wp_set_current_user(0);
@@ -30,6 +25,27 @@ function rest_qa($method,$body=null){
 function ok_qa($body){
  $r=rest_qa('POST',$body);
  check_qa($r->get_status()===200,$body['type'].': '.wp_json_encode($r->get_data(),JSON_UNESCAPED_UNICODE));
+}
+$fixture_path = getenv( 'APARTANO_QA_RECEIPT_FIXTURE' );
+if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
+ check_qa( $fixture_path && is_readable( $fixture_path ), 'receipt fixture is available' );
+ $fixture = json_decode( file_get_contents( $fixture_path ), true, 512, JSON_THROW_ON_ERROR );
+ $request = array( 'type'=>'attachment_read', 'id'=>wp_generate_uuid4(), 'building'=>$fixture['building'], 'target'=>$fixture['target'] );
+ foreach ( array( 3, 1 ) as $actor ) {
+  as_manager_qa( $actor );
+  $response = rest_qa( 'POST', $request );
+  $image = $response->get_data()['image'] ?? '';
+  check_qa( 200 === $response->get_status() && hash( 'sha256', $image ) === $fixture['sha256'], 'authorized owner and manager get the original receipt image' );
+ }
+ as_manager_qa( 2 );
+ check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
+ echo "Receipt REST preview preserves image bytes and building access.", PHP_EOL;
+ return;
+}
+list( $apartano_smoke_buildings ) = ideal_tables();
+$apartano_smoke_count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
+if ( '0' !== (string) $apartano_smoke_count ) {
+    throw new RuntimeException( 'Test requires the installed plugin and an empty buildings table.' );
 }
 unset($_COOKIE['ideal_session']);
 check_qa(rest_qa('GET')->get_status()===401,'anonymous must not receive buildings');
@@ -138,3 +154,8 @@ check_qa( in_array( rest_qa( 'POST', $read_image )->get_status(), array( 403, 40
 $stored_image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $ids[1], $claim_id ) );
 check_qa( is_string( $stored_image ) && 'WEBP' === substr( base64_decode( $stored_image ), 8, 4 ), 'linked receipt image is persisted as WebP' );
 echo "Private receipt image was linked, converted to WebP and scoped to the authorized building.", PHP_EOL;
+
+if ( $fixture_path ) {
+ $fixture = array( 'building'=>$ids[1], 'target'=>$claim_id, 'sha256'=>hash( 'sha256', $stored_image ) );
+ check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
+}

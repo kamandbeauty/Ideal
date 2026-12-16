@@ -64,6 +64,7 @@ jobs:
           wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano-baseline.zip" --activate
           test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.8
           mkdir -p .cache/apartano-quality
+          export APARTANO_QA_RECEIPT_FIXTURE="$RUNNER_TEMP/apartano-receipt.json"
           wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-rest-smoke.log
           wp --path="$wp_path" db export "$RUNNER_TEMP/apartano-backup.sql"
           snapshot() {
@@ -75,11 +76,13 @@ jobs:
           test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.9
           snapshot "$RUNNER_TEMP/apartano-after.sql"
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-after.sql"
+          APARTANO_QA_VERIFY_RECEIPT=1 wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee -a .cache/apartano-quality/wordpress-rest-smoke.log
           wp --path="$wp_path" config set DB_NAME apartano_restore_ci
           wp --path="$wp_path" db create
           wp --path="$wp_path" db import "$RUNNER_TEMP/apartano-backup.sql"
           snapshot "$RUNNER_TEMP/apartano-restored.sql"
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-restored.sql"
+          APARTANO_QA_VERIFY_RECEIPT=1 wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee -a .cache/apartano-quality/wordpress-rest-smoke.log
           echo "Building, financial and private attachment records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
       - name: Preserve audit logs even if checks fail
         if: always()
