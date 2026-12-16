@@ -72,6 +72,13 @@ Selected logo: the owner-provided green building with balconies and a tree, pair
 
 [اصلاح JSON و قالب‌بندی](https://github.com/kamandbeauty/Ideal/commit/10032b2bd013328cb62ff601b7808bba46885ab1) و [تکمیل آزمون واحد](https://github.com/kamandbeauty/Ideal/commit/9b59f3e03f3dc4ba999a9a6fd615ae65b4c35613) هشدارها را از ۱۱۹ به ۱۱۴ رساند. [آزمون وردپرس](https://github.com/kamandbeauty/Ideal/actions/runs/49847736786) شامل ۱۱۲ تست رابط، جزئیات واحد، تفکیک ساختمان‌ها و ارتقا و بازیابی موفق بود. PHPCS هنوز ۱۱۳ هشدار پایگاه داده و یک هشدار بررسی nonce دارد. [تحلیل مستقل PHP](https://github.com/kamandbeauty/Ideal/actions/runs/49847737023) نیز مردود است. انتشار مسدود است.
 
+### ایمنی صف حریم خصوصی — ۲۰۲۶-۱۲-۱۶
+
+- [اعتبارسنجی صفحه‌بندی و کنترل دسترسی](https://github.com/kamandbeauty/Ideal/commit/e790fef750ec070b46e9a2c2eb45d310c46d99a8): ورودی آرایه‌ای رد می‌شود و حد بالای شمارهٔ صفحه از سرریز offset جلوگیری می‌کند. خواندن GET صرفاً صفحه را انتخاب می‌کند و پس از احراز دسترسی مدیر انجام می‌شود؛ استثنای محدود PHPCS برای همین ورودی خواندنی مستند شده است. عملیات تغییر وضعیت همچنان نیازمند manage_options و nonce اختصاصی درخواست است.
+- [اصلاح شبیه‌سازهای آزمون](https://github.com/kamandbeauty/Ideal/commit/b54a9dcbfaf35e2f2b7f75229c8bb59f08f59cc6) و [اجرای نهایی تست وردپرس](https://github.com/kamandbeauty/Ideal/actions/runs/49894053337): آزمون صف حریم خصوصی، درخواست بدون مجوز، کلید نامعتبر، nonce مفقود و وابسته به درخواست دیگر، بررسی مجاز و تکرار آن موفق بود. هر ۱۱۲ تست رابط، تفکیک ساختمان، نقش‌ها، تاریخ شمسی و ارتقا و بازیابی نیز موفق بودند.
+- [تحلیل PHP](https://github.com/kamandbeauty/Ideal/actions/runs/49894053619) از ۴۵ خطا به ۳۲ خطا کاهش یافت. PHPCS از ۱۱۴ هشدار به ۱۱۳ هشدار (همگی مربوط به پایگاه داده) با صفر خطا رسید. [آزمون تصویری تغییر کد](https://github.com/kamandbeauty/Ideal/actions/runs/49893568695) موفق بود.
+- گام بعد: اصلاح خطاهای باقیماندهٔ تحلیل PHP و بررسی جداگانهٔ عملیات پایگاه داده، به‌ویژه در مسیرهای مالی و تفکیک ساختمان‌ها. انتشار زنده هنوز مجاز و تأیید نشده است.
+
 ### کنترل‌های تحویل و انتشار
 
 | کنترل | مدرک لازم برای بستن کار |
