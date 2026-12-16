@@ -231,10 +231,17 @@ def check(base, dashboard, concurrent=False, video=None):
     multi.tag(**{'class': 'srm-category-links', 'aria-label': 'دسته‌بندی منو'})
     targets = {attrs['id'] for tag,attrs in multi.tags if tag=='h3' and attrs.get('class')=='srm-category'}
     fragments = [attrs['href'][1:] for tag,attrs in multi.tags
-                 if tag=='a' and attrs.get('href','').startswith('#srm-menu-'+rid+'-')]
+                 if tag=='a' and attrs.get('href','').startswith('#srm-menu-'+rid+'-')
+                 and '-category-' in attrs['href']]
     ensure(len(fragments)==2 and set(fragments)==targets,
            'Each category shortcut should target exactly one heading in the same menu')
-    ensure(multi.fields('srm_order')['table']==table, 'Category shortcuts must not change QR tables')
+    for menu in (fresh, multi):
+        checkout = next(attrs for tag, attrs in menu.tags if tag == 'h3' and 'data-srm-summary-heading' in attrs)
+        ensure(checkout.get('tabindex') == '-1', 'Checkout heading accepts fragment focus')
+        shortcut = menu.tag(**{'class': 'srm-order-shortcut'})
+        ensure(shortcut['href'] == '#' + checkout['id'] and checkout['id'].startswith('srm-menu-'+rid+'-'),
+               'Native checkout shortcut reaches the correct keyboard-focusable order heading')
+        ensure(menu.fields('srm_order')['table'] == table, 'Checkout shortcuts must keep the original QR table')
     if video:
         panel, _ = request(manager, q(dashboard, restaurant=rid))
         edit = next(form for form in Inputs(panel).forms
