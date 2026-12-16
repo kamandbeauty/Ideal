@@ -421,6 +421,8 @@ def check(base, dashboard, concurrent=False, video=None):
     request(manager, '/wp-admin/admin-post.php', last_dish)
     empty_html, empty_url = request(guests, reopen)
     empty_menu = Inputs(empty_html)
+    ensure('/assets/cart.js' not in empty_html and '/assets/cart.css' in empty_html,
+           'Read-only QR page keeps styling but does not request the cart script')
     ensure('فعلاً غذایی در منو موجود نیست' in empty_html, 'Empty QR menu should explain that there are no dishes')
     ensure(not any(form.get('action') == 'srm_order' for form in empty_menu.forms)
            and not any(attrs.get('class') == 'srm-order-shortcut' for _, attrs in empty_menu.tags),
@@ -441,6 +443,7 @@ def check(base, dashboard, concurrent=False, video=None):
     ensure(len(food_images) == 1 and food_images[0].get('alt') == ''
            and 'سیب زمینی سرخ کرده</strong>' in restored and 'تصویر نمونه' in restored,
            'Food name remains readable once even when the decorative photo is present')
+    ensure(restored.count('/assets/cart.js') == 1, 'Restocked QR menu loads the cart script exactly once')
     ensure('<bdi>' + table + '</bdi>' in restored and Inputs(restored).fields('srm_order')['table'] == table,
            'Restocking brings the order form back without changing the table')
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')

@@ -83,12 +83,14 @@ function srm_order_box($post){
     if (!empty($data['discount'])) { echo '<li>تخفیف ('.esc_html($data['coupon']??'').'): '.esc_html(number_format_i18n($data['discount'])).' تومان</li>'; }
     echo '</ul><strong>جمع: '.esc_html(number_format_i18n($data['total'])).' تومان</strong><p>رستوران: '.esc_html(get_the_title($data['restaurant'])).'</p>';
 }
-add_shortcode('srm_menu',function($attrs){
+function srm_menu_render($attrs, &$ordering=null){
+    $ordering=false;
     $rid=absint(shortcode_atts(array('restaurant'=>0),$attrs)['restaurant']);
     if(get_post_type($rid)!=='srm_restaurant'||get_post_status($rid)!=='publish'){return 'منو یافت نشد.';}
     if (!srm_subscription_access($rid,'menu')) { return '<p>منوی رستوران فعلاً در دسترس نیست.</p>'; }
     $foods=srm_foods($rid); $groups=srm_group_foods($foods);
     $can_order=$foods&&srm_subscription_access($rid,'order');
+    $ordering=$can_order;
     $prefix=wp_unique_id('srm-menu-'.$rid.'-');
     $anchors=array();
     foreach($groups as $category=>$unused){$anchors[$category]=$prefix.'-category-'.(count($anchors)+1);}
@@ -139,7 +141,9 @@ add_shortcode('srm_menu',function($attrs){
         <div hidden class="srm-cart-bar" data-srm-bar><span><b data-srm-bar-count>۰</b> عدد · <b data-srm-bar-total>۰</b> تومان</span><button type="button" data-srm-review>مشاهده سبد</button></div>
       </form><?php else: ?></div><?php endif; ?>
     </section><?php return ob_get_clean();
-});
+}
+add_shortcode('srm_menu','srm_menu_render_shortcode');
+function srm_menu_render_shortcode($attrs){return srm_menu_render($attrs);}
 function srm_reopen_order_menu($rid,$table,$message,$status) {
     $url=srm_public_url($rid);
     if ($table!=='') { $url=add_query_arg('srm_table',rawurlencode($table),$url); }
