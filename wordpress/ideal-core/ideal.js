@@ -1414,8 +1414,7 @@ function filterStatement(reset){
   summary.textContent='مانده ابتدای بازه '+money(opening)+' · '+fmt(count)+' سند · مانده پایان بازه '+money(balance);
  }
 }
-root.addEventListener('input',ev=>{
- if(!ev.target.matches('[data-unit-search]'))return;
+function searchStatementUnits(ev){
  const query=digits(ev.target.value.trim()).toLowerCase();
  const select=root.querySelector('[data-statement-unit]');
  let count=0;
@@ -1425,7 +1424,7 @@ root.addEventListener('input',ev=>{
   if(!option.hidden)count++;
  }
  root.querySelector('[data-unit-matches]').textContent=fmt(count)+' واحد یافت شد';
-});
+}
 function unitStatement(b,target){
  const selected=b.units.find(u=>u.id===target);
  const options=b.units.map(u=>'<option value="'+esc(u.id)+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
@@ -1932,6 +1931,7 @@ async function save(e){
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
+ if(ev.target.dataset?.unitSearch!==undefined)return searchStatementUnits(ev);
  const el=ev.target;
  el.removeAttribute?.('aria-invalid');
  if(el.id==='ideal-invoice-qr'&&!busy){root.querySelector('[data-invoice-qr-result]').textContent='';return;}
