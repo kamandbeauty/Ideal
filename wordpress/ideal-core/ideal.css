@@ -539,3 +539,23 @@
 #ideal-app .ideal-account-period dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px;border-block-end:1px solid #dcebe3}
 #ideal-app .ideal-account-period dd {margin:0;font-weight:700}
 #ideal-app .ideal-account-period dl>div:nth-child(4) {background:#e5f5ed;color:#003f2e;border-radius:10px}
+
+#ideal-app .ideal-statement-picker {padding:16px;border-radius:16px;background:linear-gradient(115deg,#003f2e,#006c40);color:white}
+#ideal-app .ideal-statement-picker label {margin:0;font-weight:700}
+#ideal-app .ideal-statement-picker select {margin-top:6px;color:#10221f;background:white}
+#ideal-app .ideal-account-columns>section {container-type:inline-size}
+#ideal-app .ideal-account-columns h3 {border-inline-start:4px solid #009b50;padding-inline-start:10px}
+#ideal-app .ideal-account-period dl>div:nth-child(4) {background:#003f2e;color:white;font-size:1.05em;padding:12px}
+#ideal-app .ideal-statement-ledger {width:100%;border-collapse:collapse;font-size:14px;text-align:start}
+#ideal-app .ideal-statement-ledger caption {font-weight:750;text-align:start;padding-block:10px;color:#003f2e}
+#ideal-app .ideal-statement-ledger th {background:#e5f5ed;text-align:start}
+#ideal-app .ideal-statement-ledger :is(td,th) {padding:8px 5px;border-bottom:1px solid #dcebe3}
+#ideal-app .ideal-statement-ledger small {display:block;color:#425c53}
+#ideal-app .ideal-statement-ledger td:last-child {font-weight:750;color:#006c40}
+@container (max-width:480px) {
+ #ideal-app .ideal-statement-ledger thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #ideal-app .ideal-statement-ledger tr {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin-bottom:10px;background:#f4f7f9;border-radius:12px;padding:6px}
+ #ideal-app .ideal-statement-ledger td:first-child {grid-column:1/-1;font-weight:700}
+ #ideal-app .ideal-statement-ledger td[data-label] {border:0;font-size:13px;overflow-wrap:anywhere}
+ #ideal-app .ideal-statement-ledger td[data-label]::before {content:attr(data-label);display:block;font-size:12px;color:#425c53}
+}

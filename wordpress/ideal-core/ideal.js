@@ -1344,10 +1344,44 @@ function dashChart(events){
  }).join('')+'</div>'+button('finance','جزئیات گزارش مالی')+'</section>';
 }
 const debtAccountLabel=(b,g)=>unit(g.unit)+' · '+(g.role==='owner'?'مالک':'ساکن')+' · '+esc(tenancyLabel(b,g.tenancy));
+function statementLedger(events,bills){
+ if(!bills.length)return '';
+ const invoiceIds=new Set(bills.map(bill=>bill.id));
+ const postings=new Map();
+ let balance=0;
+ const rows=[];
+ for(const event of events){
+  let amount,label;
+  if(event.type==='invoice'&&invoiceIds.has(event.id)){
+   amount=event.amount;
+   label=event.title;
+  }else if(event.type==='financial_reverse'&&postings.has(event.reverses)){
+   const original=postings.get(event.reverses);
+   amount=-original.amount;
+   label='برگشت '+original.label;
+  }else if(invoiceIds.has(event.target)&&event.type==='invoice_adjust'){
+   amount=event.kind==='late_fee'?event.amount:-event.amount;
+   label=adjustmentLabels[event.kind]||'اصلاح صورتحساب';
+  }else if(invoiceIds.has(event.target)&&['payment','advance_apply'].includes(event.type)){
+   amount=-event.amount;
+   label=event.type==='payment'?'دریافت':'مصرف پیش‌پرداخت';
+  }else continue;
+  postings.set(event.id,{amount,label});
+  balance+=amount;
+  const number=event.number?' · سند '+fmt(event.number):'';
+  rows.push('<tr><td>'+esc(label)+number+'<small>'+date(event.at)+'</small></td>'+
+   '<td data-label="بدهکار">'+(amount>0?fmt(amount):'—')+'</td>'+
+   '<td data-label="بستانکار">'+(amount<0?fmt(-amount):'—')+'</td>'+
+   '<td data-label="مانده">'+fmt(balance)+'</td></tr>');
+ }
+ return '<table class="ideal-statement-ledger"><caption>گردش صورتحساب‌ها · تومان</caption>'+
+  '<thead><tr><th scope="col">شرح و تاریخ</th><th scope="col">بدهکار</th><th scope="col">بستانکار</th><th scope="col">مانده</th></tr></thead>'+
+  '<tbody>'+rows.join('')+'</tbody></table>';
+}
 function unitStatement(b,target){
  const selected=b.units.find(u=>u.id===target);
  const options=b.units.map(u=>'<option value="'+esc(u.id)+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
- const picker='<label>انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label>';
+ const picker='<div class="ideal-statement-picker"><label>انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
  if(!selected)return picker+(b.units.length?'':'<p>هنوز واحدی ثبت نشده است.</p>');
  const events=b.events.filter(e=>e.unit===target);
  const sections=['owner','resident'].map(role=>{
@@ -1368,7 +1402,7 @@ function unitStatement(b,target){
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
    return '<div class="ideal-account-period"><h4>'+esc(tenancyLabel(b,period))+'</h4><dl>'+
     stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
-    pending+advances+bills.reverse().map(card).join('')+'</div>';
+    pending+advances+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
   }).join('');
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · '+esc(name):'')+'</h3>'+
    (blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';

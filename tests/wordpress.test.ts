@@ -744,6 +744,11 @@ it('opens a unit statement with separate owner and resident balances and clears 
   choose('one');
   const owner=screen.getByRole('region',{name:'حساب مالک'});
   expect(owner.textContent).toContain('۹۰٬۰۰۰');
+  const rows=owner.querySelectorAll('.ideal-statement-ledger tbody tr');
+  expect(rows).toHaveLength(2);
+  expect(rows[0].lastElementChild?.textContent).toBe('۱۲۰٬۰۰۰');
+  expect(rows[1].querySelector('[data-label="بستانکار"]')?.textContent).toBe('۳۰٬۰۰۰');
+  expect(rows[1].lastElementChild?.textContent).toBe('۹۰٬۰۰۰');
   expect(owner.textContent).not.toContain('هزینه ساکن');
   expect(screen.getByRole('region',{name:'حساب ساکن'}).textContent).toContain('۵۰٬۰۰۰');
   choose('two');
