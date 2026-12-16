@@ -224,10 +224,27 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
     fresh, _ = request(guests, q(menu, srm_table=table))
     inputs = Inputs(fresh).fields('srm_order')
     quantity = next(name for name in inputs if name.startswith('qty['))
-    _, result = request(guests, '/wp-admin/admin-post.php', {
+    checkout = {
         'action': 'srm_order', 'restaurant': rid, 'srm_nonce': inputs['srm_nonce'],
         'srm_attempt': inputs['srm_attempt'], 'customer': buyers[0], 'table': table, quantity: '2',
-    })
+    }
+    try:
+        request(guests, '/wp-admin/admin-post.php', {**checkout, 'coupon': 'UNKNOWN-TEST-COUPON'})
+    except HTTPError as exc:
+        error = exc.read().decode('utf-8')
+        ensure(exc.code == 400 and 'سفارش ثبت نشد' in error and 'بدون تخفیف' in error,
+               'Invalid coupon must explain that no order was placed')
+        reopened = Inputs(error).tag(**{'class': 'srm-refresh-menu'})['href']
+    else:
+        raise AssertionError('An unknown coupon was accepted')
+    ensure(parse_qs(urlsplit(reopened).query) == {'srm_menu': [rid], 'srm_table': [table]},
+           'Invalid coupon recovery must retain the Persian table and restaurant only')
+    reopened_html, _ = request(guests, reopened)
+    renewed = Inputs(reopened_html).fields('srm_order')
+    ensure(renewed.get('table') == table and renewed['srm_attempt'] != checkout['srm_attempt'],
+           'Invalid coupon recovery must open a new form for the original table')
+    checkout.update(srm_nonce=renewed['srm_nonce'], srm_attempt=renewed['srm_attempt'])
+    _, result = request(guests, '/wp-admin/admin-post.php', checkout)
     ensure(parse_qs(urlsplit(result).query).get('srm_sent') == ['1'],
            'A freshly opened form must accept another order with identical details')
     panel, _ = request(manager, q(dashboard, restaurant=rid))
