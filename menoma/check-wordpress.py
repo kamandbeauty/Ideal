@@ -4,6 +4,7 @@
 import argparse
 import http.cookiejar
 import json
+import os
 import secrets
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
@@ -48,7 +49,7 @@ class Inputs(HTMLParser):
                     if all(attrs.get(k) == v for k, v in expected.items()))
 
 
-def check(base, dashboard, concurrent=False, video=None):
+def check(base, dashboard, concurrent=False, video=None, admin=None):
     class LocalRedirect(HTTPRedirectHandler):
         def redirect_request(self, req, fp, code, msg, headers, newurl):
             ensure(urlsplit(newurl)[:2] == urlsplit(base)[:2], 'Unexpected non-local redirect')
@@ -446,6 +447,70 @@ def check(base, dashboard, concurrent=False, video=None):
     ensure(restored.count('/assets/cart.js') == 1, 'Restocked QR menu loads the cart script exactly once')
     ensure('<bdi>' + table + '</bdi>' in restored and Inputs(restored).fields('srm_order')['table'] == table,
            'Restocking brings the order form back without changing the table')
+    if admin:
+        # Use the normal WordPress administrator form on a disposable install only.
+        central = client()
+        request(central, '/wp-login.php')
+        request(central, '/wp-login.php', {'log': admin[0], 'pwd': admin[1],
+                'testcookie': '1', 'redirect_to': urljoin(base, '/wp-admin/')})
+        manager, rid, title, _, menu = restaurants[0]
+        table_menu = q(menu, srm_table=table)
+        second_menu = restaurants[1][-1]
+
+        def current_orders():
+            html, _ = request(manager, q(dashboard, restaurant=rid))
+            live = Inputs(html).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+            return json.loads(live['data-ids'])
+
+        def set_plan(plan, expires):
+            html, _ = request(central, q('/wp-admin/admin.php', page='srm-central', s=title))
+            matches = [form for form in Inputs(html).forms
+                       if form.get('action') == 'srm_save_subscription' and form.get('restaurant') == rid]
+            ensure(len(matches) == 1, 'Expected one admin form for the sample restaurant')
+            form = matches[0]
+            previous_expiry = form['expires']
+            form.update(plan=plan, status='active', expires=expires)
+            html, _ = request(central, '/wp-admin/admin-post.php', form)
+            ensure('اشتراک ذخیره شد.' in html, 'Administrator could not save sample plan')
+            return previous_expiry
+
+        orders_before = current_orders()
+        ensure(orders_before, 'The fixture must contain existing orders')
+        pro_html, _ = request(guests, table_menu)
+        pro_order = dict(Inputs(pro_html).fields('srm_order'))
+        pro_order.update(customer='QA guest with an open cart', table=table)
+        pro_order[next(name for name in pro_order if name.startswith('qty['))] = '1'
+        other_before, _ = request(guests, second_menu)
+        other_rid = Inputs(other_before).fields('srm_order')['restaurant']
+
+        original_expiry = set_plan('menu', '')
+        menu_only, _ = request(guests, table_menu)
+        rendered = Inputs(menu_only)
+        ensure(title in menu_only and 'سیب زمینی سرخ کرده' in menu_only and '<bdi>' + table + '</bdi>' in menu_only
+               and '/assets/cart.css' in menu_only and '/assets/cart.js' not in menu_only,
+               'Downgrade should keep the original QR, food layout and styling')
+        ensure(not any(form.get('action') == 'srm_order' for form in rendered.forms)
+               and not any(tag == 'input' and attrs.get('name') == 'customer' for tag, attrs in rendered.tags),
+               'Menu-only customers are not offered checkout or asked for a name')
+        try:
+            request(guests, '/wp-admin/admin-post.php', pro_order)
+        except HTTPError as exc:
+            ensure(exc.code == 403 and 'سفارش‌گیری این رستوران فعال نیست.' in exc.read().decode('utf-8'),
+                   'An open cart should explain that orders are disabled after the plan change')
+        else:
+            raise AssertionError('The open cart was accepted after downgrade')
+        ensure(current_orders() == orders_before, 'Switching plans must preserve existing orders')
+        other_after, _ = request(guests, second_menu)
+        ensure(Inputs(other_after).fields('srm_order')['restaurant'] == other_rid,
+               'Another restaurant must not lose ordering when the first plan changes')
+
+        set_plan('pro', original_expiry)
+        reopened, _ = request(guests, table_menu)
+        ensure(Inputs(reopened).fields('srm_order')['table'] == table
+               and reopened.count('/assets/cart.js') == 1 and current_orders() == orders_before,
+               'Upgrade should restore checkout on the same QR without changing past orders')
+        print('Manual plan switch passed: QR stays reachable, stale checkout is refused, orders and second restaurant are unchanged.')
+
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
     print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
@@ -459,9 +524,16 @@ if __name__ == '__main__':
     parser.add_argument('--concurrent', action='store_true',
                         help='Submit from two clients together; start WordPress with at least two workers')
     parser.add_argument('--video', type=Path, help='Small synthetic MP4 fixture to test upload and removal')
+    parser.add_argument('--subscription-switch', action='store_true',
+                        help='Exercise normal plan controls with MENOMA_QA_ADMIN and MENOMA_QA_PASSWORD from a disposable fixture')
     args = parser.parse_args()
     origin = urlsplit(args.origin)
     ensure(origin.scheme == 'http' and origin.hostname == '127.0.0.1' and origin.port
            and not origin.username and origin.path in ('', '/') and not origin.query
            and not origin.fragment, 'Use an explicit 127.0.0.1 port for a disposable site')
-    check(args.origin.rstrip('/') + '/', args.dashboard, args.concurrent, args.video.read_bytes() if args.video else None)
+    admin = None
+    if args.subscription_switch:
+        admin = (os.environ.get('MENOMA_QA_ADMIN'), os.environ.get('MENOMA_QA_PASSWORD'))
+        ensure(all(admin), 'Set the disposable WordPress administrator environment variables')
+    check(args.origin.rstrip('/') + '/', args.dashboard, args.concurrent,
+          args.video.read_bytes() if args.video else None, admin)
