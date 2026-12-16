@@ -713,6 +713,14 @@ it('filters the manager ledger by fund and Persian month without changing the ba
   expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(0);
   fireEvent.change(kind,{target:{value:'expense'}});
   expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(2);
+  const filters=documents.closest('.ideal-ledger')!;
+  const search=filters.querySelector('[data-ledger-filter=query]')!;
+  fireEvent.change(search,{target:{value:'آسانسور'}});
+  expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(1);
+  fireEvent.change(filters.querySelector('[data-ledger-filter=from]')!,{target:{value:'۱۴۰۵/۱۱/۰۱'}});
+  expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(0);
+  expect(screen.getByRole('button',{name:'اکسل نتایج'})).toBeTruthy();
+  expect(screen.getByRole('button',{name:'PDF نتایج'})).toBeTruthy();
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });

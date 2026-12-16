@@ -722,9 +722,11 @@ function ledgerView(b,invoices,cash,documentsOnly=false){
  const details=e=>{const when='<p>'+date(e.at)+'</p>';if(e.type==='fund_create')return row('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);if(e.type==='fund_transfer')return row('انتقال · '+money(e.amount),'<p>'+esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+'</p>'+when);const detail='<p>'+esc(fundName(b,e.fund))+'</p>';if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');if(e.type==='advance_deposit')return row('پیش‌پرداخت · '+unit(e.unit)+' · '+money(e.amount),detail+when);if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));const invoice=invoices.find(i=>i.id===e.target);return row('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));};
  const rows=entries.map(e=>{
   const sources=e.type==='fund_transfer'?[e.from,e.to]:[e.type==='fund_create'?e.id:e.fund||'default'];
-  return '<tr data-ledger-type="'+esc(e.type)+'" data-ledger-month="'+esc(month(e))+'" data-ledger-funds="'+esc(sources.join(' '))+'"><td>'+
+  const invoice=invoices.find(i=>i.id===e.target);
+  const label=invoice?unit(invoice.unit)+' · '+esc(invoice.title):esc(e.title||'');
+  return '<tr data-ledger-id="'+esc(e.id)+'" data-ledger-day="'+esc(financeEventDay(e))+'" data-ledger-method="'+esc(e.method||'')+'" data-ledger-type="'+esc(e.type)+'" data-ledger-month="'+esc(month(e))+'" data-ledger-funds="'+esc(sources.join(' '))+'"><td>'+
    (financeEventDay(e)?jalaliDisplay(financeEventDay(e)):'—')+'</td><td>'+
-   sources.map(id=>esc(fundName(b,id))).join(' ← ')+'</td><td>'+details(e)+'</td></tr>';
+   sources.map(id=>esc(fundName(b,id))).join(' ← ')+'</td><td>'+(label?'<p>'+label+'</p>':'')+details(e)+'</td></tr>';
  }).join('');
  const actions=canManage()?'<div class="ideal-ledger-actions">'+button('payment','ثبت دریافت')+
   button('expense','ثبت هزینه')+button('payment_receipts','بررسی رسیدهای واریز')+'</div>':'';
@@ -735,7 +737,10 @@ function ledgerView(b,invoices,cash,documentsOnly=false){
   months.map(m=>'<option value="'+m+'">'+m.split('/').map(part=>fmt(Number(part)).replace(/٬/g,'')).join('/')+'</option>').join('')+
   '</select></label>'+
   (documentsOnly?'<label>نوع سند<select data-ledger-filter="type"><option value="">همه اسناد</option><option value="payment">دریافت</option><option value="expense">پرداخت هزینه</option></select></label>':'')+
-  '</div><p role="status" data-ledger-count>'+fmt(entries.length)+' تراکنش</p>'+
+  (documentsOnly?'<label>جست‌وجوی واحد، طرف حساب یا رهگیری<input data-ledger-filter="query" type="search"></label>'+
+   '<label>روش تسویه<select data-ledger-filter="method"><option value="">همه روش‌ها</option><option value="bank">بانکی</option><option value="cash">نقدی</option></select></label>'+
+   '<label>از تاریخ شمسی<input data-ledger-filter="from" placeholder="۱۴۰۵/۰۹/۰۱"></label><label>تا تاریخ شمسی<input data-ledger-filter="to" placeholder="۱۴۰۵/۰۹/۳۰"></label>':'')+
+  '</div><p data-ledger-error aria-live="polite"></p>'+(documentsOnly?button('ledger_xlsx','اکسل نتایج')+button('ledger_pdf','PDF نتایج'):'')+'<p role="status" data-ledger-count>'+fmt(entries.length)+' تراکنش</p>'+
   '<div class="ideal-ledger-table"><table><caption>'+(documentsOnly?'اسناد دریافت و پرداخت':'تراکنش‌های صندوق')+'</caption><thead><tr>'+
   '<th scope="col">تاریخ</th><th scope="col">صندوق</th><th scope="col">سند</th></tr></thead><tbody>'+rows+
   '</tbody></table></div><p data-ledger-empty '+(entries.length?'hidden':'')+'>تراکنشی برای این فیلترها وجود ندارد.</p></section>';
@@ -1916,21 +1921,61 @@ root.addEventListener('submit',async ev=>{
  }catch(err){error(err)}finally{busy=false;form.removeAttribute('aria-busy');if(submit)submit.disabled=false}
 
 });
+function filterLedger(ledger){
+ const value=key=>ledger.querySelector('[data-ledger-filter='+key+']')?.value.trim()||'';
+ const fund=value('fund'),month=value('month'),type=value('type'),method=value('method');
+ const query=digits(value('query')).toLocaleLowerCase('fa');
+ const status=ledger.querySelector('[data-ledger-error]');
+ if(status)status.textContent='';
+ let from='',to='';
+ try{
+  if(value('from'))from=jalaliToIso(value('from'));
+  if(value('to'))to=jalaliToIso(value('to'));
+  if(from&&to&&from>to)throw Error('تاریخ شروع باید پیش از تاریخ پایان باشد.');
+ }catch(err){if(status)status.textContent=err.message;return false;}
+ let count=0;
+ for(const row of ledger.querySelectorAll('tbody tr[data-ledger-month]')){
+  const data=row.dataset;
+  row.hidden=Boolean((fund&&!data.ledgerFunds.split(' ').includes(fund))||(month&&data.ledgerMonth!==month)||
+   (type&&data.ledgerType!==type)||(method&&data.ledgerMethod!==method)||
+   (from&&(!data.ledgerDay||data.ledgerDay<from))||(to&&(!data.ledgerDay||data.ledgerDay>to))||
+   (query&&!digits(row.textContent).toLocaleLowerCase('fa').includes(query)));
+  if(!row.hidden)count++;
+ }
+ ledger.querySelector('[data-ledger-count]').textContent=fmt(count)+' تراکنش';
+ ledger.querySelector('[data-ledger-empty]').hidden=count!==0;
+ return true;
+}
+async function exportLedger(format){
+ const b=current(),ledger=root.querySelector('.ideal-ledger');
+ if(!b||!ledger||!canManage()||busy||!filterLedger(ledger))return;
+ const ids=new Set(Array.from(ledger.querySelectorAll('tr[data-ledger-id]:not([hidden])'),el=>el.dataset.ledgerId));
+ const invoices=new Map(b.events.filter(e=>e.type==='invoice').map(e=>[e.id,e]));
+ const headers=['تاریخ شمسی','نوع سند','صندوق','واحد / شرح','مبلغ تومان','روش','رهگیری','وضعیت'];
+ const entries=b.events.filter(e=>ids.has(e.id)).reverse().map(e=>{
+  const invoice=invoices.get(e.target);
+  const description=invoice?(b.units.find(u=>u.id===invoice.unit)?.number||'')+' · '+invoice.title:e.title||'';
+  return [jalaliDisplay(financeEventDay(e)),e.type==='payment'?'دریافت':'پرداخت هزینه',fundName(b,e.fund||'default'),
+   description,e.amount,e.method==='bank'?'بانکی':e.method==='cash'?'نقدی':'',e.reference||'',reversalOf(e.id)?'برگشت‌خورده':'فعال'];
+ });
+ const title='دریافت و پرداخت '+b.name,status=ledger.querySelector('[data-ledger-error]');
+ busy=true;
+ try{
+  let blob;
+  if(format==='xlsx')blob=new Blob([idealXlsx([{name:'دریافت و پرداخت',rows:[headers,...entries]}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  else{
+   if(entries.length>9999)throw Error('برای خروجی PDF بازهٔ کوتاه‌تری انتخاب کنید.');
+   const lines=[{heading:true,text:title},...entries.map(row=>({text:row.map((v,i)=>headers[i]+': '+(typeof v==='number'?fmt(v):v)).join(' | ')}))];
+   blob=new Blob([idealPdfBytes(await idealPdfPages(lines,{sample:guest}))],{type:'application/pdf'});
+  }
+  const link=document.createElement('a'),href=URL.createObjectURL(blob);
+  link.href=href;link.download='apartano-'+(guest?'sample-':'')+'cash-documents.'+format;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+ }catch(err){status.textContent=err.message;}finally{busy=false;}
+}
 root.addEventListener('change',ev=>{
  const el=ev.target;
- if(el.matches('[data-ledger-filter]')){
-  const ledger=el.closest('.ideal-ledger');
-  const fund=ledger.querySelector('[data-ledger-filter=fund]').value;
-  const month=ledger.querySelector('[data-ledger-filter=month]').value;
-  const type=ledger.querySelector('[data-ledger-filter=type]')?.value;
-  let count=0;
-  for(const row of ledger.querySelectorAll('tbody tr[data-ledger-month]')){
-   row.hidden=Boolean((fund&&!row.dataset.ledgerFunds.split(' ').includes(fund))||(month&&row.dataset.ledgerMonth!==month)||(type&&row.dataset.ledgerType!==type));
-   if(!row.hidden)count++;
-  }
-  ledger.querySelector('[data-ledger-count]').textContent=fmt(count)+' تراکنش';
-  ledger.querySelector('[data-ledger-empty]').hidden=count!==0;
- }
+ if(el.matches('[data-ledger-filter]'))filterLedger(el.closest('.ideal-ledger'));
 
  if(el.matches('[data-recurring-kind]'))for(const panel of el.form.querySelectorAll('[data-recurring-panel]')){panel.hidden=panel.dataset.recurringPanel!==el.value;for(const field of panel.querySelectorAll('input,select,textarea'))field.disabled=panel.hidden;}
  if(el.name==='charge_method')el.form.querySelectorAll('[data-charge-rate]').forEach(label=>{label.hidden=!chargeKeys[el.value]?.includes(label.dataset.chargeRate)});
@@ -2017,6 +2062,7 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
+ if(next==='ledger_xlsx'||next==='ledger_pdf')return exportLedger(next==='ledger_xlsx'?'xlsx':'pdf');
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
  if(next==='switch'){leftGuest=guest;guest=!guest;buildings=[];return load()}
