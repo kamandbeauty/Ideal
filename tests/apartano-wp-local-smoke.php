@@ -1,116 +1,202 @@
 <?php
 // Run only with WP-CLI against a fresh, disposable local WordPress database.
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type()
-     || ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( 'localhost', '127.0.0.1' ), true ) ) {
-    throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
+	|| ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( 'localhost', '127.0.0.1' ), true ) ) {
+	throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
 }
 global $wpdb;
-function check_qa($condition,$name){if(!$condition)throw new RuntimeException($name);}
-function as_manager_qa($i){
- wp_set_current_user(0);
- $phone='0900000000'.$i;
- ideal_account_create($phone,'QA manager '.$i);
- $token=bin2hex(random_bytes(32));
- set_transient('ideal_s_'.hash('sha256',$token),$phone,300);
- $_COOKIE['ideal_session']=$token;
+function check_qa( $condition, $name ) {
+	if ( ! $condition ) {
+		throw new RuntimeException( $name );
+	}}
+function as_manager_qa( $i ) {
+	wp_set_current_user( 0 );
+	$phone = '0900000000' . $i;
+	ideal_account_create( $phone, 'QA manager ' . $i );
+	$token = bin2hex( random_bytes( 32 ) );
+	set_transient( 'ideal_s_' . hash( 'sha256', $token ), $phone, 300 );
+	$_COOKIE['ideal_session'] = $token;
 }
-function rest_qa($method,$body=null){
- $req=new WP_REST_Request($method,'/ideal/v1/workspace');
- $req->set_header('X-Ideal-App','1');
- $req->set_header('Origin',rtrim(home_url('/'),'/'));
- $req->set_header('Content-Type','application/json');
- if($body!==null)$req->set_body(wp_json_encode($body));
- return rest_do_request($req);
+function rest_qa( $method, $body = null ) {
+	$req = new WP_REST_Request( $method, '/ideal/v1/workspace' );
+	$req->set_header( 'X-Ideal-App', '1' );
+	$req->set_header( 'Origin', rtrim( home_url( '/' ), '/' ) );
+	$req->set_header( 'Content-Type', 'application/json' );
+	if ( $body !== null ) {
+		$req->set_body( wp_json_encode( $body ) );
+	}
+	return rest_do_request( $req );
 }
-function ok_qa($body){
- $r=rest_qa('POST',$body);
- check_qa($r->get_status()===200,$body['type'].': '.wp_json_encode($r->get_data(),JSON_UNESCAPED_UNICODE));
+function ok_qa( $body ) {
+	$r = rest_qa( 'POST', $body );
+	check_qa( $r->get_status() === 200, $body['type'] . ': ' . wp_json_encode( $r->get_data(), JSON_UNESCAPED_UNICODE ) );
 }
 $fixture_path = getenv( 'APARTANO_QA_RECEIPT_FIXTURE' );
 if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
- check_qa( $fixture_path && is_readable( $fixture_path ), 'receipt fixture is available' );
- $fixture = json_decode( file_get_contents( $fixture_path ), true, 512, JSON_THROW_ON_ERROR );
- $request = array( 'type'=>'attachment_read', 'id'=>wp_generate_uuid4(), 'building'=>$fixture['building'], 'target'=>$fixture['target'] );
- foreach ( array( 3, 1 ) as $actor ) {
-  as_manager_qa( $actor );
-  $response = rest_qa( 'POST', $request );
-  $image = $response->get_data()['image'] ?? '';
-  check_qa( 200 === $response->get_status() && hash( 'sha256', $image ) === $fixture['sha256'], 'authorized owner and manager get the original receipt image' );
- }
- as_manager_qa( 2 );
- check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
- echo "Receipt REST preview preserves image bytes and building access.", PHP_EOL;
- return;
+	check_qa( $fixture_path && is_readable( $fixture_path ), 'receipt fixture is available' );
+	$fixture = json_decode( file_get_contents( $fixture_path ), true, 512, JSON_THROW_ON_ERROR );
+	$request = array(
+		'type'     => 'attachment_read',
+		'id'       => wp_generate_uuid4(),
+		'building' => $fixture['building'],
+		'target'   => $fixture['target'],
+	);
+	foreach ( array( 3, 1 ) as $actor ) {
+		as_manager_qa( $actor );
+		$response = rest_qa( 'POST', $request );
+		$image    = $response->get_data()['image'] ?? '';
+		check_qa( 200 === $response->get_status() && hash( 'sha256', $image ) === $fixture['sha256'], 'authorized owner and manager get the original receipt image' );
+	}
+	as_manager_qa( 2 );
+	check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
+	echo 'Receipt REST preview preserves image bytes and building access.', PHP_EOL;
+	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
-$apartano_smoke_count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
+$apartano_smoke_count             = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
 if ( '0' !== (string) $apartano_smoke_count ) {
-    throw new RuntimeException( 'Test requires the installed plugin and an empty buildings table.' );
+	throw new RuntimeException( 'Test requires the installed plugin and an empty buildings table.' );
 }
-unset($_COOKIE['ideal_session']);
-check_qa(rest_qa('GET')->get_status()===401,'anonymous must not receive buildings');
-$ids=[];$units=[];
-foreach([1,2] as $i){
- as_manager_qa($i);
- $id=wp_generate_uuid4();$ids[$i]=$id;$floor=wp_generate_uuid4();
- ok_qa(['type'=>'building_create','title'=>'QA building '.$i,'id'=>$id]);
- ok_qa(['type'=>'floor_save','building'=>$id,'title'=>'QA floor','id'=>$floor]);
- for($j=1;$j<=5;$j++){
-  $uid=wp_generate_uuid4();$units[$i][]=$uid;
-  ok_qa(['type'=>'unit_save','building'=>$id,'title'=>(string)$j,'id'=>$uid,'floor'=>$floor,'area'=>80]);
- }
+unset( $_COOKIE['ideal_session'] );
+check_qa( rest_qa( 'GET' )->get_status() === 401, 'anonymous must not receive buildings' );
+$ids   = array();
+$units = array();
+foreach ( array( 1, 2 ) as $i ) {
+	as_manager_qa( $i );
+	$id        = wp_generate_uuid4();
+	$ids[ $i ] = $id;
+	$floor     = wp_generate_uuid4();
+	ok_qa(
+		array(
+			'type'  => 'building_create',
+			'title' => 'QA building ' . $i,
+			'id'    => $id,
+		)
+	);
+	ok_qa(
+		array(
+			'type'     => 'floor_save',
+			'building' => $id,
+			'title'    => 'QA floor',
+			'id'       => $floor,
+		)
+	);
+	for ( $j = 1;$j <= 5;$j++ ) {
+		$uid           = wp_generate_uuid4();
+		$units[ $i ][] = $uid;
+		ok_qa(
+			array(
+				'type'     => 'unit_save',
+				'building' => $id,
+				'title'    => (string) $j,
+				'id'       => $uid,
+				'floor'    => $floor,
+				'area'     => 80,
+			)
+		);
+	}
 }
-foreach([1,2] as $i){
- as_manager_qa($i);
- $r=rest_qa('GET');
- check_qa($r->get_status()===200,'manager GET');
- $data=$r->get_data();
- check_qa(count($data)===1&&$data[0]['id']===$ids[$i]&&count($data[0]['units'])===5,'manager sees only own five units');
- $r=rest_qa('POST',['type'=>'floor_save','building'=>$ids[3-$i],'title'=>'Denied','id'=>wp_generate_uuid4()]);
- check_qa(in_array($r->get_status(),[403,404],true),'foreign edit rejected '.wp_json_encode($r->get_data()));
+foreach ( array( 1, 2 ) as $i ) {
+	as_manager_qa( $i );
+	$r = rest_qa( 'GET' );
+	check_qa( $r->get_status() === 200, 'manager GET' );
+	$data = $r->get_data();
+	check_qa( count( $data ) === 1 && $data[0]['id'] === $ids[ $i ] && count( $data[0]['units'] ) === 5, 'manager sees only own five units' );
+	$r = rest_qa(
+		'POST',
+		array(
+			'type'     => 'floor_save',
+			'building' => $ids[ 3 - $i ],
+			'title'    => 'Denied',
+			'id'       => wp_generate_uuid4(),
+		)
+	);
+	check_qa( in_array( $r->get_status(), array( 403, 404 ), true ), 'foreign edit rejected ' . wp_json_encode( $r->get_data() ) );
 }
-echo "WordPress REST and SQLite: anonymous blocked; two building writes; five persisted units per building; cross-building manager read and write isolation passed. No provider contacted.",PHP_EOL;
+echo 'WordPress REST and SQLite: anonymous blocked; two building writes; five persisted units per building; cross-building manager read and write isolation passed. No provider contacted.', PHP_EOL;
 
 $invoices = array();
 for ( $i = 1; $i <= 2; $i++ ) {
- as_manager_qa( $i );
- foreach ( array( 'owner', 'resident' ) as $role ) {
-  $invoice_id = wp_generate_uuid4();
-  $invoices[$i][$role] = $invoice_id;
-  ok_qa( array( 'type'=>'invoice', 'building'=>$ids[$i], 'id'=>$invoice_id, 'unit'=>$units[$i][0], 'role'=>$role, 'amount'=>125000, 'title'=>'QA invoice '.$role ) );
- }
+	as_manager_qa( $i );
+	foreach ( array( 'owner', 'resident' ) as $role ) {
+		$invoice_id              = wp_generate_uuid4();
+		$invoices[ $i ][ $role ] = $invoice_id;
+		ok_qa(
+			array(
+				'type'     => 'invoice',
+				'building' => $ids[ $i ],
+				'id'       => $invoice_id,
+				'unit'     => $units[ $i ][0],
+				'role'     => $role,
+				'amount'   => 125000,
+				'title'    => 'QA invoice ' . $role,
+			)
+		);
+	}
 }
 as_manager_qa( 1 );
-$members = array( 3=>'owner', 4=>'resident' );
-foreach ( $members as $i=>$role ) {
- $phone = '0900000000'.$i;
- check_qa( ideal_account_create( $phone, 'QA '.$role ), 'create fixture account' );
- ok_qa( array( 'type'=>'membership', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'member'=>$phone, 'unit'=>$units[1][0], 'role'=>$role, 'grant'=>true ) );
+$members = array(
+	3 => 'owner',
+	4 => 'resident',
+);
+foreach ( $members as $i => $role ) {
+	$phone = '0900000000' . $i;
+	check_qa( ideal_account_create( $phone, 'QA ' . $role ), 'create fixture account' );
+	ok_qa(
+		array(
+			'type'     => 'membership',
+			'building' => $ids[1],
+			'id'       => wp_generate_uuid4(),
+			'member'   => $phone,
+			'unit'     => $units[1][0],
+			'role'     => $role,
+			'grant'    => true,
+		)
+	);
 }
 $payment = wp_generate_uuid4();
-$receipt = array( 'type'=>'payment', 'building'=>$ids[1], 'id'=>$payment, 'target'=>$invoices[1]['resident'], 'amount'=>35000, 'method'=>'cash' );
+$receipt = array(
+	'type'     => 'payment',
+	'building' => $ids[1],
+	'id'       => $payment,
+	'target'   => $invoices[1]['resident'],
+	'amount'   => 35000,
+	'method'   => 'cash',
+);
 ok_qa( $receipt );
-foreach ( $members as $i=>$role ) {
- as_manager_qa( $i ); // Establish a disposable app session; actual role comes from membership, not this helper.
- $workspace = rest_qa( 'GET' )->get_data();
- check_qa( count($workspace)===1 && $workspace[0]['id']===$ids[1] && ! ($workspace[0]['canManage'] ?? false), 'member sees only assigned building and cannot manage it' );
- check_qa( count($workspace[0]['units'])===1 && $workspace[0]['units'][0]['id']===$units[1][0], 'member sees only assigned unit' );
- $visible = array_column( $workspace[0]['events'], null, 'id' );
- check_qa( isset($visible[$invoices[1][$role]]) && $visible[$invoices[1][$role]]['amount']===125000, 'member sees the matching role invoice' );
- foreach ( $invoices as $building_index=>$by_role ) {
-  foreach ( $by_role as $invoice_role=>$invoice_id ) {
-   if ( 1 !== $building_index || $role !== $invoice_role ) check_qa( ! isset($visible[$invoice_id]), 'unassigned invoice must not enter client workspace' );
-  }
- }
- check_qa( 'resident' === $role ? ($visible[$payment]['amount'] ?? null)===35000 : !isset($visible[$payment]), 'only the resident can see their receipt' );
- $write = rest_qa( 'POST', array_merge($receipt,array('id'=>wp_generate_uuid4())) );
- check_qa( in_array($write->get_status(),array(403,404),true), 'member cannot post a ledger payment' );
+foreach ( $members as $i => $role ) {
+	as_manager_qa( $i ); // Establish a disposable app session; actual role comes from membership, not this helper.
+	$workspace = rest_qa( 'GET' )->get_data();
+	check_qa( count( $workspace ) === 1 && $workspace[0]['id'] === $ids[1] && ! ( $workspace[0]['canManage'] ?? false ), 'member sees only assigned building and cannot manage it' );
+	check_qa( count( $workspace[0]['units'] ) === 1 && $workspace[0]['units'][0]['id'] === $units[1][0], 'member sees only assigned unit' );
+	$visible = array_column( $workspace[0]['events'], null, 'id' );
+	check_qa( isset( $visible[ $invoices[1][ $role ] ] ) && $visible[ $invoices[1][ $role ] ]['amount'] === 125000, 'member sees the matching role invoice' );
+	foreach ( $invoices as $building_index => $by_role ) {
+		foreach ( $by_role as $invoice_role => $invoice_id ) {
+			if ( 1 !== $building_index || $role !== $invoice_role ) {
+				check_qa( ! isset( $visible[ $invoice_id ] ), 'unassigned invoice must not enter client workspace' );
+			}
+		}
+	}
+	check_qa( 'resident' === $role ? ( $visible[ $payment ]['amount'] ?? null ) === 35000 : ! isset( $visible[ $payment ] ), 'only the resident can see their receipt' );
+	$write = rest_qa( 'POST', array_merge( $receipt, array( 'id' => wp_generate_uuid4() ) ) );
+	check_qa( in_array( $write->get_status(), array( 403, 404 ), true ), 'member cannot post a ledger payment' );
 }
 as_manager_qa( 1 );
-ok_qa( array( 'type'=>'membership','building'=>$ids[1],'id'=>wp_generate_uuid4(),'member'=>'09000000004','unit'=>$units[1][0],'role'=>'resident','grant'=>false ) );
+ok_qa(
+	array(
+		'type'     => 'membership',
+		'building' => $ids[1],
+		'id'       => wp_generate_uuid4(),
+		'member'   => '09000000004',
+		'unit'     => $units[1][0],
+		'role'     => 'resident',
+		'grant'    => false,
+	)
+);
 as_manager_qa( 4 );
-check_qa( rest_qa('GET')->get_data()===array(), 'revoked resident no longer receives any invoices' );
-echo "Owner/resident scope, foreign invoice exclusion, partial receipt visibility and membership revocation passed.",PHP_EOL;
+check_qa( rest_qa( 'GET' )->get_data() === array(), 'revoked resident no longer receives any invoices' );
+echo 'Owner/resident scope, foreign invoice exclusion, partial receipt visibility and membership revocation passed.', PHP_EOL;
 
 // A document keeps the unit labels that were valid when it was issued.
 as_manager_qa( 1 );
@@ -119,85 +205,183 @@ $old_unit  = $workspace['units'][0];
 $floor_id  = $old_unit['floor'];
 $old_docs  = array_column( $workspace['events'], null, 'id' );
 $issued    = $old_docs[ $invoices[1]['owner'] ];
-check_qa( $issued['print_unit'] === array( 'number'=>'1', 'block'=>'', 'floor'=>'QA floor' ), 'old document records only unit labels' );
-ok_qa( array( 'type'=>'floor_save', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'target'=>$floor_id, 'title'=>'QA renamed floor' ) );
-ok_qa( array( 'type'=>'unit_save', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'target'=>$old_unit['id'], 'title'=>'10', 'block'=>'B', 'floor'=>$floor_id, 'area'=>80 ) );
+check_qa(
+	$issued['print_unit'] === array(
+		'number' => '1',
+		'block'  => '',
+		'floor'  => 'QA floor',
+	),
+	'old document records only unit labels'
+);
+ok_qa(
+	array(
+		'type'     => 'floor_save',
+		'building' => $ids[1],
+		'id'       => wp_generate_uuid4(),
+		'target'   => $floor_id,
+		'title'    => 'QA renamed floor',
+	)
+);
+ok_qa(
+	array(
+		'type'     => 'unit_save',
+		'building' => $ids[1],
+		'id'       => wp_generate_uuid4(),
+		'target'   => $old_unit['id'],
+		'title'    => '10',
+		'block'    => 'B',
+		'floor'    => $floor_id,
+		'area'     => 80,
+	)
+);
 $new_doc = wp_generate_uuid4();
-ok_qa( array( 'type'=>'invoice', 'building'=>$ids[1], 'id'=>$new_doc, 'unit'=>$old_unit['id'], 'role'=>'owner', 'amount'=>75000, 'title'=>'QA second invoice' ) );
+ok_qa(
+	array(
+		'type'     => 'invoice',
+		'building' => $ids[1],
+		'id'       => $new_doc,
+		'unit'     => $old_unit['id'],
+		'role'     => 'owner',
+		'amount'   => 75000,
+		'title'    => 'QA second invoice',
+	)
+);
 as_manager_qa( 3 );
 $member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
 check_qa( $member_events[ $issued['id'] ]['print_unit'] === $issued['print_unit'], 'existing invoice does not change after unit edit' );
-check_qa( $member_events[ $new_doc ]['print_unit'] === array( 'number'=>'10', 'block'=>'B', 'floor'=>'QA renamed floor' ), 'new invoice uses edited unit labels' );
-echo "Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.", PHP_EOL;
+check_qa(
+	$member_events[ $new_doc ]['print_unit'] === array(
+		'number' => '10',
+		'block'  => 'B',
+		'floor'  => 'QA renamed floor',
+	),
+	'new invoice uses edited unit labels'
+);
+echo 'Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.', PHP_EOL;
 
 as_manager_qa( 1 );
-$expense_id = wp_generate_uuid4();
-$new_expense = array( 'type'=>'expense', 'building'=>$ids[1], 'id'=>$expense_id, 'amount'=>4500, 'title'=>'QA elevator expense', 'category'=>'maintenance' );
+$expense_id  = wp_generate_uuid4();
+$new_expense = array(
+	'type'     => 'expense',
+	'building' => $ids[1],
+	'id'       => $expense_id,
+	'amount'   => 4500,
+	'title'    => 'QA elevator expense',
+	'category' => 'maintenance',
+);
 ok_qa( $new_expense );
 check_qa( 409 === rest_qa( 'POST', $new_expense )->get_status(), 'a retry with the same request ID cannot insert a duplicate expense' );
 $workspace = rest_qa( 'GET' )->get_data()[0];
-$matching = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
+$matching  = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
 check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
-echo "Expense retry keeps exactly one persisted document and the workspace confirms its amount.", PHP_EOL;
+echo 'Expense retry keeps exactly one persisted document and the workspace confirms its amount.', PHP_EOL;
 
 as_manager_qa( 3 );
 $claim_id = wp_generate_uuid4();
-$bitmap = imagecreatetruecolor( 4, 4 );
+$bitmap   = imagecreatetruecolor( 4, 4 );
 ob_start();
 imagepng( $bitmap );
 $png = base64_encode( ob_get_clean() );
-ok_qa( array( 'type'=>'receipt_submit', 'building'=>$ids[1], 'id'=>$claim_id, 'target'=>$new_doc, 'amount'=>15000, 'reference'=>'QA-PRIVATE-RECEIPT', 'image'=>$png ) );
-$read_image = array( 'type'=>'attachment_read', 'id'=>wp_generate_uuid4(), 'building'=>$ids[1], 'target'=>$claim_id );
+ok_qa(
+	array(
+		'type'      => 'receipt_submit',
+		'building'  => $ids[1],
+		'id'        => $claim_id,
+		'target'    => $new_doc,
+		'amount'    => 15000,
+		'reference' => 'QA-PRIVATE-RECEIPT',
+		'image'     => $png,
+	)
+);
+$read_image = array(
+	'type'     => 'attachment_read',
+	'id'       => wp_generate_uuid4(),
+	'building' => $ids[1],
+	'target'   => $claim_id,
+);
 check_qa( 200 === rest_qa( 'POST', $read_image )->get_status(), 'receipt submitter can preview the attachment' );
 as_manager_qa( 2 );
 check_qa( in_array( rest_qa( 'POST', $read_image )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot preview the attachment' );
 $stored_image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $ids[1], $claim_id ) );
 check_qa( is_string( $stored_image ) && 'WEBP' === substr( base64_decode( $stored_image ), 8, 4 ), 'linked receipt image is persisted as WebP' );
-echo "Private receipt image was linked, converted to WebP and scoped to the authorized building.", PHP_EOL;
+echo 'Private receipt image was linked, converted to WebP and scoped to the authorized building.', PHP_EOL;
 
 if ( $fixture_path ) {
- $fixture = array( 'building'=>$ids[1], 'target'=>$claim_id, 'sha256'=>hash( 'sha256', $stored_image ) );
- check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
+	$fixture = array(
+		'building' => $ids[1],
+		'target'   => $claim_id,
+		'sha256'   => hash( 'sha256', $stored_image ),
+	);
+	check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
 }
 
 as_manager_qa( 1 );
 $batch_id = wp_generate_uuid4();
-$batch = array( 'id'=>$batch_id, 'building'=>$ids[1], 'title'=>'QA group charge', 'role'=>'owner', 'charge_method'=>'fixed', 'rates'=>array( 'fixed'=>100000 ) );
-$preview = rest_qa( 'POST', array_merge( $batch, array( 'type'=>'charge_preview' ) ) );
+$batch    = array(
+	'id'            => $batch_id,
+	'building'      => $ids[1],
+	'title'         => 'QA group charge',
+	'role'          => 'owner',
+	'charge_method' => 'fixed',
+	'rates'         => array( 'fixed' => 100000 ),
+);
+$preview  = rest_qa( 'POST', array_merge( $batch, array( 'type' => 'charge_preview' ) ) );
 check_qa( 200 === $preview->get_status(), 'manager can preview group charge' );
 $rows = $preview->get_data()['rows'];
 check_qa( 5 === count( $rows ), 'group preview covers five units' );
 foreach ( $rows as &$row ) {
- check_qa( 100000 === $row['calculated'], 'preview has the fixed rate' );
- $row['amount'] = $units[1][0] === $row['unit'] ? 120000 : 0;
+	check_qa( 100000 === $row['calculated'], 'preview has the fixed rate' );
+	$row['amount'] = $units[1][0] === $row['unit'] ? 120000 : 0;
 }
 unset( $row );
-$issue = array_merge( $batch, array( 'type'=>'charge_issue', 'rows'=>$rows ) );
+$issue = array_merge(
+	$batch,
+	array(
+		'type' => 'charge_issue',
+		'rows' => $rows,
+	)
+);
 ok_qa( $issue );
 check_qa( 409 === rest_qa( 'POST', $issue )->get_status(), 'duplicate issuance is rejected' );
 
 as_manager_qa( 3 );
 $statement = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
-check_qa( 120000 === ( $statement[$batch_id]['amount'] ?? null ), 'owner sees the edited group charge' );
+check_qa( 120000 === ( $statement[ $batch_id ]['amount'] ?? null ), 'owner sees the edited group charge' );
 $group_claim = wp_generate_uuid4();
-ok_qa( array( 'type'=>'receipt_submit', 'building'=>$ids[1], 'id'=>$group_claim, 'target'=>$batch_id, 'amount'=>30000, 'reference'=>'QA-GROUP-RECEIPT', 'image'=>$png ) );
+ok_qa(
+	array(
+		'type'      => 'receipt_submit',
+		'building'  => $ids[1],
+		'id'        => $group_claim,
+		'target'    => $batch_id,
+		'amount'    => 30000,
+		'reference' => 'QA-GROUP-RECEIPT',
+		'image'     => $png,
+	)
+);
 
 as_manager_qa( 1 );
-$before = rest_qa( 'GET' )->get_data()[0]['events'];
+$before      = rest_qa( 'GET' )->get_data()[0]['events'];
 $fund_before = ideal_fund_state( $before )['default']['balance'];
-check_qa( 120000 === ideal_notice_debt( $before, $statement[$batch_id] ), 'pending receipt does not settle the charge' );
+check_qa( 120000 === ideal_notice_debt( $before, $statement[ $batch_id ] ), 'pending receipt does not settle the charge' );
 $approval_id = wp_generate_uuid4();
-$approval = array( 'type'=>'receipt_approve', 'building'=>$ids[1], 'id'=>$approval_id, 'target'=>$group_claim, 'fund'=>'default' );
+$approval    = array(
+	'type'     => 'receipt_approve',
+	'building' => $ids[1],
+	'id'       => $approval_id,
+	'target'   => $group_claim,
+	'fund'     => 'default',
+);
 ok_qa( $approval );
 $approval['id'] = wp_generate_uuid4();
 check_qa( 409 === rest_qa( 'POST', $approval )->get_status(), 'receipt cannot be posted twice' );
-$after = rest_qa( 'GET' )->get_data()[0]['events'];
+$after    = rest_qa( 'GET' )->get_data()[0]['events'];
 $payments = array_values( array_filter( $after, static fn( $event ) => ( $event['receipt_id'] ?? '' ) === $group_claim ) );
 check_qa( 1 === count( $payments ) && $batch_id === $payments[0]['target'] && 30000 === $payments[0]['amount'], 'one linked payment reaches the ledger' );
 check_qa( $fund_before + 30000 === ideal_fund_state( $after )['default']['balance'], 'fund balance rises by the approved receipt only' );
 
 as_manager_qa( 3 );
 $statement = rest_qa( 'GET' )->get_data()[0]['events'];
-$visible = array_column( $statement, null, 'id' );
-check_qa( isset( $visible[$approval_id] ) && 90000 === ideal_notice_debt( $statement, $visible[$batch_id] ), 'owner statement shows the linked payment and 90000 remaining' );
-echo "Group charge, receipt approval, fund balance and owner statement reconcile.", PHP_EOL;
+$visible   = array_column( $statement, null, 'id' );
+check_qa( isset( $visible[ $approval_id ] ) && 90000 === ideal_notice_debt( $statement, $visible[ $batch_id ] ), 'owner statement shows the linked payment and 90000 remaining' );
+echo 'Group charge, receipt approval, fund balance and owner statement reconcile.', PHP_EOL;

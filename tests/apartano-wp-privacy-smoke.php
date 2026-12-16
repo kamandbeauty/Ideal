@@ -5,7 +5,8 @@ if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type()
 	throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
 }
 function privacy_assert( $result, $message ) {
-	if ( ! $result ) { throw new RuntimeException( $message ); }
+	if ( ! $result ) {
+		throw new RuntimeException( $message ); }
 }
 function privacy_rest( $origin, $body ) {
 	$request = new WP_REST_Request( 'POST', '/ideal/v1/privacy_request' );
@@ -15,10 +16,10 @@ function privacy_rest( $origin, $body ) {
 	$request->set_body( wp_json_encode( $body ) );
 	return rest_do_request( $request );
 }
-$site = home_url();
+$site  = home_url();
 $phone = '09000000019';
-$key = 'ideal_privacy_request_' . hash( 'sha256', $phone );
-$body = array( 'kind' => 'erasure' );
+$key   = 'ideal_privacy_request_' . hash( 'sha256', $phone );
+$body  = array( 'kind' => 'erasure' );
 privacy_assert( false === get_option( $key ), 'requires unused fixture account' );
 wp_set_current_user( 0 );
 unset( $_COOKIE['ideal_session'] );
@@ -34,4 +35,4 @@ $saved = get_option( $key );
 privacy_assert( array_keys( $saved ) === array( 'phone', 'requested', 'status' ) && 'pending' === $saved['status'] && $phone === $saved['phone'], 'minimal private payload' );
 privacy_assert( 200 === privacy_rest( $site, $body )->get_status() && $saved === get_option( $key ), 'idempotent repeat' );
 privacy_assert( (bool) ideal_app_session(), 'request did not delete the account or session' );
-echo "7 localhost WordPress privacy route checks passed.", PHP_EOL;
+echo '7 localhost WordPress privacy route checks passed.', PHP_EOL;

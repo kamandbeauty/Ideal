@@ -39,6 +39,7 @@ function ideal_attachment_install() {
         PRIMARY KEY  (building,id)
     ) ENGINE=InnoDB $charset;"
 	);
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect the live schema during plugin installation/upgrade before recording the schema version.
 	if ( $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) === $table ) {
 		update_option( 'ideal_private_images_schema', '1', false );
 	}

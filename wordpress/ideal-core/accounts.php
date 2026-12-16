@@ -169,6 +169,7 @@ function ideal_invite_read( $invite, $phone ) {
 		return false;
 	}
 	[$table]  = ideal_tables();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current membership and invitation state from the plugin-owned building table before validating access.
 	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building ) ) ?? '', true );
 	return ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ? $parts : false;
 }
@@ -226,11 +227,13 @@ function ideal_bale_send( $phone, $code ) {
 function ideal_otp_lock( $phone, $callback ) {
 	global $wpdb;
 	$lock = 'ideal_' . substr( hash( 'sha256', $wpdb->options . ':' . $phone ), 0, 48 );
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped OTP lock must execute on this connection; a cached result cannot acquire or release a lock.
 	if ( (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s,0)', $lock ) ) !== 1 ) {
 		return ideal_fail( 'کمی بعد دوباره تلاش کنید', 429 );
 	}
 	try {
 		return $callback(); } finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Connection-scoped OTP lock must execute on this connection; a cached result cannot acquire or release a lock.
 		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) ); }
 }
 
@@ -394,22 +397,27 @@ function ideal_app_verify_code( $request ) {
 				}
 				[$building,$unit,$role,$token] = $parts;
 				[$table]                       = ideal_tables();
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 				if ( $wpdb->query( 'START TRANSACTION' ) === false ) {
 					return ideal_fail( 'ثبت حساب ناموفق بود', 500 );
 				}
 				try {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 					$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $table, $building ) ) ?? '', true );
 					if ( ! ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ) {
 						return ideal_fail( 'دعوت نامعتبر است', 403 );
 					}
 					unset( $snapshot['invites'][ 'app:' . $phone ][ $unit ][ $role ] );
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 					if ( $wpdb->update( $table, array( 'snapshot' => wp_json_encode( $snapshot ) ), array( 'id' => $building ) ) === false ) {
 						return ideal_fail( 'پذیرش دعوت ناموفق بود', 500 );
 					}
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 					if ( ! ideal_account_create( $phone, $params['name'] ?? null ) || $wpdb->query( 'COMMIT' ) === false ) {
 						return ideal_fail( 'ثبت حساب ناموفق بود', 500 );
 					}
 				} finally {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.
 					$wpdb->query( 'ROLLBACK' ); }
 			}
 			if ( ! get_option( 'ideal_account_' . $phone ) ) {
