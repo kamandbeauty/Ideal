@@ -705,6 +705,14 @@ it('filters the manager ledger by fund and Persian month without changing the ba
   expect(shown).toHaveLength(1);
   expect(shown[0].textContent).toContain('سرویس آسانسور');
   expect(ledger.querySelector('strong')?.textContent).toBe(balance);
+  fireEvent.click(screen.getByRole('button',{name:'دریافت و پرداخت'}));
+  const documents=screen.getByRole('table',{name:'اسناد دریافت و پرداخت'});
+  expect(documents.querySelectorAll('tbody tr')).toHaveLength(2);
+  const kind=documents.closest('.ideal-ledger')!.querySelector('[data-ledger-filter=type]')!;
+  fireEvent.change(kind,{target:{value:'payment'}});
+  expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(0);
+  fireEvent.change(kind,{target:{value:'expense'}});
+  expect(documents.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(2);
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
