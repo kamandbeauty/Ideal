@@ -76,7 +76,7 @@ def statement_acceptance(browser, width, height):
             return route.fulfill(json=[fixture])
         return local_only(route)
     page.route('**/*', manager_route)
-    page.add_init_script("""() => {
+    page.add_init_script("""(() => {
       window.printedRows = [];
       window.print = () => { window.printedRows = [...document.querySelectorAll('.ideal-statement-paper tbody tr')].map(tr=>[...tr.cells].map(td=>td.textContent)); };
       window.pdfLines = [];
@@ -84,7 +84,7 @@ def statement_acceptance(browser, width, height):
       CanvasRenderingContext2D.prototype.fillText = function(text,...args) {
         window.pdfLines.push(String(text)); return draw.call(this,text,...args);
       };
-    }""")
+    })()""")
     page.goto('http://localhost/?ideal_app=1')
     page.locator('.ideal-building-context').wait_for()
     if not page.locator('[data-page=unit_statement]').first.is_visible():
