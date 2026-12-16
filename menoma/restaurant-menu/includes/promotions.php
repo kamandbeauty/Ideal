@@ -164,7 +164,7 @@ function srm_club_preview_proof_matches($proof,$current,$now) {
 function srm_club_bulk_limit() { return 30; }
 
 /**
- * Internal bounded bulk operation. No admin-post action is registered for this.
+ * Bounded bulk operation shared by the private manager form and local tests.
  * Re-check the manager and each order; stop at the first mismatch or conflict.
  * A partial result is not a rollback. A new preview is needed before retrying.
  *
@@ -228,10 +228,47 @@ function srm_club_preview_contact_post() {
     echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>پیش‌نمایش اطلاعات باشگاه | منوما</title><body><main>';
     echo '<h1>پیش‌نمایش اطلاعات باشگاه</h1>';
     srm_render_club_preview_summary($preview);
-    echo '<p>هیچ اطلاعاتی پاک یا تغییر داده نشد.</p><p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
+    echo '<p>هیچ اطلاعاتی پاک یا تغییر داده نشد.</p>';
+    srm_render_club_bulk_confirmation($rid,$preview);
+    echo '<p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
     exit;
 }
 add_action('admin_post_srm_club_preview_contact','srm_club_preview_contact_post');
+function srm_render_club_bulk_confirmation($rid,$preview) {
+    if ($preview['matches']>srm_club_bulk_limit()) { return; }
+    $proof=srm_club_preview_proof($preview,time());
+    if ($proof===null) { return; }
+    echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'">';
+    echo '<input type="hidden" name="action" value="srm_club_bulk_remove"><input type="hidden" name="restaurant" value="'.esc_attr($rid).'"><input type="hidden" name="club_proof" value="'.esc_attr($proof).'">';
+    wp_nonce_field('srm_club_bulk_remove_'.$rid,'srm_nonce',false);
+    echo '<h2>تأیید پاک‌کردن شماره از سفارش‌های منطبق</h2><p>فقط موبایل و رضایت عضویت در باشگاه پاک می‌شود. نام، اقلام و مبلغ سفارش‌ها باقی می‌ماند. این پیش‌نمایش ده دقیقه اعتبار دارد.</p>';
+    echo '<p><label>دوباره همان شماره را وارد کنید <input name="club_phone" type="tel" dir="ltr" maxlength="24" autocomplete="off" required></label></p>';
+    echo '<p><label><input type="checkbox" name="confirm_remove" value="1" required> پاک‌کردن اطلاعات باشگاه برای سفارش‌های بالا را تأیید می‌کنم</label></p><button type="submit">پاک‌کردن شماره از سفارش‌های منطبق</button></form>';
+}
+function srm_club_bulk_remove_post() {
+    nocache_headers();
+    header('Cache-Control: no-store, private',true);
+    $rid=absint(srm_text('restaurant'));
+    srm_require_post('srm_club_bulk_remove_'.$rid);
+    if (!srm_owns_restaurant(get_current_user_id(),$rid)) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
+    $result=srm_club_remove_verified_contacts($rid,srm_text('club_phone'),srm_text('club_proof'),srm_text('srm_nonce'),srm_text('confirm_remove')==='1');
+    $messages=array(
+        'removed'=>'فقط موبایل و رضایت باشگاه از سفارش‌های منطبق پاک شد.',
+        'partial'=>'بعضی سفارش‌ها تغییر کردند و عملیات متوقف شد. برای ادامه، دوباره شمارش را انجام دهید.',
+        'conflict'=>'هیچ سفارشی تغییر نکرد. دوباره شمارش را انجام دهید.',
+        'stale'=>'پیش‌نمایش معتبر نیست یا شماره و سفارش‌ها با آن منطبق نیستند. دوباره شمارش را انجام دهید.',
+        'limit'=>'تعداد سفارش‌ها از سقف مجاز بیشتر است. هیچ سفارشی تغییر نکرد.',
+        'denied'=>'شماره و تأیید صریح لازم است. هیچ سفارشی تغییر نکرد.',
+    );
+    header('Content-Type: text/html; charset=UTF-8',true);
+    $back=add_query_arg('restaurant',$rid,srm_dashboard_url()).'#srm-club';
+    echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>نتیجهٔ پاک‌کردن اطلاعات باشگاه | منوما</title><body><main>';
+    echo '<h1>نتیجهٔ پاک‌کردن اطلاعات باشگاه</h1><p>'.esc_html($messages[$result['status']]).'</p>';
+    echo '<p>تعداد سفارش‌های تغییرکرده: <strong data-srm-club-removed="'.esc_attr($result['removed']).'">'.esc_html(number_format_i18n($result['removed'])).'</strong></p>';
+    echo '<p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
+    exit;
+}
+add_action('admin_post_srm_club_bulk_remove','srm_club_bulk_remove_post');
 function srm_club_remove_contact_post() {
     $rid=absint(srm_text('restaurant'));
     srm_require_post('srm_club_remove_'.$rid);

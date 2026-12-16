@@ -363,6 +363,47 @@ def check(base, dashboard, concurrent=False, video=None):
            'Only club details should disappear; order remains visible')
     final_count, _ = request(manager, '/wp-admin/admin-post.php', preview)
     ensure(Inputs(final_count).tag(**{'data-srm-club-matches': '0'}), 'Preview reflects the confirmed removal')
+    ensure(not any(form.get('action') == 'srm_club_bulk_remove' for form in Inputs(final_count).forms),
+           'Zero matches must not render a bulk removal form')
+    bulk = Inputs(preview_html).fields('srm_club_bulk_remove')
+    ensure(not bulk.get('club_phone') and bulk.get('club_proof'), 'Confirmation requires the phone to be typed again')
+    stale, _ = request(manager, '/wp-admin/admin-post.php', {**bulk, 'club_phone': phone, 'confirm_remove': '1'})
+    ensure(Inputs(stale).tag(**{'data-srm-club-removed': '0'}), 'Preview cannot be reused after a single removal')
+    for actor, submitted, codes in (
+        (manager, {**bulk, 'srm_nonce': 'wrong'}, {403}),
+        (other_manager, bulk, {403}),
+        (guests, bulk, {400, 403}),
+    ):
+        try:
+            request(actor, '/wp-admin/admin-post.php', submitted)
+        except HTTPError as exc:
+            ensure(exc.code in codes, 'Unauthorized bulk confirmation must be denied')
+        else:
+            raise AssertionError('The bulk confirmation accepted an unauthorized request')
+    for _ in range(2):
+        club_html, _ = request(guests, reopen)
+        club_cart = Inputs(club_html).fields('srm_order')
+        _, accepted = request(guests, '/wp-admin/admin-post.php', {
+            'action': 'srm_order', 'restaurant': rid, 'srm_nonce': club_cart['srm_nonce'],
+            'srm_attempt': club_cart['srm_attempt'], 'customer': club_buyer,
+            'table': table, available_quantity: '1', 'club_phone': phone, 'club_consent': '1',
+        })
+        ensure(parse_qs(urlsplit(accepted).query).get('srm_sent') == ['1'], 'Fresh synthetic club order failed')
+    preview_html, _ = request(manager, '/wp-admin/admin-post.php', preview)
+    ensure(Inputs(preview_html).tag(**{'data-srm-club-matches': '2'}), 'Two synthetic orders should match')
+    bulk = Inputs(preview_html).fields('srm_club_bulk_remove')
+    bulk.pop('confirm_remove', None)
+    denied, _ = request(manager, '/wp-admin/admin-post.php', {**bulk, 'club_phone': phone})
+    ensure(Inputs(denied).tag(**{'data-srm-club-removed': '0'}), 'Unchecked confirmation writes nothing')
+    removed, result_url = request(manager, '/wp-admin/admin-post.php', {
+        **bulk, 'club_phone': phone, 'confirm_remove': '1',
+    })
+    ensure(Inputs(removed).tag(**{'data-srm-club-removed': '2'}) and phone not in removed + result_url,
+           'Confirmed batch clears both club contacts without displaying the phone')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    ensure(panel.count(club_buyer) >= 3, 'Order history is preserved')
+    remaining, _ = request(manager, '/wp-admin/admin-post.php', preview)
+    ensure(Inputs(remaining).tag(**{'data-srm-club-matches': '0'}), 'Confirmed contacts no longer match')
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
     print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
