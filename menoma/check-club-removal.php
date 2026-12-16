@@ -66,4 +66,15 @@ club_check(srm_club_removal_preview($other_rid,'09000000001')===null,'Foreign re
 wp_set_current_user(0);
 club_check(srm_club_removal_preview($rid,'09000000001')===null,'Anonymous preview denied');
 club_check(get_post_meta($archived,'_srm_data',true)===$archive_before && get_post_meta($other_order,'_srm_data',true)===$other_original,'Preview did not touch either ledger');
-echo "MenuMa local WordPress: paginated contact count, same-restaurant scope and no-write checks passed.\n";
+$issued=1760000000;
+$proof=srm_club_preview_proof($preview,$issued);
+club_check(is_string($proof)&&!str_contains($proof,'09000000001'),'Proof never contains the phone');
+club_check(srm_club_preview_proof_matches($proof,$preview,$issued+599),'Unchanged preview can be checked within ten minutes');
+club_check(!srm_club_preview_proof_matches($proof,$preview,$issued+600),'Proof expires at ten minutes');
+club_check(!srm_club_preview_proof_matches($proof,$preview,$issued-1),'Future-dated proof rejected');
+club_check(!srm_club_preview_proof_matches($proof,$replacement,$issued+10),'Same count cannot authorize a different matched set');
+club_check(!srm_club_preview_proof_matches($proof, null,$issued+10),'No same-manager preview means no valid proof');
+club_check(!srm_club_preview_proof_matches(substr($proof,0,-1).($proof[-1]==='0'?'1':'0'),$preview,$issued+10),'Modified proof rejected');
+club_check(srm_club_preview_proof($miss,$issued)===null,'No proof for zero matches');
+club_check(srm_club_preview_proof(array_replace($preview,array('complete'=>false)),$issued)===null,'No proof for a partial scan');
+echo "MenuMa local WordPress: paginated contact count, same-restaurant scope, expiry and no-write checks passed.\n";

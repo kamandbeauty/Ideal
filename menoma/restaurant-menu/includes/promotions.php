@@ -121,6 +121,28 @@ function srm_club_removal_preview($rid,$raw_phone) {
     $fingerprint=$complete?hash_hmac('sha256',implode(':',array('srm-club-preview-v1',$uid,$rid,$phone,implode(',',$matches))),wp_salt('nonce')):null;
     return array('matches'=>count($matches),'complete'=>$complete,'fingerprint'=>$fingerprint);
 }
+/**
+ * Create a short-lived internal proof for a complete preview with matches.
+ * The proof does not expose the matched IDs or phone. It is not a CSRF nonce
+ * or authorisation, and a future caller must still check both before a write.
+ */
+function srm_club_preview_proof($preview,$issued) {
+    if (!is_array($preview) || ($preview['complete']??false)!==true
+        || !is_int($preview['matches']??null) || $preview['matches']<1
+        || $preview['matches']>5000 || !is_string($preview['fingerprint']??null)
+        || !preg_match('/^[a-f0-9]{64}$/D',$preview['fingerprint']) || !is_int($issued) || $issued<1) {
+        return null;
+    }
+    $message=implode(':',array('srm-club-bulk-proof-v1',$issued,$preview['matches'],$preview['fingerprint']));
+    return $issued.'.'.hash_hmac('sha256',$message,wp_salt('nonce'));
+}
+function srm_club_preview_proof_matches($proof,$current,$now) {
+    if (!is_string($proof) || !is_int($now) || !preg_match('/^([1-9][0-9]{0,10})[.]([a-f0-9]{64})$/D',$proof,$parts)) { return false; }
+    $issued=(int)$parts[1];
+    if ($issued>$now || $now-$issued>=600) { return false; }
+    $expected=srm_club_preview_proof($current,$issued);
+    return $expected!==null && hash_equals($expected,$proof);
+}
 function srm_club_preview_contact_post() {
     nocache_headers();
     header('Cache-Control: no-store, private',true);
