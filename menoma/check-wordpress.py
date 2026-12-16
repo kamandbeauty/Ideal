@@ -425,12 +425,17 @@ def check(base, dashboard, concurrent=False, video=None):
     ensure(not any(form.get('action') == 'srm_order' for form in empty_menu.forms)
            and not any(attrs.get('class') == 'srm-order-shortcut' for _, attrs in empty_menu.tags),
            'An empty menu must not offer a cart or collect customer details')
+    ensure('شمارهٔ میز این منو:' in empty_html and '<bdi>' + table + '</bdi>' in empty_html,
+           'Empty menu shows the original table to the guest')
+    public_html, _ = request(guests, restaurants[0][-1])
+    ensure(not any('data-srm-menu-table' in attrs for _, attrs in Inputs(public_html).tags),
+           'A general QR menu must not show a table badge')
     ensure(parse_qs(urlsplit(empty_url).query).get('srm_table') == [table],
            'Empty menu does not change the original table QR link')
     last_dish['available'] = '1'
     request(manager, '/wp-admin/admin-post.php', last_dish)
     restored, _ = request(guests, reopen)
-    ensure(Inputs(restored).fields('srm_order')['table'] == table,
+    ensure('<bdi>' + table + '</bdi>' in restored and Inputs(restored).fields('srm_order')['table'] == table,
            'Restocking brings the order form back without changing the table')
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
     print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')

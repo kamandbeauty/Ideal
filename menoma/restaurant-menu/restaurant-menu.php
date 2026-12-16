@@ -99,6 +99,7 @@ add_shortcode('srm_menu',function($attrs){
     ob_start(); ?>
     <section dir="rtl" class="srm-menu srm-theme-<?php echo esc_attr($design['theme']); ?>" style="--srm-accent:<?php echo esc_attr($design['accent']); ?>;--srm-accent-ink:<?php echo esc_attr(srm_design_ink($design['accent'])); ?>">
       <header class="srm-menu-heading"><?php if($logo): ?><img class="srm-menu-logo" src="<?php echo esc_url($logo); ?>" width="72" height="72" alt=""><?php endif; ?><span>منوما | منوی دیجیتال</span><h2><?php echo esc_html(get_the_title($rid)); ?></h2></header>
+      <?php if($table!==''): ?><p class="srm-menu-table" data-srm-menu-table>شمارهٔ میز این منو: <bdi><?php echo esc_html($table); ?></bdi></p><?php endif; ?>
       <?php if(count($groups)>1): ?><nav class="srm-category-links" aria-label="دسته‌بندی منو">
         <?php foreach($anchors as $category=>$id): ?><a href="#<?php echo esc_attr($id); ?>"><?php echo esc_html($category); ?></a><?php endforeach; ?>
       </nav><?php endif; ?>
