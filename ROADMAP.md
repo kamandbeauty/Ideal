@@ -310,7 +310,8 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - PDF, Excel and legacy recurring history now show exact Persian start and end dates without changing the saved period, calculations or coverage.
 - Finance now defaults to actual Persian month/year intervals in the UI, PDF and Excel. Interval comparisons use Tehran dates. Legacy Gregorian periods and budgets remain available in the previous-period mode and are not treated as zero budgets in Solar Hijri reports.
 - The dashboard groups the six latest months by the Solar Hijri calendar and uses the same cash-flow rules as finance reports.
-- Next priority: Persian budget periods, then recurring and rental billing periods. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
+- Budgets may now be saved against a Persian month. Revisions and annual totals remain separate from legacy Gregorian budgets; an unset budget is distinct from an explicit zero.
+- Next priority: recurring and rental billing periods. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
 
 ### Local QA checkpoint · 2026-12-15 Tehran
 - R06: expired managers can read meter values, reading history and issued bills, but cannot open meter creation, reading, replacement or billing forms. An active membership restores these controls. No production or backend changes.

@@ -634,3 +634,38 @@ it('shows two populated guest buildings and multiple months of elevator and guar
   expect(api).not.toHaveBeenCalled();
  }finally{history.replaceState(null,'',original);vi.unstubAllGlobals()}
 });
+
+it('saves a Persian budget revision in the chosen month and reopens that report',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const events=[{type:'budget_save',period:'2026-12',category:'maintenance',amount:98765}];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   events.push(JSON.parse(String(options.body)));
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[{id:'b',name:'ساختمان',canManage:true,units:[],events}]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const update=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+  fireEvent.click(await screen.findByRole('button',{name:'بودجه و اسناد مالی'}));
+  fireEvent.click(screen.getByRole('button',{name:'تعیین بودجه'}));
+  update('سال بودجهٔ شمسی','1404');
+  update('ماه بودجهٔ شمسی','1');
+  update('دسته هزینه','maintenance');
+  update('بودجه (تومان)','۲۰۰');
+  fireEvent.submit(document.querySelector('form')!);
+  await screen.findByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'});
+  const write=api.mock.calls.find(([,options])=>options.method==='POST')!;
+  expect(JSON.parse(String(write[1].body))).toMatchObject({type:'budget_save',period:'j-1404-01',category:'maintenance',amount:200});
+  expect((screen.getByLabelText('سال شمسی') as HTMLSelectElement).value).toBe('1404');
+  expect((screen.getByLabelText('ماه شمسی') as HTMLSelectElement).value).toBe('1');
+  fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'}));
+  expect(screen.getByText('۱۴۰۴/۰۱/۰۱ تا ۱۴۰۴/۰۱/۳۱',{selector:'bdi'})).toBeTruthy();
+  expect(screen.getAllByText('۲۰۰').length).toBeGreaterThan(0);
+  expect(screen.queryByText('۹۸٬۷۶۵')).toBeNull();
+ }finally{vi.unstubAllGlobals()}
+});

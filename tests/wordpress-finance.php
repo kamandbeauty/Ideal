@@ -126,4 +126,12 @@ $bad['lines'][0]['price'] = 1000000000000;
 verify( is_wp_error( $append( $bad ) ), 'overflow rejected' );
 $budget['period'] = '2026-13';
 verify( is_wp_error( $append( $budget ) ), 'invalid period rejected' );
+$budget['period'] = 'j-1405-09';
+$budget['amount'] = 0;
+verify( $append( $budget )['period'] === 'j-1405-09', 'Persian month accepted as a separate key' );
+verify( ideal_finance_report( $history, '2026-12' )['rows'][5]['budget'] === 600, 'legacy budget unchanged' );
+foreach ( array( 'j-1405-00', 'j-1405-13', 'j-1405', 'j-1299-12', 'j-1579-01', 'j-1405-9' ) as $invalid_period ) {
+ $budget['period'] = $invalid_period;
+ verify( is_wp_error( $append( $budget ) ), 'invalid Solar Hijri month rejected: ' . $invalid_period );
+}
 echo "Finance contract tests passed.\n";

@@ -698,6 +698,7 @@ const categoryOptions=()=>Object.entries(financeCategories).map(([k,v])=>'<optio
 let financeMonth=tehranIsoDate().slice(0,7),financeAnnual=false,financeCalendar='jalali';
 let [financeYear,financeJalaliMonth]=tehranJalaliToday().split('/').map(Number);
 const legacyBudgetNote='بودجه‌های میلادی به این بازهٔ شمسی منتقل نشده‌اند. برای دیدن آن‌ها بازهٔ قبلی را انتخاب کنید.';
+const budgetReportNote='خط تیره یعنی بودجه ثبت نشده است. در گزارش سالانه فقط بودجهٔ ماه‌های ثبت‌شده جمع می‌شود.';
 function financeJalaliBounds(period){
  const match=/^j-(1[345]\d{2})(?:-(0[1-9]|1[0-2]))?$/.exec(period);
  if(!match)return null;
@@ -734,7 +735,7 @@ function financeReport(b,period,includeMovements=false){
  const bounds=financeJalaliBounds(period),budgets=new Map(),spent=new Map(),movements=[];let income=0;
  for(const e of b.events){
   if(e.type==='budget_save'){
-   if(!bounds&&typeof e.period==='string'&&e.period.startsWith(period)&&Object.hasOwn(financeCategories,e.category))budgets.set(e.period+':'+e.category,e.amount);
+   if(typeof e.period==='string'&&(e.period===period||e.period.startsWith(period+'-'))&&Object.hasOwn(financeCategories,e.category)&&Number.isSafeInteger(e.amount))budgets.set(e.period+':'+e.category,e.amount);
    continue;
   }
   const day=financeEventDay(e);
@@ -746,8 +747,9 @@ function financeReport(b,period,includeMovements=false){
   if(includeMovements)movements.push({...movement,day,title:e.title||''});
  }
  const rows=Object.entries(financeCategories).map(([category,label])=>{
-  const budget=Array.from(budgets.entries()).filter(([k])=>k.endsWith(':'+category)).reduce((s,[,v])=>s+v,0),actual=spent.get(category)||0;
-  return {label,budget:bounds?null:budget,actual,remaining:bounds?null:budget-actual};
+  const planned=Array.from(budgets.entries()).filter(([k])=>k.endsWith(':'+category));
+  const budget=bounds&&!planned.length?null:planned.reduce((s,[,v])=>s+v,0),actual=spent.get(category)||0;
+  return {label,budget,actual,remaining:budget===null?null:budget-actual};
  });
  return {rows,income,expense:rows.reduce((s,r)=>s+r.actual,0),movements};
 }
@@ -755,7 +757,7 @@ function financePeriodSheets(b,period){
  const r=financeReport(b,period,true);
  return [
   {name:'خلاصه دوره',rows:[['عنوان','مقدار'],['بازهٔ شمسی به وقت تهران',financePeriodLabel(period)],['ساختمان',b.name],['دریافتی (تومان)',r.income],['پرداختی (تومان)',r.expense],['خالص (تومان)',r.income-r.expense]]},
-  {name:r.rows[0].budget===null?'هزینه‌ها':'بودجه و هزینه',rows:r.rows[0].budget===null?[['دسته','هزینه (تومان)'],...r.rows.map(row=>[row.label,row.actual]),[legacyBudgetNote]]:[['دسته','بودجه (تومان)','هزینه (تومان)','مانده بودجه (تومان)'],...r.rows.map(row=>[row.label,row.budget,row.actual,row.remaining])]},
+  {name:'بودجه و هزینه',rows:[['دسته','بودجه (تومان)','هزینه (تومان)','مانده بودجه (تومان)'],...r.rows.map(row=>[row.label,row.budget??'—',row.actual,row.remaining??'—']),...(period.startsWith('j-')?[[budgetReportNote],[legacyBudgetNote]]:[])]},
   {name:'گردش دوره',rows:[['تاریخ شمسی','نوع','عنوان','دریافتی (تومان)','پرداختی (تومان)'],...r.movements.slice().reverse().map(m=>[isoToJalali(m.day),m.label,m.title,m.income,m.expense])]},
  ];
 }
@@ -791,12 +793,16 @@ function recurringForm(b){
  '<section data-recurring-panel="expense" hidden><label>مبلغ<input name="amount" inputmode="numeric" disabled></label><label>صندوق<select name="fund" disabled>'+fundOptions(b)+'</select></label><label>دسته<select name="category" disabled>'+categoryOptions()+'</select></label></section>'+
  '<section data-recurring-panel="repair" hidden><label>واحد مرتبط<select name="unit" disabled>'+options+'</select></label><label>شرح سرویس<textarea name="body" disabled></textarea></label></section><button>ثبت برنامه</button></form>';
 }
+const financeOption=(value,title,current)=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+title+'</option>';
+function financeYearOptions(){
+ const now=Number(tehranJalaliToday().slice(0,4)),end=Math.min(1578,now+5);
+ return Array.from({length:end-1300+1},(_,i)=>end-i).map(y=>financeOption(y,fmt(y).replace(/[,٬]/g,''),financeYear)).join('');
+}
+const financeMonthOptions=()=>jalaliMonths.map((m,i)=>financeOption(i+1,m,financeJalaliMonth)).join('');
 function financeView(b){
- const period=selectedFinancePeriod(),report=financeReport(b,period),solar=financeCalendar==='jalali';
- const yearNow=Number(tehranJalaliToday().slice(0,4)),years=Array.from({length:Math.min(1578,yearNow+5)-1300+1},(_,i)=>1300+i).reverse();
- const option=(value,title,current)=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+title+'</option>';
- const periodControls=solar?'<label>سال شمسی<select data-finance-jyear>'+years.map(y=>option(y,fmt(y).replace(/[,٬]/g,''),financeYear)).join('')+'</select></label>'+
- (!financeAnnual?'<label>ماه شمسی<select data-finance-jmonth>'+jalaliMonths.map((m,i)=>option(i+1,m,financeJalaliMonth)).join('')+'</select></label>':''):
+ const period=selectedFinancePeriod(),report=financeReport(b,period),solar=financeCalendar==='jalali',option=financeOption;
+ const periodControls=solar?'<label>سال شمسی<select data-finance-jyear>'+financeYearOptions()+'</select></label>'+
+ (!financeAnnual?'<label>ماه شمسی<select data-finance-jmonth>'+financeMonthOptions()+'</select></label>':''):
  '<label>دوره گزارش قبلی (میلادی)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label>';
  return button('budget_save','تعیین بودجه')+button('purchase_doc','ثبت فاکتور خرید')+button('sale_doc','ثبت فاکتور فروش')+
  '<h3>عملکرد مالی</h3><label>تقویم گزارش<select data-finance-calendar>'+option('jalali','شمسی',financeCalendar)+option('legacy','بازه‌های قبلی و بودجه‌های میلادی',financeCalendar)+'</select></label>'+
@@ -804,12 +810,17 @@ function financeView(b){
  '<p>بازهٔ گزارش به وقت تهران: <bdi>'+financePeriodLabel(period)+'</bdi></p>'+
  '<p>دریافتی واقعی: '+money(report.income)+' · پرداختی واقعی: '+money(report.expense)+' · خالص جریان نقد: '+money(report.income-report.expense)+'</p>'+
  button('export_period_xlsx','دانلود Excel دوره انتخابی')+button('finance_print','پیش‌نمایش PDF دوره انتخابی')+
- (solar?'<h3>هزینهٔ واقعی به تفکیک دسته</h3><p>'+legacyBudgetNote+'</p>':'<h3>بودجه در برابر هزینه واقعی</h3>')+
- report.rows.map(r=>solar?row(esc(r.label)+' · '+money(r.actual),'<p>هزینه واقعی</p>'):row(esc(r.label)+' · مانده '+money(r.remaining),'<p>بودجه '+money(r.budget)+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+
+ '<h3>بودجه در برابر هزینه واقعی</h3>'+(solar?'<p>'+budgetReportNote+'</p><p>'+legacyBudgetNote+'</p>':'')+
+ report.rows.map(r=>row(esc(r.label)+' · مانده '+(r.remaining===null?'—':money(r.remaining)),'<p>بودجه '+(r.budget===null?'ثبت نشده':money(r.budget))+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+
  '<h3>اسناد خرید و فروش</h3>'+(b.events.filter(e=>['purchase_doc','sale_doc'].includes(e.type)).slice().reverse().map(e=>row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),'<p>شماره سند '+esc(e.reference)+' · طرف حساب '+esc(e.party)+' · '+jalaliDisplay(e.on)+'</p><p>صندوق '+esc(fundName(b,e.fund))+'</p>'+e.lines.map(l=>'<p>'+esc(l.title)+' · '+fmt(l.qty)+' × '+money(l.price)+' = '+money(l.amount)+'</p>').join('')+(e.has_image&&canManage()?button('attachment_view','تصویر فاکتور خرید',e.id):''))).join('')||'<p>سندی ثبت نشده است.</p>');
 }
 function financeForm(b,type){
- if(type==='budget_save')return '<form><label>ماه بودجه (میلادی)<input name="period" type="month" value="'+esc(financeMonth)+'" required></label><label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
+ if(type==='budget_save'){
+  const controls=financeCalendar==='legacy'?'<label>ماه بودجه قبلی (میلادی)<input name="period" type="month" value="'+esc(financeMonth)+'" required></label>':
+   '<label>سال بودجهٔ شمسی<select name="budget_year">'+financeYearOptions()+'</select></label><label>ماه بودجهٔ شمسی<select name="budget_month">'+financeMonthOptions()+'</select></label>';
+  return '<form>'+controls+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
+ }
+
  return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (میلادی)<input name="on" type="date" value="'+tehranIsoDate()+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
 }
 function meterState(b){
@@ -1616,6 +1627,11 @@ async function save(e){
    catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
   }
   page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+  if(e.type==='budget_save'){
+   if(e.period.startsWith('j-'))[financeYear,financeJalaliMonth]=e.period.slice(2).split('-').map(Number);
+   else financeMonth=e.period;
+   financeAnnual=false;
+  }
   if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
   render(['message_send','message_read'].includes(e.type)?e.target:'');
   if(invite){
@@ -1704,6 +1720,11 @@ root.addEventListener('submit',async ev=>{
    location.assign(url.href);
   }catch(err){error(err)}finally{busy=false}
   return;
+ }
+ if(page==='budget_save'&&data.budget_year){
+  data.period='j-'+data.budget_year+'-'+String(data.budget_month).padStart(2,'0');
+  if(!financeJalaliBounds(data.period)){error(Error('ماه بودجه نامعتبر است.'));return;}
+  delete data.budget_year;delete data.budget_month;
  }
  if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page});return}
  const form=ev.target;

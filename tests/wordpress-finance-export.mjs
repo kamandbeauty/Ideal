@@ -41,10 +41,18 @@ const solar={name:'شمسی',events:[
  {type:'purchase_doc',amount:11,on:'2025-04-20',at:'2025-05-01T10:00:00Z',title:'آخر فروردین'},
  {type:'payment',amount:29,on:'2025-04-21',title:'اردیبهشت'},
  {type:'budget_save',category:'other',period:'2025-04',amount:12345},
+ {type:'budget_save',category:'other',period:'j-1404-01',amount:42},
+ {type:'budget_save',category:'other',period:'j-1404-01',amount:20},
+ {type:'budget_save',category:'other',period:'j-1404-02',amount:7},
+ {type:'budget_save',category:'staff',period:'j-1404-01',amount:0},
 ]};
 const first=sheets(solar,'j-1404-01'),whole=sheets(solar,'j-1404');
 assert.equal(report(solar,'j-1404-01').expense,19);
-assert.equal(report(solar,'j-1404-01').rows.at(-1).remaining,null);
+assert.equal(report(solar,'j-1404-01').rows.at(-1).remaining,1);
+assert.equal(report(solar,'j-1404-01').rows[0].budget,null);
+assert.equal(report(solar,'j-1404-01').rows[3].budget,0);
+assert.equal(report(solar,'j-1404').rows.at(-1).budget,27);
+assert.ok(first[1].rows.some(row=>row[1]==='—'&&row[3]==='—'));
 assert.equal(report(solar,'j-1404').income,29);
 assert.equal(report(solar,'2025-04').rows.at(-1).budget,12345);
 assert.equal(first[0].rows[1][1],'۱۴۰۴/۰۱/۰۱ تا ۱۴۰۴/۰۱/۳۱');

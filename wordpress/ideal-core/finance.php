@@ -41,7 +41,12 @@ function ideal_finance_entry( $p, $history, $actor ) {
 	if ( 'budget_save' === $type ) {
 		$period = $p['period'] ?? '';
 		$amount = $p['amount'] ?? null;
-		if ( ! is_string( $period ) || ! preg_match( '/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $period ) || ! ideal_check_date( $period . '-01' ) || ! is_int( $amount ) || $amount < 0 || $amount > 1000000000000 ) {
+		// Calendar-qualified month keys keep new budgets separate from historical Gregorian revisions.
+		$valid_period = is_string( $period ) && (
+			preg_match( '/^j-(?:13[0-9]{2}|14[0-9]{2}|15[0-6][0-9]|157[0-8])-(0[1-9]|1[0-2])$/D', $period )
+			|| ( preg_match( '/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $period ) && ideal_check_date( $period . '-01' ) )
+		);
+		if ( ! $valid_period || ! is_int( $amount ) || $amount < 0 || $amount > 1000000000000 ) {
 			return ideal_fail( 'ماه یا مبلغ بودجه نامعتبر است.' );
 		}
 		return $base + array(
@@ -111,7 +116,7 @@ function ideal_finance_entry( $p, $history, $actor ) {
 }
 
 /**
- * Aggregate monthly budget and cash-flow totals.
+ * Aggregate legacy Gregorian budget and cash-flow totals.
  *
  * @param array  $history Building ledger events in sequence.
  * @param string $period Accounting period.
