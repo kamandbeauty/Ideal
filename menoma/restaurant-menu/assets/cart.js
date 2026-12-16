@@ -72,8 +72,17 @@
     }
     items.forEach(item => {
       item.plus.hidden = item.minus.hidden = false;
-      item.plus.addEventListener('click', () => { item.input.value = String(clamp(clamp(item.input.value) + 1)); render(); });
-      item.minus.addEventListener('click', () => { item.input.value = String(clamp(clamp(item.input.value) - 1)); render(); });
+      const step = (control, delta) => {
+        const wasFocused = document.activeElement === control;
+        item.input.value = String(clamp(clamp(item.input.value) + delta));
+        render();
+        if (wasFocused && control.disabled) {
+          const alternative = delta < 0 ? item.plus : item.minus;
+          (alternative.disabled ? item.input : alternative).focus({preventScroll:true});
+        }
+      };
+      item.plus.addEventListener('click', () => step(item.plus, 1));
+      item.minus.addEventListener('click', () => step(item.minus, -1));
       item.input.addEventListener('input', () => { render(); });
       item.input.addEventListener('change', () => { item.input.value = String(clamp(item.input.value)); render(); });
     });
@@ -82,7 +91,12 @@
       items.forEach(item => { item.input.value = '0'; }); render();
       get('[data-srm-summary-heading]').focus();
     });
-    get('[data-srm-review]').addEventListener('click', () => { get('[data-srm-checkout]').scrollIntoView({block:'start', behavior:'auto'}); get('[name="customer"]').focus({preventScroll:true}); });
+    get('[data-srm-review]').addEventListener('click', () => {
+      // Start at the summary so users can review the order before opening a mobile keyboard.
+      const heading = get('[data-srm-summary-heading]');
+      heading.focus({preventScroll:true});
+      heading.scrollIntoView({block:'start', behavior:'auto'});
+    });
     form.addEventListener('submit', event => {
       if (submitting) { event.preventDefault(); return; }
       const units = render();

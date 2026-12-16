@@ -12,10 +12,10 @@ const rows = ['سوپ', 'سالاد', 'برنج'].map(title => `<article data-sr
 const spans = ['discount','payable','count','total','bar-count','bar-total','error','coupon-status','empty','net']
   .map(which=>`<span data-srm-${which}></span>`).join('');
 const dom = new JSDOM(`<form class="srm-cart-form">${rows}
-  ${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
-  <input name="coupon"><input name="club_consent" type="checkbox"><input name="club_phone">
+  <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
+  <input name="customer" value="آزمایشی"><input name="coupon"><input name="club_consent" type="checkbox"><input name="club_phone">
   <input data-srm-quote><input data-srm-discount-quote><button type="button" data-srm-apply></button>
-  <button type="button" data-srm-clear></button><button data-srm-submit></button></section>
+  <button type="button" data-srm-clear></button><button data-srm-submit></button></section></div>
   <div data-srm-bar><button type="button" data-srm-review></button></div></form>`, {runScripts:'outside-only'});
 dom.window.eval(fs.readFileSync(path.join(root,'assets','cart.js'),'utf8'));
 const doc = dom.window.document;
@@ -23,7 +23,22 @@ const query = sel => doc.querySelector(sel);
 const all = sel => Array.from(doc.querySelectorAll(sel));
 const plus = all('[data-srm-plus]');
 function activate(control) { control.focus(); control.click(); }
+let scrolled;
+dom.window.HTMLElement.prototype.scrollIntoView = function(options) { scrolled = [this, options.block]; };
 plus.forEach(button => button.click());
+activate(query('[data-srm-review]'));
+assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
+assert.deepEqual(scrolled, [doc.activeElement, 'start']);
+assert.equal(query('[name="customer"]').value, 'آزمایشی');
+const minus = all('[data-srm-minus]');
+activate(minus[0]);
+assert.equal(minus[0].disabled, true);
+assert.equal(doc.activeElement, plus[0]);
+const firstQty = query('[data-srm-qty]');
+firstQty.value = '19';
+activate(plus[0]);
+assert.equal(plus[0].disabled, true);
+assert.equal(doc.activeElement, minus[0]);
 activate(all('.srm-remove')[1]);
 assert.equal(doc.activeElement.getAttribute('aria-label'), 'حذف برنج');
 activate(doc.activeElement);
@@ -37,4 +52,4 @@ activate(query('[data-srm-clear]'));
 assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
 assert.ok(all('[data-srm-qty]').every(input => input.value === '0'));
 dom.window.close();
-console.log('Cart focus: next item, previous item, last item, and clear passed.');
+console.log('Cart focus: review heading, quantity limits, next/previous item, last item, and clear passed.');
