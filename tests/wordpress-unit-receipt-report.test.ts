@@ -79,3 +79,60 @@ it.each([true,false])('includes standalone receipts in print and Excel only in m
  }
  expect(api).toHaveBeenCalledTimes(1);
 });
+
+it.each([true,false])('never carries old-building receipt detail after the manager switches (new building manager: %s)',async canManageSecond=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const makeBuilding=(id:string,name:string,reference:string,amount:number,canManage:boolean)=>({
+  id,name,canManage,floors:[],units:[{id:'local-unit',number:'۱۰۲'}],
+  events:[{id:'local-receipt',type:'advance_deposit',unit:'local-unit',role:'resident',amount,at,
+   fund:'default',method:'pos',reference,number:1}],
+ });
+ const snapshot=[
+  makeBuilding('one','ساختمان الف','ONLY-BUILDING-A',11800,true),
+  makeBuilding('two','ساختمان ب','ONLY-BUILDING-B',27900,canManageSecond),
+ ];
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone(snapshot)}));
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/report');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,signout:'/signout'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف',exact:true}));
+ const exportCurrent=async()=>{
+  fireEvent.click(screen.getByRole('button',{name:'گزارش و خروجی'}));
+  fireEvent.click(screen.getByRole('button',{name:'دانلود فایل Excel (.xlsx)'}));
+  const files=zipEntries(await readBlob(download.mock.calls.at(-1)![0]));
+  const workbook=files.get('xl/workbook.xml')!;
+  const sheetId=workbook.match(/name="دریافت بدون فاکتور" sheetId="(\d+)"/)?.[1];
+  fireEvent.click(screen.getByRole('button',{name:'چاپ یا ذخیره PDF گزارش'}));
+  return {sheet:sheetId?files.get('xl/worksheets/sheet'+sheetId+'.xml'):undefined,
+   contents:[...files.values()].join('\n'),print:document.querySelector('article.ideal-print')!.textContent!};
+ };
+ const first=await exportCurrent();
+ expect(first.sheet).toContain('ONLY-BUILDING-A');
+ expect(first.sheet).toContain('<v>11800</v>');
+ expect(first.print).toContain('ONLY-BUILDING-A');
+ expect(first.contents).not.toContain('ONLY-BUILDING-B');
+ fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+ fireEvent.click(screen.getByRole('button',{name:'ساختمان ب',exact:true}));
+ const second=await exportCurrent();
+ expect(second.print).toContain('ساختمان ب');
+ expect(second.print).not.toContain('ONLY-BUILDING-A');
+ expect(second.contents).not.toContain('ONLY-BUILDING-A');
+ expect(second.contents).not.toContain('<v>11800</v>');
+ if(canManageSecond){
+  expect(second.sheet).toContain('ONLY-BUILDING-B');
+  expect(second.sheet).toContain('<v>27900</v>');
+  expect(second.print).toContain('ONLY-BUILDING-B');
+ }else{
+  expect(second.sheet).toBeUndefined();
+  expect(second.contents).not.toContain('ONLY-BUILDING-B');
+  expect(second.print).not.toContain('ONLY-BUILDING-B');
+ }
+ expect(api).toHaveBeenCalledTimes(1);
+ expect(download).toHaveBeenCalledTimes(2);
+});
