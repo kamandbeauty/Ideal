@@ -56,6 +56,7 @@ with sync_playwright() as runtime:
         if not page.locator('[data-page=unit_statement]').first.is_visible():
             page.locator('[data-page=menu_toggle]').click()
         page.locator('[data-page=unit_statement]').first.click()
+        capture(page, 'statement-picker', width)
         page.locator('[data-statement-unit]').select_option(index=1)
         page.locator('.ideal-account-columns').wait_for()
         capture(page, 'statement', width)

@@ -1463,21 +1463,50 @@ async function exportStatement(block,format){
   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
  }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
-function searchStatementUnits(ev){
- const query=digits(ev.target.value.trim()).toLowerCase();
+function statementUnitFilters(){
+ return ['[data-unit-search]','[data-statement-block]','[data-statement-floor]'].map(selector=>[selector,root.querySelector(selector)?.value||'']);
+}
+function restoreStatementFilters(filters){
+ for(const [selector,value] of filters){
+  const field=root.querySelector(selector);
+  if(field)field.value=value;
+ }
+ searchStatementUnits();
+}
+function searchStatementUnits(){
+ const filters=Object.fromEntries(statementUnitFilters());
+ const query=digits(filters['[data-unit-search]'].trim()).toLowerCase();
+ const block=filters['[data-statement-block]'],floor=filters['[data-statement-floor]'];
  const select=root.querySelector('[data-statement-unit]');
+ if(!select)return;
  let count=0;
  for(const option of select.options){
   if(!option.value)continue;
-  option.hidden=!digits(option.textContent).toLowerCase().includes(query);
-  if(!option.hidden)count++;
+  const match=(!block||option.dataset.block===block)&&(!floor||option.dataset.floor===floor)&&
+   digits(option.textContent+' '+(option.dataset.names||'')).toLowerCase().includes(query);
+  option.hidden=!match;
+  option.disabled=!match;
+  if(match)count++;
  }
- root.querySelector('[data-unit-matches]').textContent=fmt(count)+' واحد یافت شد';
+ const selected=select.selectedOptions[0];
+ root.querySelector('[data-unit-matches]').textContent=(count?fmt(count)+' واحد یافت شد':'واحدی با این مشخصات پیدا نشد.')+
+  (selected?.value&&selected.hidden?' · کارت حساب فعلی تا انتخاب واحد دیگری باز می‌ماند.':'');
+}
+function statementPeriodLabel(b,id){
+ const period=(b.tenancy_periods||[]).find(p=>p.id===id);
+ return period?tenancyLabel(b,id)+(period.end?' تا '+jalaliDisplay(period.end):' · تا امروز'):tenancyLabel(b,id);
 }
 function unitStatement(b,target){
  const selected=b.units.find(u=>u.id===target);
- const options=b.units.map(u=>'<option value="'+esc(u.id)+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
- const picker='<div class="ideal-statement-picker"><label>جست‌وجوی شماره واحد، بلوک یا طبقه<input type="search" data-unit-search></label><p data-unit-matches aria-live="polite"></p><label>انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
+ const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
+ const floors=(b.floors||[]).filter(f=>b.units.some(u=>String(u.floor)===String(f.id)));
+ const options=b.units.map(u=>'<option value="'+esc(u.id)+'" data-block="'+esc(u.block||'')+'" data-floor="'+esc(u.floor||'')+'" data-names="'+esc([u.owner_name,u.tenant_name].filter(Boolean).join(' '))+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
+ const picker='<div class="ideal-statement-picker">'+
+  '<label class="ideal-statement-wide">جست‌وجوی شماره واحد یا نام<input type="search" data-unit-search></label>'+
+  '<label>بلوک<select data-statement-block><option value="">همه بلوک‌ها</option>'+blocks.map(block=>'<option value="'+esc(block)+'">'+esc(block)+'</option>').join('')+'</select></label>'+
+  '<label>طبقه<select data-statement-floor><option value="">همه طبقات</option>'+floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+  '<p class="ideal-statement-wide" data-unit-matches aria-live="polite">'+fmt(b.units.length)+' واحد</p>'+
+  '<label class="ideal-statement-wide">انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
  if(!selected)return picker+(b.units.length?'':'<p>هنوز واحدی ثبت نشده است.</p>');
  const events=b.events.filter(e=>e.unit===target);
  const sections=['owner','resident'].map(role=>{
@@ -1487,7 +1516,7 @@ function unitStatement(b,target){
   const periods=new Set(records.map(e=>e.tenancy||''));
   for(const period of b.tenancy_periods||[])if(period.unit===target&&period.role===role)periods.add(period.id);
   const selector=periods.size>1?'<label>انتخاب دوره '+label+'<select data-statement-tenancy><option value="">همه دوره‌ها</option>'+
-   [...periods].map((period,index)=>'<option value="'+index+'">'+esc(tenancyLabel(b,period))+'</option>').join('')+'</select></label>':'';
+   [...periods].map((period,index)=>'<option value="'+index+'">'+esc(statementPeriodLabel(b,period))+'</option>').join('')+'</select></label>':'';
   const blocks=[...periods].map((period,index)=>{
    const history=records.filter(e=>(e.tenancy||'')===period);
    const bills=history.filter(e=>e.type==='invoice');
@@ -1500,11 +1529,11 @@ function unitStatement(b,target){
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
    const due=sum(left);
    const state=due>0?'بدهکار':bills.length?'تسویه شده':'بدون صورتحساب';
-   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(tenancyLabel(b,period))+'</h4><p class="ideal-account-state">'+state+'</p><dl>'+
+   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(statementPeriodLabel(b,period))+'</h4><p class="ideal-account-state">'+state+'</p><dl>'+
     stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
     pending+advances+(bills.length?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
   }).join('');
-  return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · '+esc(name):'')+'</h3>'+
+  return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · نام فعلی: '+esc(name):'')+'</h3>'+
    selector+(blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
  }).join('');
  return picker+'<h3>'+unit(target)+'</h3>'+
@@ -2193,6 +2222,7 @@ async function exportLedger(format){
 root.addEventListener('change',ev=>{
  const el=ev.target;
  if(el.matches('[data-directory-block],[data-directory-floor]'))return filterUnitDirectory();
+ if(el.matches('[data-statement-block],[data-statement-floor]'))return searchStatementUnits();
  if(el.matches('[data-statement-tenancy]')){
   for(const block of el.closest('section').querySelectorAll('[data-period-index]')){
    block.hidden=el.value!==''&&block.dataset.periodIndex!==el.value;
@@ -2200,7 +2230,9 @@ root.addEventListener('change',ev=>{
   return;
  }
  if(el.matches('[data-statement-unit]')&&page==='unit_statement'&&canManage()){
+  const filters=statementUnitFilters();
   render(el.value);
+  restoreStatementFilters(filters);
   root.querySelector('[data-statement-unit]')?.focus();
   return;
  }

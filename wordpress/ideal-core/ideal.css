@@ -540,7 +540,10 @@
 #ideal-app .ideal-account-period dd {margin:0;font-weight:700}
 #ideal-app .ideal-account-period dl>div:nth-child(4) {background:#e5f5ed;color:#003f2e;border-radius:10px}
 
-#ideal-app .ideal-statement-picker {padding:16px;border-radius:16px;background:linear-gradient(115deg,#003f2e,#006c40);color:white}
+#ideal-app .ideal-statement-picker {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;padding:16px;border-radius:16px;background:linear-gradient(115deg,#003F2E,#006C40);color:white}
+#ideal-app .ideal-statement-picker .ideal-statement-wide {grid-column:1/-1}
+#ideal-app .ideal-statement-picker p {margin:0}
+#ideal-app .ideal-statement-picker :is(input,select) {width:100%;min-width:0;min-height:44px;background:white;color:#10221f}
 #ideal-app .ideal-statement-picker label {margin:0;font-weight:700}
 #ideal-app .ideal-statement-picker select {margin-top:6px;color:#10221f;background:white}
 #ideal-app .ideal-account-columns>section {container-type:inline-size}

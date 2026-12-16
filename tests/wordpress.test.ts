@@ -801,3 +801,69 @@ it('filters same-number units by block and floor without writing',async()=>{
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('filters the statement unit picker and separates historical balances, pending receipts and buildings',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-12-16T08:00:00Z';
+ const b1={id:'a',name:'ساختمان الف',canManage:true,
+  floors:[{id:'f1',name:'اول'},{id:'f2',name:'دوم'},{id:'lobby',name:'لابی'}],
+  units:[{id:'ua',number:'12',block:'A',floor:'f1',area:70},{id:'ub',number:'12',block:'B',floor:'f2',area:80,tenant_name:'ساکن جدید'}],
+  tenancy_periods:[
+   {id:'old',unit:'ub',role:'resident',start:'2026-01-01',end:'2026-10-01'},
+   {id:'new',unit:'ub',role:'resident',start:'2026-10-02'}
+  ],
+  events:[
+   {type:'invoice',id:'old-bill',unit:'ub',role:'resident',tenancy:'old',title:'شارژ دوره قبل',amount:50000,number:1,at},
+   {type:'payment',id:'old-payment',target:'old-bill',unit:'ub',role:'resident',tenancy:'old',amount:10000,method:'cash',number:2,at},
+   {type:'financial_reverse',id:'old-reverse',reverses:'old-payment',source_type:'payment',unit:'ub',role:'resident',tenancy:'old',amount:10000,number:3,at},
+   {type:'advance_deposit',id:'deposit',unit:'ub',role:'resident',tenancy:'old',amount:20000,number:4,at},
+   {type:'advance_apply',id:'apply',target:'old-bill',unit:'ub',role:'resident',tenancy:'old',amount:10000,number:5,at},
+   {type:'invoice',id:'new-bill',unit:'ub',role:'resident',tenancy:'new',title:'شارژ دوره جاری',amount:120000,number:6,at}
+  ],
+  payment_receipts:[{id:'pending',status:'pending',target:'new-bill',amount:30000,reference:'رسید جدید'}]};
+ const b2={id:'b',name:'ساختمان ب',canManage:true,units:[{id:'uc',number:'12',area:60}],events:[
+  {type:'invoice',id:'other-bill',unit:'uc',role:'resident',title:'شارژ ساختمان ب',amount:77000,number:1,at}
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[b1,b2]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف'}));
+  fireEvent.click(await screen.findByRole('button',{name:'مشاهده کارت حساب'}));
+  const select=()=>document.querySelector<HTMLSelectElement>('[data-statement-unit]')!;
+  const visible=()=>Array.from(select().options).filter(o=>o.value&&!o.hidden).map(o=>o.value);
+  expect(Array.from(document.querySelector<HTMLSelectElement>('[data-statement-floor]')!.options).map(o=>o.value)).not.toContain('lobby');
+  fireEvent.input(document.querySelector('[data-unit-search]')!,{target:{value:'۱۲'}});
+  fireEvent.change(document.querySelector('[data-statement-block]')!,{target:{value:'B'}});
+  fireEvent.change(document.querySelector('[data-statement-floor]')!,{target:{value:'f2'}});
+  expect(visible()).toEqual(['ub']);
+  fireEvent.change(select(),{target:{value:'ub'}});
+  expect(document.querySelector<HTMLSelectElement>('[data-statement-block]')?.value).toBe('B');
+  expect(document.querySelector<HTMLInputElement>('[data-unit-search]')?.value).toBe('۱۲');
+  const account=screen.getByRole('region',{name:'حساب ساکن'});
+  expect(account.querySelector('h3')?.textContent).toContain('نام فعلی: ساکن جدید');
+  const old=account.querySelector<HTMLElement>('[data-period-index="0"]')!,current=account.querySelector<HTMLElement>('[data-period-index="1"]')!;
+  expect(old.querySelector('h4')?.textContent).toContain('تا');
+  expect(old.textContent).toContain('۴۰٬۰۰۰');
+  expect(old.textContent).toContain('۱۰٬۰۰۰');
+  expect(old.textContent).toContain('برگشت');
+  expect(current.textContent).toContain('۱۲۰٬۰۰۰');
+  expect(current.textContent).toContain('در انتظار تأیید · ۳۰٬۰۰۰');
+  expect(current.textContent).not.toContain('شارژ دوره قبل');
+  fireEvent.change(account.querySelector('[data-statement-tenancy]')!,{target:{value:'1'}});
+  expect(old.hidden).toBe(true);
+  expect(current.hidden).toBe(false);
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان ب'}));
+  fireEvent.click(await screen.findByRole('button',{name:'مشاهده کارت حساب'}));
+  expect(visible()).toEqual(['uc']);
+  expect(document.querySelector<HTMLInputElement>('[data-unit-search]')?.value).toBe('');
+  fireEvent.change(select(),{target:{value:'uc'}});
+  expect(document.body.textContent).toContain('۷۷٬۰۰۰');
+  expect(document.body.textContent).not.toContain('شارژ دوره قبل');
+  expect(document.body.textContent).not.toContain('رسید جدید');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
