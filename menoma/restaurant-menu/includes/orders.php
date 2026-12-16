@@ -36,8 +36,41 @@ function srm_live_orders_ajax() {
     wp_send_json_success(srm_order_list($uid,$rid));
 }
 add_action('wp_ajax_srm_live_orders','srm_live_orders_ajax');
+function srm_order_lookup_id($raw) {
+    if (!is_string($raw)||strlen($raw)>64) { return 0; }
+    $digits=strtr(trim($raw),array_combine(preg_split('//u','۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩',-1,PREG_SPLIT_NO_EMPTY),str_split('01234567890123456789')));
+    if (!preg_match('/^[0-9]+$/D',$digits)) { return 0; }
+    return (int)filter_var(ltrim($digits,'0'),FILTER_VALIDATE_INT,array('options'=>array('min_range'=>1)));
+}
+function srm_order_lookup_form($rid,$id=0) {
+    $url=srm_dashboard_url();
+    $route=array();
+    parse_str((string)wp_parse_url($url,PHP_URL_QUERY),$route);
+    echo '<form method="get" action="'.esc_url($url).'">';
+    if (isset($route['page_id'])&&is_string($route['page_id'])&&ctype_digit($route['page_id'])) {
+        echo '<input type="hidden" name="page_id" value="'.esc_attr($route['page_id']).'">';
+    }
+    echo '<input type="hidden" name="restaurant" value="'.esc_attr($rid).'"><label>شماره سفارش <input name="srm_find_order" inputmode="numeric" dir="ltr" maxlength="24" required value="'.esc_attr($id?:'').'"></label> <button type="submit">پیدا کردن سفارش</button></form>';
+}
+function srm_order_lookup_panel($uid,$rid,$raw) {
+    if (!srm_owns_restaurant($uid,$rid)) { return; }
+    $id=srm_order_lookup_id($raw);
+    echo '<section aria-label="جستجوی سفارش"><h3>جستجوی شماره سفارش</h3>';
+    srm_order_lookup_form($rid,$id);
+    echo '<p><a href="'.esc_url(add_query_arg('restaurant',$rid,srm_dashboard_url())).'">بازگشت به سفارش‌های زنده</a></p>';
+    $order=$id&&srm_owns_item($uid,$rid,$id,'srm_order')?get_post($id):null;
+    if (!$order||$order->post_status!=='private'||(int)get_post_meta($id,'_srm_restaurant',true)!==(int)$rid) {
+        echo '<p role="status">سفارشی با این شماره در این رستوران پیدا نشد.</p></section>';
+        return;
+    }
+    $state=get_post_meta($id,'_srm_order_state',true)?:'new';
+    echo '<h4>سفارش #'.esc_html($id).'</h4><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).' · '.esc_html(srm_order_states()[$state]??'نامشخص').'</p>';
+    srm_order_box($order);
+    echo '</section>';
+}
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
+    srm_order_lookup_form($rid);
     wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.3',true);
     echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1,true)).'">همهٔ سفارش‌های باز</a></p>';
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
@@ -92,6 +125,7 @@ function srm_order_archive_panel($uid,$rid,$page,$open_only=false,$open_state=''
     $title=$open_only?'همهٔ سفارش‌های باز':'آرشیو سفارش‌های قدیمی';
     echo '<section data-srm-archive><h3>'.esc_html($title).'</h3><p><a href="'.esc_url(add_query_arg('restaurant',$rid,srm_dashboard_url())).'">بازگشت به سفارش‌های زنده</a></p>';
     echo '<p>صفحهٔ '.esc_html(number_format_i18n($page)).'؛ '.esc_html($open_only?'سفارش‌های باز این رستوران، حتی خارج از ۵۰ مورد اخیر.':'سفارش‌های خارج از ۵۰ مورد اخیر.').'</p>';
+    srm_order_lookup_form($rid);
     if ($open_only) {
         echo '<nav aria-label="فیلتر وضعیت سفارش‌های باز"><ul>';
         foreach (array(''=>'همهٔ وضعیت‌های باز')+srm_order_open_states() as $key=>$label) {

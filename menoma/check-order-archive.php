@@ -31,6 +31,10 @@ function archive_dashboard_for($rid,$page=null,$view=null,$state=null) {
     if ($state!==null) { $_GET['srm_open_state']=$state; }
     return srm_dashboard();
 }
+function archive_lookup_for($rid,$number) {
+    $_GET=array('restaurant'=>(string)$rid,'srm_find_order'=>$number);
+    return srm_dashboard();
+}
 function archive_order_ids($html) {
     preg_match_all('/سفارش #(\d+)/u',$html,$matches);
     return array_map('intval',$matches[1]);
@@ -131,4 +135,20 @@ check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open'))===array($
 wp_set_current_user($b);
 check_archive(archive_order_ids(archive_dashboard_for($rb))===array($foreign),'Second restaurant must see only its own order');
 check_archive(strpos(archive_dashboard_for($rb),'آرشیو سفارش‌های قدیمی')===false,'Do not show archive link with only one order');
-echo "MenuMa archive acceptance passed: 103+1 sample orders, two managers, live feed, two history pages, and paged all-open lookup, status views, and save.\n";
+wp_set_current_user($a);
+check_archive(strpos(archive_dashboard_for($ra),'name="srm_find_order"')!==false,'Lookup is available from the live panel');
+check_archive(strpos(archive_dashboard_for($ra,'1','open'),'name="srm_find_order"')!==false,'Lookup is available from the open list');
+$fa=strtr((string)$older_table_order,array_combine(str_split('0123456789'),preg_split('//u','۰۱۲۳۴۵۶۷۸۹',-1,PREG_SPLIT_NO_EMPTY)));
+$found=archive_lookup_for($ra,$fa);
+check_archive(archive_order_ids($found)===array($older_table_order)&&strpos($found,'میز: ۱۲ الف')!==false,'Find an older order by its Persian number, with its own record details');
+check_archive(strpos($found,'name="page_id"')!==false||strpos(srm_dashboard_url(),'page_id=')===false,'Preserve plain permalink in the GET form');
+check_archive(strpos($found,'name="action" value="srm_update_order"')===false,'Lookup is read only');
+$missing='سفارشی با این شماره در این رستوران پیدا نشد.';
+foreach (array((string)$foreign,array('42'),'12abc',str_repeat('9',40)) as $invalid) {
+    $not_found=archive_lookup_for($ra,$invalid);
+    check_archive(archive_order_ids($not_found)===array()&&strpos($not_found,$missing)!==false,'Missing, malformed and different-restaurant lookups give the same response');
+}
+wp_set_current_user($b);
+check_archive(archive_order_ids(archive_lookup_for($rb,(string)$foreign))===array($foreign),'Second manager can look up own order');
+check_archive(archive_order_ids(archive_lookup_for($ra,(string)$older_table_order))===array(),'No lookup across manager accounts');
+echo "MenuMa archive acceptance passed: 103+1 sample orders, two managers, live feed, two history pages, and paged all-open lookup, status views, save, and exact-order lookup.\n";

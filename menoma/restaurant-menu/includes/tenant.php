@@ -217,6 +217,10 @@ function srm_dashboard() {
     echo '<p><a href="'.esc_url(wp_logout_url(srm_dashboard_url())).'">خروج</a></p>';
     if (!srm_owns_restaurant($uid,$rid)) { echo '<p>رستوران در دسترس نیست.</p></section>'; return ob_get_clean(); }
     foreach($restaurants as $r) { echo '<a style="margin:8px" href="'.esc_url(add_query_arg('restaurant',$r->ID,srm_dashboard_url())).'">'.esc_html($r->post_title).'</a>'; }
+    if (isset($_GET['srm_find_order'])) {
+        srm_order_lookup_panel($uid,$rid,$_GET['srm_find_order']);
+        echo '</section>'; return ob_get_clean();
+    }
     if (isset($_GET['srm_orders_page'])) {
         srm_order_archive_panel($uid,$rid,srm_order_archive_page($_GET['srm_orders_page']),($_GET['srm_orders_view']??'')==='open',$_GET['srm_open_state']??'');
         echo '</section>'; return ob_get_clean();
