@@ -113,9 +113,36 @@ async function checkCouponCancellation() {
   await respond(calls[2], 5000);
   assert.equal(submit.disabled, false);
   assert.equal(query('[data-srm-discount-quote]').value, '5000');
+
+  const timers = new Map();
+  let nextTimer = 0;
+  dom.window.setTimeout = (fn, delay) => {
+    assert.equal(delay, 8000);
+    timers.set(++nextTimer, fn);
+    return nextTimer;
+  };
+  dom.window.clearTimeout = id => timers.delete(id);
+  inputCode('UNANSWERED'); apply.click();
+  const onTimeout = timers.get(nextTimer);
+  assert.ok(onTimeout);
+  onTimeout();
+  assert.equal(calls[3].options.signal.aborted, true);
+  assert.equal(timers.size, 0);
+  assert.match(status.textContent, /بررسی کد طول کشید/);
+  assert.equal(apply.disabled, false);
+  assert.equal(submit.disabled, true, 'An unanswered code must not submit or lower the total');
+  assert.equal(firstQty.value, '2');
+  await respond(calls[3], 5000);
+  assert.match(status.textContent, /بررسی کد طول کشید/);
+  assert.equal(query('[data-srm-discount-quote]').value, '0');
+  apply.click();
+  await respond(calls[4], 3000);
+  assert.equal(submit.disabled, false);
+  assert.equal(query('[data-srm-discount-quote]').value, '3000');
+  assert.equal(timers.size, 0);
 }
 checkCouponCancellation().then(() => {
-  console.log('Cart focus, quantity validation and stale coupon cancellation passed.');
+  console.log('Cart focus, quantity validation and coupon cancellation and timeout recovery passed.');
 }).catch(error => {
   console.error(error);
   process.exitCode = 1;

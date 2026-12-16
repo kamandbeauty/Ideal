@@ -30,6 +30,14 @@
       const code = couponKey(), amount = subtotal;
       const pending = new AbortController();
       previewing = pending; applied = null; couponStatus.textContent = 'در حال بررسی کد…'; render();
+      const timeout = setTimeout(() => {
+        if (previewing !== pending) return;
+        previewing = null;
+        pending.abort();
+        couponStatus.textContent = 'بررسی کد طول کشید. دوباره امتحان کنید یا کد را پاک کنید.';
+        render();
+      }, 8000);
+      pending.signal.addEventListener('abort', () => clearTimeout(timeout), {once:true});
       try {
         const body = new URLSearchParams({action:'srm_coupon_preview',restaurant:get('[name="restaurant"]').value,srm_nonce:get('[name="srm_nonce"]').value,coupon:code,subtotal:String(amount)});
         const result = await fetch(form.dataset.couponUrl,{method:'POST',body,credentials:'same-origin',cache:'no-store',signal:pending.signal});
@@ -41,6 +49,7 @@
       } catch (_) {
         if (previewing === pending) couponStatus.textContent = 'ارتباط برقرار نشد؛ دوباره تلاش کنید.';
       } finally {
+        clearTimeout(timeout);
         if (previewing === pending) { previewing = null; render(); }
       }
     });
