@@ -1,29 +1,57 @@
 <?php
-// Run: php tests/wordpress-cash.php
+/**
+ * Run: php tests/wordpress-cash.php.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
-class CashTestError {
-	public $message;
-	public $status;
-	function __construct( $message, $status ) {
-		$this->message = $message;
-		$this->status  = $status;}
-}
+require_once __DIR__ . '/fixtures/wordpress-cash/class-cashtesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return CashTestError Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return new CashTestError( $message, $status );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $value ) {
 	return $value instanceof CashTestError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $value ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( $value ) );}
 // Contract stub for the existing invoice pipeline; real WordPress transaction tests remain required.
+/**
+ * Construct a test accounting document.
+ *
+ * @param mixed $p        Proposed accounting document.
+ * @param mixed $building Building data.
+ * @param mixed $history  Recorded accounting documents.
+ * @param mixed $actor    Account performing the operation.
+ * @return mixed Result of the fixture operation.
+ */
 function ideal_entry( $p, $building, $history, $actor ) {
-	if ( $p['type'] === 'payment' ) {
+	if ( 'payment' === $p['type'] ) {
 		$invoice = null;
 		$paid    = 0;
 		foreach ( $history as $e ) {
-			if ( $e['id'] === $p['target'] && $e['type'] === 'invoice' ) {
+			if ( $e['id'] === $p['target'] && 'invoice' === $e['type'] ) {
 				$invoice = $e;
 			}
-			if ( ( $e['target'] ?? '' ) === $p['target'] && $e['type'] === 'payment' ) {
+			if ( ( $e['target'] ?? '' ) === $p['target'] && 'payment' === $e['type'] ) {
 				$paid += $e['amount'];
 			}
 		}
@@ -34,8 +62,17 @@ function ideal_entry( $p, $building, $history, $actor ) {
 	return $p + array( 'actor' => $actor );
 }
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $building = array( 'units' => array( array( 'id' => 'u' ) ) );
@@ -61,7 +98,7 @@ $append   = function ( $draft ) use ( &$history, $building ) {
 	}
 	return $entry;
 };
-verify( ideal_fund_state( $history )['default']['balance'] === 50000, 'legacy balance' );
+verify( 50000 === ideal_fund_state( $history )['default']['balance'], 'legacy balance' );
 $append(
 	array(
 		'id'     => 'bank',
@@ -80,7 +117,7 @@ $transfer = array(
 );
 verify( ! is_wp_error( $append( $transfer ) ), 'transfer accepted' );
 $funds = ideal_fund_state( $history );
-verify( $funds['default']['balance'] === 30000 && $funds['bank']['balance'] === 120000, 'paired transfer' );
+verify( 30000 === $funds['default']['balance'] && 120000 === $funds['bank']['balance'], 'paired transfer' );
 verify( array_sum( array_column( $funds, 'balance' ) ) === 150000, 'net cash unchanged' );
 verify( is_wp_error( $append( $transfer ) ), 'duplicate request' );
 verify(
@@ -123,8 +160,8 @@ $check = array(
 	'due'       => '2026-12-31',
 );
 verify( ! is_wp_error( $append( $check ) ), 'received check created' );
-verify( ideal_fund_state( $history )['bank']['balance'] === 120000, 'pending no cash effect' );
-verify( ideal_check_state( $history )['c']['status'] === 'pending', 'pending state' );
+verify( 120000 === ideal_fund_state( $history )['bank']['balance'], 'pending no cash effect' );
+verify( 'pending' === ideal_check_state( $history )['c']['status'], 'pending state' );
 $cleared = $append(
 	array(
 		'id'     => 'clear',
@@ -132,9 +169,9 @@ $cleared = $append(
 		'target' => 'c',
 	)
 );
-verify( $cleared['type'] === 'payment' && $cleared['target'] === 'i' && $cleared['amount'] === 125000, 'received check posts linked receipt' );
-verify( ideal_fund_state( $history )['bank']['balance'] === 245000, 'receipt credits bank' );
-verify( ideal_check_state( $history )['c']['status'] === 'cleared', 'cleared state' );
+verify( 'payment' === $cleared['type'] && 'i' === $cleared['target'] && 125000 === $cleared['amount'], 'received check posts linked receipt' );
+verify( 245000 === ideal_fund_state( $history )['bank']['balance'], 'receipt credits bank' );
+verify( 'cleared' === ideal_check_state( $history )['c']['status'], 'cleared state' );
 verify(
 	is_wp_error(
 		$append(
@@ -159,16 +196,16 @@ $issued = array(
 );
 verify( ! is_wp_error( $append( $issued ) ), 'issued check' );
 verify(
-	$append(
+	'expense' === $append(
 		array(
 			'id'     => 'pay',
 			'type'   => 'check_clear',
 			'target' => 'out',
 		)
-	)['type'] === 'expense',
+	)['type'],
 	'issued check posts expense'
 );
-verify( ideal_fund_state( $history )['bank']['balance'] === 220000, 'expense debits bank' );
+verify( 220000 === ideal_fund_state( $history )['bank']['balance'], 'expense debits bank' );
 $check['id']        = 'return';
 $check['reference'] = 'A2';
 verify( ! is_wp_error( $append( $check ) ), 'second received check' );
@@ -184,8 +221,8 @@ verify(
 	),
 	'return accepted'
 );
-verify( ideal_check_state( $history )['return']['status'] === 'returned', 'returned state' );
-verify( ideal_fund_state( $history )['bank']['balance'] === 220000, 'return no cash effect' );
+verify( 'returned' === ideal_check_state( $history )['return']['status'], 'returned state' );
+verify( 220000 === ideal_fund_state( $history )['bank']['balance'], 'return no cash effect' );
 verify(
 	is_wp_error(
 		$append(
@@ -214,6 +251,6 @@ verify(
 	),
 	'overpayment rejected'
 );
-verify( ideal_check_state( $history )['too-big']['status'] === 'pending', 'overpayment remains pending' );
+verify( 'pending' === ideal_check_state( $history )['too-big']['status'], 'overpayment remains pending' );
 verify( ! ideal_check_date( '2026-02-30' ), 'invalid date' );
 echo "Cash contract tests passed.\n";

@@ -13,6 +13,7 @@ for file in "${files[@]}"; do
   php -l "$file" || status=1
   case "$file" in
     tests/apartano-wp-*.php) wordpress_files+=("$file") ;;
+    tests/fixtures/*) ;; # Helper classes are analysed with their own entry script below.
     tests/*.php) fixture_files+=("$file") ;;
     *) wordpress_files+=("$file") ;;
   esac
@@ -29,7 +30,17 @@ printf '\n=== PHPStan: WordPress code and integration tests ===\n'
 # separate PHP processes at runtime, so analyze and execute each independently.
 for file in "${fixture_files[@]}"; do
   printf '\n=== PHPStan fixture: %s ===\n' "$file"
-  "$bin/phpstan" analyse --configuration=tools/wp-quality/phpstan-fixtures.neon --no-progress "$file" || status=1
+  fixture_context=("$file")
+  stem="$(basename "$file" .php)"
+  for helper in "tests/fixtures/$stem/"*.php; do
+    [ -f "$helper" ] && fixture_context+=("$helper")
+  done
+  case "$stem" in
+    manager-workspace|wordpress-privacy|wordpress-recurring)
+      fixture_context+=("tests/fixtures/shared/class-wp-error.php")
+      ;;
+  esac
+  "$bin/phpstan" analyse --configuration=tools/wp-quality/phpstan-fixtures.neon --no-progress "${fixture_context[@]}" || status=1
   printf '\n=== Runtime fixture: %s ===\n' "$file"
   php -d error_reporting=E_ALL "$file" || status=1
 done

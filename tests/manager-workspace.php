@@ -1,36 +1,101 @@
 <?php
 /**
  * Regression test for manager workspace history and settlement privacy.
+ *
+ * @package Apartano
  */
 
 define( 'ABSPATH', __DIR__ . '/' );
 
+/**
+ * Provide the hook registration used by this isolated contract.
+ *
+ * @param mixed ...$args Additional arguments accepted by the interface.
+ * @return void No return value.
+ */
 function add_action( ...$args ) {}
+/**
+ * Provide the filter registration used by this isolated contract.
+ *
+ * @param mixed ...$args Additional arguments accepted by the interface.
+ * @return void No return value.
+ */
 function add_filter( ...$args ) {}
+/**
+ * Provide the activation hook used by this isolated contract.
+ *
+ * @param mixed ...$args Additional arguments accepted by the interface.
+ * @return void No return value.
+ */
 function register_activation_hook( ...$args ) {}
+/**
+ * Create the REST response used by this fixture.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return mixed Result of the fixture operation.
+ */
 function rest_ensure_response( $value ) {
 	return $value; }
-function get_option( $name, $default = false ) {
-	return $default; }
-class WP_Error {
-	public function __construct( public $code, public $message, public $data = array() ) {}
-}
+/**
+ * Retrieve an option from the test double.
+ *
+ * @param mixed $name    Option name or assertion description.
+ * @param mixed $fallback Fallback option value.
+ * @return mixed Result of the fixture operation.
+ */
+function get_option( $name, $fallback = false ) {
+	return $fallback; }
+require_once __DIR__ . '/fixtures/shared/class-wp-error.php';
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $value Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $value ) {
 	return $value instanceof WP_Error; }
 
 require __DIR__ . '/../wordpress/ideal-core/ideal-core.php';
 
+// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Install the isolated database double expected by the tested WordPress functions.
 $wpdb = new class() {
-	public $prefix     = 'wp_';
+	/**
+	 * Fixture database prefix.
+	 *
+	 * @var string
+	 */
+	public $prefix = 'wp_';
+	/**
+	 * Fixture database error state.
+	 *
+	 * @var string
+	 */
 	public $last_error = '';
-	public $events     = array();
+	/**
+	 * Synthetic accounting rows.
+	 *
+	 * @var array
+	 */
+	public $events = array();
 
+	/**
+	 * Additional manager identifiers.
+	 *
+	 * @var array
+	 */
 	public $additional = array( 'co-manager' );
 
-	public function get_results( $query ) {
+	/**
+	 * Return the synthetic building rows.
+	 *
+	 * @param mixed $query Database query.
+	 * @return array Result of the fixture operation.
+	 */
+	public function get_results( $query ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Keep the WordPress-compatible or production-compatible signature; this isolated double does not need the argument.
 		return array(
 			(object) array(
 				'id'       => 'building-1',
+				// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Serialize deterministic fixture data without loading WordPress.
 				'snapshot' => json_encode(
 					array(
 						'id'                  => 'building-1',
@@ -48,11 +113,24 @@ $wpdb = new class() {
 		);
 	}
 
-	public function prepare( $query, ...$args ) {
+	/**
+	 * Provide the prepared query interface for the test double.
+	 *
+	 * @param mixed $query   Database query.
+	 * @param mixed ...$args Additional arguments accepted by the interface.
+	 * @return string Result of the fixture operation.
+	 */
+	public function prepare( $query, ...$args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Keep the WordPress-compatible or production-compatible signature; this isolated double does not need the argument.
 		return $query;
 	}
 
-	public function get_col( $query ) {
+	/**
+	 * Return the synthetic document rows.
+	 *
+	 * @param mixed $query Database query.
+	 * @return array Result of the fixture operation.
+	 */
+	public function get_col( $query ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Keep the WordPress-compatible or production-compatible signature; this isolated double does not need the argument.
 		return $this->events;
 	}
 };
@@ -100,7 +178,7 @@ foreach ( array(
 echo "PASS manager workspace history and settlement privacy\n";
 
 $workspace = ideal_member_workspace( 'app:co-manager' );
-if ( count( $workspace ) !== 1 || $workspace[0]['id'] !== 'building-1'
+if ( count( $workspace ) !== 1 || 'building-1' !== $workspace[0]['id']
 	|| empty( $workspace[0]['canManage'] ) || isset( $workspace[0]['additional_managers'] ) ) {
 	throw new RuntimeException( 'Co-manager scope or privacy regression.' );
 }

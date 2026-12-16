@@ -81,7 +81,7 @@ add_action(
 		global $wpdb;
 		[, $events] = ideal_tables();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect the live schema during plugin installation/upgrade before recording the schema version.
-		$existing   = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name='building_seq'", $events ) );
+		$existing = $wpdb->get_var( $wpdb->prepare( "SHOW INDEX FROM %i WHERE Key_name='building_seq'", $events ) );
 		if ( $wpdb->last_error ) {
 			return;
 		}
@@ -195,7 +195,7 @@ function ideal_member_workspace( $user ) {
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			$snapshot['canManage'] = true;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
-			$snapshot['events']    = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
+			$snapshot['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $snapshot['events'] ) ) {
 				return $snapshot['events'];
 			}
@@ -233,7 +233,7 @@ function ideal_member_workspace( $user ) {
 		if ( ! $roles && ! $staff_roles ) {
 			continue;
 		}
-		$units   = array_values(
+		$units = array_values(
 			array_filter(
 				$snapshot['units'],
 				static function ( $unit ) use ( $roles ) {
@@ -241,7 +241,7 @@ function ideal_member_workspace( $user ) {
 				}
 			)
 		);
-		$units   = array_map(
+		$units = array_map(
 			static function ( $unit ) use ( $roles ) {
 				return array(
 					'id'     => $unit['id'],
@@ -501,7 +501,7 @@ function ideal_workspace( $request ) {
 			if ( ! wp_is_uuid( $p['building'] ?? '' ) || ! wp_is_uuid( $p['id'] ?? '' ) ) {
 				return ideal_fail( 'شناسه نامعتبر' );
 			}
-			$id       = $p['building'];
+			$id = $p['building'];
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read and lock the current plugin-owned building row inside the transaction; caching would bypass the row lock.
 			$snapshot = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s FOR UPDATE', $buildings, $id ) );
 			if ( ! $snapshot ) {
@@ -573,9 +573,9 @@ function ideal_workspace( $request ) {
 				if ( is_wp_error( $quote ) ) {
 					return $quote;
 				}
-				$role    = $p['role'] ?? '';
-				$period  = $p['rental_period'] ?? '';
-				$rental  = null;
+				$role   = $p['role'] ?? '';
+				$period = $p['rental_period'] ?? '';
+				$rental = null;
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
 				if ( is_wp_error( $history ) ) {

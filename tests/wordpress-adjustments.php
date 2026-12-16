@@ -1,24 +1,52 @@
 <?php
-// Run: php tests/wordpress-adjustments.php
+/**
+ * Run: php tests/wordpress-adjustments.php.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
-class AdjustmentError {
-	public $message;
-	public $status;
-	function __construct( $m, $s ) {
-		$this->message = $m;
-		$this->status  = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-adjustments/class-adjustmenterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return AdjustmentError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new AdjustmentError( $m, $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof AdjustmentError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $v ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( (string) $v ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/adjustments.php';
 require __DIR__ . '/../wordpress/ideal-core/finance.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $b       = array( 'units' => array( array( 'id' => 'a' ), array( 'id' => 'b' ) ) );
@@ -51,7 +79,7 @@ $append  = function ( $draft ) use ( &$history, $b ) {
 	}
 	return $e;
 };
-verify( ideal_invoice_balance( $history, $i )['due'] === 1000, 'initial due' );
+verify( 1000 === ideal_invoice_balance( $history, $i )['due'], 'initial due' );
 $discount = array(
 	'id'     => 'd',
 	'type'   => 'invoice_adjust',
@@ -61,13 +89,13 @@ $discount = array(
 	'reason' => 'تخفیف',
 );
 verify( ! is_wp_error( $append( $discount ) ), 'discount' );
-verify( ideal_invoice_balance( $history, $i )['due'] === 900, 'discounted due' );
+verify( 900 === ideal_invoice_balance( $history, $i )['due'], 'discounted due' );
 $fee           = $discount;
 $fee['id']     = 'f';
 $fee['kind']   = 'late_fee';
 $fee['amount'] = 50;
 verify( ! is_wp_error( $append( $fee ) ), 'late fee' );
-verify( ideal_invoice_balance( $history, $i )['gross'] === 950, 'adjusted gross' );
+verify( 950 === ideal_invoice_balance( $history, $i )['gross'], 'adjusted gross' );
 $history[]          = array(
 	'id'     => 'p',
 	'type'   => 'payment',
@@ -91,7 +119,7 @@ verify( ! is_wp_error( $append( $deposit ) ), 'advance receipt' );
 $deposit['id']        = 'dup';
 $deposit['reference'] = '123';
 verify( is_wp_error( $append( $deposit ) ), 'duplicate normalized reference' );
-verify( ideal_fund_state( $history )['default']['balance'] === 600, 'deposit cash counted once' );
+verify( 600 === ideal_fund_state( $history )['default']['balance'], 'deposit cash counted once' );
 $apply = array(
 	'id'     => 'ap',
 	'type'   => 'advance_apply',
@@ -100,8 +128,8 @@ $apply = array(
 );
 verify( ! is_wp_error( $append( $apply ) ), 'advance applied' );
 verify( ideal_advance_balance( $history, 'a', 'resident' ) === 100, 'remaining advance' );
-verify( ideal_invoice_balance( $history, $i )['due'] === 450, 'reduced due' );
-verify( ideal_fund_state( $history )['default']['balance'] === 600, 'apply is not new cash' );
+verify( 450 === ideal_invoice_balance( $history, $i )['due'], 'reduced due' );
+verify( 600 === ideal_fund_state( $history )['default']['balance'], 'apply is not new cash' );
 $apply['id']     = 'cross';
 $apply['target'] = 'j';
 $apply['amount'] = 1;
@@ -134,5 +162,5 @@ verify( is_wp_error( $append( $plan ) ), 'wrong total rejected' );
 $plan['rows'][1]['amount'] = 250;
 $plan['rows'][1]['on']     = '2027-01-01';
 verify( is_wp_error( $append( $plan ) ), 'duplicate date rejected' );
-verify( ideal_finance_report( $history, gmdate( 'Y-m' ) )['income'] === 600, 'cash receipts include advance once' );
+verify( 600 === ideal_finance_report( $history, gmdate( 'Y-m' ) )['income'], 'cash receipts include advance once' );
 echo "Adjustment contract tests passed.\n";

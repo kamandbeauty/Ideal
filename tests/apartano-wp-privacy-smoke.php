@@ -1,13 +1,34 @@
 <?php
-// Run with WP-CLI against a disposable localhost WordPress only.
+/**
+ * Run with WP-CLI against a disposable localhost WordPress only.
+ *
+ * @package Apartano
+ */
+
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type()
 	|| ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( 'localhost', '127.0.0.1' ), true ) ) {
 	throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
 }
+/**
+ * Assert a privacy route integration condition.
+ *
+ * @param mixed $result  Result under test.
+ * @param mixed $message Message associated with the operation.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function privacy_assert( $result, $message ) {
 	if ( ! $result ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $message ); }
 }
+/**
+ * Dispatch the privacy route against disposable WordPress.
+ *
+ * @param mixed $origin Request origin.
+ * @param mixed $body   Request payload.
+ * @return WP_REST_Response Result of the fixture operation.
+ */
 function privacy_rest( $origin, $body ) {
 	$request = new WP_REST_Request( 'POST', '/ideal/v1/privacy_request' );
 	$request->set_header( 'Origin', $origin );
@@ -33,6 +54,6 @@ privacy_assert( 400 === privacy_rest( $site, $body + array( 'phone' => '09000000
 privacy_assert( 200 === privacy_rest( $site, $body )->get_status(), 'intake accepted' );
 $saved = get_option( $key );
 privacy_assert( array_keys( $saved ) === array( 'phone', 'requested', 'status' ) && 'pending' === $saved['status'] && $phone === $saved['phone'], 'minimal private payload' );
-privacy_assert( 200 === privacy_rest( $site, $body )->get_status() && $saved === get_option( $key ), 'idempotent repeat' );
+privacy_assert( 200 === privacy_rest( $site, $body )->get_status() && get_option( $key ) === $saved, 'idempotent repeat' );
 privacy_assert( (bool) ideal_app_session(), 'request did not delete the account or session' );
 echo '7 localhost WordPress privacy route checks passed.', PHP_EOL;

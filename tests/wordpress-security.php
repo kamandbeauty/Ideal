@@ -1,27 +1,77 @@
 <?php
-// Run: php tests/wordpress-security.php
+/**
+ * Run: php tests/wordpress-security.php.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
-class SecurityTestError {
-	public $status;
-	function __construct( $s ) {
-		$this->status = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-security/class-securitytesterror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return SecurityTestError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new SecurityTestError( $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof SecurityTestError;}
-function wp_salt( $kind ) {
+/**
+ * Provide a deterministic test-only salt.
+ *
+ * @param mixed $kind Type of salt.
+ * @return string Result of the fixture operation.
+ */
+function wp_salt( $kind ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Keep the WordPress-compatible or production-compatible signature; this isolated double does not need the argument.
 	return 'test-secret';}
+/**
+ * Execute the callback using the fixture lock.
+ *
+ * @param mixed $key      Fixture storage key.
+ * @param mixed $callback Callback to invoke.
+ * @return mixed Result of the fixture operation.
+ */
 function ideal_otp_lock( $key, $callback ) {
 	return $callback();}
+/**
+ * Retrieve a value from the fixture transient store.
+ *
+ * @param mixed $key Fixture storage key.
+ * @return mixed Result of the fixture operation.
+ */
 function get_transient( $key ) {
 	return $GLOBALS['store'][ $key ] ?? false;}
-function set_transient( $key, $value, $ttl ) {
+/**
+ * Store a value in the fixture transient store.
+ *
+ * @param mixed $key   Fixture storage key.
+ * @param mixed $value Value passed to the fixture.
+ * @param mixed $ttl   Transient lifetime.
+ * @return mixed Result of the fixture operation.
+ */
+function set_transient( $key, $value, $ttl ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Keep the WordPress-compatible or production-compatible signature; this isolated double does not need the argument.
 	$GLOBALS['store'][ $key ] = $value;
 	return true;}
 require __DIR__ . '/../wordpress/ideal-core/security.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 verify(

@@ -55,7 +55,7 @@ function ideal_directory_page() {
 	}
 	[$buildings] = ideal_tables();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and unit membership from the plugin-owned table for the administrator directory.
-	$rows        = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $buildings ) );
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $buildings ) );
 	?>
 	<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>
 	<p>دعوت در انتظار پس از پذیرش به دسترسی فعال تبدیل می‌شود.</p>

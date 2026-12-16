@@ -1,14 +1,35 @@
 <?php
-// Run: php tests/charges.php
+/**
+ * Run: php tests/charges.php.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $message Message associated with the operation.
+ * @param mixed $status  Response status.
+ * @return mixed Result of the fixture operation.
+ */
 function ideal_fail( $message, $status = 400 ) {
 	return array(
 		'error'  => $message,
 		'status' => $status,
 	);}
 require __DIR__ . '/../wordpress/ideal-core/charges.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function check( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $building = array(
@@ -95,7 +116,7 @@ $bad[0]['unit'] = 'outside';
 check( isset( ideal_charge_confirm( $quote, $bad )['error'] ), 'foreign unit' );
 $bad                  = $edited;
 $bad[0]['calculated'] = 99;
-check( ideal_charge_confirm( $quote, $bad )['status'] === 409, 'stale preview' );
+check( 409 === ideal_charge_confirm( $quote, $bad )['status'], 'stale preview' );
 $bad            = $edited;
 $bad[1]['unit'] = 'a';
 check( isset( ideal_charge_confirm( $quote, $bad )['error'] ), 'duplicate unit' );

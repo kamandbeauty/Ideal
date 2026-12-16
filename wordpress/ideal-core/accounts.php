@@ -168,7 +168,7 @@ function ideal_invite_read( $invite, $phone ) {
 	if ( ! wp_is_uuid( $building ) || ! in_array( $role, array( 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) || ! preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
 		return false;
 	}
-	[$table]  = ideal_tables();
+	[$table] = ideal_tables();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current membership and invitation state from the plugin-owned building table before validating access.
 	$snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building ) ) ?? '', true );
 	return ideal_invite_valid( $snapshot, $phone, $unit, $role, $token ) ? $parts : false;

@@ -1,9 +1,34 @@
 <?php
+/**
+ * Standalone plans regression contract.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
 define( 'DAY_IN_SECONDS', 86400 );
-function get_option( $name, $default ) {
-	return $default; }
+/**
+ * Retrieve an option from the test double.
+ *
+ * @param mixed $name    Option name or assertion description.
+ * @param mixed $fallback Fallback option value.
+ * @return mixed Result of the fixture operation.
+ */
+function get_option( $name, $fallback ) {
+	return $fallback; }
+/**
+ * Provide the hook registration used by this isolated contract.
+ *
+ * @param mixed ...$args Additional arguments accepted by the interface.
+ * @return void No return value.
+ */
 function add_action( ...$args ) {}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $text Input text.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $text ) {
 	return trim( $text ); }
 require dirname( __DIR__ ) . '/wordpress/ideal-core/plans.php';
@@ -23,10 +48,11 @@ foreach ( array(
 ) as $units => $index ) {
 	$q = ideal_quote( $plans, $units );
 	if ( $q['min'] !== $plans['tiers'][ $index ]['min'] ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new Exception( 'boundary ' . $units );
 	}
 }
-if ( ideal_quote( $plans, 101 )['total'] !== 707000 || ideal_quote( $plans, 5 )['total'] !== null ) {
+if ( 707000 !== ideal_quote( $plans, 101 )['total'] || null !== ideal_quote( $plans, 5 )['total'] ) {
 	throw new Exception( 'total' );
 }
 $plans['otp']      = '۱۲۰';
@@ -39,6 +65,10 @@ $plans['tiers'][2]['min'] = 5;
 try {
 	ideal_validate_plans( $plans );
 	throw new Exception( 'overlap' ); } catch ( InvalidArgumentException $expected ) {
+	// The overlapping tier must throw; reaching this branch is the expected rejection.
+	if ( '' === $expected->getMessage() ) {
+		throw new RuntimeException( 'Missing overlap rejection message.' );
+	}
 	}
 	if ( ideal_membership_dates( 500, 2, 100 ) !== array(
 		'starts_at' => 500,
@@ -94,7 +124,7 @@ try {
 		10,
 		20
 	);
-	if ( $report['revenue'] !== 300 || $report['payments'] !== 2 || $report['free'] !== 1 || $report['unpriced'] !== 1 || $report['active'] !== 1 ) {
+	if ( 300 !== $report['revenue'] || 2 !== $report['payments'] || 1 !== $report['free'] || 1 !== $report['unpriced'] || 1 !== $report['active'] ) {
 		throw new Exception( 'membership report' );
 	}
 	echo "PASS plans and SMS\n";

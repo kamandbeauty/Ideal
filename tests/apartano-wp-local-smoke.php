@@ -1,14 +1,34 @@
 <?php
-// Run only with WP-CLI against a fresh, disposable local WordPress database.
+/**
+ * Run only with WP-CLI against a fresh, disposable local WordPress database.
+ *
+ * @package Apartano
+ */
+
 if ( ! defined( 'WP_CLI' ) || ! WP_CLI || 'local' !== wp_get_environment_type()
 	|| ! in_array( wp_parse_url( home_url(), PHP_URL_HOST ), array( 'localhost', '127.0.0.1' ), true ) ) {
 	throw new RuntimeException( 'Refusing to run outside disposable localhost WordPress.' );
 }
 global $wpdb;
+/**
+ * Assert a disposable WordPress integration condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $name      Option name or assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function check_qa( $condition, $name ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $name );
 	}}
+/**
+ * Authenticate a synthetic manager in disposable WordPress.
+ *
+ * @param mixed $i Synthetic account index.
+ * @return mixed Result of the fixture operation.
+ */
 function as_manager_qa( $i ) {
 	wp_set_current_user( 0 );
 	$phone = '0900000000' . $i;
@@ -17,16 +37,29 @@ function as_manager_qa( $i ) {
 	set_transient( 'ideal_s_' . hash( 'sha256', $token ), $phone, 300 );
 	$_COOKIE['ideal_session'] = $token;
 }
+/**
+ * Dispatch a REST request against disposable WordPress.
+ *
+ * @param mixed $method HTTP method.
+ * @param mixed $body   Request payload.
+ * @return WP_REST_Response Result of the fixture operation.
+ */
 function rest_qa( $method, $body = null ) {
 	$req = new WP_REST_Request( $method, '/ideal/v1/workspace' );
 	$req->set_header( 'X-Ideal-App', '1' );
 	$req->set_header( 'Origin', rtrim( home_url( '/' ), '/' ) );
 	$req->set_header( 'Content-Type', 'application/json' );
-	if ( $body !== null ) {
+	if ( null !== $body ) {
 		$req->set_body( wp_json_encode( $body ) );
 	}
 	return rest_do_request( $req );
 }
+/**
+ * Dispatch a successful workspace mutation and assert its response.
+ *
+ * @param mixed $body Request payload.
+ * @return mixed Result of the fixture operation.
+ */
 function ok_qa( $body ) {
 	$r = rest_qa( 'POST', $body );
 	check_qa( $r->get_status() === 200, $body['type'] . ': ' . wp_json_encode( $r->get_data(), JSON_UNESCAPED_UNICODE ) );
@@ -34,6 +67,7 @@ function ok_qa( $body ) {
 $fixture_path = getenv( 'APARTANO_QA_RECEIPT_FIXTURE' );
 if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( $fixture_path && is_readable( $fixture_path ), 'receipt fixture is available' );
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Read a local disposable CI fixture file, not a remote URL.
 	$fixture = json_decode( file_get_contents( $fixture_path ), true, 512, JSON_THROW_ON_ERROR );
 	$request = array(
 		'type'     => 'attachment_read',
@@ -53,7 +87,8 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
-$apartano_smoke_count             = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect the actual disposable custom table in the integration test. Inspect persisted fixture rows directly; cached reads would invalidate the upgrade/restore assertion.
+$apartano_smoke_count = $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i', $apartano_smoke_buildings ) );
 if ( '0' !== (string) $apartano_smoke_count ) {
 	throw new RuntimeException( 'Test requires the installed plugin and an empty buildings table.' );
 }
@@ -63,20 +98,20 @@ $ids   = array();
 $units = array();
 foreach ( array( 1, 2 ) as $i ) {
 	as_manager_qa( $i );
-	$id        = wp_generate_uuid4();
-	$ids[ $i ] = $id;
-	$floor     = wp_generate_uuid4();
+	$fixture_id = wp_generate_uuid4();
+	$ids[ $i ]  = $fixture_id;
+	$floor      = wp_generate_uuid4();
 	ok_qa(
 		array(
 			'type'  => 'building_create',
 			'title' => 'QA building ' . $i,
-			'id'    => $id,
+			'id'    => $fixture_id,
 		)
 	);
 	ok_qa(
 		array(
 			'type'     => 'floor_save',
-			'building' => $id,
+			'building' => $fixture_id,
 			'title'    => 'QA floor',
 			'id'       => $floor,
 		)
@@ -87,7 +122,7 @@ foreach ( array( 1, 2 ) as $i ) {
 		ok_qa(
 			array(
 				'type'     => 'unit_save',
-				'building' => $id,
+				'building' => $fixture_id,
 				'title'    => (string) $j,
 				'id'       => $uid,
 				'floor'    => $floor,
@@ -118,18 +153,18 @@ echo 'WordPress REST and SQLite: anonymous blocked; two building writes; five pe
 $invoices = array();
 for ( $i = 1; $i <= 2; $i++ ) {
 	as_manager_qa( $i );
-	foreach ( array( 'owner', 'resident' ) as $role ) {
-		$invoice_id              = wp_generate_uuid4();
-		$invoices[ $i ][ $role ] = $invoice_id;
+	foreach ( array( 'owner', 'resident' ) as $member_role ) {
+		$invoice_id                     = wp_generate_uuid4();
+		$invoices[ $i ][ $member_role ] = $invoice_id;
 		ok_qa(
 			array(
 				'type'     => 'invoice',
 				'building' => $ids[ $i ],
 				'id'       => $invoice_id,
 				'unit'     => $units[ $i ][0],
-				'role'     => $role,
+				'role'     => $member_role,
 				'amount'   => 125000,
-				'title'    => 'QA invoice ' . $role,
+				'title'    => 'QA invoice ' . $member_role,
 			)
 		);
 	}
@@ -139,9 +174,9 @@ $members = array(
 	3 => 'owner',
 	4 => 'resident',
 );
-foreach ( $members as $i => $role ) {
+foreach ( $members as $i => $member_role ) {
 	$phone = '0900000000' . $i;
-	check_qa( ideal_account_create( $phone, 'QA ' . $role ), 'create fixture account' );
+	check_qa( ideal_account_create( $phone, 'QA ' . $member_role ), 'create fixture account' );
 	ok_qa(
 		array(
 			'type'     => 'membership',
@@ -149,7 +184,7 @@ foreach ( $members as $i => $role ) {
 			'id'       => wp_generate_uuid4(),
 			'member'   => $phone,
 			'unit'     => $units[1][0],
-			'role'     => $role,
+			'role'     => $member_role,
 			'grant'    => true,
 		)
 	);
@@ -164,21 +199,21 @@ $receipt = array(
 	'method'   => 'cash',
 );
 ok_qa( $receipt );
-foreach ( $members as $i => $role ) {
+foreach ( $members as $i => $member_role ) {
 	as_manager_qa( $i ); // Establish a disposable app session; actual role comes from membership, not this helper.
 	$workspace = rest_qa( 'GET' )->get_data();
 	check_qa( count( $workspace ) === 1 && $workspace[0]['id'] === $ids[1] && ! ( $workspace[0]['canManage'] ?? false ), 'member sees only assigned building and cannot manage it' );
 	check_qa( count( $workspace[0]['units'] ) === 1 && $workspace[0]['units'][0]['id'] === $units[1][0], 'member sees only assigned unit' );
 	$visible = array_column( $workspace[0]['events'], null, 'id' );
-	check_qa( isset( $visible[ $invoices[1][ $role ] ] ) && $visible[ $invoices[1][ $role ] ]['amount'] === 125000, 'member sees the matching role invoice' );
+	check_qa( isset( $visible[ $invoices[1][ $member_role ] ] ) && 125000 === $visible[ $invoices[1][ $member_role ] ]['amount'], 'member sees the matching role invoice' );
 	foreach ( $invoices as $building_index => $by_role ) {
 		foreach ( $by_role as $invoice_role => $invoice_id ) {
-			if ( 1 !== $building_index || $role !== $invoice_role ) {
+			if ( 1 !== $building_index || $member_role !== $invoice_role ) {
 				check_qa( ! isset( $visible[ $invoice_id ] ), 'unassigned invoice must not enter client workspace' );
 			}
 		}
 	}
-	check_qa( 'resident' === $role ? ( $visible[ $payment ]['amount'] ?? null ) === 35000 : ! isset( $visible[ $payment ] ), 'only the resident can see their receipt' );
+	check_qa( 'resident' === $member_role ? ( $visible[ $payment ]['amount'] ?? null ) === 35000 : ! isset( $visible[ $payment ] ), 'only the resident can see their receipt' );
 	$write = rest_qa( 'POST', array_merge( $receipt, array( 'id' => wp_generate_uuid4() ) ) );
 	check_qa( in_array( $write->get_status(), array( 403, 404 ), true ), 'member cannot post a ledger payment' );
 }
@@ -206,11 +241,11 @@ $floor_id  = $old_unit['floor'];
 $old_docs  = array_column( $workspace['events'], null, 'id' );
 $issued    = $old_docs[ $invoices[1]['owner'] ];
 check_qa(
-	$issued['print_unit'] === array(
+	array(
 		'number' => '1',
 		'block'  => '',
 		'floor'  => 'QA floor',
-	),
+	) === $issued['print_unit'],
 	'old document records only unit labels'
 );
 ok_qa(
@@ -250,11 +285,11 @@ as_manager_qa( 3 );
 $member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
 check_qa( $member_events[ $issued['id'] ]['print_unit'] === $issued['print_unit'], 'existing invoice does not change after unit edit' );
 check_qa(
-	$member_events[ $new_doc ]['print_unit'] === array(
+	array(
 		'number' => '10',
 		'block'  => 'B',
 		'floor'  => 'QA renamed floor',
-	),
+	) === $member_events[ $new_doc ]['print_unit'],
 	'new invoice uses edited unit labels'
 );
 echo 'Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.', PHP_EOL;
@@ -281,6 +316,7 @@ $claim_id = wp_generate_uuid4();
 $bitmap   = imagecreatetruecolor( 4, 4 );
 ob_start();
 imagepng( $bitmap );
+// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- Encode a synthetic image fixture for the attachment REST contract.
 $png = base64_encode( ob_get_clean() );
 ok_qa(
 	array(
@@ -302,7 +338,9 @@ $read_image = array(
 check_qa( 200 === rest_qa( 'POST', $read_image )->get_status(), 'receipt submitter can preview the attachment' );
 as_manager_qa( 2 );
 check_qa( in_array( rest_qa( 'POST', $read_image )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot preview the attachment' );
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Inspect the actual disposable custom table in the integration test. Inspect persisted fixture rows directly; cached reads would invalidate the upgrade/restore assertion.
 $stored_image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $ids[1], $claim_id ) );
+// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Decode the synthetic image bytes to verify attachment storage.
 check_qa( is_string( $stored_image ) && 'WEBP' === substr( base64_decode( $stored_image ), 8, 4 ), 'linked receipt image is persisted as WebP' );
 echo 'Private receipt image was linked, converted to WebP and scoped to the authorized building.', PHP_EOL;
 
@@ -312,12 +350,13 @@ if ( $fixture_path ) {
 		'target'   => $claim_id,
 		'sha256'   => hash( 'sha256', $stored_image ),
 	);
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Write a local disposable CI receipt fixture for the upgrade/restore comparison.
 	check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
 }
 
 as_manager_qa( 1 );
-$batch_id = wp_generate_uuid4();
-$batch    = array(
+$batch_id       = wp_generate_uuid4();
+$batch          = array(
 	'id'            => $batch_id,
 	'building'      => $ids[1],
 	'title'         => 'QA group charge',
@@ -325,9 +364,9 @@ $batch    = array(
 	'charge_method' => 'fixed',
 	'rates'         => array( 'fixed' => 100000 ),
 );
-$preview  = rest_qa( 'POST', array_merge( $batch, array( 'type' => 'charge_preview' ) ) );
-check_qa( 200 === $preview->get_status(), 'manager can preview group charge' );
-$rows = $preview->get_data()['rows'];
+$charge_preview = rest_qa( 'POST', array_merge( $batch, array( 'type' => 'charge_preview' ) ) );
+check_qa( 200 === $charge_preview->get_status(), 'manager can preview group charge' );
+$rows = $charge_preview->get_data()['rows'];
 check_qa( 5 === count( $rows ), 'group preview covers five units' );
 foreach ( $rows as &$row ) {
 	check_qa( 100000 === $row['calculated'], 'preview has the fixed rate' );
@@ -378,7 +417,7 @@ check_qa( 409 === rest_qa( 'POST', $approval )->get_status(), 'receipt cannot be
 $after    = rest_qa( 'GET' )->get_data()[0]['events'];
 $payments = array_values( array_filter( $after, static fn( $event ) => ( $event['receipt_id'] ?? '' ) === $group_claim ) );
 check_qa( 1 === count( $payments ) && $batch_id === $payments[0]['target'] && 30000 === $payments[0]['amount'], 'one linked payment reaches the ledger' );
-check_qa( $fund_before + 30000 === ideal_fund_state( $after )['default']['balance'], 'fund balance rises by the approved receipt only' );
+check_qa( ideal_fund_state( $after )['default']['balance'] === $fund_before + 30000, 'fund balance rises by the approved receipt only' );
 
 as_manager_qa( 3 );
 $statement = rest_qa( 'GET' )->get_data()[0]['events'];

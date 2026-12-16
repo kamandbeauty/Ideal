@@ -131,7 +131,7 @@ function ideal_gateway_start( $request ) {
 	}
 	[$table, $events] = ideal_tables();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building membership and settlement configuration from the plugin-owned table before accepting a payment request.
-	$building         = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building_id ) ) ?? '', true );
+	$building = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $table, $building_id ) ) ?? '', true );
 	if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 		return ideal_fail( 'ساختمان در دسترس نیست.', 404 );
 	}

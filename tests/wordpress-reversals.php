@@ -1,25 +1,53 @@
 <?php
-// Run: php tests/wordpress-reversals.php
+/**
+ * Run: php tests/wordpress-reversals.php.
+ *
+ * @package Apartano
+ */
+
 define( 'ABSPATH', __DIR__ );
-class ReversalError {
-	public $message;
-	public $status;
-	function __construct( $m, $s ) {
-		$this->message = $m;
-		$this->status  = $s;}
-}
+require_once __DIR__ . '/fixtures/wordpress-reversals/class-reversalerror.php';
+/**
+ * Create an error response for this isolated contract.
+ *
+ * @param mixed $m Fixture error message.
+ * @param mixed $s Fixture error status.
+ * @return ReversalError Result of the fixture operation.
+ */
 function ideal_fail( $m, $s = 400 ) {
 	return new ReversalError( $m, $s );}
+/**
+ * Recognize the fixture error response.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return bool Result of the fixture operation.
+ */
 function is_wp_error( $v ) {
 	return $v instanceof ReversalError;}
+/**
+ * Provide the text sanitizer used by this isolated contract.
+ *
+ * @param mixed $v Value passed to the fixture.
+ * @return string Result of the fixture operation.
+ */
 function sanitize_text_field( $v ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Standalone sanitizer double runs without WordPress APIs.
 	return trim( strip_tags( (string) $v ) );}
 require __DIR__ . '/../wordpress/ideal-core/cash.php';
 require __DIR__ . '/../wordpress/ideal-core/adjustments.php';
 require __DIR__ . '/../wordpress/ideal-core/reversals.php';
 require __DIR__ . '/../wordpress/ideal-core/finance.php';
+/**
+ * Assert a contract condition.
+ *
+ * @param mixed $condition Condition under test.
+ * @param mixed $label     Assertion description.
+ * @return void No return value.
+ * @throws RuntimeException If the contract assertion fails.
+ */
 function verify( $condition, $label ) {
 	if ( ! $condition ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
 		throw new RuntimeException( $label );
 	}}
 $b       = array( 'units' => array( array( 'id' => 'a' ) ) );
@@ -82,22 +110,22 @@ $reverse = function ( $target, $ref = '' ) use ( &$h, $b ) {
 	}
 	return $e;
 };
-verify( ideal_invoice_balance( $h, $i )['due'] === 350, 'initial balance' );
-verify( ideal_fund_state( $h )['default']['balance'] === 600, 'initial cash' );
+verify( 350 === ideal_invoice_balance( $h, $i )['due'], 'initial balance' );
+verify( 600 === ideal_fund_state( $h )['default']['balance'], 'initial cash' );
 verify( is_wp_error( $reverse( 'ad', 'refund-ad' ) ), 'consumed advance cannot be refunded' );
 verify( ! is_wp_error( $reverse( 'ap' ) ), 'release applied advance' );
-verify( ideal_invoice_balance( $h, $i )['due'] === 500, 'advance release restores debt' );
+verify( 500 === ideal_invoice_balance( $h, $i )['due'], 'advance release restores debt' );
 verify( ideal_advance_balance( $h, 'a', 'resident' ) === 200, 'advance released' );
 verify( ! is_wp_error( $reverse( 'ad', 'refund-ad' ) ), 'refund unused advance' );
-verify( ideal_fund_state( $h )['default']['balance'] === 400, 'advance refund changes cash' );
+verify( 400 === ideal_fund_state( $h )['default']['balance'], 'advance refund changes cash' );
 verify( is_wp_error( $reverse( 'p', 'refund-p' ) ), 'insufficient fund' );
 verify( ! is_wp_error( $reverse( 'ex', 'refund-ex' ) ), 'reverse expense' );
-verify( ideal_fund_state( $h )['default']['balance'] === 500, 'expense refund increases cash' );
+verify( 500 === ideal_fund_state( $h )['default']['balance'], 'expense refund increases cash' );
 verify( ! is_wp_error( $reverse( 'p', 'refund-p' ) ), 'reverse payment' );
-verify( ideal_invoice_balance( $h, $i )['due'] === 1000, 'original debt restored' );
-verify( ideal_fund_state( $h )['default']['balance'] === 0, 'cash reconciled' );
+verify( 1000 === ideal_invoice_balance( $h, $i )['due'], 'original debt restored' );
+verify( 0 === ideal_fund_state( $h )['default']['balance'], 'cash reconciled' );
 verify( is_wp_error( $reverse( 'p', 'again' ) ), 'duplicate blocked' );
-verify( ideal_finance_report( $h, gmdate( 'Y-m' ) )['net'] === 0, 'net cash reconciled' );
+verify( 0 === ideal_finance_report( $h, gmdate( 'Y-m' ) )['net'], 'net cash reconciled' );
 $h[] = array(
 	'id'              => 'gateway',
 	'type'            => 'payment',
@@ -117,9 +145,9 @@ $reconcile = ideal_reconciliation_entry(
 	$h,
 	1
 );
-verify( ! is_wp_error( $reconcile ) && $reconcile['difference'] === -80, 'reconciliation discrepancy' );
+verify( ! is_wp_error( $reconcile ) && -80 === $reconcile['difference'], 'reconciliation discrepancy' );
 $h[] = $reconcile;
-verify( ideal_fund_state( $h )['default']['balance'] === 100, 'reconciliation does not mutate cash' );
+verify( 100 === ideal_fund_state( $h )['default']['balance'], 'reconciliation does not mutate cash' );
 verify(
 	is_wp_error(
 		ideal_reconciliation_entry(
