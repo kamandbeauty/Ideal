@@ -147,7 +147,7 @@ function srm_submit_order(){
     if(!$name||strlen($name)>320||strlen($table)>80){wp_die('نام یا شماره میز نامعتبر است.', '', array('response'=>400));}
     if (!srm_rate_allow('order_'.$rid, 15, 60)) {wp_die('تعداد درخواست‌ها بیش از حد مجاز است.', '', array('response'=>429));}
     $cart=srm_build_cart($_POST['qty']??array(),$rid,'srm_cart_food');
-    if (!$cart) { srm_reopen_order_menu($rid,$table,'سبد سفارش نامعتبر است یا یکی از غذاها دیگر قابل سفارش نیست.',400); }
+    if (!$cart) { srm_reopen_order_menu($rid,$table,'سفارش ثبت نشد. سبد نامعتبر است یا یکی از غذاها دیگر قابل سفارش نیست. منوی به‌روز را باز کنید و دوباره انتخاب کنید.',400); }
     $items=$cart['items']; $total=$cart['total'];
     if (isset($_POST['quoted_total']) && (!is_string($_POST['quoted_total']) || !preg_match('/^[0-9]{1,12}$/D',$_POST['quoted_total']) || (string)$total!==$_POST['quoted_total'])) { srm_reopen_order_menu($rid,$table,'قیمت غذا تغییر کرده است. مبلغ تازه را پیش از ثبت دوباره بررسی کنید.',409); }
     $raw_coupon=srm_text('coupon'); $discount=srm_discount_for($rid,$raw_coupon,$total);

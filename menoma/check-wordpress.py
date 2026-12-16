@@ -250,6 +250,49 @@ def check(base, dashboard, concurrent=False, video=None):
         menu_html, _ = request(guests,reopen)
         ensure(media_url not in menu_html and restaurants[0][3] in menu_html, 'Removing video must keep the food visible')
         print('Local MP4 upload, validation, lazy player, restaurant separation and removal passed.')
+    # Mark one item in a mixed cart unavailable after the guest has opened it.
+    before_html, _ = request(guests, reopen)
+    before_cart = Inputs(before_html).fields('srm_order')
+    available_quantity = next(key for key in before_cart
+                              if key.startswith('qty[') and key != quantity)
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    edit = next(form for form in Inputs(panel).forms
+                if form.get('action') == 'srm_save_food' and form.get('food') == food_id)
+    edit.update(food_name=restaurants[0][3], price='46000', category='پیش‌غذا')
+    edit.pop('available', None)
+    request(manager, '/wp-admin/admin-post.php', edit)
+    mixed = {
+        'action': 'srm_order', 'restaurant': rid, 'srm_nonce': before_cart['srm_nonce'],
+        'srm_attempt': before_cart['srm_attempt'], 'customer': buyers[0], 'table': table,
+        quantity: '1', available_quantity: '1', 'quoted_total': '64000',
+    }
+    try:
+        request(guests, '/wp-admin/admin-post.php', mixed)
+    except HTTPError as exc:
+        error = exc.read().decode('utf-8')
+        ensure(exc.code == 400 and 'سفارش ثبت نشد' in error and 'قابل سفارش نیست' in error,
+               'Unavailable item must reject the entire cart with an explicit explanation')
+        recovered_url = Inputs(error).tag(**{'class': 'srm-refresh-menu'})['href']
+    else:
+        raise AssertionError('Mixed cart with unavailable item was accepted')
+    ensure(parse_qs(urlsplit(recovered_url).query) == {'srm_menu': [rid], 'srm_table': [table]},
+           'Reopen link must retain only the restaurant and table')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+    ensure(len(json.loads(live['data-ids'])) == 2, 'No partial order from the stale cart')
+    recovered_html, _ = request(guests, recovered_url)
+    recovered = Inputs(recovered_html).fields('srm_order')
+    ensure(quantity not in recovered and available_quantity in recovered and recovered['table'] == table,
+           'Fresh menu must hide the unavailable item and preserve the table')
+    ended, _ = request(guests, '/wp-admin/admin-post.php', {
+        **mixed, 'srm_nonce': recovered['srm_nonce'], 'srm_attempt': recovered['srm_attempt'],
+        quantity: '0', 'quoted_total': '18000',
+    })
+    ensure('سفارش شما ثبت شد' in ended, 'Fresh cart must accept the remaining available item')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+    ensure(len(json.loads(live['data-ids'])) == 3, 'Exactly one new order from the corrected cart')
+    print('Unavailable item: no partial order; the updated menu retained the table and accepted a corrected cart.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
           'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
 
