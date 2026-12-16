@@ -5,7 +5,8 @@ const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.me
 const start=source.indexOf('function dashboardMetrics('),end=source.indexOf('\nfunction dashTile',start);
 assert.ok(start>=0&&end>start,'dashboard calculation present');
 const dates=source.slice(source.indexOf('const financeCategories'),source.indexOf('function recurringCycle'));
-const {calculate,financeReport,financeEventDay}=runInNewContext(dates+source.slice(start,end)+';({calculate:dashboardMetrics,financeReport,financeEventDay})');
+const calendar=source.slice(source.indexOf('const digits='),source.indexOf('function attachJalaliPicker'));
+const {calculate,financeReport,financeEventDay}=runInNewContext(calendar+dates+source.slice(start,end)+';({calculate:dashboardMetrics,financeReport,financeEventDay})');
 const events=[
  {id:'i1',type:'invoice',unit:'a',role:'resident',tenancy:'old',amount:1000},
  {id:'i2',type:'invoice',unit:'a',role:'resident',tenancy:'new',amount:500},

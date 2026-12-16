@@ -198,6 +198,16 @@ it('previews only the chosen financial period without changing the full report',
   await import('../wordpress/ideal-core/ideal.js');
   await screen.findByRole('button',{name:'بودجه و اسناد مالی'});
   click('بودجه و اسناد مالی');
+  expect((screen.getByLabelText('تقویم گزارش') as HTMLSelectElement).value).toBe('jalali');
+  fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1405'}});
+  fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'10'}});
+  click('پیش‌نمایش PDF دوره انتخابی');
+  expect(screen.getAllByText('۱۴۰۵/۱۰/۰۱ تا ۱۴۰۵/۱۰/۳۰').length).toBeGreaterThan(0);
+  expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
+  expect(screen.queryByText('هزینه بهمن‌ماه')).toBeNull();
+  expect(screen.getByText(/بودجه‌های میلادی به این بازه/)).toBeTruthy();
+  click('بازگشت به عملکرد مالی');
+  fireEvent.change(screen.getByLabelText('تقویم گزارش'),{target:{value:'legacy'}});
   fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
@@ -588,6 +598,7 @@ it('shows two populated guest buildings and multiple months of elevator and guar
   const nav=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
   expect([...picker.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['مجتمع آفتاب','مجتمع بهار']);
   nav('finance');
+  fireEvent.change(screen.getByLabelText('تقویم گزارش'),{target:{value:'legacy'}});
   const [y,m]=document.querySelector<HTMLInputElement>('[data-finance-month]')!.value.split('-').map(Number);
   for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
    fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:String(index)}});
