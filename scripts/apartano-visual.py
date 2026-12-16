@@ -106,9 +106,12 @@ def statement_acceptance(browser, width, height):
     old = resident.locator('[data-period-index="0"]')
     current = resident.locator('[data-period-index="1"]')
     assert not old.is_visible() and current.is_visible()
-    page.locator('[data-period-start]').fill('۱۴۰۵/۰۱/۰۲')
-    page.locator('[data-period-end]').fill('۱۴۰۵/۰۱/۰۲')
-    page.locator('[data-page=statement_filter]').click()
+    for selector in ['[data-period-start]', '[data-period-end]']:
+        field = page.locator(selector)
+        field.fill('۱۴۰۵/۰۱/۰۲')
+        field.press('Escape')
+    page.locator('[data-page=statement_filter]').press('Enter')
+    print('Filter details:', page.evaluate('''() => ({from:document.querySelector('[data-period-start]').value,to:document.querySelector('[data-period-end]').value,error:document.querySelector('[data-period-error]').textContent,rows:[...document.querySelectorAll('.ideal-statement-ledger tr[data-posted]')].map(r=>[r.dataset.posted,r.hidden,getComputedStyle(r).display])})'''))
     rows = current.locator('tr[data-posted]')
     assert rows.count() == 3 and rows.nth(1).is_visible()
     assert not rows.nth(0).is_visible() and not rows.nth(2).is_visible(), 'Filtered rows leak into the visual ledger'
