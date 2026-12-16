@@ -112,6 +112,12 @@ def check(base, dashboard, concurrent=False, video=None):
         parsed = Inputs(html)
         ensure(title in html and food in html and other[3] not in html,
                'Public menu is not restaurant-specific')
+        club = parsed.tag(**{'class': 'srm-promotion srm-club'})
+        consent = parsed.tag(name='club_consent')
+        phone = parsed.tag(name='club_phone')
+        ensure(('details', club) in parsed.tags and 'open' not in club and
+               'checked' not in consent and 'required' not in phone,
+               'Club enrollment must start collapsed and opt-in; a phone is not required')
         inputs = parsed.fields('srm_order')
         ensure(inputs['table'] == table, 'QR table value not restored in checkout')
         fields = {'action': 'srm_order', 'restaurant': rid, 'srm_nonce': inputs['srm_nonce'],

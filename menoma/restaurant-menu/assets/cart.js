@@ -14,6 +14,10 @@
     function validCoupon() { return applied && applied.code === couponKey() && applied.subtotal === subtotal; }
     function syncClub() { phone.required = consent.checked; phone.disabled = !consent.checked; }
     consent.addEventListener('change', syncClub); syncClub();
+    phone.addEventListener('invalid', () => {
+      const club = phone.closest('details');
+      if (club) club.open = true;
+    });
     apply.hidden = false;
     coupon.addEventListener('input', () => { applied = null; couponStatus.textContent = ''; render(); });
     apply.addEventListener('click', async () => {

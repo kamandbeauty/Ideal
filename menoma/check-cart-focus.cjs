@@ -13,7 +13,7 @@ const spans = ['discount','payable','count','total','bar-count','bar-total','err
   .map(which=>`<span data-srm-${which}></span>`).join('');
 const dom = new JSDOM(`<form class="srm-cart-form">${rows}
   <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
-  <input name="customer" value="آزمایشی"><input name="coupon"><input name="club_consent" type="checkbox"><input name="club_phone">
+  <input name="customer" value="آزمایشی"><input name="coupon"><details><summary>Club</summary><input name="club_consent" type="checkbox"><input name="club_phone"></details>
   <input data-srm-quote><input data-srm-discount-quote><button type="button" data-srm-apply></button>
   <button type="button" data-srm-clear></button><button data-srm-submit></button></section></div>
   <div data-srm-bar><button type="button" data-srm-review></button></div></form>`, {runScripts:'outside-only'});
@@ -51,5 +51,17 @@ plus[0].click(); plus[1].click();
 activate(query('[data-srm-clear]'));
 assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
 assert.ok(all('[data-srm-qty]').every(input => input.value === '0'));
+const club = query('details');
+const phone = query('[name="club_phone"]');
+const consent = query('[name="club_consent"]');
+assert.equal(club.open, false);
+assert.equal(phone.disabled, true);
+consent.click();
+assert.equal(phone.required, true);
+assert.equal(phone.checkValidity(), false);
+assert.equal(club.open, true, 'An opted-in guest can reach an invalid phone field even after collapsing the section');
+consent.click();
+assert.equal(phone.disabled, true);
+assert.equal(phone.required, false);
 dom.window.close();
 console.log('Cart focus: review heading, quantity limits, next/previous item, last item, and clear passed.');

@@ -124,9 +124,15 @@ add_shortcode('srm_menu',function($attrs){
           <div hidden data-srm-summary><p data-srm-empty>سبد سفارش شما خالی است.</p><ul data-srm-lines></ul><div class="srm-total" aria-live="polite"><span><b data-srm-count>۰</b> عدد غذا</span><strong><span data-srm-total>۰</span> تومان</strong></div><button hidden type="button" class="srm-clear" data-srm-clear>خالی کردن سبد</button><p class="srm-cart-error" role="alert" data-srm-error></p></div>
           <div class="srm-fields"><label>نام شما <input name="customer" required maxlength="80" autocomplete="name"></label><label>شماره میز (اختیاری) <input name="table" maxlength="20" value="<?php echo esc_attr($table); ?>"></label></div>
           <div class="srm-promotion"><label>کد تخفیف (اختیاری) <input name="coupon" maxlength="32" dir="ltr" autocomplete="off"></label> <button type="button" data-srm-apply hidden>اعمال کد</button><input type="hidden" name="quoted_discount" value="" disabled data-srm-discount-quote><p data-srm-coupon-status role="status"></p><p hidden data-srm-net>تخفیف: <b data-srm-discount>۰</b> تومان | مبلغ نهایی: <b data-srm-payable>۰</b> تومان</p><noscript>تخفیف هنگام ثبت سفارش در سرور محاسبه می‌شود.</noscript></div>
-          <div class="srm-promotion"><label><input type="checkbox" name="club_consent" value="1"> عضویت اختیاری در باشگاه مشتریان همین رستوران و ذخیره شماره تماس و سابقه خرید</label><label>شماره موبایل برای عضویت <input name="club_phone" type="tel" maxlength="24" autocomplete="tel" dir="ltr"></label><small>عضویت برای ثبت سفارش لازم نیست. شماره تأیید پیامکی نشده است.</small></div>
           <button class="srm-submit" type="submit" data-srm-submit <?php disabled(empty($foods)); ?>>ثبت سفارش</button>
-          <p class="srm-note">بدون نیاز به ثبت‌نام مشتری</p>
+          <p class="srm-note">بدون نیاز به ثبت‌نام یا شماره موبایل</p>
+          <details class="srm-promotion srm-club">
+            <summary>باشگاه مشتریان (اختیاری)</summary>
+            <p>اگر عضو شوید، همین رستوران شماره و سابقهٔ خرید شما را برای باشگاه مشتریان نگه می‌دارد.</p>
+            <label><input type="checkbox" name="club_consent" value="1"> با ذخیرهٔ این اطلاعات برای عضویت موافقم</label>
+            <label>شماره موبایل برای عضویت <input name="club_phone" type="tel" maxlength="24" autocomplete="tel" dir="ltr"></label>
+            <small>عضویت برای سفارش لازم نیست. شماره با پیامک تأیید نمی‌شود.</small>
+          </details>
         </div>
         <div hidden class="srm-cart-bar" data-srm-bar><span><b data-srm-bar-count>۰</b> عدد · <b data-srm-bar-total>۰</b> تومان</span><button type="button" data-srm-review>مشاهده سبد</button></div>
       </form><?php else: ?></div><?php endif; ?>
