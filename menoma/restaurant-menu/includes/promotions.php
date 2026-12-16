@@ -93,6 +93,28 @@ function srm_club_remove_order_contact($rid,$order_id,$phone) {
     if ($updated===null) { return 'unchanged'; }
     return update_post_meta($order_id,'_srm_data',wp_slash($updated),$previous)?'removed':'retry';
 }
+/**
+ * Count matching contact records across a manager's recent and archived orders.
+ * No contact, order ID, or order contents leave this function.
+ * The count is a preview only, not a deletion plan or authorisation.
+ *
+ * @return array|null Matches and whether all pages were visited, or null if denied/invalid.
+ */
+function srm_club_removal_preview($rid,$raw_phone) {
+    $rid=(int)$rid; $phone=srm_club_phone($raw_phone);
+    if (!$rid || $phone==='' || !srm_owns_restaurant(get_current_user_id(),$rid)) { return null; }
+    $matches=0;
+    for ($page=1;$page<=25;$page++) {
+        $orders=srm_order_query($rid,200,$page);
+        foreach ($orders as $order) {
+            $data=get_post_meta($order->ID,'_srm_data',true);
+            $owner=(int)get_post_meta($order->ID,'_srm_restaurant',true);
+            if (srm_club_scrub_order($data,$owner,$rid,$phone)!==null) { $matches++; }
+        }
+        if (count($orders)<200) { return array('matches'=>$matches,'complete'=>true); }
+    }
+    return array('matches'=>$matches,'complete'=>false);
+}
 function srm_club_remove_contact_post() {
     $rid=absint(srm_text('restaurant'));
     srm_require_post('srm_club_remove_'.$rid);

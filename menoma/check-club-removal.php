@@ -36,3 +36,24 @@ club_check(get_post_meta($order,'_srm_data',true)===$original && get_post_meta($
 club_check(srm_club_remove_order_contact($rid,$order,'09000000001')==='unchanged','Repeat is harmless');
 club_check(get_post_meta($other_order,'_srm_data',true)===$other_original,'Matching phone in another restaurant left untouched');
 echo "MenuMa local WordPress: scoped club removal, exact order preservation and repeat checks passed.\n";
+
+// A preview includes accepted, pending and archived contacts, but never foreign or public records.
+$archived=wp_insert_post(array('post_type'=>'srm_order','post_status'=>'private','post_title'=>'QA old order','post_date'=>'2024-01-02 12:00:00','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>array_replace($original,array('club_phone'=>'۰۹۰۰۰۰۰۰۰۰۱','club_consent'=>true)),'_srm_order_state'=>'new')),true);
+club_check(is_int($archived)&&$archived>0,'Older private order seeded');
+for ($i=0;$i<200;$i++) {
+    $fixture=wp_insert_post(array('post_type'=>'srm_order','post_status'=>'private','post_title'=>'QA later order','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>$original)),true);
+    club_check(is_int($fixture)&&$fixture>0,'New order fills first page');
+}
+foreach (array(array('publish',$rid),array('private',$other_rid)) as [$status,$payload_owner]) {
+    $fixture=wp_insert_post(array('post_type'=>'srm_order','post_status'=>$status,'post_title'=>'QA excluded order','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_data'=>array('restaurant'=>$payload_owner,'club_phone'=>'09000000001','club_consent'=>true))),true);
+    club_check(is_int($fixture)&&$fixture>0,'Excluded order seeded');
+}
+$archive_before=get_post_meta($archived,'_srm_data',true);
+club_check(srm_club_removal_preview($rid,'+98 900 000 0001')===array('matches'=>1,'complete'=>true),'Only the matching second-page private order is counted');
+club_check(srm_club_removal_preview($rid,'09000000002')===array('matches'=>0,'complete'=>true),'Valid but nonmatching phone returns zero');
+club_check(srm_club_removal_preview($rid,'incorrect')===null,'Invalid number is not treated as an empty match');
+club_check(srm_club_removal_preview($other_rid,'09000000001')===null,'Foreign restaurant preview denied');
+wp_set_current_user(0);
+club_check(srm_club_removal_preview($rid,'09000000001')===null,'Anonymous preview denied');
+club_check(get_post_meta($archived,'_srm_data',true)===$archive_before && get_post_meta($other_order,'_srm_data',true)===$other_original,'Preview did not touch either ledger');
+echo "MenuMa local WordPress: paginated contact count, same-restaurant scope and no-write checks passed.\n";
