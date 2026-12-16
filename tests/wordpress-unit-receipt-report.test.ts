@@ -1,0 +1,81 @@
+// @vitest-environment jsdom
+import {Buffer} from 'node:buffer';
+import {afterEach, expect, it, vi} from 'vitest';
+import {fireEvent, screen, within} from '@testing-library/dom';
+
+afterEach(()=>{
+ vi.restoreAllMocks();
+ vi.unstubAllGlobals();
+ document.body.replaceChildren();
+});
+
+const readBlob=(blob:Blob)=>new Promise<Buffer>((resolve,reject)=>{
+ const reader=new FileReader();
+ reader.onload=()=>resolve(Buffer.from(new Uint8Array(reader.result as ArrayBuffer)));
+ reader.onerror=()=>reject(reader.error);
+ reader.readAsArrayBuffer(blob);
+});
+
+function zipEntries(blob:Buffer){
+ const files=new Map<string,string>();
+ for(let offset=0;offset+30<blob.length&&blob.readUInt32LE(offset)===0x04034b50;){
+  const count=blob.readUInt32LE(offset+18),names=blob.readUInt16LE(offset+26),extra=blob.readUInt16LE(offset+28);
+  const name=blob.subarray(offset+30,offset+30+names).toString('utf8');
+  const body=offset+30+names+extra;
+  files.set(name,blob.subarray(body,body+count).toString('utf8'));
+  offset=body+count;
+ }
+ return files;
+}
+
+it.each([true,false])('includes standalone receipts in print and Excel only in manager view (%s)',async canManage=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const deposit={type:'advance_deposit',unit:'u',role:'resident',amount:2500,at,fund:'bank-1'};
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'}],canManage,events:[
+  {type:'fund_create',id:'bank-1',title:'حساب جاری',kind:'bank',amount:0,at},
+  {...deposit,id:'legacy',number:1,reference:'LEGACY-999'},
+  {...deposit,id:'pos',number:2,method:'pos',reference:'000345',has_image:true,image:'PRIVATE_IMAGE_SHOULD_NOT_EXPORT'},
+  {...deposit,id:'bank',number:3,method:'bank',reference:''},
+  {type:'financial_reverse',source_type:'advance_deposit',id:'reverse',number:4,reverses:'pos',amount:2500,cash_delta:-2500,fund:'bank-1',unit:'u',role:'resident',reason:'اصلاح ثبت',at},
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
+ const create=vi.fn((_blob:Blob)=>'blob:https://example.invalid/report');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:create,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'گزارش و خروجی'}));
+ fireEvent.click(screen.getByRole('button',{name:'دانلود فایل Excel (.xlsx)'}));
+ expect(create).toHaveBeenCalledTimes(1);
+ const results=zipEntries(await readBlob(create.mock.calls[0][0]));
+ const workbook=results.get('xl/workbook.xml')!;
+ const sheetId=workbook.match(/name="دریافت بدون فاکتور" sheetId="(\d+)"/)?.[1];
+ expect(Boolean(sheetId)).toBe(canManage);
+ const allContent=[...results.values()].join('\n');
+ expect(allContent).not.toContain('PRIVATE_IMAGE_SHOULD_NOT_EXPORT');
+ expect(allContent).not.toContain('LEGACY-999');
+ if(canManage){
+  const sheet=results.get('xl/worksheets/sheet'+sheetId+'.xml')!;
+  expect(sheet).toContain('<c r="F2" t="n"><v>2500</v>');
+  expect(sheet).toMatch(/<c r="H2" t="inlineStr">.*?000345<\/t>/);
+  expect(sheet).toContain('برگشت‌خورده');
+  expect(sheet).toContain('بانکی');
+  expect(sheet).toContain('آذر');
+ }else{
+  expect(allContent).not.toContain('000345');
+ }
+ fireEvent.click(screen.getByRole('button',{name:'چاپ یا ذخیره PDF گزارش'}));
+ const heading=screen.queryByRole('heading',{name:'دریافت بدون فاکتور'});
+ expect(Boolean(heading)).toBe(canManage);
+ if(heading){
+  const table=within(heading.closest('section')!).getByRole('table');
+  expect(within(table).getAllByRole('row')).toHaveLength(3);
+  expect(within(table).getByText('کارت‌خوان')).toBeTruthy();
+  expect(within(table).getByText('برگشت‌خورده')).toBeTruthy();
+ }
+ expect(api).toHaveBeenCalledTimes(1);
+});
