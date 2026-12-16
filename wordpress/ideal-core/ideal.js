@@ -309,6 +309,19 @@ function tenancyLabel(b,id){
  const p=(b.tenancy_periods||[]).find(t=>t.id===id);
  return p?(p.end?'دوره پایان‌یافته':'دوره جاری')+' · '+jalaliDisplay(p.start):'گردش قبل از تعریف دوره';
 }
+function unitStatementCreditHistory(b,entries,reversed,funds){
+ if(!entries.length)return '';
+ const label={advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت'};
+ const rows=entries.map(e=>{
+  const reversal=e.type==='financial_reverse';
+  const action=reversal?'برگشت '+label[e.source_type]:label[e.type];
+  const method=e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method)?' · '+unitReceiptMethods[e.method]:'';
+  const fund=e.fund?' · '+esc(funds.get(e.fund)?.title||'صندوق نامشخص'):'';
+  return '<li>'+action+' · '+money(e.amount)+(reversed.has(e.id)?' · برگشت‌خورده':'')+method+fund+
+   ' · '+esc(tenancyLabel(b,e.tenancy))+(e.at?' · '+date(e.at):'')+'</li>';
+ });
+ return '<h4>سوابق پیش‌پرداخت</h4><ul>'+rows.join('')+'</ul>';
+}
 function unitStatementView(b,invoices,target){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
  const selected=b.units.find(u=>u.id===target);
@@ -316,16 +329,22 @@ function unitStatementView(b,invoices,target){
   b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label>';
  if(!selected)return header+'<p>یک واحد از همین ساختمان انتخاب کنید.</p>';
  const scoped=invoices.filter(e=>e.unit===selected.id).reverse();
+ const creditTypes=new Set(['advance_deposit','advance_apply']);
+ const creditEvents=b.events.filter(e=>e.unit===selected.id&&(creditTypes.has(e.type)||e.type==='financial_reverse'&&creditTypes.has(e.source_type))).reverse();
+ const reversed=new Set(creditEvents.filter(e=>e.type==='financial_reverse').map(e=>e.reverses));
+ const funds=creditEvents.some(e=>e.fund)?fundState(b):new Map();
+ const hasRole=(e,role)=>e.role===role||(role==='resident'&&!e.role);
  const group=(role,label)=>{
-  const rows=scoped.filter(e=>e.role===role||(role==='resident'&&!e.role));
+  const rows=scoped.filter(e=>hasRole(e,role));
   return '<section aria-label="'+label+'"><h3>'+label+'</h3>'+
    (rows.map(e=>row(esc(e.title)+' · ماندهٔ صورتحساب: '+money(left(e)),
     '<p>شمارهٔ سند: '+(e.number?fmt(e.number):'—')+' · '+(e.at?date(e.at):'—')+'</p>'+
     '<p>'+esc(tenancyLabel(b,e.tenancy))+'</p><p>مبلغ اولیه: '+money(e.amount)+' · مبلغ پس از اصلاح: '+money(invoiceGross(e))+'</p>'+
     '<p>دریافت ثبت‌شده برای صورتحساب: '+money(total(activePayments(e.id)))+' · پیش‌پرداخت مصرف‌شده: '+money(appliedAdvance(e.id))+'</p>')).join('')||
-    '<p>صورتحسابی برای این حساب ثبت نشده است.</p>')+'</section>';
+    '<p>صورتحسابی برای این حساب ثبت نشده است.</p>')+
+    unitStatementCreditHistory(b,creditEvents.filter(e=>hasRole(e,role)),reversed,funds)+'</section>';
  };
- return header+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>این بخش فقط صورتحساب‌ها را نشان می‌دهد. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
+ return header+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
   group('owner','حساب مالک')+group('resident','حساب ساکن');
 }
 function tenancyView(b){

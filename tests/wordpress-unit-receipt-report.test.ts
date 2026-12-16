@@ -155,6 +155,11 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
   {...common,id:'discount',type:'invoice_adjust',target:'invoice',kind:'discount',amount:5000},
   {...common,id:'deposit',type:'advance_deposit',amount:50000,fund:'default',method:'pos',number:5},
   {...common,id:'applied',type:'advance_apply',target:'invoice',amount:10000},
+  {...common,id:'prior',tenancy:'past',type:'advance_deposit',amount:8000,method:'cash',fund:'default'},
+  {...common,id:'prior-reverse',tenancy:'past',type:'financial_reverse',source_type:'advance_deposit',reverses:'prior',amount:8000,cash_delta:-8000,fund:'default'},
+  {...common,id:'owner-credit',role:'owner',type:'advance_deposit',amount:4000,method:'bank',fund:'default'},
+  {...common,id:'other-credit',unit:'empty',type:'advance_deposit',amount:19000,method:'pos',fund:'default'},
+
  ]};
  const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
  const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/report');
@@ -183,7 +188,15 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  const details=resident.querySelector('details')!;
  details.open=true;
  expect(within(details).getByText(/دریافت ثبت‌شده برای صورتحساب: ۲۵٬۰۰۰ تومان.*پیش‌پرداخت مصرف‌شده: ۱۰٬۰۰۰ تومان/)).toBeTruthy();
- expect(within(screen.getByRole('region',{name:'حساب مالک'})).queryByText(/شارژ نمونه/)).toBeNull();
+ const owner=screen.getByRole('region',{name:'حساب مالک'});
+ expect(within(owner).queryByText(/شارژ نمونه/)).toBeNull();
+ const credits=within(resident).getAllByRole('listitem').map(e=>e.textContent).join(' ');
+ expect(credits).toContain('دریافت پیش‌پرداخت · ۵۰٬۰۰۰ تومان · کارت‌خوان');
+ expect(credits).toContain('مصرف پیش‌پرداخت · ۱۰٬۰۰۰ تومان');
+ expect(credits).toContain('برگشت دریافت پیش‌پرداخت · ۸٬۰۰۰ تومان');
+ expect(credits).toContain('دریافت پیش‌پرداخت · ۸٬۰۰۰ تومان · برگشت‌خورده');
+ expect(credits).not.toMatch(/۴٬۰۰۰|۱۹٬۰۰۰/);
+ expect(within(owner).getByRole('listitem').textContent).toContain('۴٬۰۰۰ تومان · بانکی');
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'empty'}});
  expect(screen.getByRole('heading',{name:'صورتحساب‌های واحد ۲۰۳'})).toBeTruthy();
  expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
