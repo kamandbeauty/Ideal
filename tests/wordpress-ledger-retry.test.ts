@@ -99,7 +99,7 @@ it.each(['confirmed','offline','wrong-method','wrong-unit','wrong-photo'] as con
   expect(document.querySelector('[data-unit-receipt]')).toBe(form);
  }else{
   await screen.findByRole('heading',{name:'گردش صندوق'});
-  expect(screen.getByText(/دریافت از واحد/)).toBeTruthy();
+  expect(screen.getByText(/^دریافت از واحد · کارت‌خوان ·/)).toBeTruthy();
  }
  expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'default',method:'pos',amount:20000,reference:''});
  expect(writes[0]).not.toHaveProperty('target');

@@ -115,3 +115,34 @@ it('records unit credit without invoice, bank tracking code or photo',async()=>{
  }
  expect(posts).toHaveLength(3);
 });
+
+it.each([true,false])('lists standalone receipt methods and only offers creation to managers (%s)',async canManage=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const deposit={type:'advance_deposit',unit:'u',role:'resident',amount:2500,at,fund:'default'};
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱'}],canManage,events:[
+  {...deposit,id:'legacy',number:1},
+  {...deposit,id:'pos',number:2,method:'pos',has_image:true},
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
+ const nav=document.querySelector('[data-page="ledger"]');
+ if(!canManage){
+  expect(nav).toBeNull();
+  expect(screen.queryByRole('button',{name:'ثبت دریافت از واحد'})).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+  return;
+ }
+ fireEvent.click(nav!);
+ const row=screen.getByText(/^دریافت از واحد · کارت‌خوان ·/);
+ expect(row.tagName).toBe('SUMMARY');
+ expect(screen.getByText(/^پیش‌پرداخت ·/).tagName).toBe('SUMMARY');
+ fireEvent.click(screen.getByRole('button',{name:'ثبت دریافت از واحد'}));
+ expect(screen.getByLabelText('شماره واحد')).toBeTruthy();
+ expect(screen.queryByLabelText('فاکتور')).toBeNull();
+ expect(api).toHaveBeenCalledTimes(1);
+});
