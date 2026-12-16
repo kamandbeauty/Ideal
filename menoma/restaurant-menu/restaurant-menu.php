@@ -115,7 +115,7 @@ add_shortcode('srm_menu',function($attrs){
         <?php foreach($groups as $category=>$group): ?><h3 class="srm-category" id="<?php echo esc_attr($anchors[$category]); ?>" tabindex="-1"><?php echo esc_html($category); ?></h3><div class="srm-food-group">
         <?php foreach($group as $food): $photo=srm_image_info($food); $image=$photo['url']; $price=(int)get_post_meta($food->ID,'_srm_price',true); ?>
         <article class="srm-food-card" data-srm-item data-price="<?php echo esc_attr($price); ?>" data-title="<?php echo esc_attr($food->post_title); ?>">
-        <?php if($image): ?><img loading="lazy" src="<?php echo esc_url($image); ?>" alt="<?php echo esc_attr($food->post_title); ?>" width="88" height="88"><?php endif; ?>
+        <?php if($image): ?><img loading="lazy" src="<?php echo esc_url($image); ?>" alt="" width="88" height="88"><?php endif; ?>
         <div class="srm-food-info"><strong><?php echo esc_html($food->post_title); ?></strong><?php if($photo['source']==='bundled'): ?><small class="srm-image-note">تصویر نمونه</small><?php endif; ?><p><?php echo esc_html(number_format_i18n($price)); ?> تومان</p></div>
         <?php if($can_order): ?><div class="srm-quantity"><button hidden type="button" data-srm-minus aria-label="<?php echo esc_attr('کاهش تعداد '.$food->post_title); ?>">−</button><input aria-label="<?php echo esc_attr('تعداد '.$food->post_title); ?>" type="number" name="qty[<?php echo esc_attr($food->ID); ?>]" min="0" max="20" step="1" value="0" inputmode="numeric" data-srm-qty><button hidden type="button" data-srm-plus aria-label="<?php echo esc_attr('افزایش تعداد '.$food->post_title); ?>">+</button></div>
         <?php endif; ?>

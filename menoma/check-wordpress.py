@@ -433,8 +433,14 @@ def check(base, dashboard, concurrent=False, video=None):
     ensure(parse_qs(urlsplit(empty_url).query).get('srm_table') == [table],
            'Empty menu does not change the original table QR link')
     last_dish['available'] = '1'
+    last_dish['food_name'] = 'سیب زمینی سرخ کرده'
     request(manager, '/wp-admin/admin-post.php', last_dish)
     restored, _ = request(guests, reopen)
+    food_images = [attrs for tag, attrs in Inputs(restored).tags
+                   if tag == 'img' and '/assets/food/fries.webp' in attrs.get('src', '')]
+    ensure(len(food_images) == 1 and food_images[0].get('alt') == ''
+           and 'سیب زمینی سرخ کرده</strong>' in restored and 'تصویر نمونه' in restored,
+           'Food name remains readable once even when the decorative photo is present')
     ensure('<bdi>' + table + '</bdi>' in restored and Inputs(restored).fields('srm_order')['table'] == table,
            'Restocking brings the order form back without changing the table')
     print('Manager-only club count preview: nonce and restaurant scope, no phone in result, no writes.')
