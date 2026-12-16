@@ -44,13 +44,17 @@ function isoToJalali(iso){
 }
 // Keep ISO dates for storage and comparisons; display calendar dates in Persian.
 const jalaliDisplay=iso=>isoToJalali(iso).replace(/[0-9]/g,d=>'۰۱۲۳۴۵۶۷۸۹'[Number(d)])||'—';
-function historicalPeriodLabel(period){
+function historicalPeriodBounds(period){
  const match=/^([1-9]\d{3})(?:-(0[1-9]|1[0-2]))?$/.exec(period);
- if(!match)return '—';
+ if(!match)return null;
  const year=Number(match[1]),month=Number(match[2]||1);
  const first=new Date(Date.UTC(year,month-1,1)).toISOString().slice(0,10);
  const last=new Date(Date.UTC(year,match[2]?month:12,0)).toISOString().slice(0,10);
- return jalaliDisplay(first)+' تا '+jalaliDisplay(last);
+ return [first,last];
+}
+function historicalPeriodLabel(period){
+ const bounds=historicalPeriodBounds(period);
+ return bounds?bounds.map(jalaliDisplay).join(' تا '):'—';
 }
 function jalaliToIso(value){
  const normalized=digits(String(value).trim()).replace(/-/g,'/');
@@ -1071,12 +1075,15 @@ const rateLabels={fixed:'نرخ ثابت هر واحد',area:'نرخ هر متر
 let chargeDraft=null;
 function chargeForm(b){
  const previous=b.charge_settings||{},selected=previous.charge_method||'fixed';
- const defaultPeriod=rentalState(b).requests.some(r=>r.status==='approved')||rentalCredits(b).length?new Date().toISOString().slice(0,7):'';
+ const defaultPeriod=rentalState(b).requests.some(r=>r.status==='approved')||rentalCredits(b).length?tehranIsoDate().slice(0,7):'';
+ const [year,month]=tehranJalaliToday().split('/').map(Number);
  return '<form data-charge-preview><label>عنوان شارژ<input name="title" maxlength="160" required></label><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>'+
  '<label>روش محاسبه<select name="charge_method">'+Object.entries(chargeMethods).map(([key,label])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
  '<label>واحد خالی<select name="vacancy"><option value="include">محاسبه طبق فرمول</option><option value="exclude" '+(previous.vacancy==='exclude'?'selected':'')+'>معاف از شارژ</option></select></label>'+
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
- '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button></form>';
+ '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button>'+
+ '<details><summary>پیش‌نمایش اجاره برای ماه شمسی</summary><p>این گزینه فقط پیش‌نمایش است و شارژ صادر نمی‌کند.</p><label>سال شمسی اجاره<select name="rental_jyear">'+Array.from({length:Math.min(1578,year+5)-1300+1},(_,i)=>Math.min(1578,year+5)-i).map(y=>financeOption(y,fmt(y).replace(/[,٬]/g,''),year)).join('')+'</select></label>'+
+ '<label>ماه شمسی اجاره<select name="rental_jmonth">'+jalaliMonths.map((label,i)=>financeOption(i+1,label,month)).join('')+'</select></label><button data-rental-persian>نمایش اجارهٔ شمسی</button></details></form>';
 }
 function guestChargeQuote(b,data){
  const quote={settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
@@ -1087,7 +1094,10 @@ function guestChargeQuote(b,data){
  })};
  if(data.rental_period){
   const rows=new Map(b.units.map(u=>[u.id,{unit:u.id,debit:0,credit:0,prior_credit:0}]));
-  const first=data.rental_period+'-01',days=new Date(Date.UTC(Number(first.slice(0,4)),Number(first.slice(5,7)),0)).getUTCDate(),last=data.rental_period+'-'+String(days).padStart(2,'0');
+  const solar=financeJalaliBounds(data.rental_period);
+  const [first,last]=solar||historicalPeriodBounds(data.rental_period)||[];
+  if(!first||!last)throw Error('دورهٔ اجاره نامعتبر است.');
+  const days=(Date.parse(last)-Date.parse(first))/86400000+1;
   for(const r of rentalState(b).requests){
    if(r.status!=='approved'||r.role!==data.role)continue;
    const start=r.start>first?r.start:first,end=r.end<last?r.end:last;
@@ -1095,20 +1105,22 @@ function guestChargeQuote(b,data){
    const amount=Math.round(r.amount*((Date.parse(end)-Date.parse(start))/86400000+1)/days);
    rows.get(r.unit).debit+=amount;rows.get(r.owner_unit).credit+=amount;
   }
-  quote.rental={rows:Array.from(rows.values()),token:'guest-preview'};
+  quote.rental={rows:Array.from(rows.values()),token:'guest-preview',...(solar?{bounds:{start:first,end:last},preview_only:true}:{})};
  }
  return quote;
 }
 function displayChargeQuote(form,quote){
  const offsets=new Map((quote.rental?.rows||[]).map(r=>[r.unit,r]));
  let sum=0;
- form.outerHTML='<form data-charge-confirm><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>'+quote.rows.map((item,i)=>{
+ const readOnly=quote.rental?.preview_only===true;
+ const intro=readOnly?'<section data-rental-readonly><p>بازهٔ اجاره: '+esc(jalaliDisplay(quote.rental.bounds.start))+' تا '+esc(jalaliDisplay(quote.rental.bounds.end))+'</p><p>فقط پیش‌نمایش؛ هیچ شارژی صادر نمی‌شود.</p>':'<form data-charge-confirm><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>';
+ form.outerHTML=intro+quote.rows.map((item,i)=>{
   const r=offsets.get(item.unit)||{debit:0,credit:0,prior_credit:0};
   const delta=r.debit-r.credit-r.prior_credit;
   sum+=Math.max(0,item.amount+delta);
-  return '<label>'+unit(item.unit)+' · مبلغ محاسبه‌شده '+money(item.calculated)+'<input name="charge_'+i+'" data-delta="'+delta+'" inputmode="numeric" required value="'+item.amount+'"></label>'+
+  return '<label>'+unit(item.unit)+' · مبلغ محاسبه‌شده '+money(item.calculated)+'<input name="charge_'+i+'" data-delta="'+delta+'" inputmode="numeric" '+(readOnly?'readonly':'required')+' value="'+item.amount+'"></label>'+
   (quote.rental?'<p>بدهکار اجاره: '+money(r.debit)+' · بستانکار اجاره: '+money(r.credit)+' · اعتبار قبلی: '+money(r.prior_credit)+' · مبلغ نهایی: <span data-net="'+i+'">'+money(Math.max(0,item.amount+delta))+'</span> · انتقال اعتبار: <span data-carry="'+i+'">'+money(Math.max(0,-item.amount-delta))+'</span></p>':'');
- }).join('')+'<p>جمع نهایی: <strong data-charge-total>'+money(sum)+'</strong></p><button>تأیید صدور گروهی</button>'+button('charge_batch','بازگشت به تنظیمات')+'</form>';
+ }).join('')+'<p>جمع نهایی: <strong data-charge-total>'+money(sum)+'</strong></p>'+(readOnly?'':'<button>تأیید صدور گروهی</button>')+button('charge_batch','بازگشت به تنظیمات')+(readOnly?'</section>':'</form>');
 }
 // Excel paste / import shares one bounded validation path.
 const unitColumns=['number','area','occupants','block','parking','storage','owner_name','owner_phone','tenant_name','tenant_phone'];
@@ -1695,9 +1707,13 @@ root.addEventListener('submit',async ev=>{
     if(!/^\d+$/.test(raw)||Number(raw)>1e9)throw Error('نرخ شارژ نامعتبر است.');
     return [key,Number(raw)];
    }));
-   const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period:data.rental_period||''};
+   const solar=ev.submitter?.hasAttribute('data-rental-persian')===true;
+   const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):data.rental_period||'';
+   if(solar&&!financeJalaliBounds(rental_period))throw Error('سال و ماه شمسی معتبر را انتخاب کنید.');
+   const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period};
    const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});
-   chargeDraft={...input,building:current().id,rows:quote.rows,...(quote.rental?{rental_token:quote.rental.token}:{})};
+   if(solar&&(quote.rental?.preview_only!==true||!quote.rental.bounds))throw Error('پیش‌نمایش شمسی در این نسخه آماده نیست.');
+   chargeDraft=solar?null:{...input,building:current().id,rows:quote.rows,...(quote.rental?{rental_token:quote.rental.token}:{})};
    displayChargeQuote(ev.target,quote);
   }catch(err){error(err)}finally{busy=false}
   return;

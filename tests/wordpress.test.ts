@@ -669,3 +669,31 @@ it('saves a Persian budget revision in the chosen month and reopens that report'
   expect(screen.queryByText('۹۸٬۷۶۵')).toBeNull();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('previews a selected Solar Hijri rental month without making issuance available',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>options.method==='POST'
+  ? {ok:true,json:async()=>({rows:[{unit:'u',calculated:100,amount:100}],rental:{preview_only:true,bounds:{start:'2025-02-19',end:'2025-03-20'},rows:[{unit:'u',credit:20,debit:0,prior_credit:0}]}})}
+  : {ok:true,json:async()=>[building]});
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
+  fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'آزمون اجاره'}});
+  fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  const select=screen.getByLabelText('ماه شمسی اجاره');
+  select.closest('details')!.open=true;
+  fireEvent.change(screen.getByLabelText('سال شمسی اجاره'),{target:{value:'1403'}});
+  fireEvent.change(select,{target:{value:'12'}});
+  fireEvent.click(screen.getByRole('button',{name:'نمایش اجارهٔ شمسی'}));
+  await screen.findByText(/۱۴۰۳\/۱۲\/۰۱ تا ۱۴۰۳\/۱۲\/۳۰/);
+  expect(document.querySelector('[data-rental-readonly] [name=charge_0]')?.hasAttribute('readonly')).toBe(true);
+  expect(screen.queryByRole('button',{name:'تأیید صدور گروهی'})).toBeNull();
+  const posts=api.mock.calls.filter(([,options])=>options.method==='POST').map(([,options])=>JSON.parse(String(options.body)));
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({type:'charge_preview',rental_period:'j-1403-12'});
+ }finally{vi.unstubAllGlobals()}
+});
