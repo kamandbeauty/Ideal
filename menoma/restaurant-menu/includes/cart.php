@@ -8,7 +8,9 @@ function srm_display_toman($amount) {
 }
 /** Validate quantities and recalculate from the current authoritative food records. */
 function srm_build_cart($raw, $rid, $lookup) {
-    if (!is_array($raw) || count($raw)>200) { return null; }
+    // Without JavaScript the form sends one field per dish, including zero quantities.
+    // Leave room for large menus without relaxing the limit on selected portions.
+    if (!is_array($raw) || count($raw)>512) { return null; }
     $items=array(); $total=0; $units=0;
     foreach ($raw as $id=>$count) {
         if ((!is_int($count) && !is_string($count)) || !preg_match('/^[0-9]{1,2}$/D',(string)$count)) { return null; }
