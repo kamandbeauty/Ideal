@@ -65,3 +65,33 @@ it('includes only permitted shortcuts for a maintenance-only workspace',async()=
  fireEvent.click(nav.getByRole('button',{name:'میانبر کارها'}));
  expect(within(screen.getByRole('navigation',{name:'میانبرهای موبایل'})).getByRole('button',{name:'میانبر کارها'}).getAttribute('aria-current')).toBe('page');
 });
+
+it.each([true,false])('keeps receipt review scoped to managers (manager=%s)',async manager=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager});
+ const fetch=vi.fn(async()=>({ok:true,json:async()=>[{
+  id:'sample',name:'ساختمان نمونه',units:[{id:'u',number:'1',people:[]}],events:[],
+  payment_receipts:[
+   {id:'pending',unit:'u',amount:10000,status:'pending',at:'2026-12-15T10:00:00Z',reference:'ABC'},
+   {id:'approved',unit:'u',amount:20000,status:'approved',at:'2026-12-15T10:00:00Z',reference:'DEF'}
+  ]
+ }]}));
+ vi.stubGlobal('fetch',fetch);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'رسیدهای واریز'}));
+ const inbox=screen.getByRole('region',{name:'فهرست رسیدهای واریز'});
+ const pending=within(inbox).getByText('در انتظار بررسی').closest('details')!;
+ const approved=within(inbox).getByText('تأیید شده').closest('details')!;
+ pending.querySelector('summary')?.click();
+ approved.querySelector('summary')?.click();
+ expect(within(pending).getByRole('button',{name:'مشاهده تصویر'})).toBeTruthy();
+ expect(within(approved).queryByRole('button',{name:'تأیید و ثبت دریافت'})).toBeNull();
+ const review=within(pending).queryByRole('button',{name:'تأیید و ثبت دریافت'});
+ if(manager){
+  fireEvent.click(review!);
+  expect(screen.getByRole('heading',{name:'بررسی رسید'})).toBeTruthy();
+  expect(screen.getByLabelText('صندوق دریافت')).toBeTruthy();
+ }else expect(review).toBeNull();
+ expect(fetch).toHaveBeenCalledTimes(1);
+});

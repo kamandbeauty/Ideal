@@ -365,3 +365,16 @@
  padding-block-end:12px;
  border-color:#a9d8bd;
 }
+
+#ideal-app .ideal-receipt-status {
+ display:inline-block;
+ margin-inline-start:8px;
+ padding:2px 8px;
+ border-radius:999px;
+ background:#eef1f0;
+ color:#34443e;
+ font-size:.8rem;
+}
+#ideal-app .ideal-receipt-status[data-status="pending"] {background:#fff1cf;color:#694300}
+#ideal-app .ideal-receipt-status[data-status="approved"] {background:#def4e7;color:#005338}
+#ideal-app .ideal-receipt-status[data-status="rejected"] {background:#fce7e7;color:#8c2630}

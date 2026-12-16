@@ -318,9 +318,16 @@ function receiptSubmitForm(b,target){
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+unit(invoice.unit)+' · '+esc(invoice.title)+' · مانده '+money(left(invoice))+'</p><label>مبلغ واریز (تومان)<input name="amount" inputmode="numeric" required></label><label>شماره رهگیری<input name="reference" maxlength="100" required></label>'+imageInput(true)+'<p>اعلام پرداخت به معنی تسویه نیست؛ مدیر باید رسید را بررسی کند.</p><button>ارسال رسید برای مدیر</button></form>';
 }
 function receiptInbox(b){
- const rows=b.payment_receipts||[];
- return '<p>رسیدهای بانکی پس از تأیید مدیر در حساب ثبت می‌شوند.</p>'+button('list','انتخاب صورتحساب')+rows.slice().reverse().map(r=>row(unit(r.unit)+' · '+money(r.amount)+' · '+({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',reversed:'برگشت‌خورده'}[r.status]||''),
- '<p>رهگیری '+esc(r.reference)+' · '+date(r.at)+'</p>'+button('attachment_view','مشاهده تصویر',r.id)+(canManage()&&r.status==='pending'?button('receipt_approve','تأیید و ثبت دریافت',r.id)+button('receipt_reject','رد رسید',r.id):''))).join('')+(rows.length?'':'<p>هنوز رسیدی ثبت نشده است.</p>');
+ const labels={pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',reversed:'برگشت‌خورده'};
+ const cards=(b.payment_receipts||[]).slice().reverse().map(r=>{
+  const status=Object.hasOwn(labels,r.status)?'<span class="ideal-receipt-status" data-status="'+r.status+'">'+labels[r.status]+'</span>':'';
+  const review=canManage()&&r.status==='pending'
+   ?button('receipt_approve','تأیید و ثبت دریافت',r.id)+button('receipt_reject','رد رسید',r.id):'';
+  return row(unit(r.unit)+' · '+money(r.amount)+status,
+   '<p>رهگیری '+esc(r.reference)+' · '+date(r.at)+'</p>'+button('attachment_view','مشاهده تصویر',r.id)+review);
+ }).join('');
+ return '<p>رسیدهای بانکی پس از تأیید مدیر در حساب ثبت می‌شوند.</p>'+button('list','انتخاب صورتحساب')+
+  '<section class="ideal-record-grid" aria-label="فهرست رسیدهای واریز">'+(cards||'<p>هنوز رسیدی ثبت نشده است.</p>')+'</section>';
 }
 function receiptApproveForm(b,target){
  const r=(b.payment_receipts||[]).find(e=>e.id===target&&e.status==='pending');
