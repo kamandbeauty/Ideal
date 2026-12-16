@@ -501,6 +501,27 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
            and custom_url not in other_after, 'The second restaurant should be unaffected by photo changes')
     print('Food photos passed: upload, rejected replacement preserves the previous image, explicit reset, and restaurant separation.')
 
+    # The customer's QR menu keeps each stated drink title and its own sample photo.
+    drink_manager, drink_rid, _, _, drink_menu = restaurants[1]
+    drinks = {
+        'نوشابه قوطی ۳۳۰ میلی‌لیتر': 'cola-can',
+        'نوشابه شیشه‌ای (۲۵۰ میلی لیتر)': 'cola-glass',
+        'نوشابه بطری خانواده ۱٫۵ لیتر': 'cola-family',
+    }
+    for drink in drinks:
+        panel, _ = request(drink_manager, q(dashboard, restaurant=drink_rid))
+        drink_form = Inputs(panel).fields('srm_save_food')
+        ensure(drink_form['food'] == '0', 'Expected the new dish form')
+        drink_form.update(food_name=drink, price='24000', available='1', category='نوشیدنی')
+        request(drink_manager, '/wp-admin/admin-post.php', drink_form)
+    drinks_html, _ = request(guests, drink_menu)
+    for title, key in drinks.items():
+        card = drinks_html.split('data-title="' + title + '"', 1)
+        ensure(len(card) == 2 and '/assets/food/' + key + '.webp' in card[1].split('</article>', 1)[0]
+               and 'تصویر نمونه' in card[1].split('</article>', 1)[0],
+               'Each drink must keep its own package image and sample label: ' + title)
+    print('Drink photos passed: canned, glass and family size remain distinct on the public QR menu.')
+
     if admin:
         # Use the normal WordPress administrator form on a disposable install only.
         central = client()

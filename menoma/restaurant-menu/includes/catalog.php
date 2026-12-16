@@ -65,7 +65,7 @@ function srm_catalog() {
         'cola-can'=>array('نوشابه قوطی','نوشابه کوکا قوطی','کوکا قوطی','کوکاکولا قوطی','نوشابه قوطی مشکی','نوشابه قوطی کولا','نوشابه قوطی کوکا','نوشابه کولا قوطی'),
         'cola-glass'=>array('نوشابه شیشه ای','نوشابه شیشه ای مشکی','نوشابه کوکا شیشه ای','کوکا شیشه ای','کوکاکولا شیشه ای','نوشابه شیشه ای کوکا','نوشابه شیشه ای کولا'),
         'cola-small'=>array('نوشابه بطری','نوشابه بطری کوچک','نوشابه کوچک','کوکا بطری کوچک','کوکا بطری','نوشابه کوکا کوچک','نوشابه کوکا بطری کوچک','نوشابه بطری کوچک مشکی','کوکاکولا کوچک'),
-        'cola-family'=>array('نوشابه خانواده','نوشابه کوکا خانواده','کوکا خانواده','کوکاکولا خانواده','نوشابه خانواده مشکی','نوشابه خانواده کوکا','نوشابه کولا خانواده','نوشابه کوکا بزرگ'),
+        'cola-family'=>array('نوشابه خانواده','نوشابه کوکا خانواده','کوکا خانواده','کوکاکولا خانواده','نوشابه خانواده مشکی','نوشابه خانواده کوکا','نوشابه کولا خانواده','نوشابه کوکا بزرگ','نوشابه بطری خانواده'),
         'orange-soda-can'=>array('نوشابه پرتقالی قوطی','فانتا قوطی','نوشابه قوطی پرتقالی','نوشابه فانتا قوطی','میراندا قوطی'),
         'orange-soda-glass'=>array('نوشابه پرتقالی شیشه ای','فانتا شیشه ای','نوشابه شیشه ای پرتقالی','میراندا شیشه ای','نوشابه فانتا شیشه ای'),
         'orange-soda-small'=>array('نوشابه پرتقالی بطری کوچک','فانتا کوچک','نوشابه فانتا','نوشابه پرتقالی','میراندا پرتقالی بطری کوچک','میراندا کوچک','نوشابه پرتقالی کوچک'),
@@ -262,7 +262,7 @@ function srm_catalog() {
     return $catalog;
 }
 function srm_match_food($name) {
-    $name = srm_normalize($name);
+    $normalized_name = srm_normalize($name);
     static $index = null;
     if ($index === null) {
         $index = array();
@@ -273,5 +273,11 @@ function srm_match_food($name) {
             }
         }
     }
-    return $index[$name] ?? '';
+    if (isset($index[$normalized_name])) { return $index[$normalized_name]; }
+    // A stated volume must not erase the named package or make an unknown item match.
+    if (!preg_match('/^(.+?)[\s(]+\p{Nd}+(?:[.,٫]\p{Nd}+)?\s*(?:میلی[\s\x{200C}]*لیتر|لیتر|سی[\s\x{200C}]*سی|ml|cc|l)\s*\)?\s*$/iu', (string) $name, $match)) { return ''; }
+    $base = srm_normalize($match[1]);
+    if (!preg_match('/(?:^| )(?:قوطی|شیشه ای|بطری|خانواده|کوچک|بزرگ)(?: |$)/u', $base)) { return ''; }
+    $key = $index[$base] ?? '';
+    return preg_match('/^(?:cola|orange-soda|lemon-soda)-(?:can|glass|small|family)$/D', $key) ? $key : '';
 }
