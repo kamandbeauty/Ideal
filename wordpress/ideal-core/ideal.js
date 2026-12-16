@@ -1089,7 +1089,8 @@ function chargeForm(b){
  '<label>روش محاسبه<select name="charge_method">'+Object.entries(chargeMethods).map(([key,label])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
  '<label>واحد خالی<select name="vacancy"><option value="include">محاسبه طبق فرمول</option><option value="exclude" '+(previous.vacancy==='exclude'?'selected':'')+'>معاف از شارژ</option></select></label>'+
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
- '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button>'+
+ (guest?'<p>برای دیدن تأثیر اجاره‌های نمونه بر شارژ، پیش‌نمایش ماه شمسی را باز کنید.</p>':'<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p>')+
+ '<p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button>'+
  '<details><summary>پیش‌نمایش اجاره برای ماه شمسی</summary><p>این گزینه فقط پیش‌نمایش است و شارژ صادر نمی‌کند.</p><label>سال شمسی اجاره<select name="rental_jyear">'+Array.from({length:Math.min(1578,year+5)-1300+1},(_,i)=>Math.min(1578,year+5)-i).map(y=>financeOption(y,fmt(y).replace(/[,٬]/g,''),year)).join('')+'</select></label>'+
  '<label>ماه شمسی اجاره<select name="rental_jmonth">'+jalaliMonths.map((label,i)=>financeOption(i+1,label,month)).join('')+'</select></label><button data-rental-persian>نمایش اجارهٔ شمسی</button>'+
  (!guest?'<p>اگر قبلاً اجاره را میلادی ثبت کرده‌اید، ماه شمسیِ اولین روز ثبت‌نشده را انتخاب کنید. روزهای قبلی دوباره حساب نمی‌شوند.</p><button data-rental-transition>پیش‌نمایش گذار از میلادی</button>':'')+'</details></form>';
@@ -1722,7 +1723,7 @@ root.addEventListener('submit',async ev=>{
    const solar=transition||ev.submitter?.hasAttribute('data-rental-persian')===true;
    if(solar)chargeDraft=null;
    if(transition&&guest)throw Error('پیش‌نمایش گذار برای حساب مدیر در دسترس است.');
-   const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):data.rental_period||'';
+   const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):(guest?'':data.rental_period||'');
    if(solar&&!financeJalaliBounds(rental_period))throw Error('سال و ماه شمسی معتبر را انتخاب کنید.');
    const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period,...(transition?{rental_transition_preview:true}:{})};
    const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});

@@ -20,6 +20,17 @@ it('opens guest manager forms without making any writes or changing sample data'
   expect(document.querySelector('.ideal-month-row span')?.textContent).toMatch(/[آ-ی]+ [۰-۹]{4}/);
   expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(2);
   expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
+  click('صدور گروهی شارژ');
+  expect(document.querySelector('input[type=month]')).toBeNull();
+  expect(screen.queryByText(/ماه میلادی/)).toBeNull();
+  fill('عنوان شارژ','پیش‌نمایش اجاره در دمو');
+  fill('نرخ ثابت هر واحد (تومان)','۲۰۰۰۰۰۰');
+  screen.getByLabelText('ماه شمسی اجاره').closest('details')!.open=true;
+  click('نمایش اجارهٔ شمسی');
+  expect(screen.getByText(/بازهٔ اجاره: ۱۴[۰-۹]{2}\/[۰-۹]{2}\/۰۱ تا /)).toBeTruthy();
+  expect(screen.getAllByText(/۲۰۰٬۰۰۰/).length).toBeGreaterThan(0);
+  expect(screen.queryByRole('button',{name:'تأیید صدور گروهی'})).toBeNull();
+  click('بازگشت به تنظیمات');
   for(const name of ['صدور شارژ','ثبت دریافت','ثبت هزینه','درخواست تعمیر','ساختمان جدید']){
    click(name);
    expect(document.querySelector('form')).toBeTruthy();
