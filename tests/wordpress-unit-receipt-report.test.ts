@@ -37,7 +37,8 @@ it.each([true,false])('includes standalone receipts in print and Excel only in m
   {type:'fund_create',id:'bank-1',title:'حساب جاری',kind:'bank',amount:0,at},
   {...deposit,id:'legacy',number:1,reference:'LEGACY-999'},
   {...deposit,id:'pos',number:2,method:'pos',reference:'000345',has_image:true,image:'PRIVATE_IMAGE_SHOULD_NOT_EXPORT'},
-  {...deposit,id:'bank',number:3,method:'bank',reference:''},
+  {...deposit,id:'bank',number:3,method:'bank',reference:'',fund:undefined},
+  {...deposit,id:'cash',number:5,method:'cash',reference:'',fund:'former-fund'},
   {type:'financial_reverse',source_type:'advance_deposit',id:'reverse',number:4,reverses:'pos',amount:2500,cash_delta:-2500,fund:'bank-1',unit:'u',role:'resident',reason:'اصلاح ثبت',at},
  ]};
  const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
@@ -64,6 +65,9 @@ it.each([true,false])('includes standalone receipts in print and Excel only in m
   expect(sheet).toMatch(/<c r="H2" t="inlineStr">.*?000345<\/t>/);
   expect(sheet).toContain('برگشت‌خورده');
   expect(sheet).toContain('بانکی');
+  expect(sheet).toContain('حساب جاری');
+  expect(sheet).toContain('صندوق اصلی');
+  expect(sheet).toContain('صندوق نامشخص');
   expect(sheet).toContain('آذر');
  }else{
   expect(allContent).not.toContain('000345');
@@ -73,9 +77,10 @@ it.each([true,false])('includes standalone receipts in print and Excel only in m
  expect(Boolean(heading)).toBe(canManage);
  if(heading){
   const table=within(heading.closest('section')!).getByRole('table');
-  expect(within(table).getAllByRole('row')).toHaveLength(3);
+  expect(within(table).getAllByRole('row')).toHaveLength(4);
   expect(within(table).getByText('کارت‌خوان')).toBeTruthy();
   expect(within(table).getByText('برگشت‌خورده')).toBeTruthy();
+  for(const name of ['حساب جاری','صندوق اصلی','صندوق نامشخص']) expect(within(table).getByText(name)).toBeTruthy();
  }
  expect(api).toHaveBeenCalledTimes(1);
 });

@@ -446,7 +446,8 @@ function idealXlsx(sheets){
 }
 function exportSheets(b){
  const invoices=b.events.filter(e=>e.type==='invoice'),byId=new Map(invoices.map(e=>[e.id,e]));
- const number=id=>String(b.units.find(u=>u.id===id)?.number||'');
+ const unitNumbers=new Map(b.units.map(u=>[u.id,String(u.number||'')]));
+ const number=id=>unitNumbers.get(id)||'';
  const role=e=>e.role==='owner'?'مالک':'ساکن';
  const stamp=e=>e.at?date(e.at):'';
  const sheets=[{name:'صورتحساب‌ها',rows:[['شماره','واحد','حساب','عنوان','تاریخ شمسی','مبلغ اولیه تومان','مبلغ اصلاح‌شده تومان','پرداخت تومان','پیش‌پرداخت مصرفی تومان','مانده تومان','دوره سکونت','شناسه'],...invoices.map(e=>[e.number,number(e.unit),role(e),e.title,stamp(e),e.amount,invoiceGross(e),total(activePayments(e.id)),appliedAdvance(e.id),left(e),tenancyLabel(b,e.tenancy||''),e.id])]},
@@ -454,16 +455,17 @@ function exportSheets(b){
  sheets.push({name:'پیش‌پرداخت و اصلاحات',rows:[['نوع','واحد','حساب','مبلغ تومان','تاریخ','علت'],...b.events.filter(e=>['advance_deposit','advance_apply','invoice_adjust'].includes(e.type)).map(e=>[e.type==='invoice_adjust'?adjustmentLabels[e.kind]:e.type==='advance_deposit'?'دریافت پیش‌پرداخت':'مصرف پیش‌پرداخت',number(e.unit),role(e),e.amount,stamp(e),e.reason||''])]});
  sheets.push({name:'اسناد معکوس',rows:[['نوع سند','شناسه اصلی','مبلغ تومان','تاریخ','علت'],...b.events.filter(e=>e.type==='financial_reverse').map(e=>[reversalTypes[e.source_type],e.reverses,e.amount,stamp(e),e.reason])]});
  if(canManage()){
+  const funds=fundState(b),nameForFund=id=>funds.get(id||'default')?.title||'صندوق نامشخص';
   const standalone=b.events.filter(e=>e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method));
   const reversed=new Set(b.events.filter(e=>e.type==='financial_reverse'&&e.source_type==='advance_deposit').map(e=>e.reverses));
   if(standalone.length)sheets.push({name:'دریافت بدون فاکتور',rows:[
    ['شماره سند','واحد','حساب','تاریخ شمسی','صندوق','مبلغ تومان','روش','رهگیری','وضعیت'],
-   ...standalone.map(e=>[e.number,number(e.unit),role(e),stamp(e),fundName(b,e.fund),e.amount,unitReceiptMethods[e.method],e.reference||'',reversed.has(e.id)?'برگشت‌خورده':'فعال'])
+   ...standalone.map(e=>[e.number,number(e.unit),role(e),stamp(e),nameForFund(e.fund),e.amount,unitReceiptMethods[e.method],e.reference||'',reversed.has(e.id)?'برگشت‌خورده':'فعال'])
   ]});
   sheets.push({name:'بدهکاران',rows:[['واحد','حساب','دوره سکونت','تعداد اسناد باز','مانده تومان'],...dashboardMetrics(b.events).groups.map(g=>[number(g.unit),role(g),tenancyLabel(b,g.tenancy),g.invoices.length,g.amount])]});
-  sheets.push({name:'تطبیق صندوق‌ها',rows:[['صندوق','موجودی ثبت‌شده','موجودی واقعی','مغایرت','تاریخ','توضیح'],...b.events.filter(e=>e.type==='fund_reconcile').map(e=>[fundName(b,e.fund),e.expected,e.actual,e.difference,stamp(e),e.reason])]});
-  sheets.push({name:'صندوق‌ها',rows:[['عنوان','نوع','مانده اولیه تومان','مانده جاری تومان'],...Array.from(fundState(b).values(),f=>[f.title,f.kind==='bank'?'بانکی':'نقدی',f.opening,f.balance])]});
-  sheets.push({name:'هزینه و خرید و فروش',rows:[['نوع','عنوان','طرف حساب','صندوق','تاریخ','مبلغ تومان'],...b.events.filter(e=>['expense','purchase_doc','sale_doc'].includes(e.type)).map(e=>[{expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش'}[e.type],e.title,e.party||'',fundName(b,e.fund),e.on||stamp(e),e.amount])]});
+  sheets.push({name:'تطبیق صندوق‌ها',rows:[['صندوق','موجودی ثبت‌شده','موجودی واقعی','مغایرت','تاریخ','توضیح'],...b.events.filter(e=>e.type==='fund_reconcile').map(e=>[nameForFund(e.fund),e.expected,e.actual,e.difference,stamp(e),e.reason])]});
+  sheets.push({name:'صندوق‌ها',rows:[['عنوان','نوع','مانده اولیه تومان','مانده جاری تومان'],...Array.from(funds.values(),f=>[f.title,f.kind==='bank'?'بانکی':'نقدی',f.opening,f.balance])]});
+  sheets.push({name:'هزینه و خرید و فروش',rows:[['نوع','عنوان','طرف حساب','صندوق','تاریخ','مبلغ تومان'],...b.events.filter(e=>['expense','purchase_doc','sale_doc'].includes(e.type)).map(e=>[{expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش'}[e.type],e.title,e.party||'',nameForFund(e.fund),e.on||stamp(e),e.amount])]});
   sheets.push(...financePeriodSheets(b,selectedFinancePeriod()).slice(0,2));
  }
  return sheets;
