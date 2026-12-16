@@ -564,3 +564,79 @@
  #ideal-app:has(>.ideal-statement-paper)>:not(.ideal-statement-paper) {display:none!important}
  #ideal-app>.ideal-statement-paper {display:block!important}
 }
+
+/* Shared workspace controls */
+@media screen {
+ #ideal-app {
+  --action:#006c40;
+  --action-dark:#003f2e;
+  --action-soft:#e5f5ed;
+  --panel-edge:#d6e6de;
+  --panel-radius:18px;
+  --panel-space:clamp(12px,2vw,20px);
+ }
+ #ideal-app :is(.ideal-dash-panel,.ideal-record-grid>details,.ideal-ledger-filters,.ideal-finance-filters,form:not(#ideal-otp)) {
+  border:1px solid var(--panel-edge);
+  border-radius:var(--panel-radius);
+  background:#fff;
+  padding:var(--panel-space);
+  box-shadow:0 4px 16px #003f2e08;
+  min-width:0;
+ }
+ #ideal-app :is(.ideal-ledger-filters,.ideal-finance-filters) {
+  align-items:start;
+  gap:12px;
+  margin-block:16px;
+ }
+ #ideal-app :is(.ideal-ledger-filters,.ideal-finance-filters) label {min-width:0;margin:0}
+ #ideal-app :is(.ideal-ledger-filters,.ideal-finance-filters,form) label {font-weight:600;line-height:1.75}
+ #ideal-app :is(input:not([type=checkbox],[type=radio],[type=hidden]),textarea,select) {
+  min-width:0;
+  border-radius:12px;
+  font-size:16px;
+  font-weight:400;
+  color:#10221f;
+  background:#fff;
+ }
+ #ideal-app label>:is(input:not([type=checkbox],[type=radio]),textarea,select) {margin-block-start:6px}
+ #ideal-app :is(input,textarea,select)[aria-invalid=true] {border:2px solid #b4232a}
+ #ideal-app :is(input[type=checkbox],input[type=radio]) {accent-color:var(--action);width:20px;height:20px}
+ #ideal-app .ideal-ledger-actions {gap:8px;margin-block:12px;align-items:stretch}
+ #ideal-app .ideal-ledger-actions>button,
+ #ideal-app button:is([data-page=ledger_xlsx],[data-page=ledger_pdf],[data-page=statement_reset]) {
+  color:var(--action-dark);
+  background:var(--action-soft);
+  border:1px solid #bddcca;
+  font-weight:600;
+  line-height:1.65;
+  overflow-wrap:anywhere;
+  max-width:100%;
+ }
+ #ideal-app .ideal-ledger-actions>button {margin:0;flex:1 1 124px}
+ #ideal-app .ideal-ledger-actions>button:first-child,
+ #ideal-app form>button:not([data-page]),#ideal-app button[data-page=statement_filter] {
+  background:var(--action);
+  color:#fff;
+  border:1px solid var(--action);
+  font-weight:700;
+  border-radius:12px;
+ }
+ #ideal-app .ideal-record-grid>details[open] {border-color:#86bfa2}
+ #ideal-app .ideal-record-grid>details>summary {line-height:1.8;padding-block:8px}
+ #ideal-app .ideal-record-grid>details>summary::marker {color:var(--action)}
+ .ideal-shell #ideal-app :is(a,button,input,textarea,select,summary):focus-visible {
+  outline:3px solid var(--action-dark);
+  outline-offset:3px;
+  box-shadow:0 0 0 3px #fff;
+ }
+ @media (hover:hover) {
+  #ideal-app .ideal-ledger-actions>button:enabled:hover,
+  #ideal-app form>button:not([data-page]):enabled:hover {background:var(--action-dark);color:#fff}
+ }
+ @media (prefers-reduced-motion:no-preference) {
+  #ideal-app .ideal-ledger-actions>button {transition:background-color .15s,color .15s}
+ }
+ @media (forced-colors:active) {
+  .ideal-shell #ideal-app :is(a,button,input,textarea,select,summary):focus-visible {outline-color:Highlight}
+ }
+}
