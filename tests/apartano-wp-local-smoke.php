@@ -165,6 +165,19 @@ $preview_input = array(
 	'charge_method'=>'fixed', 'rates'=>array( 'fixed'=>25000 ),
 	'title'=>'QA Solar Hijri rental preview', 'role'=>'resident', 'rental_period'=>'j-1403-12',
 );
+check_qa( 409 === rest_qa( 'POST', $preview_input )->get_status(), 'a new building must set its formula first' );
+$settings_payload = array_replace( $preview_input, array( 'type'=>'charge_settings_save', 'id'=>wp_generate_uuid4() ) );
+as_manager_qa( 2 );
+check_qa( 403 === rest_qa( 'POST', $settings_payload )->get_status(), 'another building manager cannot modify the formula' );
+check_qa( empty( rest_qa( 'GET' )->get_data()[0]['charge_settings'] ), 'other building still has no formula' );
+as_manager_qa( 1 );
+ok_qa( $settings_payload );
+check_qa( array( 'charge_method'=>'fixed', 'rates'=>array( 'fixed'=>25000 ), 'vacancy'=>'include' ) === rest_qa( 'GET' )->get_data()[0]['charge_settings'], 'formula saved separately from issuance' );
+check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'settings alone never write an invoice' );
+$disagree = array_replace( $preview_input, array( 'charge_method'=>'area', 'rates'=>array( 'area'=>12345 ), 'rental_period'=>'' ) );
+$stored_quote = rest_qa( 'POST', $disagree );
+check_qa( 25000 === ( $stored_quote->get_data()['rows'][0]['amount'] ?? null ), 'preview uses only the saved formula' );
+check_qa( 409 === rest_qa( 'POST', array_replace( $disagree, array( 'type'=>'charge_issue', 'rows'=>$stored_quote->get_data()['rows'] ) ) )->get_status(), 'issue is rejected when quoted formula no longer matches' );
 $response = rest_qa( 'POST', $preview_input );
 $rental = $response->get_data()['rental'] ?? array();
 check_qa( 200 === $response->get_status() && true === ( $rental['preview_only'] ?? false ), 'Solar Hijri rental quote is available in manager preview' );

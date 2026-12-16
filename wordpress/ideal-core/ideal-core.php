@@ -1,7 +1,7 @@
 <?php
 /**
  * Plugin Name: آپارتانو | مدیریت آپارتمان
- * Version: 0.16.8
+ * Version: 0.16.10
  * Requires PHP: 8.0
  * Requires at least: 6.2
  *
@@ -111,8 +111,8 @@ add_action(
 		if ( 'toplevel_page_ideal-core' !== $hook ) {
 			return;
 		}
-		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.8' );
-		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.8', true );
+		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.10' );
+		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.10', true );
 		wp_localize_script(
 			'ideal-core',
 			'idealConfig',
@@ -555,8 +555,27 @@ function ideal_workspace( $request ) {
 				}
 				return array( 'saved' => true );
 			}
+			if ( ( $p['type'] ?? '' ) === 'charge_settings_save' ) {
+				$settings = ideal_charge_settings( $p );
+				if ( is_wp_error( $settings ) ) {
+					return $settings;
+				}
+				$building['charge_settings'] = $settings;
+				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
+					|| $wpdb->query( 'COMMIT' ) === false ) {
+					return ideal_fail( 'ذخیره تنظیمات شارژ ناموفق بود.', 500 );
+				}
+				return array( 'saved' => true );
+			}
 			if ( in_array( $p['type'] ?? '', array( 'charge_preview', 'charge_issue' ), true ) ) {
-				$quote = ideal_charge_calculate( $building, $p );
+				$settings = ideal_charge_settings( $building['charge_settings'] ?? array() );
+				if ( is_wp_error( $settings ) ) {
+					return ideal_fail( 'ابتدا روش محاسبه را در تنظیمات شارژ این ساختمان ذخیره کنید.', 409 );
+				}
+				if ( 'charge_issue' === $p['type'] && ideal_charge_settings( $p ) !== $settings ) {
+					return ideal_fail( 'تنظیمات شارژ تغییر کرده است؛ پیش‌نمایش تازه بگیرید.', 409 );
+				}
+				$quote = ideal_charge_calculate( $building, $settings );
 				if ( is_wp_error( $quote ) ) {
 					return $quote;
 				}
@@ -668,9 +687,7 @@ function ideal_workspace( $request ) {
 						return ideal_fail( 'ثبت تعدیلات اجاره ناموفق بود.', 409 );
 					}
 				}
-				$building['charge_settings'] = $quote['settings'];
-				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
-					|| $wpdb->query( 'COMMIT' ) === false ) {
+				if ( $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره شارژ ناموفق بود.', 500 );
 				}
 				return array(
@@ -1358,8 +1375,8 @@ add_action(
 			$config['payService'] = (bool) ideal_gateway_pin( 'sms' );
 			$config['payCharge']  = false; // Online charge collection is deferred to version two.
 		}
-		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.8' );
-		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.8', true );
+		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.10' );
+		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.10', true );
 		wp_add_inline_script( 'ideal-app-public', 'window.idealConfig=' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 		status_header( 200 );
 		?><!doctype html><html lang="fa" dir="rtl"><head>

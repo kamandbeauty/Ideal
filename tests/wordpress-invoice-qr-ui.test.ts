@@ -24,6 +24,7 @@ it('rejects a QR from a different building and opens only the selected building 
  vi.stubGlobal('idealConfig',{url:'/workspace',name:'مدیر آزمایشی'});
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'ساختمان a',exact:true}));
  const buttons=await screen.findAllByRole('button',{name:'صورتحساب‌ها'});
  fireEvent.click(buttons[0]);
  const input=screen.getByLabelText('متن کد QR') as HTMLInputElement;

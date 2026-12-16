@@ -18,13 +18,13 @@ it('opens guest manager forms without making any writes or changing sample data'
   expect(screen.getByText('ماه شمسی · تومان · مبالغ خالص پس از برگشت')).toBeTruthy();
   expect(document.querySelectorAll('.ideal-month-row')).toHaveLength(6);
   expect(document.querySelector('.ideal-month-row span')?.textContent).toMatch(/[آ-ی]+ [۰-۹]{4}/);
-  expect(screen.getByRole('combobox',{name:'ساختمان'}).querySelectorAll('option')).toHaveLength(2);
+  expect(screen.getByRole('button',{name:'تعویض ساختمان'})).toBeTruthy();
   expect(screen.getByText('مجتمع آفتاب')).toBeTruthy();
   click('صدور گروهی شارژ');
   expect(document.querySelector('input[type=month]')).toBeNull();
   expect(screen.queryByText(/ماه میلادی/)).toBeNull();
   fill('عنوان شارژ','پیش‌نمایش اجاره در دمو');
-  fill('نرخ ثابت هر واحد (تومان)','۲۰۰۰۰۰۰');
+  expect(screen.queryByLabelText('روش محاسبه')).toBeNull();
   screen.getByLabelText('ماه شمسی اجاره').closest('details')!.open=true;
   click('نمایش اجارهٔ شمسی');
   expect(screen.getByText(/بازهٔ اجاره: ۱۴[۰-۹]{2}\/[۰-۹]{2}\/۰۱ تا /)).toBeTruthy();
@@ -166,7 +166,7 @@ it.each([false,true])('previews and confirms a batch with a legacy period when s
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
- const b={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[] as any[]};
+ const b={id:'b',name:'ساختمان',canManage:true,charge_settings:{charge_method:'fixed',rates:{fixed:100},vacancy:'include'},units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[] as any[]};
  const api=vi.fn(async(_url:string,options:RequestInit)=>{
   if(options.method==='POST'){
    const input=JSON.parse(String(options.body));
@@ -183,7 +183,7 @@ it.each([false,true])('previews and confirms a batch with a legacy period when s
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'شارژ دی'}});
-  fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  expect(screen.queryByLabelText('روش محاسبه')).toBeNull();
   const day=screen.getByLabelText('روز در دورهٔ قبلی اجاره (شمسی)');
   expect(document.querySelector('input[type="month"]')).toBeNull();
   if(legacy){
@@ -320,6 +320,7 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان منقضی'}));
   const units=()=>screen.getByRole('button',{name:'واحدها',exact:true});
   fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
   expect(screen.getByText(/70 متر مربع/)).toBeTruthy();
@@ -338,7 +339,8 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
    expect(document.querySelector('form')).toBeNull();
   }
   expect(api).toHaveBeenCalledTimes(1);
-  fireEvent.change(screen.getByRole('combobox',{name:'ساختمان'}),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان فعال'}));
   fireEvent.click(units());
   const add=screen.getByRole<HTMLButtonElement>('button',{name:'افزودن طبقه'});
   expect(add.disabled).toBe(false);
@@ -426,12 +428,12 @@ it('keeps funds and check history readable but blocks writes until membership is
   {id:'check',type:'check_create',direction:'issued',reference:'QA-101',bank:'بانک نمونه',party:'تأمین‌کننده نمونه',fund:'bank',amount:100,due:'2026-12-20',at:'2026-12-15T10:00:00Z'}
  ];
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan:{read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'}};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...building.plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...building.plan,read_only:false,status:'active'}}]}));
  const confirm=vi.fn(()=>false);
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان نمونه',exact:true}));
   const open=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open('funds');
@@ -451,7 +453,8 @@ it('keeps funds and check history readable but blocks writes until membership is
   }
   expect(confirm).not.toHaveBeenCalled();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان فعال'}));
   open('funds');
   expect(control('صندوق جدید').disabled).toBe(false);
   fireEvent.click(control('صندوق جدید'));
@@ -469,12 +472,12 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   {type:'recurring_run',target:'rule',period:'2020-01',documents:['d']}];
  const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...plan,read_only:false,status:'active'}}]}));
  const confirm=vi.fn(()=>false);
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان نمونه',exact:true}));
   const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="recurring"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open();
@@ -490,7 +493,8 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   expect(document.querySelector('form')).toBeNull();
   expect(confirm).not.toHaveBeenCalled();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان فعال'}));
   open();
   fireEvent.click(screen.getByText(/سرویس آسانسور/));
   for(const name of names)expect(control(name).disabled).toBe(false);
@@ -513,11 +517,11 @@ it('shows meter readings and issued bills without offering writes to an expired 
  ];
  const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...plan,read_only:false,status:'active'}}]}));
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان نمونه',exact:true}));
   const open=()=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   const expand=()=>{
@@ -538,7 +542,8 @@ it('shows meter readings and issued bills without offering writes to an expired 
   }
   expect(document.querySelector('form')).toBeNull();
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
-  fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:'1'}});
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان فعال'}));
   open();
   expand();
   for(const name of names)expect(control(name).disabled).toBe(false);
@@ -556,7 +561,7 @@ it('uses a Persian calendar for meter entry and keeps the existing ISO API paylo
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  await screen.findByLabelText('ساختمان');
+  await screen.findByText('ساختمان نمونه');
   fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="meters"]')!);
   fireEvent.click(screen.getByRole('button',{name:'تعریف کنتور جدید'}));
   expect(screen.getByRole('button',{name:'انتخاب تاریخ شمسی'})).toBeTruthy();
@@ -635,16 +640,22 @@ it('shows two populated guest buildings and multiple months of elevator and guar
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
-  const picker=await screen.findByLabelText('ساختمان');
+  expect(await screen.findByText('مجتمع آفتاب')).toBeTruthy();
+  const switchBuilding=()=>fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
   const nav=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
-  expect([...picker.querySelectorAll('option')].map(o=>o.textContent)).toEqual(['مجتمع آفتاب','مجتمع بهار']);
+  expect(screen.queryByText('مجتمع بهار')).toBeNull();
   nav('finance');
   expect(screen.queryByLabelText('تقویم گزارش')).toBeNull();
   expect(document.querySelector('input[type=month]')).toBeNull();
   const y=Number((screen.getByLabelText('سال شمسی') as HTMLSelectElement).value);
   const m=Number((screen.getByLabelText('ماه شمسی') as HTMLSelectElement).value);
   for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
-   fireEvent.change(screen.getByLabelText('ساختمان'),{target:{value:String(index)}});
+   if(index===1){
+    switchBuilding();
+    expect(screen.getByRole('button',{name:'مجتمع آفتاب'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'مجتمع بهار'}));
+    expect(screen.queryByText('مجتمع آفتاب')).toBeNull();
+   }
    nav('units');
    const links=Array.from(document.querySelectorAll<HTMLButtonElement>('main details [data-page="unit_save"]'));
    expect(links).toHaveLength(units);
@@ -733,7 +744,7 @@ it.each([false,true])('previews a Solar Hijri rental month without issuance (tra
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
- const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[]};
+ const building={id:'b',name:'ساختمان',canManage:true,charge_settings:{charge_method:'fixed',rates:{fixed:100},vacancy:'include'},units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[]};
  const api=vi.fn(async(_url:string,options:RequestInit)=>options.method==='POST'
   ? {ok:true,json:async()=>({rows:[{unit:'u',calculated:100,amount:100}],rental:{preview_only:true,bounds:{start:transition?'2025-03-01':'2025-02-19',end:'2025-03-20'},rows:[{unit:'u',credit:20,debit:0,prior_credit:0}],...(transition?{transition:{period:'j-1403-12',closed_through:'2025-02-28',covered_days:20,month_days:30}}:{})}})}
   : {ok:true,json:async()=>[building]});
@@ -742,7 +753,7 @@ it.each([false,true])('previews a Solar Hijri rental month without issuance (tra
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'آزمون اجاره'}});
-  fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  expect(screen.queryByLabelText('روش محاسبه')).toBeNull();
   const select=screen.getByLabelText('ماه شمسی اجاره');
   select.closest('details')!.open=true;
   fireEvent.change(screen.getByLabelText('سال شمسی اجاره'),{target:{value:'1403'}});
@@ -759,5 +770,40 @@ it.each([false,true])('previews a Solar Hijri rental month without issuance (tra
   expect(posts).toHaveLength(1);
   expect(posts[0]).toMatchObject({type:'charge_preview',rental_period:'j-1403-12'});
   expect(posts[0].rental_transition_preview).toBe(transition?true:undefined);
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('saves a buildings charge formula in settings, then opens group issuance without asking again',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const building={id:'setup',name:'ساختمان تنظیمات',canManage:true,charge_settings:null as any,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const data=JSON.parse(String(options.body));
+   if(data.type==='charge_settings_save'){building.charge_settings={charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy};}
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const group=()=>screen.getAllByRole('button',{name:'صدور گروهی شارژ'})[0];
+  fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
+  expect(document.querySelector('[data-charge-preview]')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'رفتن به تنظیمات شارژ'}));
+  fireEvent.change(screen.getByLabelText('روش محاسبه'),{target:{value:'area'}});
+  fireEvent.change(screen.getByLabelText('نرخ هر متر مربع (تومان)'),{target:{value:'۲۵۰۰'}});
+  fireEvent.submit(document.querySelector('[data-charge-settings]')!);
+  await screen.findByText('ثبت شد');
+  fireEvent.click(group());
+  expect(screen.getByText('شارژ متراژی')).toBeTruthy();
+  expect(screen.queryByLabelText('روش محاسبه')).toBeNull();
+  expect(screen.queryByLabelText('نرخ هر متر مربع (تومان)')).toBeNull();
+  expect(document.querySelector('[data-charge-preview]')).toBeTruthy();
+  expect(api.mock.calls.filter(([,options])=>options.method==='POST').map(([,options])=>JSON.parse(String(options.body)))).toEqual([
+   expect.objectContaining({building:'setup',type:'charge_settings_save',charge_method:'area',rates:{area:2500},vacancy:'include'})
+  ]);
  }finally{vi.unstubAllGlobals()}
 });

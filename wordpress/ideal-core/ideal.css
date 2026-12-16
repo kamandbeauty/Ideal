@@ -70,7 +70,6 @@
  #ideal-app>header{background:#075e48;padding:16px 22px;border-radius:20px;box-shadow:0 6px 20px #073f3012}
  #ideal-app>header strong{font-size:21px}
  #ideal-app>h2{font-size:21px;margin:20px 0 12px}
- #ideal-app #ideal-building{max-width:100%;margin:12px 0}
  #ideal-app .ideal-dashboard{display:grid;gap:14px}
  #ideal-app .ideal-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
  #ideal-app button.ideal-kpi{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:4px;text-align:right;background:#fff;color:#153a30;border:1px solid #d5e6df;border-radius:16px;box-shadow:0 3px 12px #163a3009;margin:0;padding:16px;min-width:0;min-height:96px}
@@ -214,3 +213,9 @@
   #ideal-app .ideal-login{margin:16px auto}
  }
 }
+
+#ideal-app .ideal-building-context {
+ display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-block:12px;overflow-wrap:anywhere;
+}
+#ideal-app .ideal-building-choices {display:grid;gap:8px}
+#ideal-app .ideal-building-choices button {margin:0;min-height:48px;overflow-wrap:anywhere}

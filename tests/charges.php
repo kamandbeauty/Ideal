@@ -6,6 +6,7 @@ function ideal_fail( $message, $status = 400 ) {
 		'error'  => $message,
 		'status' => $status,
 	);}
+function is_wp_error( $value ) { return is_array( $value ) && isset( $value['error'] ); }
 require __DIR__ . '/../wordpress/ideal-core/charges.php';
 function check( $condition, $label ) {
 	if ( ! $condition ) {
