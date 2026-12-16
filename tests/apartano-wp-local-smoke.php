@@ -169,6 +169,12 @@ $response = rest_qa( 'POST', $preview_input );
 $rental = $response->get_data()['rental'] ?? array();
 check_qa( 200 === $response->get_status() && true === ( $rental['preview_only'] ?? false ), 'Solar Hijri rental quote is available in manager preview' );
 check_qa( array( 'start'=>'2025-02-19', 'end'=>'2025-03-20' ) === $rental['bounds'], 'preview has the exact Solar Hijri period boundary' );
+$repeat = rest_qa( 'POST', array_replace( $preview_input, array( 'id'=>wp_generate_uuid4() ) ) );
+check_qa( 200 === $repeat->get_status() && $rental === $repeat->get_data()['rental'], 'unchanged preview is stable across request IDs' );
+foreach ( array( array( 'role'=>'owner' ), array( 'rental_period'=>'j-1404-01' ) ) as $different ) {
+ $other = rest_qa( 'POST', array_replace( $preview_input, $different ) );
+ check_qa( 200 === $other->get_status() && $rental['token'] !== $other->get_data()['rental']['token'], 'another role or period cannot reuse the same preview confirmation' );
+}
 $issue = rest_qa( 'POST', array_replace( $preview_input, array( 'type'=>'charge_issue', 'rows'=>$response->get_data()['rows'], 'rental_token'=>$rental['token'] ) ) );
 check_qa( 400 === $issue->get_status(), 'a preview token cannot issue a Solar Hijri rental cycle yet' );
 check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'preview and rejected issuance do not alter any ledger entries' );
@@ -177,6 +183,11 @@ echo "Solar Hijri rental preview is read-only through WordPress REST; issuance r
 $legacy_input = array_replace( $preview_input, array( 'id'=>wp_generate_uuid4(), 'rental_period'=>'2025-02' ) );
 $legacy = rest_qa( 'POST', $legacy_input );
 check_qa( 200 === $legacy->get_status(), 'legacy preview is available' );
+$wrong_confirmation = rest_qa( 'POST', array_replace( $legacy_input, array(
+ 'type'=>'charge_issue', 'rows'=>$legacy->get_data()['rows'], 'rental_token'=>$rental['token'],
+) ) );
+check_qa( 409 === $wrong_confirmation->get_status(), 'a Persian preview token cannot confirm a Gregorian issue request' );
+check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'cross-calendar confirmation leaves the ledger unchanged' );
 ok_qa( array_replace( $legacy_input, array(
  'type'=>'charge_issue', 'rows'=>$legacy->get_data()['rows'], 'rental_token'=>$legacy->get_data()['rental']['token'],
 ) ) );
@@ -187,6 +198,7 @@ $transition = rest_qa( 'POST', $transition_input );
 $quote = $transition->get_data()['rental'] ?? array();
 check_qa( 200 === $transition->get_status() && true === ( $quote['preview_only'] ?? false ), 'explicit transition is available only as a preview' );
 check_qa( array( 'start'=>'2025-03-01', 'end'=>'2025-03-20' ) === $quote['bounds'], 'the transition begins after the closed cycle' );
+check_qa( $rental['token'] !== $quote['token'], 'the transition does not reuse the full-month preview confirmation' );
 check_qa( 20 === $quote['transition']['covered_days'] && 30 === $quote['transition']['month_days'], 'effective and denominator lengths are separately exposed' );
 check_qa( 409 === rest_qa( 'POST', array_replace( $transition_input, array( 'rental_period'=>'j-1404-01' ) ) )->get_status(), 'stale transition month is rejected' );
 check_qa( 400 === rest_qa( 'POST', array_replace( $transition_input, array( 'type'=>'charge_issue', 'rows'=>$transition->get_data()['rows'], 'rental_token'=>$quote['token'] ) ) )->get_status(), 'the transition quote cannot issue an invoice' );

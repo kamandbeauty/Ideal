@@ -325,6 +325,7 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - A unit with a previously approved rental cannot change occupants while same-role rental closing dates are inconsistent, even when another close appears to settle the rental. Historic valid dates and other roles are unaffected.
 - The testable transition planner starts on the day following the latest closed Gregorian cycle for each account role, ends on the last day of that Persian month, and keeps the full Persian month as the proration denominator. It does not update history or enable issuance.
 - Persian preview tokens now bind the exact effective dates even if no money moves; historical Gregorian token format remains unchanged. The Persian quote still cannot issue charges.
+- Disposable WordPress REST checks cover stable quote tokens, role and period separation, and rejection of a Persian quote token on Gregorian issuance without changing the ledger.
 - Next priority: design a separate explicit confirmation path and test atomic issuance. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
 
 ### Local QA checkpoint · 2026-12-15 Tehran
