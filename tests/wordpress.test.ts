@@ -885,7 +885,8 @@ it('clears revoked buildings, resets a changed role and drops expired sessions o
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click(await screen.findByRole('button',{name:manager.name}));
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
-  await screen.findByText('اعلان خصوصی مدیر');
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  expect(screen.getByText('اعلان خصوصی مدیر')).toBeTruthy();
   workspace=[{...manager,canManage:false,units:[{id:'u',number:'12',area:70,roles:['resident']}],notifications:[]},member];
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
   await screen.findByText(/نقش شما در این ساختمان تغییر کرده/);
@@ -900,7 +901,8 @@ it('clears revoked buildings, resets a changed role and drops expired sessions o
   expect(screen.queryByText('ساختمان مدیر')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:member.name}));
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
-  await screen.findByText('اعلان ساختمان عضو');
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  expect(screen.getByText('اعلان ساختمان عضو')).toBeTruthy();
   expired=true;
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
   await screen.findByText(/نشست شما پایان یافته است/);
