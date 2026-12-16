@@ -55,6 +55,14 @@ NODE_PATH="$deps/node_modules" node menoma/check-cart-focus.cjs
 NODE_PATH="$deps/node_modules" node menoma/check-qr-card.cjs
 ```
 
+### خواندن PNG کد QR
+با Python، Pillow و کتابخانهٔ مشترک ZBar (مثلاً `libzbar0` روی Debian):
+```sh
+NODE_PATH="$deps/node_modules" node menoma/check-qr-card.cjs --raster
+```
+آزمون از فرمان‌های رسم خود صفحه تصویر PNG می‌سازد. ZBar باید لینک دقیق منو را، بدون شمارهٔ میز و با شمارهٔ فارسی، هم در تصویر اصلی و هم بعد از کوچک‌کردن و چرخاندن بخواند. این آزمون جای تست دانلود در مرورگر یا اسکن با دوربین گوشی را نمی‌گیرد.
+
+
 برای افزودن آزمون ویدئو به پذیرش وردپرس محلی، یک نمونهٔ ساختگی کوچک بسازید:
 ```sh
 ffmpeg -f lavfi -i color=green:s=160x96:r=10 -t 2 -c:v libx264 -pix_fmt yuv420p -y /tmp/menoma-sample.mp4
