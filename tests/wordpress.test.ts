@@ -678,3 +678,33 @@ it('shows announcements and rules in separate cards without offering members a p
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('filters the manager ledger by fund and Persian month without changing the balance or writing',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const building={id:'b',name:'ساختمان',canManage:true,units:[],events:[
+  {type:'fund_create',id:'bank',title:'بانک',kind:'bank',amount:0,at:'2026-11-25T10:00:00Z'},
+  {type:'expense',id:'e1',title:'سرویس آسانسور',fund:'bank',amount:100,at:'2026-12-25T10:00:00Z'},
+  {type:'expense',id:'e2',title:'نظافت',fund:'default',amount:200,at:'2026-12-25T10:00:00Z'}
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'گردش صندوق'}));
+  const table=screen.getByRole('table',{name:'تراکنش‌های صندوق'});
+  const ledger=table.closest('.ideal-ledger')!;
+  const balance=ledger.querySelector('strong')?.textContent;
+  fireEvent.change(ledger.querySelector('[data-ledger-filter=fund]')!,{target:{value:'bank'}});
+  expect(table.querySelectorAll('tbody tr:not([hidden])')).toHaveLength(2);
+  const months=ledger.querySelector<HTMLSelectElement>('[data-ledger-filter=month]')!;
+  expect(months.options).toHaveLength(3);
+  fireEvent.change(months,{target:{value:months.options[1].value}});
+  const shown=table.querySelectorAll('tbody tr:not([hidden])');
+  expect(shown).toHaveLength(1);
+  expect(shown[0].textContent).toContain('سرویس آسانسور');
+  expect(ledger.querySelector('strong')?.textContent).toBe(balance);
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});

@@ -521,3 +521,15 @@
 }
 #ideal-app .ideal-agenda details[open] {background:#e5f5ed}
 #ideal-app .ideal-agenda details summary {cursor:pointer;color:#003f2e}
+
+/* Manager ledger */
+#ideal-app .ideal-ledger-actions {display:flex;flex-wrap:wrap;gap:6px}
+#ideal-app .ideal-ledger-filters {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(160px,100%),1fr));gap:12px;margin-block:16px}
+#ideal-app .ideal-ledger-table {overflow-x:auto;border:1px solid #dcebe3;border-radius:16px;background:#fff}
+#ideal-app .ideal-ledger-table table {width:100%;border-collapse:collapse;text-align:start}
+#ideal-app .ideal-ledger-table caption {text-align:start;font-weight:700;padding:10px 12px}
+#ideal-app .ideal-ledger-table :is(th,td) {text-align:start;padding:8px 12px;border-block-start:1px solid #dcebe3;vertical-align:top}
+#ideal-app .ideal-ledger-table th {background:#e5f5ed}
+#ideal-app .ideal-ledger-table td:first-child {white-space:nowrap}
+#ideal-app .ideal-ledger-table td:last-child {width:65%}
+#ideal-app .ideal-ledger-table td>details {margin:0;padding:4px 8px}
