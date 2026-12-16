@@ -21,6 +21,14 @@ it('navigates the guest workspace from mobile shortcuts without fetching or writ
  fireEvent.click(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}));
  expect(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}).getAttribute('aria-current')).toBe('page');
  expect(document.activeElement?.tagName).toBe('H2');
+ fireEvent.click(nav().getByRole('button',{name:'میانبر ساختمان'}));
+ const units=screen.getByRole('region',{name:'واحدهای ساختمان'});
+ const unit=units.querySelector('details');
+ const summary=unit?.querySelector('summary');
+ expect(summary?.textContent).toContain('متر مربع');
+ summary?.click();
+ expect(unit?.open).toBe(true);
+ expect(unit?.querySelector('[data-page="unit_save"]')).toBeTruthy();
  fireEvent.click(nav().getByRole('button',{name:'میانبر تقویم'}));
  expect(screen.getByRole('heading',{name:'تقویم ساختمان'})).toBeTruthy();
  const month=document.querySelector('.ideal-agenda-head h3')?.textContent;
