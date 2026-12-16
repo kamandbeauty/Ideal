@@ -1501,10 +1501,12 @@ function render(target=''){
   else if(page==='community'){
    if(canManage()&&!readOnly())html+='<form><label>نوع<select name="kind"><option value="announcement">اعلان</option><option value="rule">قانون</option></select></label><label>عنوان<input name="title" maxlength="160" required></label><label>متن<textarea name="body" maxlength="3000" rows="4" required></textarea></label><button>انتشار در این ساختمان</button></form>';
    for(const [kind,label] of [['announcement','اعلان‌ها'],['rule','قوانین']]){
-    html+='<h3>'+label+'</h3>';
-    html+=b.events.filter(event=>event.type===kind).slice().reverse().map(event=>row(
+    const cards=b.events.filter(event=>event.type===kind).reverse().map(event=>row(
      esc(event.title),'<p>'+esc(event.body).replace(/\n/g,'<br>')+'</p><time>'+date(event.at)+'</time>'
-    )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
+    )).join('');
+    const headingId='ideal-community-'+kind;
+    html+='<h3 id="'+headingId+'">'+label+'</h3><section class="ideal-record-grid" aria-labelledby="'+headingId+'">'+
+     (cards||'<p>هنوز موردی ثبت نشده است.</p>')+'</section>';
    }
   }
   else if(page==='list'){

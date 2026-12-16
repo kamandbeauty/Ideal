@@ -656,3 +656,25 @@ it('shows two populated guest buildings and multiple months of elevator and guar
   expect(api).not.toHaveBeenCalled();
  }finally{history.replaceState(null,'',original);vi.unstubAllGlobals()}
 });
+
+it('shows announcements and rules in separate cards without offering members a publishing form',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'ساکن'});
+ const building={id:'b',name:'ساختمان',units:[],events:[
+  {type:'announcement',title:'سرویس آسانسور',body:'پنجشنبه',at:'2026-12-16T08:00:00Z'},
+  {type:'rule',title:'ساعت سکوت',body:'بعد از ساعت ۲۲',at:'2026-12-16T08:00:00Z'}
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'تابلو اعلانات و قوانین'}));
+  const announcements=screen.getByRole('region',{name:'اعلان‌ها'});
+  const rules=screen.getByRole('region',{name:'قوانین'});
+  expect(announcements.querySelector('summary')?.textContent).toBe('سرویس آسانسور');
+  expect(rules.querySelector('summary')?.textContent).toBe('ساعت سکوت');
+  expect(screen.queryByRole('button',{name:'انتشار در این ساختمان'})).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
