@@ -6,11 +6,12 @@ function srm_order_query($rid, $limit=50, $page=1, $date=null) {
     if ($date) { $args['date_query']=array($date); }
     return (new WP_Query($args))->posts;
 }
-function srm_order_status_form($rid,$id,$archive_page=0) {
+function srm_order_status_form($rid,$id,$archive_page=0,$open_only=false) {
     $state=get_post_meta($id,'_srm_order_state',true)?:'new';
     srm_tenant_form_start('srm_update_order',$rid);
     echo '<input type="hidden" name="order" value="'.esc_attr($id).'">';
     if ($archive_page) { echo '<input type="hidden" name="srm_orders_page" value="'.esc_attr($archive_page).'">'; }
+    if ($archive_page && $open_only) { echo '<input type="hidden" name="srm_orders_view" value="open">'; }
     echo '<label>وضعیت <select name="state">';
     foreach(srm_order_states() as $key=>$label) { echo '<option value="'.esc_attr($key).'" '.selected($state,$key,false).'>'.esc_html($label).'</option>'; }
     echo '</select></label> <button type="submit">ثبت وضعیت</button></form>';
@@ -37,6 +38,7 @@ add_action('wp_ajax_srm_live_orders','srm_live_orders_ajax');
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
     wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.3',true);
+    echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1,true)).'">همهٔ سفارش‌های باز</a></p>';
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
         echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1)).'">آرشیو سفارش‌های قدیمی</a></p>';
     }
@@ -50,19 +52,29 @@ function srm_order_archive_page($value) {
     if (!is_string($value) || !preg_match('/^[1-9][0-9]{0,3}$/D',$value)) { return 1; }
     return (int)$value;
 }
-function srm_order_archive_url($rid,$page) {
-    return add_query_arg(array('restaurant'=>$rid,'srm_orders_page'=>$page),srm_dashboard_url());
+function srm_order_archive_url($rid,$page,$open_only=false) {
+    $args=array('restaurant'=>$rid,'srm_orders_page'=>$page);
+    if ($open_only) { $args['srm_orders_view']='open'; }
+    return add_query_arg($args,srm_dashboard_url());
 }
-function srm_order_archive_query($rid,$page,$limit=51) {
-    $query=new WP_Query(array('post_type'=>'srm_order','post_status'=>'private','posts_per_page'=>$limit,'offset'=>50*$page,'meta_key'=>'_srm_restaurant','meta_value'=>(int)$rid,'orderby'=>array('date'=>'DESC','ID'=>'DESC'),'no_found_rows'=>true,'ignore_sticky_posts'=>true));
-    return $query->posts;
+function srm_order_archive_query($rid,$page,$limit=51,$open_only=false) {
+    $args=array('post_type'=>'srm_order','post_status'=>'private','posts_per_page'=>$limit,'offset'=>50*($open_only?$page-1:$page),'meta_key'=>'_srm_restaurant','meta_value'=>(int)$rid,'orderby'=>array('date'=>'DESC','ID'=>'DESC'),'no_found_rows'=>true,'ignore_sticky_posts'=>true);
+    if ($open_only) {
+        // Filter before paging, including legacy orders without a saved status.
+        $args['meta_query']=array(array('relation'=>'OR',
+            array('key'=>'_srm_order_state','value'=>array('new','accepted','preparing','ready',''),'compare'=>'IN'),
+            array('key'=>'_srm_order_state','compare'=>'NOT EXISTS')
+        ));
+    }
+    return (new WP_Query($args))->posts;
 }
-function srm_order_archive_panel($uid,$rid,$page) {
+function srm_order_archive_panel($uid,$rid,$page,$open_only=false) {
     if (!srm_owns_restaurant($uid,$rid)) { return; }
-    $orders=srm_order_archive_query($rid,$page);
+    $orders=srm_order_archive_query($rid,$page,51,$open_only);
     $labels=srm_order_states();
-    echo '<section data-srm-archive><h3>آرشیو سفارش‌های قدیمی</h3><p><a href="'.esc_url(add_query_arg('restaurant',$rid,srm_dashboard_url())).'">بازگشت به سفارش‌های زنده</a></p>';
-    echo '<p>صفحهٔ '.esc_html(number_format_i18n($page)).'؛ سفارش‌های خارج از ۵۰ مورد اخیر.</p>';
+    $title=$open_only?'همهٔ سفارش‌های باز':'آرشیو سفارش‌های قدیمی';
+    echo '<section data-srm-archive><h3>'.esc_html($title).'</h3><p><a href="'.esc_url(add_query_arg('restaurant',$rid,srm_dashboard_url())).'">بازگشت به سفارش‌های زنده</a></p>';
+    echo '<p>صفحهٔ '.esc_html(number_format_i18n($page)).'؛ '.esc_html($open_only?'سفارش‌های باز این رستوران، حتی خارج از ۵۰ مورد اخیر.':'سفارش‌های خارج از ۵۰ مورد اخیر.').'</p>';
     $visible=0;
     foreach (array_slice($orders,0,50) as $order) {
         if (!srm_owns_item($uid,$rid,$order->ID,'srm_order')) { continue; }
@@ -70,14 +82,16 @@ function srm_order_archive_panel($uid,$rid,$page) {
         $state=get_post_meta($order->ID,'_srm_order_state',true)?:'new';
         echo '<details><summary>سفارش #'.esc_html($order->ID).' · '.esc_html(get_the_date('Y/m/d H:i',$order)).' · '.esc_html($labels[$state]??'نامشخص').'</summary>';
         srm_order_box($order);
-        srm_order_status_form($rid,$order->ID,$page);
+        srm_order_status_form($rid,$order->ID,$page,$open_only);
         echo '</details>';
     }
-    if (!$visible) { echo '<p>در این صفحه سفارش قدیمی وجود ندارد.</p>'; }
+    if (!$visible) {
+        echo '<p>'.esc_html($open_only?($page===1?'سفارش بازی وجود ندارد.':'در این صفحه سفارش بازی وجود ندارد.'):'در این صفحه سفارش قدیمی وجود ندارد.').'</p>';
+    }
     if ($page>1 || (count($orders)>50 && $page<9999)) {
-        echo '<nav aria-label="صفحه‌های آرشیو سفارش">';
-        if ($page>1) { echo '<a href="'.esc_url(srm_order_archive_url($rid,$visible?$page-1:1)).'">سفارش‌های جدیدتر</a> '; }
-        if (count($orders)>50 && $page<9999) { echo '<a href="'.esc_url(srm_order_archive_url($rid,$page+1)).'">سفارش‌های قدیمی‌تر</a>'; }
+        echo '<nav aria-label="صفحه‌های فهرست سفارش">';
+        if ($page>1) { echo '<a href="'.esc_url(srm_order_archive_url($rid,$visible?$page-1:1,$open_only)).'">سفارش‌های جدیدتر</a> '; }
+        if (count($orders)>50 && $page<9999) { echo '<a href="'.esc_url(srm_order_archive_url($rid,$page+1,$open_only)).'">سفارش‌های قدیمی‌تر</a>'; }
         echo '</nav>';
     }
     echo '</section>';
