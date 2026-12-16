@@ -67,7 +67,7 @@ jobs:
           wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-rest-smoke.log
           wp --path="$wp_path" db export "$RUNNER_TEMP/apartano-backup.sql"
           snapshot() {
-            wp --path="$wp_path" db query 'SELECT * FROM wp_ideal_buildings ORDER BY 1; SELECT * FROM wp_ideal_events ORDER BY 1;' --batch > "$1"
+            wp --path="$wp_path" db query 'SELECT * FROM wp_ideal_buildings ORDER BY 1; SELECT * FROM wp_ideal_events ORDER BY 1; SELECT * FROM wp_ideal_private_images ORDER BY building,id;' --batch > "$1"
           }
           snapshot "$RUNNER_TEMP/apartano-before.sql"
           wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --force --activate
@@ -80,7 +80,7 @@ jobs:
           wp --path="$wp_path" db import "$RUNNER_TEMP/apartano-backup.sql"
           snapshot "$RUNNER_TEMP/apartano-restored.sql"
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-restored.sql"
-          echo "Building and financial records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
+          echo "Building, financial and private attachment records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
       - name: Preserve audit logs even if checks fail
         if: always()
         uses: actions/upload-artifact@v4

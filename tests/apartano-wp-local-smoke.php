@@ -123,3 +123,18 @@ $workspace = rest_qa( 'GET' )->get_data()[0];
 $matching = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
 check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
 echo "Expense retry keeps exactly one persisted document and the workspace confirms its amount.", PHP_EOL;
+
+as_manager_qa( 3 );
+$claim_id = wp_generate_uuid4();
+$bitmap = imagecreatetruecolor( 4, 4 );
+ob_start();
+imagepng( $bitmap );
+$png = base64_encode( ob_get_clean() );
+ok_qa( array( 'type'=>'receipt_submit', 'building'=>$ids[1], 'id'=>$claim_id, 'target'=>$new_doc, 'amount'=>15000, 'reference'=>'QA-PRIVATE-RECEIPT', 'image'=>$png ) );
+$read_image = array( 'type'=>'attachment_read', 'building'=>$ids[1], 'target'=>$claim_id );
+check_qa( 200 === rest_qa( 'POST', $read_image )->get_status(), 'receipt submitter can preview the attachment' );
+as_manager_qa( 2 );
+check_qa( in_array( rest_qa( 'POST', $read_image )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot preview the attachment' );
+$stored_image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $ids[1], $claim_id ) );
+check_qa( is_string( $stored_image ) && 'WEBP' === substr( base64_decode( $stored_image ), 8, 4 ), 'linked receipt image is persisted as WebP' );
+echo "Private receipt image was linked, converted to WebP and scoped to the authorized building.", PHP_EOL;
