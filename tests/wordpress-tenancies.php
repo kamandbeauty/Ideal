@@ -146,3 +146,15 @@ verify( ! $can_replace( $cycle( 'j-1404-01' ), '2025-03-22' ), 'last rental day 
 verify( $can_replace( $cycle( '2025-03' ) ) && ! $can_replace( $cycle( '2025-02' ) ), 'legacy cycle behavior is preserved' );
 verify( ! $can_replace( $cycle( 'j-1404-01','resident',array( array( 'unit'=>'u','carry'=>200 ) ) ) ), 'outstanding carry still blocks replacement' );
 echo "Rental calendar boundary regression checks for tenancy replacement passed.\n";
+
+$valid_close = $cycle( 'j-1404-01' );
+$inconsistent_close = $cycle( 'j-1404-02' ) + array( 'bounds'=>array( 'start'=>'2025-04-21', 'end'=>'2025-05-20' ) );
+$end_events = static function ( $events ) use ( $rent_history ) {
+	return ideal_tenancy_transition_allowed( array_merge( $rent_history, $events ), 'u', 'resident', '2025-04-25' );
+};
+verify( ! $end_events( array( $valid_close, $inconsistent_close ) ), 'valid close cannot hide inconsistent later history' );
+verify( ! $end_events( array( $inconsistent_close, $valid_close ) ), 'inconsistent same-role history blocks independently of order' );
+verify( $end_events( array( array_replace( $inconsistent_close, array( 'role'=>'owner' ) ), $valid_close ) ), 'other role does not affect a settled resident' );
+verify( ideal_tenancy_transition_allowed( array( $inconsistent_close ), 'u', 'resident', '2025-04-25' ), 'no rental to settle does not inspect unrelated cycle dates' );
+echo "Rental settlement history ambiguity checks passed.
+";
