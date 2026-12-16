@@ -27,10 +27,11 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.2'
-          extensions: gd, mbstring, xml, zip
-          tools: composer:v2
+          extensions: gd, mbstring, mysqli, xml, zip
+          tools: composer:v2, wp-cli
           coverage: none
       - name: Verify the WordPress candidate package
+        id: candidate_package
         if: github.ref == 'refs/heads/feat/apartano-emerald-redesign'
         shell: bash
         run: |
@@ -44,6 +45,20 @@ jobs:
         run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
       - name: Run independent quality checks
         run: bash scripts/check-apartano-quality.sh
+      - name: Test building and role isolation in disposable WordPress
+        if: ${{ !cancelled() && steps.candidate_package.outcome == 'success' }}
+        shell: bash
+        run: |
+          sudo systemctl start mysql.service
+          wp_path="$(mktemp -d "$RUNNER_TEMP/apartano-wp.XXXXXX")"
+          wp --path="$wp_path" core download
+          wp --path="$wp_path" config create --dbname=apartano_ci --dbuser=root --dbpass=root --dbhost=127.0.0.1 --skip-check
+          wp --path="$wp_path" config set WP_ENVIRONMENT_TYPE local
+          wp --path="$wp_path" db create
+          wp --path="$wp_path" core install --url=http://localhost --title="Apartano CI" --admin_user=apartano_ci --admin_password="$(openssl rand -hex 24)" --admin_email=ci@example.invalid --skip-email
+          wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --activate
+          mkdir -p .cache/apartano-quality
+          wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-rest-smoke.log
       - name: Preserve audit logs even if checks fail
         if: always()
         uses: actions/upload-artifact@v4
