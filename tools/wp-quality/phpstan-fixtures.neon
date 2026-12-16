@@ -1,0 +1,8 @@
+# Standalone test scripts intentionally use their own WordPress doubles.
+# Discover plugin symbols without analysing plugin files against those doubles.
+parameters:
+    level: 5
+    phpVersion: 80000
+    scanDirectories:
+        - ../../wordpress/ideal-core
+    tmpDir: ../../.cache/phpstan-fixtures

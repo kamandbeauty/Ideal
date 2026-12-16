@@ -84,6 +84,7 @@ jobs:
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-restored.sql"
           APARTANO_QA_VERIFY_RECEIPT=1 wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee -a .cache/apartano-quality/wordpress-rest-smoke.log
           echo "Building, financial and private attachment records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
+          wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-privacy-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-privacy-smoke.log
       - name: Preserve audit logs even if checks fail
         if: always()
         uses: actions/upload-artifact@v4

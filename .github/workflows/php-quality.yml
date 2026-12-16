@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - '**.php'
+      - 'tools/wp-quality/**'
+      - 'scripts/check-apartano-php-contexts.sh'
       - '.github/workflows/php-quality.yml'
   workflow_dispatch:
 
@@ -12,21 +14,17 @@ permissions:
 jobs:
   audit:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, mysqli, xml, zip
+          tools: composer:v2
+          coverage: none
       - name: Install audit tools
-        run: |
-          composer --working-dir="$RUNNER_TEMP" init --name=ideal/php-audit --no-interaction
-          composer --working-dir="$RUNNER_TEMP" config allow-plugins.dealerdirect/phpcodesniffer-composer-installer true
-          composer --working-dir="$RUNNER_TEMP" require --no-interaction wp-coding-standards/wpcs:^3.2 phpstan/phpstan:^2 php-stubs/wordpress-stubs:^6
-      - name: Test manager workspace regression
-        run: php tests/manager-workspace.php
-      - name: Analyze tracked PHP
+        run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Analyze PHP in its runtime contexts
         shell: bash
-        run: |
-          mapfile -d '' -t files < <(git ls-files -z '*.php')
-          bin="$RUNNER_TEMP/vendor/bin"
-          status=0
-          "$bin/phpcs" --standard=WordPress --extensions=php --report=summary "${files[@]}" || status=1
-          "$bin/phpstan" analyse --level=5 --autoload-file="$RUNNER_TEMP/vendor/php-stubs/wordpress-stubs/wordpress-stubs.php" --no-progress "${files[@]}" || status=1
-          exit "$status"
+        run: bash scripts/check-apartano-php-contexts.sh
