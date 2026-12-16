@@ -1410,9 +1410,58 @@ function filterStatement(reset){
    count++;
   }
   const summary=table.previousElementSibling;
+  summary.dataset.opening=String(opening);
   summary.hidden=!from&&!to;
   summary.textContent='مانده ابتدای بازه '+money(opening)+' · '+fmt(count)+' سند · مانده پایان بازه '+money(balance);
  }
+ return true;
+}
+async function exportStatement(block,format){
+ if(!block||!filterStatement(false))return;
+ const unitLabel=root.querySelector('[data-statement-unit]').selectedOptions[0].textContent;
+ const role=block.closest('section').getAttribute('aria-label');
+ const period=block.querySelector('h4').textContent;
+ const from=root.querySelector('[data-period-start]').value||'ابتدا';
+ const to=root.querySelector('[data-period-end]').value||'امروز';
+ const title=(guest?'نمونه آزمایشی · ':'')+current().name+' · '+unitLabel+' · '+role;
+ const subtitle=period+' · از '+from+' تا '+to+' · تومان';
+ const headers=['شرح سند','تاریخ','بدهکار','بستانکار','مانده'];
+ let balance=Number(block.querySelector('[data-period-balance]')?.dataset.opening||0);
+ const rows=[['مانده ابتدای بازه','','','',balance]];
+ for(const tr of block.querySelectorAll('tr[data-posted]:not([hidden])')){
+  const amount=Number(tr.dataset.delta);
+  balance+=amount;
+  rows.push([tr.cells[0].firstChild.textContent,tr.querySelector('small').textContent,Math.max(amount,0),Math.max(-amount,0),balance]);
+ }
+ rows.push(['مانده پایان بازه','','','',balance]);
+ const asText=v=>typeof v==='number'?fmt(v):String(v);
+ const status=root.querySelector('[data-period-error]');
+ busy=true;
+ try{
+  if(format==='statement_print'){
+   const article=document.createElement('article');
+   article.className='ideal-print ideal-statement-paper';
+   article.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+
+    headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(asText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   root.append(article);
+   try{window.print();}finally{article.remove();}
+   return;
+  }
+  let blob,extension;
+  if(format==='statement_xlsx'){
+   extension='xlsx';
+   blob=new Blob([idealXlsx([{name:'کارت حساب',rows:[[title],[subtitle],headers,...rows]}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+  }else{
+   extension='pdf';
+   const lines=[{heading:true,text:title},{text:subtitle},...rows.map(row=>({text:row.map((v,i)=>headers[i]+': '+asText(v)).join(' | ')}))];
+   const pages=await idealPdfPages(lines,{thermal:false,qr:'',sample:guest});
+   blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'});
+  }
+  const link=document.createElement('a'),url=URL.createObjectURL(blob);
+  link.href=url;link.download='apartano-statement-'+role+'.'+extension;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+ }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
 function searchStatementUnits(ev){
  const query=digits(ev.target.value.trim()).toLowerCase();
@@ -1437,7 +1486,9 @@ function unitStatement(b,target){
   const records=events.filter(e=>(e.role||'resident')===role);
   const periods=new Set(records.map(e=>e.tenancy||''));
   for(const period of b.tenancy_periods||[])if(period.unit===target&&period.role===role)periods.add(period.id);
-  const blocks=[...periods].map(period=>{
+  const selector=periods.size>1?'<label>انتخاب دوره '+label+'<select data-statement-tenancy><option value="">همه دوره‌ها</option>'+
+   [...periods].map((period,index)=>'<option value="'+index+'">'+esc(tenancyLabel(b,period))+'</option>').join('')+'</select></label>':'';
+  const blocks=[...periods].map((period,index)=>{
    const history=records.filter(e=>(e.tenancy||'')===period);
    const bills=history.filter(e=>e.type==='invoice');
    const sum=fn=>bills.reduce((amount,bill)=>amount+fn(bill),0);
@@ -1447,12 +1498,12 @@ function unitStatement(b,target){
     '<p>'+date(e.at)+' · '+(e.type==='advance_deposit'?'واریز پیش‌پرداخت':'مصرف پیش‌پرداخت')+' · '+money(e.amount)+(reversalOf(e.id)?' · برگشت‌خورده':'')+'</p>').join('');
    const pending=(b.payment_receipts||[]).filter(r=>r.status==='pending'&&bills.some(e=>e.id===r.target)).map(r=>
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
-   return '<div class="ideal-account-period"><h4>'+esc(tenancyLabel(b,period))+'</h4><dl>'+
+   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(tenancyLabel(b,period))+'</h4><dl>'+
     stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
-    pending+advances+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
+    pending+advances+(bills.length?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
   }).join('');
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · '+esc(name):'')+'</h3>'+
-   (blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
+   selector+(blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
  }).join('');
  return picker+'<h3>'+unit(target)+'</h3>'+
   '<div class="ideal-ledger-filters"><label>گردش از تاریخ<input type="date" data-period-start></label>'+
@@ -2096,6 +2147,12 @@ async function exportLedger(format){
 }
 root.addEventListener('change',ev=>{
  const el=ev.target;
+ if(el.matches('[data-statement-tenancy]')){
+  for(const block of el.closest('section').querySelectorAll('[data-period-index]')){
+   block.hidden=el.value!==''&&block.dataset.periodIndex!==el.value;
+  }
+  return;
+ }
  if(el.matches('[data-statement-unit]')&&page==='unit_statement'&&canManage()){
   render(el.value);
   root.querySelector('[data-statement-unit]')?.focus();
@@ -2188,6 +2245,7 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
+ if(page==='unit_statement'&&canManage()&&['statement_print','statement_xlsx','statement_pdf'].includes(next))return exportStatement(btn.closest('.ideal-account-period'),next);
  if(page==='unit_statement'&&canManage()&&['statement_filter','statement_reset'].includes(next))return filterStatement(next==='statement_reset');
  if(next==='ledger_xlsx'||next==='ledger_pdf')return exportLedger(next==='ledger_xlsx'?'xlsx':'pdf');
  if(next==='download_pdf')return downloadPdf(target);

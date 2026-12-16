@@ -559,3 +559,8 @@
  #ideal-app .ideal-statement-ledger td[data-label] {border:0;font-size:13px;overflow-wrap:anywhere}
  #ideal-app .ideal-statement-ledger td[data-label]::before {content:attr(data-label);display:block;font-size:12px;color:#425c53}
 }
+
+@media print {
+ #ideal-app:has(>.ideal-statement-paper)>:not(.ideal-statement-paper) {display:none!important}
+ #ideal-app>.ideal-statement-paper {display:block!important}
+}

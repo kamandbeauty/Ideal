@@ -759,6 +759,16 @@ it('opens a unit statement with separate owner and resident balances and clears 
   expect(owner.querySelectorAll('tr[data-posted]:not([hidden])')).toHaveLength(1);
   expect(owner.querySelector('[data-period-balance]')?.textContent).toContain('۱۲۰٬۰۰۰');
   expect(owner.querySelector('[data-period-balance]')?.textContent).toContain('۹۰٬۰۰۰');
+  let paper='';
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{
+   paper=document.querySelector('.ideal-statement-paper')?.textContent||'';
+  });
+  fireEvent.click(owner.querySelector('[data-page=statement_print]')!);
+  print.mockRestore();
+  expect(paper).toContain('۱۲۰٬۰۰۰');
+  expect(paper).toContain('۹۰٬۰۰۰');
+  expect(paper).not.toContain('هزینه ساکن');
+  expect(document.querySelector('.ideal-statement-paper')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'همه تاریخ‌ها'}));
   expect(owner.querySelectorAll('tr[data-posted]:not([hidden])')).toHaveLength(2);
   choose('two');
