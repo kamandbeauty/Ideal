@@ -197,3 +197,17 @@ check( is_wp_error( ideal_rental_quote( $building, $transition_history, 'j-1403-
 check( is_wp_error( ideal_rental_quote( $building, $transition_history, '2025-03', 'resident', true, true ) ), 'legacy month cannot use Solar Hijri transition' );
 check( is_wp_error( ideal_rental_quote( $building, $leap_history, 'j-1403-12', 'resident', true, true ) ), 'no transition is offered without legacy history' );
 echo "Read-only rental transition quote tests passed.\n";
+
+$recorded = array( 'type'=>'rental_cycle', 'period'=>'j-1403-12', 'role'=>'resident', 'bounds'=>array( 'start'=>'2025-03-01', 'end'=>'2025-03-20' ) );
+check( $recorded['bounds'] === ideal_rental_recorded_bounds( $recorded ), 'effective clipped interval is retained exactly' );
+check( ideal_rental_cycle_closed( array( $recorded ), 'resident', '2025-03-20' ), 'recorded interval closes through Esfand end' );
+check( ! ideal_rental_cycle_closed( array( $recorded ), 'resident', '2025-03-21' ), 'new year remains open' );
+foreach ( array( null, array( 'start'=>'2025-02-18', 'end'=>'2025-03-20' ), array( 'start'=>'2025-03-01', 'end'=>'2025-03-19' ), array( 'start'=>'2025-03-21', 'end'=>'2025-03-20' ), array( 'start'=>'2025-02-30', 'end'=>'2025-03-20' ) ) as $bad_bounds ) {
+	$invalid = array_replace( $recorded, array( 'bounds'=>$bad_bounds ) );
+	check( null === ideal_rental_recorded_bounds( $invalid ), 'invalid stored snapshot is not trusted' );
+	check( is_wp_error( ideal_rental_persian_transition( array( $invalid ), 'resident' ) ), 'invalid stored snapshot blocks calendar transition' );
+}
+check( ideal_rental_recorded_bounds( array( 'period'=>'2024-02' ) ) === array( 'start'=>'2024-02-01', 'end'=>'2024-02-29' ), 'legacy cycles do not require a snapshot' );
+check( null === ideal_rental_recorded_bounds( array( 'period'=>'2024-02', 'bounds'=>array( 'start'=>'2024-02-02', 'end'=>'2024-02-29' ) ) ), 'legacy Gregorian coverage may not be clipped' );
+echo "Stored rental cycle boundary validation tests passed.
+";

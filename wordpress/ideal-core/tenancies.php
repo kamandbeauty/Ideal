@@ -128,7 +128,7 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 			if ( 'rental_cycle' !== ( $e['type'] ?? '' ) || $role !== ( $e['role'] ?? '' ) ) {
 				continue;
 			}
-			$bounds = ideal_rental_period_bounds( $e['period'] ?? null );
+			$bounds = ideal_rental_recorded_bounds( $e );
 			if ( null !== $bounds && $bounds['end'] >= $r['end'] ) {
 				$closed = true;
 				break;

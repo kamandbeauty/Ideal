@@ -31,6 +31,28 @@ function ideal_rental_period_bounds( $period ) {
 }
 
 /**
+ * Read the effective dates from a closed cycle. Older cycles have no snapshot.
+ *
+ * @param array $event Stored cycle.
+ * @return array|null Valid inclusive bounds, or null for inconsistent history.
+ */
+function ideal_rental_recorded_bounds( $event ) {
+	$period = $event['period'] ?? null;
+	$bounds = ideal_rental_period_bounds( $period );
+	if ( null === $bounds || ! array_key_exists( 'bounds', $event ) ) {
+		return $bounds;
+	}
+	$snapshot = $event['bounds'];
+	if ( ! is_array( $snapshot ) || ! is_string( $snapshot['start'] ?? null )
+		|| ! ideal_check_date( $snapshot['start'] ) || $snapshot['start'] < $bounds['start']
+		|| $snapshot['start'] > $bounds['end'] || ( $snapshot['end'] ?? null ) !== $bounds['end']
+		|| ( 0 !== strpos( $period, 'j-' ) && $snapshot['start'] !== $bounds['start'] ) ) {
+		return null;
+	}
+	return array( 'start' => $snapshot['start'], 'end' => $bounds['end'] );
+}
+
+/**
  * Check whether a date is within or before the last closed cycle for this role.
  *
  * @param array  $history Building ledger.
@@ -43,7 +65,7 @@ function ideal_rental_cycle_closed( $history, $role, $start ) {
 		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || $role !== ( $event['role'] ?? '' ) ) {
 			continue;
 		}
-		$bounds = ideal_rental_period_bounds( $event['period'] ?? null );
+		$bounds = ideal_rental_recorded_bounds( $event );
 		if ( null === $bounds || $bounds['end'] >= $start ) {
 			return true;
 		}
@@ -73,7 +95,7 @@ function ideal_rental_persian_transition( $history, $role ) {
 			continue;
 		}
 		$period = $event['period'] ?? null;
-		$bounds = ideal_rental_period_bounds( $period );
+		$bounds = ideal_rental_recorded_bounds( $event );
 		if ( null === $bounds ) {
 			return ideal_fail( 'دورهٔ ثبت‌شدهٔ اجاره معتبر نیست.', 409 );
 		}
