@@ -152,3 +152,19 @@ check( ! is_wp_error( ideal_rental_quote( $building, $mixed, '2025-04', 'residen
 check( ! is_wp_error( ideal_rental_quote( $building, $mixed, '2025-03', 'owner' ) ), 'closed date is scoped to the role' );
 check( is_wp_error( ideal_rental_quote( $building, array(), 'j-1404-01', 'resident' ) ), 'new Solar Hijri issuance is not yet enabled' );
 echo "Rental period boundary and mixed calendar guard tests passed.\n";
+
+$leap_history = array(
+	$asset,
+	array_replace( $request, array( 'id'=>'leap-rental', 'unit'=>'b', 'owner_unit'=>'a', 'asset'=>'parking', 'start'=>'2025-03-19', 'end'=>'2025-03-22', 'amount'=>300000 ) ),
+	array( 'type'=>'rental_approve', 'target'=>'leap-rental' ),
+);
+$leap = ideal_rental_quote( $building, $leap_history, 'j-1403-12', 'resident', true );
+check( $leap['preview_only'] === true && $leap['bounds']['end'] === '2025-03-20', 'Jalali preview exposes exact dates and remains read-only' );
+check( $leap['rows'][0]['credit'] === 20000 && $leap['rows'][1]['debit'] === 20000, 'two days in leap Esfand use denominator 30' );
+$farvardin = ideal_rental_quote( $building, $leap_history, 'j-1404-01', 'resident', true );
+check( $farvardin['bounds']['start'] === '2025-03-21' && $farvardin['rows'][0]['credit'] === 19355 && $farvardin['rows'][1]['debit'] === 19355, 'two days in Farvardin use denominator 31 and balanced rounding' );
+$prior_gregorian = array( array( 'type'=>'rental_cycle', 'period'=>'2025-02', 'role'=>'resident', 'rows'=>array() ) );
+check( is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1403-12', 'resident', true ) ), 'Persian preview cannot overlap a closed Gregorian period' );
+check( ! is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1404-01', 'resident', true ) ), 'later Persian month allowed for preview' );
+check( ! isset( $next['bounds'], $next['preview_only'] ), 'legacy quote response remains unchanged' );
+echo "Read-only Persian rental preview, leap day proration and legacy isolation passed.\n";

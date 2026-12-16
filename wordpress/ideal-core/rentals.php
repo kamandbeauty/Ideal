@@ -263,12 +263,14 @@ function ideal_rental_balances( $history, $role ) {
  * @param array  $history Building ledger events in sequence.
  * @param mixed  $period Accounting period.
  * @param string $role Account role.
+ * @param bool   $allow_persian_preview Whether to calculate a Solar Hijri preview.
  *
  * @return mixed Operation result or error, as applicable.
  */
-function ideal_rental_quote( $building, $history, $period, $role ) {
-	$bounds = ideal_rental_period_bounds( $period );
-	if ( null === $bounds || 0 === strpos( $period, 'j-' ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
+function ideal_rental_quote( $building, $history, $period, $role, $allow_persian_preview = false ) {
+	$bounds  = ideal_rental_period_bounds( $period );
+	$persian = null !== $bounds && 0 === strpos( $period, 'j-' );
+	if ( null === $bounds || ( $persian && ! $allow_persian_preview ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
 		return ideal_fail( 'ماه و حساب معتبر انتخاب کنید.' );
 	}
 	if ( ideal_rental_cycle_closed( $history, $role, $bounds['start'] ) ) {
@@ -316,7 +318,7 @@ function ideal_rental_quote( $building, $history, $period, $role ) {
 		'role'   => $role,
 		'rows'   => $rows,
 		'token'  => hash( 'sha256', json_encode( array( $period, $role, $rows ) ) ),
-	);
+	) + ( $persian ? array( 'bounds' => $bounds, 'preview_only' => true ) : array() );
 }
 
 /**

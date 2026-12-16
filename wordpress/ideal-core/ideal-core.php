@@ -571,7 +571,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
 				}
 				if ( '' !== $period ) {
-					$rental = ideal_rental_quote( $building, $history, $period, $role );
+					$rental = ideal_rental_quote( $building, $history, $period, $role, 'charge_preview' === $p['type'] );
 					if ( is_wp_error( $rental ) ) {
 						return $rental;
 					}

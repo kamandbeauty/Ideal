@@ -158,3 +158,18 @@ foreach ( $periods as $mode=>$period ) {
  check_qa( $period === $events[$run['id']]['period'] && array( $posted[0]['id'] ) === $events[$run['id']]['documents'], 'execution history links the same document and period' );
 }
 echo "Solar Hijri and legacy recurring expenses passed through WordPress REST and persisted exactly once per calendar period.", PHP_EOL;
+
+$before = rest_qa( 'GET' )->get_data()[0]['events'];
+$preview_input = array(
+	'type'=>'charge_preview', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(),
+	'charge_method'=>'fixed', 'rates'=>array( 'fixed'=>25000 ),
+	'title'=>'QA Solar Hijri rental preview', 'role'=>'resident', 'rental_period'=>'j-1403-12',
+);
+$response = rest_qa( 'POST', $preview_input );
+$rental = $response->get_data()['rental'] ?? array();
+check_qa( 200 === $response->get_status() && true === ( $rental['preview_only'] ?? false ), 'Solar Hijri rental quote is available in manager preview' );
+check_qa( array( 'start'=>'2025-02-19', 'end'=>'2025-03-20' ) === $rental['bounds'], 'preview has the exact Solar Hijri period boundary' );
+$issue = rest_qa( 'POST', array_replace( $preview_input, array( 'type'=>'charge_issue', 'rows'=>$response->get_data()['rows'], 'rental_token'=>$rental['token'] ) ) );
+check_qa( 400 === $issue->get_status(), 'a preview token cannot issue a Solar Hijri rental cycle yet' );
+check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'preview and rejected issuance do not alter any ledger entries' );
+echo "Solar Hijri rental preview is read-only through WordPress REST; issuance remains disabled.", PHP_EOL;
