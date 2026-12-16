@@ -68,6 +68,10 @@ Selected logo: the owner-provided green building with balconies and a tree, pair
 - [آزمون تصویری](https://github.com/kamandbeauty/Ideal/actions/runs/49845080701) در عرض‌های ۳۲۰، ۳۹۰، ۷۶۸ و ۱۴۴۰ موفق بود. [کیفیت وردپرس](https://github.com/kamandbeauty/Ideal/actions/runs/49845080436) با وجود موفقیت ۱۱۲ تست و ارتقا و بازیابی، به دلیل ۱۱۹ هشدار PHPCS با صفر خطا مردود است.
 - مراحل باز می‌مانند. بررسی دستی دستگاه، دعوت و تغییر نقش، تطبیق اعداد داشبورد و تقویم با گزارش، ورود گروهی و انتقال مدیریت هنوز نیاز به تأیید دارند. انتشار انجام نشد.
 
+### کنترل کیفیت وردپرس — ۲۰۲۶-۱۲-۱۶
+
+[اصلاح JSON و قالب‌بندی](https://github.com/kamandbeauty/Ideal/commit/10032b2bd013328cb62ff601b7808bba46885ab1) و [تکمیل آزمون واحد](https://github.com/kamandbeauty/Ideal/commit/9b59f3e03f3dc4ba999a9a6fd615ae65b4c35613) هشدارها را از ۱۱۹ به ۱۱۴ رساند. [آزمون وردپرس](https://github.com/kamandbeauty/Ideal/actions/runs/49847736786) شامل ۱۱۲ تست رابط، جزئیات واحد، تفکیک ساختمان‌ها و ارتقا و بازیابی موفق بود. PHPCS هنوز ۱۱۳ هشدار پایگاه داده و یک هشدار بررسی nonce دارد. [تحلیل مستقل PHP](https://github.com/kamandbeauty/Ideal/actions/runs/49847737023) نیز مردود است. انتشار مسدود است.
+
 ### کنترل‌های تحویل و انتشار
 
 | کنترل | مدرک لازم برای بستن کار |
