@@ -20,13 +20,51 @@ function wp_safe_redirect( $url, $status = 302, $x_redirect_by = 'WordPress' ) {
 function ideal_app_session() { return $GLOBALS['session']; }
 function ideal_phone( $value ) { return preg_match( '/^09[0-9]{9}$/D', $value ) ? $value : ''; }
 // Match the real REST response shapes rather than using arrays for both branches.
+/**
+ * Minimal error response for this isolated contract.
+ */
 class WP_Error {
+
+	/** @var string Error identifier. */
+	private $code;
+
+	/** @var string Error message. */
+	private $message;
+
+	/** @var array Error metadata. */
 	private $data;
+
+	/**
+	 * Construct an error with REST metadata.
+	 *
+	 * @param string $code Error identifier.
+	 * @param string $message Error message.
+	 * @param array  $data Error metadata.
+	 */
 	public function __construct( $code, $message, $data = array() ) {
-		$this->data = $data;
+		$this->code    = $code;
+		$this->message = $message;
+		$this->data    = $data;
 	}
+
+	/** @return string Error identifier. */
+	public function get_error_code() {
+		return $this->code;
+	}
+
+	/** @return string Error message. */
+	public function get_error_message() {
+		return $this->message;
+	}
+
+	/**
+	 * Read metadata for the matching error.
+	 *
+	 * @param string $code Optional identifier.
+	 * @return array|null Error metadata.
+	 */
 	public function get_error_data( $code = '' ) {
-		return $this->data;
+		return '' === $code || $this->code === $code ? $this->data : null;
 	}
 }
 class WP_REST_Response {
@@ -61,7 +99,11 @@ class WP_REST_Request {
 require __DIR__ . '/../wordpress/ideal-core/privacy.php';
 function privacy_test_status( $request ) {
 	$response = ideal_app_privacy_request( $request );
-	return $response instanceof WP_Error ? $response->get_error_data()['status'] : 200;
+	if ( $response instanceof WP_Error ) {
+		check( 'ideal_error' === $response->get_error_code() && '' !== $response->get_error_message(), 'error response includes identifier and message' );
+		return $response->get_error_data()['status'];
+	}
+	return 200;
 }
 function privacy_test_saved( $request ) {
 	$response = ideal_app_privacy_request( $request );

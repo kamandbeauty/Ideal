@@ -6,13 +6,51 @@
  */
 
 define( 'ABSPATH', __DIR__ );
+/**
+ * Minimal error response for this isolated contract.
+ */
 class WP_Error {
+
+	/** @var string Error identifier. */
+	private $code;
+
+	/** @var string Error message. */
+	private $message;
+
+	/** @var array Error metadata. */
 	private $data;
+
+	/**
+	 * Construct an error with REST metadata.
+	 *
+	 * @param string $code Error identifier.
+	 * @param string $message Error message.
+	 * @param array  $data Error metadata.
+	 */
 	public function __construct( $code, $message, $data = array() ) {
-		$this->data = $data;
+		$this->code    = $code;
+		$this->message = $message;
+		$this->data    = $data;
 	}
+
+	/** @return string Error identifier. */
+	public function get_error_code() {
+		return $this->code;
+	}
+
+	/** @return string Error message. */
+	public function get_error_message() {
+		return $this->message;
+	}
+
+	/**
+	 * Read metadata for the matching error.
+	 *
+	 * @param string $code Optional identifier.
+	 * @return array|null Error metadata.
+	 */
 	public function get_error_data( $code = '' ) {
-		return $this->data;
+		return '' === $code || $this->code === $code ? $this->data : null;
 	}
 }
 function ideal_fail( $message, $status = 400 ) {
@@ -88,7 +126,7 @@ $history = array_merge( $history, $result['documents'], array( $result['entry'] 
 verify( is_wp_error( ideal_recurring_prepare( $run, $building, $history, 1, '2026-12-31' ) ), 'same month duplicate' );
 $run['id'] = 'run2';
 $stale_run = ideal_recurring_prepare( $run + array( 'period' => '2027-01' ), $building, $history, 1, '2027-02-28' );
-verify( $stale_run instanceof WP_Error && 409 === $stale_run->get_error_data()['status'], 'old confirmation rejected after month rollover' );
+verify( $stale_run instanceof WP_Error && 'ideal_error' === $stale_run->get_error_code() && '' !== $stale_run->get_error_message() && 409 === $stale_run->get_error_data()['status'], 'old confirmation rejected after month rollover' );
 $result    = ideal_recurring_prepare( $run, $building, $history, 1, '2027-02-28' );
 verify( $result['entry']['due'] === '2027-02-28', 'clamp to last day of shorter month' );
 $stop      = ideal_recurring_prepare(
