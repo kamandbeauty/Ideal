@@ -199,6 +199,9 @@ it('previews only the chosen financial period without changing the full report',
   await screen.findByRole('button',{name:'بودجه و اسناد مالی'});
   click('بودجه و اسناد مالی');
   fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
+  expect(screen.getByText('پرداختی واقعی').nextElementSibling?.textContent).toContain('۴۵');
+  expect(screen.getByText('خالص جریان نقد').nextElementSibling?.textContent).toMatch(/[-−]۴۵/);
+
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
   expect(screen.getAllByText('2027-01').length).toBeGreaterThan(0);

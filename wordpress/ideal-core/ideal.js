@@ -791,12 +791,14 @@ function recurringForm(b){
 }
 function financeView(b){
  const report=financeReport(b,selectedFinancePeriod());
+ const metrics=[['دریافتی واقعی',report.income],['پرداختی واقعی',report.expense],['خالص جریان نقد',report.income-report.expense]];
  return button('budget_save','تعیین بودجه')+button('purchase_doc','ثبت فاکتور خرید')+button('sale_doc','ثبت فاکتور فروش')+
- '<h3>عملکرد مالی</h3><label>دوره گزارش (میلادی، به وقت تهران)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label><label>نوع گزارش<select data-finance-annual><option value="month">ماهانه</option><option value="year" '+(financeAnnual?'selected':'')+'>سالانه</option></select></label>'+
- '<p>دریافتی واقعی: '+money(report.income)+' · پرداختی واقعی: '+money(report.expense)+' · خالص جریان نقد: '+money(report.income-report.expense)+'</p>'+
+ '<div class="ideal-finance-filters"><label>دوره گزارش (میلادی، به وقت تهران)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label><label>نوع گزارش<select data-finance-annual><option value="month">ماهانه</option><option value="year" '+(financeAnnual?'selected':'')+'>سالانه</option></select></label></div>'+
+ '<dl class="ideal-finance-metrics" aria-label="خلاصه عملکرد مالی">'+metrics.map(([label,amount])=>
+  '<div><dt>'+label+'</dt><dd>'+money(amount)+'</dd></div>').join('')+'</dl>'+
  button('export_period_xlsx','دانلود Excel دوره انتخابی')+button('finance_print','پیش‌نمایش PDF دوره انتخابی')+
- '<h3>بودجه در برابر هزینه واقعی</h3>'+report.rows.map(r=>row(esc(r.label)+' · مانده '+money(r.remaining),'<p>بودجه '+money(r.budget)+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+
- '<h3>اسناد خرید و فروش</h3>'+(b.events.filter(e=>['purchase_doc','sale_doc'].includes(e.type)).slice().reverse().map(e=>row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),'<p>شماره سند '+esc(e.reference)+' · طرف حساب '+esc(e.party)+' · '+jalaliDisplay(e.on)+'</p><p>صندوق '+esc(fundName(b,e.fund))+'</p>'+e.lines.map(l=>'<p>'+esc(l.title)+' · '+fmt(l.qty)+' × '+money(l.price)+' = '+money(l.amount)+'</p>').join('')+(e.has_image&&canManage()?button('attachment_view','تصویر فاکتور خرید',e.id):''))).join('')||'<p>سندی ثبت نشده است.</p>');
+ '<h3 id="ideal-finance-budget-title">بودجه در برابر هزینه واقعی</h3><section class="ideal-record-grid" aria-labelledby="ideal-finance-budget-title">'+report.rows.map(r=>row(esc(r.label)+' · مانده '+money(r.remaining),'<p>بودجه '+money(r.budget)+' · هزینه واقعی '+money(r.actual)+'</p>')).join('')+'</section>'+
+ '<h3 id="ideal-finance-docs-title">اسناد خرید و فروش</h3><section class="ideal-record-grid" aria-labelledby="ideal-finance-docs-title">'+(b.events.filter(e=>['purchase_doc','sale_doc'].includes(e.type)).slice().reverse().map(e=>row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),'<p>شماره سند '+esc(e.reference)+' · طرف حساب '+esc(e.party)+' · '+jalaliDisplay(e.on)+'</p><p>صندوق '+esc(fundName(b,e.fund))+'</p>'+e.lines.map(l=>'<p>'+esc(l.title)+' · '+fmt(l.qty)+' × '+money(l.price)+' = '+money(l.amount)+'</p>').join('')+(e.has_image&&canManage()?button('attachment_view','تصویر فاکتور خرید',e.id):''))).join('')||'<p>سندی ثبت نشده است.</p>')+'</section>';
 }
 function financeForm(b,type){
  if(type==='budget_save')return '<form><label>ماه بودجه (میلادی)<input name="period" type="month" value="'+esc(financeMonth)+'" required></label><label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
