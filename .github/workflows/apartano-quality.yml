@@ -30,6 +30,14 @@ jobs:
           extensions: gd, mbstring, xml, zip
           tools: composer:v2
           coverage: none
+      - name: Verify the WordPress candidate package
+        if: github.ref == 'refs/heads/feat/apartano-emerald-redesign'
+        shell: bash
+        run: |
+          zip_path="$RUNNER_TEMP/apartano.zip"
+          (cd wordpress && zip -qr "$zip_path" ideal-core)
+          python3 scripts/check-apartano-package.py "$zip_path"
+          unzip -tq "$zip_path"
       - name: Install npm dependencies
         run: npm ci
       - name: Install development analysis tools
