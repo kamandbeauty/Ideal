@@ -93,3 +93,31 @@ wp_set_current_user(0);
 club_check(srm_club_verified_removal_ids($rid,'09000000001',$proof,$issued+10)===null,'Anonymous verified ID resolution is denied');
 echo "MenuMa local WordPress: verified ID set is internal, exact, scoped and read-only.
 ";
+
+wp_set_current_user($manager);
+update_post_meta($archived,'_srm_data',wp_slash($archive_before));
+$bulk_preview=srm_club_removal_preview($rid,'09000000001');
+$bulk_proof=srm_club_preview_proof($bulk_preview,time());
+$bulk_nonce=wp_create_nonce('srm_club_bulk_remove_'.$rid);
+club_check($bulk_preview['matches']===2,'Two synthetic orders match');
+club_check(srm_club_remove_verified_contacts($rid,'09000000001',$bulk_proof,$bulk_nonce,false)['status']==='denied','No write without explicit confirmation');
+club_check(srm_club_remove_verified_contacts($rid,'09000000001',$bulk_proof,'wrong',true)['status']==='denied','No write with wrong nonce');
+club_check(srm_club_remove_verified_contacts($other_rid,'09000000001',$bulk_proof,$bulk_nonce,true)['status']==='denied','No write to another restaurant');
+club_check(get_post_meta($order,'_srm_data',true)===$archive_before && get_post_meta($archived,'_srm_data',true)===$archive_before,'Both orders intact after denied actions');
+$expected_first=srm_club_scrub_order(get_post_meta($order,'_srm_data',true),$rid,$rid,'09000000001');
+$expected_archive=srm_club_scrub_order($archive_before,$rid,$rid,'09000000001');
+$reject_archive=static function($proceed,$post_id,$key) use ($archived) {
+    return $post_id===$archived && $key==='_srm_data'?false:$proceed;
+};
+add_filter('update_post_metadata',$reject_archive,10,3);
+$bulk=srm_club_remove_verified_contacts($rid,'09000000001',$bulk_proof,$bulk_nonce,true);
+remove_filter('update_post_metadata',$reject_archive,10);
+club_check($bulk===array('status'=>'partial','matched'=>2,'removed'=>1),'Partial write is reported, not called a complete success');
+club_check(get_post_meta($order,'_srm_data',true)===$expected_first && get_post_meta($archived,'_srm_data',true)===$archive_before,'Only first order contact changed before a conflict');
+club_check(srm_club_remove_verified_contacts($rid,'09000000001',$bulk_proof,$bulk_nonce,true)['status']==='stale','New preview required after partial write');
+$fresh=srm_club_preview_proof(srm_club_removal_preview($rid,'09000000001'),time());
+club_check(srm_club_remove_verified_contacts($rid,'09000000001',$fresh,$bulk_nonce,true)===array('status'=>'removed','matched'=>1,'removed'=>1),'Fresh confirmation clears only remaining contact');
+club_check(get_post_meta($archived,'_srm_data',true)===$expected_archive && get_post_meta($archived,'_srm_order_state',true)==='new','Archived order contents and state preserved');
+club_check(get_post_meta($other_order,'_srm_data',true)===$other_original,'Foreign restaurant order preserved');
+echo "MenuMa local WordPress: guarded batch, partial reporting and fresh preview verified.
+";

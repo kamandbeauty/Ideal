@@ -160,6 +160,42 @@ function srm_club_preview_proof_matches($proof,$current,$now) {
     $expected=srm_club_preview_proof($current,$issued);
     return $expected!==null && hash_equals($expected,$proof);
 }
+/**
+ * Internal bounded bulk operation. No admin-post action is registered for this.
+ * Re-check the manager and each order; stop at the first mismatch or conflict.
+ * A partial result is not a rollback. A new preview is needed before retrying.
+ *
+ * @return array Status and order counts only.
+ */
+function srm_club_remove_verified_contacts($rid,$raw_phone,$proof,$nonce,$confirmed) {
+    $rid=(int)$rid; $phone=srm_club_phone($raw_phone);
+    $result=array('status'=>'denied','matched'=>0,'removed'=>0);
+    if ($rid<1 || $phone==='' || $confirmed!==true || !is_string($nonce)
+        || !srm_owns_restaurant(get_current_user_id(),$rid)
+        || !wp_verify_nonce($nonce,'srm_club_bulk_remove_'.$rid)) {
+        return $result;
+    }
+    $ids=srm_club_verified_removal_ids($rid,$phone,$proof,time());
+    if ($ids===null) {
+        $result['status']='stale';
+        return $result;
+    }
+    $result['matched']=count($ids);
+    if ($result['matched']>30) {
+        $result['status']='limit';
+        return $result;
+    }
+    foreach ($ids as $id) {
+        if (srm_club_remove_order_contact($rid,$id,$phone)!=='removed') {
+            $result['status']=$result['removed']>0?'partial':'conflict';
+            return $result;
+        }
+        $result['removed']++;
+    }
+    $result['status']='removed';
+    return $result;
+}
+
 function srm_club_preview_contact_post() {
     nocache_headers();
     header('Cache-Control: no-store, private',true);
