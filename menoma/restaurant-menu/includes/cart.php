@@ -1,5 +1,11 @@
 <?php
 if (!defined('ABSPATH')) { exit; }
+/** Display only: keep stored amounts, quote fields and totals numeric. */
+function srm_display_toman($amount) {
+    return strtr(number_format($amount,0,'.','٬'),array(
+        '0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹',
+    ));
+}
 /** Validate quantities and recalculate from the current authoritative food records. */
 function srm_build_cart($raw, $rid, $lookup) {
     if (!is_array($raw) || count($raw)>200) { return null; }

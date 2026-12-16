@@ -130,6 +130,8 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         parsed = Inputs(html)
         ensure(title in html and food in html and other[3] not in html,
                'Public menu is not restaurant-specific')
+        ensure('۴۵٬۰۰۰ تومان' in html and parsed.tag(**{'data-title': food})['data-price'] == '45000',
+               'Price display should be Persian without changing the amount read by the cart')
         club = parsed.tag(**{'class': 'srm-promotion srm-club'})
         consent = parsed.tag(name='club_consent')
         phone = parsed.tag(name='club_phone')
@@ -187,6 +189,7 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         payload = json.loads(result)
         ensure(payload['success'] and len(payload['data']['ids']) == 1, 'Live order list failed')
         order = payload['data']['html']
+        ensure('جمع: ۹۰٬۰۰۰ تومان' in order, 'Restaurant order total should use the same Persian formatting')
         ensure(buyers[i] in order and buyers[1-i] not in order and
                food in order and restaurants[1-i][3] not in order,
                'Live orders are not isolated by restaurant')
@@ -577,6 +580,7 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         menu_only, _ = request(guests, table_menu)
         rendered = Inputs(menu_only)
         ensure(title in menu_only and 'سیب زمینی سرخ کرده' in menu_only and '<bdi>' + table + '</bdi>' in menu_only
+               and ' تومان' in menu_only and '٬' in menu_only
                and '/assets/cart.css' in menu_only and '/assets/cart.js' not in menu_only,
                'Downgrade should keep the original QR, food layout and styling')
         ensure(not any(form.get('action') == 'srm_order' for form in rendered.forms)

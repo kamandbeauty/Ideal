@@ -11,5 +11,8 @@ $ok=srm_build_cart(array(1=>'2',2=>'3',99=>'0'),10,$lookup);
 $tests=array($ok['units']===5,$ok['total']===750000,count($ok['items'])===2,$ok['items'][0]['qty']===2,$ok['items'][0]['price']===150000,srm_build_cart(array(9=>'1'),10,$lookup)['total']===0);
 foreach(array(null,'1',array(),array(1=>'0'),array(1=>'21'),array(1=>'-1'),array(1=>'2.5'),array(1=>array('2')),array(1=>true),array('01'=>'1'),array(-1=>'1'),array('1a'=>'1'),array(3=>'1'),array(4=>'1'),array(5=>'1'),array(6=>'1'),array(7=>'1'),array(8=>'1'),array(99=>'1'),array_fill(1,201,'0'),array(10=>20,11=>20,12=>20,13=>20,14=>20,15=>1)) as $bad){$tests[]=srm_build_cart($bad,10,$lookup)===null;}
 $tests[]=srm_build_cart(array(10=>20,11=>20,12=>20,13=>20,14=>20),10,$lookup)['units']===100;
+$tests[]=srm_display_toman(0)==='۰';
+$tests[]=srm_display_toman(45000)==='۴۵٬۰۰۰';
+$tests[]=srm_display_toman(1000000000)==='۱٬۰۰۰٬۰۰۰٬۰۰۰';
 foreach($tests as $i=>$ok){if(!$ok){fwrite(STDERR,'Failed test '.($i+1).PHP_EOL);exit(1);}}
 echo count($tests)." cart validation tests passed\n";

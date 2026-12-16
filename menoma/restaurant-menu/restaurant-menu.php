@@ -79,9 +79,9 @@ function srm_order_box($post){
     $data=get_post_meta($post->ID,'_srm_data',true);
     if(!is_array($data)){return;}
     echo '<p>نام: '.esc_html($data['name']).' | میز: '.esc_html($data['table']?:'ثبت نشده').'</p><ul>';
-    foreach($data['items'] as $item){echo '<li>'.esc_html($item['title'].' × '.$item['qty'].' — '.number_format_i18n($item['price']*$item['qty'])).'</li>';}
-    if (!empty($data['discount'])) { echo '<li>تخفیف ('.esc_html($data['coupon']??'').'): '.esc_html(number_format_i18n($data['discount'])).' تومان</li>'; }
-    echo '</ul><strong>جمع: '.esc_html(number_format_i18n($data['total'])).' تومان</strong><p>رستوران: '.esc_html(get_the_title($data['restaurant'])).'</p>';
+    foreach($data['items'] as $item){echo '<li>'.esc_html($item['title'].' × '.$item['qty'].' — '.srm_display_toman($item['price']*$item['qty'])).'</li>';}
+    if (!empty($data['discount'])) { echo '<li>تخفیف ('.esc_html($data['coupon']??'').'): '.esc_html(srm_display_toman($data['discount'])).' تومان</li>'; }
+    echo '</ul><strong>جمع: '.esc_html(srm_display_toman($data['total'])).' تومان</strong><p>رستوران: '.esc_html(get_the_title($data['restaurant'])).'</p>';
 }
 function srm_menu_render($attrs, &$ordering=null){
     $ordering=false;
@@ -118,7 +118,7 @@ function srm_menu_render($attrs, &$ordering=null){
         <?php foreach($group as $food): $photo=srm_image_info($food); $image=$photo['url']; $price=(int)get_post_meta($food->ID,'_srm_price',true); ?>
         <article class="srm-food-card" data-srm-item data-price="<?php echo esc_attr($price); ?>" data-title="<?php echo esc_attr($food->post_title); ?>">
         <?php if($image): ?><img loading="lazy" src="<?php echo esc_url($image); ?>" alt="" width="88" height="88"><?php endif; ?>
-        <div class="srm-food-info"><strong><?php echo esc_html($food->post_title); ?></strong><?php if($photo['source']==='bundled'): ?><small class="srm-image-note">تصویر نمونه</small><?php endif; ?><p><?php echo esc_html(number_format_i18n($price)); ?> تومان</p></div>
+        <div class="srm-food-info"><strong><?php echo esc_html($food->post_title); ?></strong><?php if($photo['source']==='bundled'): ?><small class="srm-image-note">تصویر نمونه</small><?php endif; ?><p><?php echo esc_html(srm_display_toman($price)); ?> تومان</p></div>
         <?php if($can_order): ?><div class="srm-quantity"><button hidden type="button" data-srm-minus aria-label="<?php echo esc_attr('کاهش تعداد '.$food->post_title); ?>">−</button><input aria-label="<?php echo esc_attr('تعداد '.$food->post_title); ?>" type="number" name="qty[<?php echo esc_attr($food->ID); ?>]" min="0" max="20" step="1" value="0" inputmode="numeric" data-srm-qty><button hidden type="button" data-srm-plus aria-label="<?php echo esc_attr('افزایش تعداد '.$food->post_title); ?>">+</button></div>
         <?php endif; ?>
         <?php $video=srm_food_video_url($food); if($video): ?><details class="srm-food-video"><summary>ویدئوی کوتاه</summary><video controls preload="none" playsinline aria-label="<?php echo esc_attr('ویدئوی '.$food->post_title); ?>"><source src="<?php echo esc_url($video); ?>" type="video/mp4"></video></details><?php endif; ?>
