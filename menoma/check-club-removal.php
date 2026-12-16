@@ -49,8 +49,18 @@ foreach (array(array('publish',$rid),array('private',$other_rid)) as [$status,$p
     club_check(is_int($fixture)&&$fixture>0,'Excluded order seeded');
 }
 $archive_before=get_post_meta($archived,'_srm_data',true);
-club_check(srm_club_removal_preview($rid,'+98 900 000 0001')===array('matches'=>1,'complete'=>true),'Only the matching second-page private order is counted');
-club_check(srm_club_removal_preview($rid,'09000000002')===array('matches'=>0,'complete'=>true),'Valid but nonmatching phone returns zero');
+$preview=srm_club_removal_preview($rid,'+98 900 000 0001');
+club_check($preview['matches']===1 && $preview['complete']===true,'Only the matching second-page private order is counted');
+club_check(preg_match('/^[a-f0-9]{64}$/D',$preview['fingerprint'])===1,'Only an opaque fingerprint is retained, no order IDs');
+club_check(srm_club_removal_preview($rid,'۰۹۰۰۰۰۰۰۰۰۱')===$preview,'Normalized forms of the same phone produce the same preview');
+$miss=srm_club_removal_preview($rid,'09000000002');
+club_check($miss['matches']===0 && $miss['complete']===true,'Valid but nonmatching phone returns zero');
+update_post_meta($archived,'_srm_data',wp_slash($original));
+update_post_meta($order,'_srm_data',wp_slash($archive_before));
+$replacement=srm_club_removal_preview($rid,'09000000001');
+club_check($replacement['matches']===1 && $replacement['fingerprint']!==$preview['fingerprint'],'Same count with a replaced order changes the fingerprint');
+update_post_meta($archived,'_srm_data',wp_slash($archive_before));
+update_post_meta($order,'_srm_data',wp_slash($original));
 club_check(srm_club_removal_preview($rid,'incorrect')===null,'Invalid number is not treated as an empty match');
 club_check(srm_club_removal_preview($other_rid,'09000000001')===null,'Foreign restaurant preview denied');
 wp_set_current_user(0);

@@ -96,24 +96,30 @@ function srm_club_remove_order_contact($rid,$order_id,$phone) {
 /**
  * Count matching contact records across a manager's recent and archived orders.
  * No contact, order ID, or order contents leave this function.
- * The count is a preview only, not a deletion plan or authorisation.
+ * The optional internal fingerprint is not sent to the browser. It can detect
+ * a same-count change in the matched set; it is not permission to delete.
  *
- * @return array|null Matches and whether all pages were visited, or null if denied/invalid.
+ * @return array|null Match count, completeness and internal fingerprint, or null if denied/invalid.
  */
 function srm_club_removal_preview($rid,$raw_phone) {
-    $rid=(int)$rid; $phone=srm_club_phone($raw_phone);
-    if (!$rid || $phone==='' || !srm_owns_restaurant(get_current_user_id(),$rid)) { return null; }
-    $matches=0;
+    $rid=(int)$rid; $phone=srm_club_phone($raw_phone); $uid=get_current_user_id();
+    if (!$rid || $phone==='' || !srm_owns_restaurant($uid,$rid)) { return null; }
+    $matches=array(); $seen=array(); $overlap=false; $complete=false;
     for ($page=1;$page<=25;$page++) {
         $orders=srm_order_query($rid,200,$page);
         foreach ($orders as $order) {
-            $data=get_post_meta($order->ID,'_srm_data',true);
-            $owner=(int)get_post_meta($order->ID,'_srm_restaurant',true);
-            if (srm_club_scrub_order($data,$owner,$rid,$phone)!==null) { $matches++; }
+            $id=(int)$order->ID;
+            if (isset($seen[$id])) { $overlap=true; continue; }
+            $seen[$id]=true;
+            $data=get_post_meta($id,'_srm_data',true);
+            $owner=(int)get_post_meta($id,'_srm_restaurant',true);
+            if (srm_club_scrub_order($data,$owner,$rid,$phone)!==null) { $matches[]=$id; }
         }
-        if (count($orders)<200) { return array('matches'=>$matches,'complete'=>true); }
+        if (count($orders)<200) { $complete=!$overlap; break; }
     }
-    return array('matches'=>$matches,'complete'=>false);
+    sort($matches,SORT_NUMERIC);
+    $fingerprint=$complete?hash_hmac('sha256',implode(':',array('srm-club-preview-v1',$uid,$rid,$phone,implode(',',$matches))),wp_salt('nonce')):null;
+    return array('matches'=>count($matches),'complete'=>$complete,'fingerprint'=>$fingerprint);
 }
 function srm_club_preview_contact_post() {
     nocache_headers();
@@ -127,7 +133,7 @@ function srm_club_preview_contact_post() {
     header('Content-Type: text/html; charset=UTF-8',true);
     echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>پیش‌نمایش اطلاعات باشگاه | منوما</title><body><main>';
     echo '<h1>پیش‌نمایش اطلاعات باشگاه</h1><p>سفارش‌های منطبق: <strong data-srm-club-matches="'.esc_attr($preview['matches']).'">'.esc_html(number_format_i18n($preview['matches'])).'</strong></p>';
-    if (!$preview['complete']) { echo '<p>فقط ۵۰۰۰ سفارش اخیر بررسی شد. این تعداد مربوط به همین بخش از سفارش‌هاست.</p>'; }
+    if (!$preview['complete']) { echo '<p>بررسی کامل نبود؛ تعداد فقط برای سفارش‌های بررسی‌شده است.</p>'; }
     echo '<p>هیچ اطلاعاتی پاک یا تغییر داده نشد.</p><p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
     exit;
 }
