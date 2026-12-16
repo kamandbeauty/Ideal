@@ -136,3 +136,38 @@ it.each([true,false])('never carries old-building receipt detail after the manag
  expect(api).toHaveBeenCalledTimes(1);
  expect(download).toHaveBeenCalledTimes(2);
 });
+
+it('reconciles an invoice without counting unapplied credit or a reversed receipt',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const common={unit:'u',role:'resident',tenancy:'t',at};
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'}],canManage:true,events:[
+  {...common,id:'invoice',type:'invoice',number:1,title:'شارژ نمونه',amount:100000},
+  {...common,id:'bank',type:'payment',target:'invoice',amount:25000,method:'bank',number:2},
+  {...common,id:'cash',type:'payment',target:'invoice',amount:12000,method:'cash',number:3},
+  {...common,id:'reverse',type:'financial_reverse',source_type:'payment',reverses:'cash',target:'invoice',amount:12000,cash_delta:-12000,number:4},
+  {...common,id:'discount',type:'invoice_adjust',target:'invoice',kind:'discount',amount:5000},
+  {...common,id:'deposit',type:'advance_deposit',amount:50000,fund:'default',method:'pos',number:5},
+  {...common,id:'applied',type:'advance_apply',target:'invoice',amount:10000},
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/report');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'گزارش و خروجی'}));
+ expect(screen.getByText(/تعداد صورتحساب:.*مانده: ۶۰٬۰۰۰ تومان/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'دانلود فایل Excel (.xlsx)'}));
+ const files=zipEntries(await readBlob(download.mock.calls[0][0]));
+ const workbook=files.get('xl/workbook.xml')!;
+ const sheetId=workbook.match(/name="صورتحساب‌ها" sheetId="(\d+)"/)![1];
+ const sheet=files.get('xl/worksheets/sheet'+sheetId+'.xml')!;
+ for(const [cell,value] of Object.entries({F2:100000,G2:95000,H2:25000,I2:10000,J2:60000})){
+  expect(sheet).toContain('<c r="'+cell+'" t="n"><v>'+value+'</v>');
+ }
+ expect(api).toHaveBeenCalledTimes(1);
+});
