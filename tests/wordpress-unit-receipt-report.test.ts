@@ -188,9 +188,17 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  const details=resident.querySelector('details')!;
  details.open=true;
  expect(within(details).getByText(/دریافت ثبت‌شده برای صورتحساب: ۲۵٬۰۰۰ تومان.*پیش‌پرداخت مصرف‌شده: ۱۰٬۰۰۰ تومان/)).toBeTruthy();
+ expect(within(details).getByRole('heading',{name:'ریز دریافت‌های این صورتحساب'})).toBeTruthy();
+ const receiptHistory=within(details).getAllByRole('listitem').map(e=>e.textContent);
+ expect(receiptHistory).toHaveLength(3);
+ expect(receiptHistory[0]).toContain('سند برگشت دریافت · ۱۲٬۰۰۰ تومان');
+ expect(receiptHistory[1]).toContain('دریافت صورتحساب · ۱۲٬۰۰۰ تومان · برگشت‌خورده · نقدی');
+ expect(receiptHistory[2]).toContain('دریافت صورتحساب · ۲۵٬۰۰۰ تومان · بانکی · صندوق اصلی');
+ expect(receiptHistory[2]).toContain('آذر');
+ expect(receiptHistory.join(' ')).not.toMatch(/۵۰٬۰۰۰|۱۹٬۰۰۰/);
  const owner=screen.getByRole('region',{name:'حساب مالک'});
  expect(within(owner).queryByText(/شارژ نمونه/)).toBeNull();
- const credits=within(resident).getAllByRole('listitem').map(e=>e.textContent).join(' ');
+ const credits=within(within(resident).getByRole('heading',{name:'سوابق پیش‌پرداخت'}).nextElementSibling as HTMLElement).getAllByRole('listitem').map(e=>e.textContent).join(' ');
  expect(credits).toContain('دریافت پیش‌پرداخت · ۵۰٬۰۰۰ تومان · کارت‌خوان');
  expect(credits).toContain('مصرف پیش‌پرداخت · ۱۰٬۰۰۰ تومان');
  expect(credits).toContain('برگشت دریافت پیش‌پرداخت · ۸٬۰۰۰ تومان');

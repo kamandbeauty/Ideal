@@ -322,6 +322,17 @@ function unitStatementCreditHistory(b,entries,reversed,funds){
  });
  return '<h4>سوابق پیش‌پرداخت</h4><ul>'+rows.join('')+'</ul>';
 }
+function unitStatementPaymentHistory(entries,reversed,funds){
+ if(!entries.length)return '';
+ const rows=entries.map(e=>{
+  const reversal=e.type==='financial_reverse';
+  const method=!reversal&&Object.hasOwn(unitReceiptMethods,e.method)?' · '+unitReceiptMethods[e.method]:'';
+  const fund=esc(funds.get(e.fund||'default')?.title||'صندوق نامشخص');
+  return '<li>'+(reversal?'سند برگشت دریافت':'دریافت صورتحساب')+' · '+money(e.amount)+(reversed.has(e.id)?' · برگشت‌خورده':'')+
+   method+' · '+fund+(e.number?' · سند '+fmt(e.number):'')+(e.at?' · '+date(e.at):'')+'</li>';
+ });
+ return '<h4>ریز دریافت‌های این صورتحساب</h4><ul>'+rows.join('')+'</ul>';
+}
 function unitStatementView(b,invoices,target){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
  const selected=b.units.find(u=>u.id===target);
@@ -331,8 +342,24 @@ function unitStatementView(b,invoices,target){
  const scoped=invoices.filter(e=>e.unit===selected.id).reverse();
  const creditTypes=new Set(['advance_deposit','advance_apply']);
  const creditEvents=b.events.filter(e=>e.unit===selected.id&&(creditTypes.has(e.type)||e.type==='financial_reverse'&&creditTypes.has(e.source_type))).reverse();
- const reversed=new Set(creditEvents.filter(e=>e.type==='financial_reverse').map(e=>e.reverses));
- const funds=creditEvents.some(e=>e.fund)?fundState(b):new Map();
+ const invoiceIds=new Set(scoped.map(e=>e.id));
+ const linkedPayments=new Map(b.events.filter(e=>e.type==='payment'&&invoiceIds.has(e.target)).map(e=>[e.id,e]));
+ const reversed=new Set(),byInvoice=new Map();
+ for(const e of b.events){
+  let invoiceId='';
+  if(linkedPayments.has(e.id))invoiceId=e.target;
+  else if(e.type==='financial_reverse'){
+   const original=linkedPayments.get(e.reverses);
+   if(original)invoiceId=original.target;
+   if(original||e.unit===selected.id&&creditTypes.has(e.source_type))reversed.add(e.reverses);
+  }
+  if(invoiceId){
+   if(!byInvoice.has(invoiceId))byInvoice.set(invoiceId,[]);
+   byInvoice.get(invoiceId).push(e);
+  }
+ }
+ for(const rows of byInvoice.values())rows.reverse();
+ const funds=linkedPayments.size||creditEvents.some(e=>e.fund)?fundState(b):new Map();
  const hasRole=(e,role)=>e.role===role||(role==='resident'&&!e.role);
  const group=(role,label)=>{
   const rows=scoped.filter(e=>hasRole(e,role));
@@ -340,7 +367,7 @@ function unitStatementView(b,invoices,target){
    (rows.map(e=>row(esc(e.title)+' · ماندهٔ صورتحساب: '+money(left(e)),
     '<p>شمارهٔ سند: '+(e.number?fmt(e.number):'—')+' · '+(e.at?date(e.at):'—')+'</p>'+
     '<p>'+esc(tenancyLabel(b,e.tenancy))+'</p><p>مبلغ اولیه: '+money(e.amount)+' · مبلغ پس از اصلاح: '+money(invoiceGross(e))+'</p>'+
-    '<p>دریافت ثبت‌شده برای صورتحساب: '+money(total(activePayments(e.id)))+' · پیش‌پرداخت مصرف‌شده: '+money(appliedAdvance(e.id))+'</p>')).join('')||
+    '<p>دریافت ثبت‌شده برای صورتحساب: '+money(total(activePayments(e.id)))+' · پیش‌پرداخت مصرف‌شده: '+money(appliedAdvance(e.id))+'</p>'+unitStatementPaymentHistory(byInvoice.get(e.id)||[],reversed,funds))).join('')||
     '<p>صورتحسابی برای این حساب ثبت نشده است.</p>')+
     unitStatementCreditHistory(b,creditEvents.filter(e=>hasRole(e,role)),reversed,funds)+'</section>';
  };
