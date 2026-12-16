@@ -147,7 +147,7 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  document.body.innerHTML='<main id="ideal-app"></main>';
  const at='2026-12-16T08:00:00Z';
  const common={unit:'u',role:'resident',tenancy:'t',at};
- const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'}],canManage:true,events:[
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱۰۲'},{id:'empty',number:'۲۰۳'}],canManage:true,events:[
   {...common,id:'invoice',type:'invoice',number:1,title:'شارژ نمونه',amount:100000},
   {...common,id:'bank',type:'payment',target:'invoice',amount:25000,method:'bank',number:2},
   {...common,id:'cash',type:'payment',target:'invoice',amount:12000,method:'cash',number:3},
@@ -174,6 +174,19 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  for(const [cell,value] of Object.entries({F2:100000,G2:95000,H2:25000,I2:10000,J2:60000})){
   expect(sheet).toContain('<c r="'+cell+'" t="n"><v>'+value+'</v>');
  }
+ fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
+ const resident=screen.getByRole('region',{name:'حساب ساکن'});
+ expect(within(resident).getByText('شارژ نمونه · ماندهٔ صورتحساب: ۶۰٬۰۰۰ تومان')).toBeTruthy();
+ const details=resident.querySelector('details')!;
+ details.open=true;
+ expect(within(details).getByText(/دریافت ثبت‌شده برای صورتحساب: ۲۵٬۰۰۰ تومان.*پیش‌پرداخت مصرف‌شده: ۱۰٬۰۰۰ تومان/)).toBeTruthy();
+ expect(within(screen.getByRole('region',{name:'حساب مالک'})).queryByText(/شارژ نمونه/)).toBeNull();
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'empty'}});
+ expect(screen.getByRole('heading',{name:'صورتحساب‌های واحد ۲۰۳'})).toBeTruthy();
+ expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
  expect(api).toHaveBeenCalledTimes(1);
 });
 
