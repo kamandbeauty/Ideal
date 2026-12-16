@@ -6,6 +6,18 @@ function srm_display_toman($amount) {
         '0'=>'۰','1'=>'۱','2'=>'۲','3'=>'۳','4'=>'۴','5'=>'۵','6'=>'۶','7'=>'۷','8'=>'۸','9'=>'۹',
     ));
 }
+/** Confirm a successful guest submission without requesting or revealing a private order record. */
+function srm_order_receipt_token($rid,$order,$table,$now) {
+    $payload=(string)(int)$order.'.'.(string)(int)$now;
+    $data=wp_json_encode(array('menoma-order-receipt-v1',(int)$rid,(string)$table,$payload));
+    return $payload.'.'.hash_hmac('sha256',$data,wp_salt('auth'));
+}
+function srm_order_receipt_id($rid,$token,$table,$now) {
+    if (!is_string($token)||strlen($token)>112||!preg_match('/^([1-9][0-9]{0,18})\.([1-9][0-9]{0,9})\.[a-f0-9]{64}$/D',$token,$m)) { return 0; }
+    $id=(int)$m[1]; $issued=(int)$m[2];
+    if ((string)$id!==$m[1]||$issued>$now||$now-$issued>15*MINUTE_IN_SECONDS) { return 0; }
+    return hash_equals(srm_order_receipt_token($rid,$id,$table,$issued),$token)?$id:0;
+}
 /** Validate quantities and recalculate from the current authoritative food records. */
 function srm_build_cart($raw, $rid, $lookup) {
     // Without JavaScript the form sends one field per dish, including zero quantities.

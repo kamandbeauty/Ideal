@@ -2,6 +2,9 @@
 if (PHP_SAPI!=='cli') { exit; }
 define('ABSPATH',__DIR__.'/');
 function add_action(...$a){}
+define('MINUTE_IN_SECONDS',60);
+function wp_json_encode($value){return json_encode($value);}
+function wp_salt($scheme){return 'local-unit-test-only-'.$scheme;}
 require dirname(__DIR__).'/includes/cart.php';
 $lookup=function($id){
     if ($id===99) {return null;}
@@ -23,5 +26,15 @@ $tests[]=$large_order!==null && $large_order['units']===2 && $large_order['total
 $tests[]=srm_display_toman(0)==='۰';
 $tests[]=srm_display_toman(45000)==='۴۵٬۰۰۰';
 $tests[]=srm_display_toman(1000000000)==='۱٬۰۰۰٬۰۰۰٬۰۰۰';
+
+$clock=1797500000;
+$receipt=srm_order_receipt_token(10,812,'۱۲',$clock);
+$tests[]=srm_order_receipt_id(10,$receipt,'۱۲',$clock)===812;
+$tests[]=srm_order_receipt_id(10,$receipt,'۱۲',$clock+900)===812;
+$tests[]=srm_order_receipt_id(10,$receipt,'۱۲',$clock+901)===0;
+$tests[]=srm_order_receipt_id(10,$receipt,'۱۲',$clock-1)===0;
+$tests[]=srm_order_receipt_id(10,$receipt,'',$clock)===0;
+$tests[]=srm_order_receipt_id(20,$receipt,'۱۲',$clock)===0;
+$tests[]=srm_order_receipt_id(10,array($receipt),'۱۲',$clock)===0;
 foreach($tests as $i=>$ok){if(!$ok){fwrite(STDERR,'Failed test '.($i+1).PHP_EOL);exit(1);}}
 echo count($tests)." cart validation tests passed\n";

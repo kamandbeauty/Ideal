@@ -122,6 +122,7 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
 
     guests = client()
     buyers = ['QA Guest with table ' + stamp, 'QA Guest without table ' + stamp]
+    receipt_ids = []
     for i, (_, rid, title, food, menu) in enumerate(restaurants):
         other = restaurants[1 - i]
         table = '۱۲' if i == 0 else ''
@@ -171,7 +172,20 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         ensure(query.get('srm_sent') == ['1'] and query.get('srm_menu') == [rid] and
                query.get('srm_table', [''])[0] == table and 'سفارش شما ثبت شد' in html,
                'Guest order did not finish in the correct menu')
-        request(guests, done)
+        receipt = query.get('srm_confirmation', [''])[0]
+        receipt_id = int(receipt.split('.')[0])
+        receipt_ids.append(receipt_id)
+        ensure(f'شمارهٔ سفارش: <bdi>{receipt_id}</bdi>' in html and buyers[i] not in html,
+               'Confirmation should show the matching number without customer details')
+        again, _ = request(guests, done)
+        ensure(f'شمارهٔ سفارش: <bdi>{receipt_id}</bdi>' in again, 'Refresh should keep the confirmation without submitting again')
+        unfounded, _ = request(guests, q(menu, srm_sent='1'))
+        ensure('سفارش شما ثبت شد' not in unfounded, 'An ordinary menu URL is not an order receipt')
+        if table:
+            wrong_table, _ = request(guests, q(menu, srm_table='۱۳', srm_confirmation=receipt))
+            ensure('سفارش شما ثبت شد' not in wrong_table, 'Receipt belongs to the table used when ordering')
+        wrong_menu, _ = request(guests, q(other[-1], srm_table=table, srm_confirmation=receipt))
+        ensure('سفارش شما ثبت شد' not in wrong_menu, 'Receipt belongs only to its restaurant')
         try:
             request(guests, '/wp-admin/admin-post.php', fields)
         except HTTPError as exc:
@@ -183,7 +197,7 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
     for i, (manager, rid, _, food, _) in enumerate(restaurants):
         html, _ = request(manager, q(dashboard, restaurant=rid))
         live = Inputs(html).tag(**{'data-srm-live': None, 'data-restaurant': rid})
-        ensure(len(json.loads(live['data-ids'])) == 1, 'Expected exactly one private order')
+        ensure(json.loads(live['data-ids']) == [receipt_ids[i]], 'Guest receipt must correspond to the one private order')
         result, _ = request(manager, '/wp-admin/admin-ajax.php',
                             {'action': 'srm_live_orders', 'restaurant': rid, 'nonce': live['data-nonce']})
         payload = json.loads(result)

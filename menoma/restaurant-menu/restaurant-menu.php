@@ -96,6 +96,7 @@ function srm_menu_render($attrs, &$ordering=null){
     foreach($groups as $category=>$unused){$anchors[$category]=$prefix.'-category-'.(count($anchors)+1);}
     $table=isset($_GET['srm_table'])&&is_string($_GET['srm_table'])?sanitize_text_field(wp_unslash($_GET['srm_table'])):'';
     if(strlen($table)>80){$table='';}
+    $receipt_id=srm_order_receipt_id($rid,$_GET['srm_confirmation']??'',$table,time());
     srm_cart_assets();
     $design=srm_design($rid); $logo=srm_design_logo($rid,$design);
     ob_start(); ?>
@@ -106,7 +107,7 @@ function srm_menu_render($attrs, &$ordering=null){
         <?php foreach($anchors as $category=>$id): ?><a href="#<?php echo esc_attr($id); ?>"><?php echo esc_html($category); ?></a><?php endforeach; ?>
       </nav><?php endif; ?>
       <?php if($can_order): ?><a class="srm-order-shortcut" href="#<?php echo esc_attr($prefix.'-checkout'); ?>">رفتن به فرم سفارش</a><?php endif; ?>
-      <?php if(isset($_GET['srm_sent']) && $_GET['srm_sent']==='1'): ?><p class="srm-success" role="status">سفارش شما ثبت شد و برای رستوران ارسال شد.</p><?php endif; ?>
+      <?php if($receipt_id): ?><p class="srm-success" role="status">سفارش شما ثبت شد و برای رستوران ارسال شد. شمارهٔ سفارش: <bdi><?php echo esc_html($receipt_id); ?></bdi></p><?php endif; ?>
       <?php if($can_order): ?><form class="srm-cart-form" data-coupon-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="srm_order"><input type="hidden" name="restaurant" value="<?php echo esc_attr($rid); ?>">
         <?php wp_nonce_field('srm_order_'.$rid,'srm_nonce'); ?>
@@ -176,7 +177,7 @@ function srm_submit_order(){
     $order=wp_insert_post(array('post_type'=>'srm_order','post_title'=>'سفارش '.wp_generate_uuid4(),'post_status'=>'private','meta_input'=>array('_srm_restaurant'=>$rid,'_srm_order_state'=>'new','_srm_data'=>array('restaurant'=>$rid,'name'=>$name,'table'=>$table,'items'=>$items,'subtotal'=>$subtotal,'discount'=>$discount,'coupon'=>srm_coupon_code($raw_coupon),'club_consent'=>$consent,'club_phone'=>$phone,'total'=>$total)) ),true);
     if(is_wp_error($order)||!$order){srm_release_order_attempt($attempt);wp_die('سفارش ذخیره نشد.', '', array('response'=>500));}
     $return=srm_public_url($rid);
-    $args=array('srm_sent'=>'1'); if ($table!=='') { $args['srm_table']=$table; }
+    $args=array('srm_sent'=>'1','srm_confirmation'=>srm_order_receipt_token($rid,$order,$table,time())); if ($table!=='') { $args['srm_table']=$table; }
     wp_safe_redirect(add_query_arg($args,$return),303);exit;
 }
 add_action('admin_post_nopriv_srm_order','srm_submit_order');add_action('admin_post_srm_order','srm_submit_order');
