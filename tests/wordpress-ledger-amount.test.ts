@@ -146,3 +146,42 @@ it.each([true,false])('lists standalone receipt methods and only offers creation
  expect(screen.queryByLabelText('فاکتور')).toBeNull();
  expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('filters standalone receipts by method without changing the balance, entries or network state',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const deposit={type:'advance_deposit',unit:'u',role:'resident',amount:2500,at,fund:'default'};
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱'}],canManage:true,events:[
+  {...deposit,id:'legacy',number:1},
+  {...deposit,id:'pos',number:2,method:'pos',has_image:true},
+  {...deposit,id:'bank',number:3,method:'bank'},
+  {type:'expense',id:'expense',number:4,amount:500,title:'سرویس آسانسور',fund:'default',at},
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
+ fireEvent.click(document.querySelector('[data-page="ledger"]')!);
+ const filter=screen.getByLabelText('فیلتر دریافت از واحد');
+ const balance=document.querySelector('[data-ledger-balance]')!.textContent;
+ const rows=document.querySelector('[data-ledger-rows]')!;
+ const visible=()=>Array.from(rows.children).filter(row=>!row.hasAttribute('hidden')).map(row=>row.querySelector('summary')!.textContent);
+ const all=visible();
+ expect(all).toHaveLength(4);
+ filter.focus();
+ fireEvent.change(filter,{target:{value:'unit'}});
+ expect(visible()).toEqual([expect.stringContaining('بانکی'),expect.stringContaining('کارت‌خوان')]);
+ fireEvent.change(filter,{target:{value:'pos'}});
+ expect(visible()).toEqual([expect.stringContaining('کارت‌خوان')]);
+ fireEvent.change(filter,{target:{value:'cash'}});
+ expect(visible()).toEqual([]);
+ expect(document.querySelector('[data-ledger-empty]')?.hasAttribute('hidden')).toBe(false);
+ fireEvent.change(filter,{target:{value:''}});
+ expect(visible()).toEqual(all);
+ expect(document.querySelector('[data-ledger-empty]')?.hasAttribute('hidden')).toBe(true);
+ expect(document.querySelector('[data-ledger-balance]')!.textContent).toBe(balance);
+ expect(document.activeElement).toBe(filter);
+ expect(api).toHaveBeenCalledTimes(1);
+});
