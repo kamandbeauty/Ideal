@@ -47,13 +47,24 @@ add_action(
 	}
 );
 
+/**
+ * Read the page number for the read-only, capability-protected privacy queue.
+ *
+ * @return int Positive page number whose SQL offset fits in an integer.
+ */
+function ideal_privacy_page_number() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- This GET value only selects a page; no state changes.
+	$page = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? absint( $_GET['paged'] ) : 1;
+	return max( 1, min( intdiv( PHP_INT_MAX, 50 ), $page ) );
+}
+
 /** Render the privacy request queue. */
 function ideal_privacy_admin_page() {
 	if ( ! current_user_can( 'manage_options' ) ) {
 		wp_die( esc_html__( 'Access denied.' ) );
 	}
 	global $wpdb;
-	$page = max( 1, absint( $_GET['paged'] ?? 1 ) );
+	$page = ideal_privacy_page_number();
 	$keys = $wpdb->get_col(
 		$wpdb->prepare(
 			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 51 OFFSET %d",

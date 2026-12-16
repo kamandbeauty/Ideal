@@ -3,7 +3,20 @@
 define( 'ABSPATH', __DIR__ );
 $session = null;
 $options = array();
-function add_action( ...$args ) {}
+$actions = array();
+$can_manage = false;
+function add_action( $hook, $callback ) { $GLOBALS['actions'][ $hook ] = $callback; }
+function current_user_can( $capability ) { return 'manage_options' === $capability && $GLOBALS['can_manage']; }
+function esc_html__( $text ) { return $text; }
+function wp_die( $message ) { throw new RuntimeException( $message ); }
+function absint( $value ) { return abs( (int) $value ); }
+function wp_unslash( $value ) { return stripslashes( $value ); }
+function sanitize_text_field( $value ) { return trim( strip_tags( $value ) ); }
+function check_admin_referer( $action ) {
+	if ( $action !== ( $_POST['_wpnonce'] ?? '' ) ) { wp_die( 'invalid nonce' ); }
+}
+function admin_url( $path ) { return '/wp-admin/' . $path; }
+function wp_safe_redirect( $url ) { throw new RuntimeException( 'redirect: ' . $url ); }
 function ideal_app_session() { return $GLOBALS['session']; }
 function ideal_phone( $value ) { return preg_match( '/^09[0-9]{9}$/D', $value ) ? $value : ''; }
 function ideal_fail( $message, $status ) { return array( 'status' => $status ); }
@@ -36,4 +49,47 @@ check( ideal_app_privacy_request( $request )['saved'] && 2 === count( $options )
 $options[$first]['status'] = 'reviewed';
 $session['phone'] = '09000000001';
 check( ideal_app_privacy_request( $request )['saved'] && 'pending' === $options[$first]['status'] && 2 === count( $options ), 'reviewed account can submit again' );
-echo "7 privacy-request checks passed.\n";
+// The list page is read-only and requires administrator capability.
+$_GET = array();
+check( 1 === ideal_privacy_page_number(), 'default page' );
+$_GET['paged'] = '2';
+check( 2 === ideal_privacy_page_number(), 'valid page' );
+$_GET['paged'] = array( '2' );
+check( 1 === ideal_privacy_page_number(), 'array input rejected' );
+$_GET['paged'] = str_repeat( '9', 40 );
+check( ideal_privacy_page_number() <= intdiv( PHP_INT_MAX, 50 ), 'offset cannot overflow' );
+
+function expect_admin_stop( $callback, $message ) {
+	try {
+		$callback();
+	} catch ( RuntimeException $error ) {
+		check( $message === $error->getMessage(), 'expected stop: ' . $message );
+		return;
+	}
+	throw new RuntimeException( 'administrator guard did not stop request' );
+}
+expect_admin_stop( 'ideal_privacy_admin_page', 'Access denied.' );
+$review = $actions['admin_post_ideal_review_privacy'];
+$prior_options = $options;
+$_POST = array( 'request_key' => $first, '_wpnonce' => 'ideal_review_privacy_' . $first );
+expect_admin_stop( $review, 'Access denied.' );
+check( $prior_options === $options, 'non-admin cannot change request' );
+$can_manage = true;
+$_POST['request_key'] = 'unrelated_option';
+expect_admin_stop( $review, 'درخواست نامعتبر است.' );
+check( $prior_options === $options, 'malformed key cannot change options' );
+$_POST['request_key'] = $first;
+unset( $_POST['_wpnonce'] );
+expect_admin_stop( $review, 'invalid nonce' );
+check( $prior_options === $options, 'missing nonce cannot change request' );
+$second = array_keys( $options )[1];
+$_POST['_wpnonce'] = 'ideal_review_privacy_' . $second;
+expect_admin_stop( $review, 'invalid nonce' );
+check( $prior_options === $options, 'nonce for different request cannot change request' );
+$_POST['_wpnonce'] = 'ideal_review_privacy_' . $first;
+expect_admin_stop( $review, 'redirect: /wp-admin/tools.php?page=ideal-privacy-requests' );
+check( 'reviewed' === $options[$first]['status'] && $prior_options[$second] === $options[$second] && 2 === count( $options ), 'authorized review updates only selected request' );
+$reviewed_options = $options;
+expect_admin_stop( $review, 'redirect: /wp-admin/tools.php?page=ideal-privacy-requests' );
+check( $reviewed_options === $options, 'duplicate review is harmless' );
+echo "Privacy request and administrator review checks passed.\n";
