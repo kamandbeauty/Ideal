@@ -75,3 +75,16 @@ python3 menoma/check-wordpress.py http://127.0.0.1:46721 '/?page_id=4' --video /
 python3 menoma/package.py /tmp/menoma-test.zip
 ```
 خروجی فقط فایل‌های اجرایی و دارایی‌های افزونه را زیر مسیر `restaurant-menu/` دارد؛ تست، نمونهٔ دیتابیس و فایل‌های پنهان در بسته نیستند. مسیر خروجی باید تازه باشد. این دستور چیزی نصب یا منتشر نمی‌کند.
+
+### آزمون حفظ داده در تعویض نسخه
+فقط روی کپی یک وردپرس محلیِ دورریختنی با نسخهٔ اصلی ۰٫۱۳٫۰ اجرا کنید:
+```sh
+export MENOMA_DISPOSABLE_WP=1
+php menoma/check-upgrade.php "$wp" seed "$manifest"
+php menoma/check-upgrade.php "$wp" before "$manifest"
+# در محیط محلی، فایل‌های افزونهٔ قبلی را کنار بگذارید و ZIP جدید را جایگزین کنید.
+php menoma/check-upgrade.php "$wp" after "$manifest"
+# فایل‌های قبلی را برگردانید، بدون اینکه دیتابیس را دست بزنید.
+php menoma/check-upgrade.php "$wp" before "$manifest"
+```
+`$manifest` باید مسیر یک فایل هنوز ساخته‌نشده باشد. آزمون دو رستوران، غذا و سفارش ساختگی می‌سازد و باقی می‌گذارد. این آزمون، تغییر فایل افزونه را می‌سنجد؛ جای آزمون بازیابی نسخهٔ پشتیبان پایگاه داده نیست.
