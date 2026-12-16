@@ -152,7 +152,26 @@ $fa=strtr((string)$older_table_order,array_combine(str_split('0123456789'),preg_
 $found=archive_lookup_for($ra,$fa);
 check_archive(archive_order_ids($found)===array($older_table_order)&&strpos($found,'میز: ۱۲ الف')!==false,'Find an older order by its Persian number, with its own record details');
 check_archive(strpos($found,'name="page_id"')!==false||strpos(srm_dashboard_url(),'page_id=')===false,'Preserve plain permalink in the GET form');
-check_archive(strpos($found,'name="action" value="srm_update_order"')===false,'Lookup is read only');
+check_archive(strpos($found,'name="action" value="srm_update_order"')!==false&&strpos($found,'name="srm_order_lookup_return" value="1"')!==false,'The found order offers the protected status form');
+check_archive(get_post_meta($older_table_order,'_srm_order_state',true)==='served','Looking up an order must not change its status');
+$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$older_table_order,'state'=>'ready','srm_seen_order_state'=>'served','srm_order_lookup_return'=>'1');
+try {
+    srm_update_tenant_order();
+    throw new RuntimeException('Status from lookup must return to the exact order');
+} catch (MenuMaOrderRedirect $redirect) {
+    parse_str((string)wp_parse_url($redirect->getMessage(),PHP_URL_QUERY),$args);
+    check_archive(($args['srm_find_order']??'')===(string)$older_table_order&&($args['srm_notice']??'')==='saved','Status save returns to the same lookup result');
+}
+check_archive(get_post_meta($older_table_order,'_srm_order_state',true)==='ready','Lookup form saves the selected order status');
+$_POST['state']='cancelled';
+try {
+    srm_update_tenant_order();
+    throw new RuntimeException('Stale lookup form must redirect with a conflict');
+} catch (MenuMaOrderRedirect $redirect) {
+    parse_str((string)wp_parse_url($redirect->getMessage(),PHP_URL_QUERY),$args);
+    check_archive(($args['srm_find_order']??'')===(string)$older_table_order&&($args['srm_notice']??'')==='order_state_changed','Stale lookup stays on the same order with conflict notice');
+}
+check_archive(get_post_meta($older_table_order,'_srm_order_state',true)==='ready','Stale lookup cannot overwrite updated status');
 $missing='سفارشی با این شماره در این رستوران پیدا نشد.';
 foreach (array((string)$foreign,array('42'),'12abc',str_repeat('9',40)) as $invalid) {
     $not_found=archive_lookup_for($ra,$invalid);

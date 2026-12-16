@@ -6,11 +6,12 @@ function srm_order_query($rid, $limit=50, $page=1, $date=null) {
     if ($date) { $args['date_query']=array($date); }
     return (new WP_Query($args))->posts;
 }
-function srm_order_status_form($rid,$id,$archive_page=0,$open_only=false,$open_state='') {
+function srm_order_status_form($rid,$id,$archive_page=0,$open_only=false,$open_state='',$from_lookup=false) {
     $state=get_post_meta($id,'_srm_order_state',true)?:'new';
     srm_tenant_form_start('srm_update_order',$rid);
     echo '<input type="hidden" name="order" value="'.esc_attr($id).'">';
     echo '<input type="hidden" name="srm_seen_order_state" value="'.esc_attr($state).'">';
+    if ($from_lookup) { echo '<input type="hidden" name="srm_order_lookup_return" value="1">'; }
     if ($archive_page) { echo '<input type="hidden" name="srm_orders_page" value="'.esc_attr($archive_page).'">'; }
     if ($archive_page && $open_only) { echo '<input type="hidden" name="srm_orders_view" value="open">'; }
     if ($archive_page && $open_only && srm_order_open_state($open_state)!=='') { echo '<input type="hidden" name="srm_open_state" value="'.esc_attr($open_state).'">'; }
@@ -67,6 +68,7 @@ function srm_order_lookup_panel($uid,$rid,$raw) {
     $state=get_post_meta($id,'_srm_order_state',true)?:'new';
     echo '<h4>سفارش #'.esc_html($id).'</h4><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).' · '.esc_html(srm_order_states()[$state]??'نامشخص').'</p>';
     srm_order_box($order);
+    srm_order_status_form($rid,$id,0,false,'',true);
     echo '</section>';
 }
 function srm_live_panel($uid,$rid) {

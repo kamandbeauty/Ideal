@@ -160,6 +160,9 @@ function srm_update_tenant_order() {
             $status=(get_post_meta($id,'_srm_order_state',true)?:'new')!==$current?'order_state_changed':'save_failed';
         }
     }
+    if (srm_text('srm_order_lookup_return')==='1') {
+        wp_safe_redirect(add_query_arg(array('restaurant'=>$rid,'srm_find_order'=>$id,'srm_notice'=>$status),srm_dashboard_url())); exit;
+    }
     if ($archive_page) {
         wp_safe_redirect(add_query_arg('srm_notice',$status,srm_order_archive_url($rid,$archive_page,srm_text('srm_orders_view')==='open',srm_text('srm_open_state')))); exit;
     }
