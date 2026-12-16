@@ -24,9 +24,11 @@
     async function refresh(force = false) {
       if (busy || stopped || (!force && document.hidden)) return;
       busy = true;
+      const controller = new AbortController();
+      const timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const body = new URLSearchParams({action:'srm_live_orders', restaurant:root.dataset.restaurant, nonce:root.dataset.nonce});
-        const response = await fetch(root.dataset.url, {method:'POST', credentials:'same-origin', cache:'no-store', body});
+        const response = await fetch(root.dataset.url, {method:'POST', credentials:'same-origin', cache:'no-store', body, signal:controller.signal});
         if (response.status === 403 || response.status === 401) { stopped = true; status.textContent = 'نشست پایان یافته؛ صفحه را دوباره باز کنید.'; return; }
         if (!response.ok) throw new Error('request');
         const result = await response.json();
@@ -43,10 +45,14 @@
           announce(pending ? `${fmt.format(pending)} سفارش جدید در انتظار نمایش است؛ تغییرات فرم شما دست‌نخورده است.` :
             'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
         }
-      } catch (_) { status.textContent = 'ارتباط قطع است؛ تلاش مجدد انجام می‌شود.'; }
-      finally { busy = false; }
+      } catch (_) {
+        announce(controller.signal.aborted ? 'پاسخ دیر رسید؛ دوباره تلاش می‌کنیم.' : 'ارتباط قطع است؛ تلاش مجدد انجام می‌شود.');
+      } finally {
+        clearTimeout(timeout);
+        busy = false;
+      }
     }
-    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; editing = false; refresh(true); });
+    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; editing = false; refresh(true); });
     setInterval(() => refresh(), 12000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   });

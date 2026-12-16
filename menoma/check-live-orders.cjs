@@ -11,7 +11,9 @@ async function check() {
    </div></div>`, {runScripts:'outside-only',pretendToBeVisual:true});
   const w = dom.window, d = w.document;
   try {
-    let repeat, fetches = 0, ids = [2,1], confirm = false;
+    let repeat, fetches = 0, ids = [2,1], confirm = false, finishTimer, timedOut = false;
+    w.setTimeout = (fn, delay) => { assert.equal(delay, 8000); finishTimer = fn; return 13; };
+    w.clearTimeout = id => { assert.equal(id, 13); finishTimer = null; };
     w.setInterval = fn => { repeat = fn; };
     w.confirm = () => confirm;
     w.fetch = async () => ({status:200, ok:true, json:async () => {
@@ -47,7 +49,28 @@ async function check() {
     assert.match(list.textContent,/سفارش 3/);
     await repeat();
     assert.equal(status.textContent,'سفارش‌ها به‌روز هستند.');
+    assert.equal(finishTimer,null,'Successful requests clear the timer');
+    const healthy = w.fetch;
+    w.fetch = (url, init) => new Promise((resolve,reject) => {
+      init.signal.addEventListener('abort',() => {
+        timedOut = true;
+        reject(new Error('timeout'));
+      },{once:true});
+    });
+    const stalled = repeat();
+    assert.equal(typeof finishTimer,'function');
+    finishTimer();
+    await stalled;
+    assert.equal(timedOut,true);
+    assert.match(status.textContent,/دوباره تلاش/);
+    assert.equal(finishTimer,null);
+    assert.match(list.textContent,/سفارش 3/,'A timeout must not erase the existing list');
+    w.fetch = healthy;
+    ids = [4,3,2,1];
+    await repeat();
+    assert.equal(status.textContent,'۱ سفارش جدید');
+    assert.match(list.textContent,/سفارش 4/);
   } finally { w.close(); }
 }
 
-check().then(()=>console.log('Live order polling keeps unsaved changes and counts unseen orders correctly.')).catch(error=>{console.error(error);process.exitCode=1;});
+check().then(()=>console.log('Live order polling keeps unsaved changes and counts unseen orders, and recovers after a timed-out request.')).catch(error=>{console.error(error);process.exitCode=1;});
