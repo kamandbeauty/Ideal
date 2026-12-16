@@ -131,7 +131,7 @@ ob_start();
 imagepng( $bitmap );
 $png = base64_encode( ob_get_clean() );
 ok_qa( array( 'type'=>'receipt_submit', 'building'=>$ids[1], 'id'=>$claim_id, 'target'=>$new_doc, 'amount'=>15000, 'reference'=>'QA-PRIVATE-RECEIPT', 'image'=>$png ) );
-$read_image = array( 'type'=>'attachment_read', 'building'=>$ids[1], 'target'=>$claim_id );
+$read_image = array( 'type'=>'attachment_read', 'id'=>wp_generate_uuid4(), 'building'=>$ids[1], 'target'=>$claim_id );
 check_qa( 200 === rest_qa( 'POST', $read_image )->get_status(), 'receipt submitter can preview the attachment' );
 as_manager_qa( 2 );
 check_qa( in_array( rest_qa( 'POST', $read_image )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot preview the attachment' );
