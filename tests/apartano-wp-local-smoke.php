@@ -217,3 +217,40 @@ check_qa( 409 === rest_qa( 'POST', array_replace( $transition_input, array( 'ren
 check_qa( 400 === rest_qa( 'POST', array_replace( $transition_input, array( 'type'=>'charge_issue', 'rows'=>$transition->get_data()['rows'], 'rental_token'=>$quote['token'] ) ) )->get_status(), 'the transition quote cannot issue an invoice' );
 check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'the ledger is untouched by transition preview and rejected issuance' );
 echo "The rental calendar transition passed WordPress REST coverage without ledger changes.", PHP_EOL;
+
+
+as_manager_qa( 1 );
+$workspace_1 = rest_qa( 'GET' )->get_data()[0];
+$original_invoice_balance = ideal_invoice_balance( $workspace_1['events'], array_column( $workspace_1['events'], null, 'id' )[ $invoices[1]['resident'] ] );
+$deposit_base = array( 'type'=>'advance_deposit', 'building'=>$ids[1], 'unit'=>$units[1][0], 'role'=>'resident', 'fund'=>'default', 'amount'=>22000, 'reference'=>'' );
+$receipts = array();
+foreach ( array( 'bank', 'cash', 'pos' ) as $method ) {
+ $id = wp_generate_uuid4();
+ ok_qa( $deposit_base + array( 'id'=>$id, 'method'=>$method ) );
+ $receipts[ $method ] = $id;
+}
+$after = rest_qa( 'GET' )->get_data()[0];
+$indexed_deposits = array_column( $after['events'], null, 'id' );
+foreach ( $receipts as $method=>$id ) {
+ $event = $indexed_deposits[ $id ];
+ check_qa( $method === $event['method'] && '' === $event['reference'] && ! isset( $event['target'] ) && ! isset( $event['has_image'] ), 'receipt stores method but does not require invoice, reference or photo' );
+}
+check_qa( ideal_fund_state( $after['events'] )['default']['balance'] - ideal_fund_state( $workspace_1['events'] )['default']['balance'] === 66000, 'each method adds to selected fund exactly once' );
+check_qa( $original_invoice_balance === ideal_invoice_balance( $after['events'], $indexed_deposits[ $invoices[1]['resident'] ] ), 'invoice remains unchanged' );
+check_qa( 409 === rest_qa( 'POST', $deposit_base + array( 'id'=>$receipts['pos'], 'method'=>'pos' ) )->get_status(), 'same request cannot record twice' );
+check_qa( 400 === rest_qa( 'POST', $deposit_base + array( 'id'=>wp_generate_uuid4(), 'method'=>'unknown' ) )->get_status(), 'invalid payment method denied' );
+check_qa( 400 === rest_qa( 'POST', array_replace( $deposit_base, array( 'unit'=>$units[2][0], 'id'=>wp_generate_uuid4(), 'method'=>'cash' ) ) )->get_status(), 'unit from another building rejected' );
+$photo_data = imagecreatetruecolor( 2, 2 );
+imagefilledrectangle( $photo_data, 0, 0, 1, 1, imagecolorallocate( $photo_data, 30, 240, 150 ) );
+ob_start();
+imagepng( $photo_data );
+$png = base64_encode( ob_get_clean() );
+$with_photo = wp_generate_uuid4();
+$with_reference = array_replace( $deposit_base, array( 'method'=>'pos', 'reference'=>'آزمایش ۹۸۱' ) );
+ok_qa( $with_reference + array( 'id'=>$with_photo, 'image'=>$png ) );
+check_qa( 409 === rest_qa( 'POST', array_replace( $with_reference, array( 'reference'=>'آزمایش 981', 'id'=>wp_generate_uuid4() ) ) )->get_status(), 'non-empty normalized reference cannot be reused' );
+$lookup = array( 'type'=>'attachment_read', 'building'=>$ids[1], 'target'=>$with_photo, 'id'=>wp_generate_uuid4() );
+check_qa( 'image/webp' === ( rest_qa( 'POST', $lookup )->get_data()['mime'] ?? '' ), 'manager can open private receipt image' );
+as_manager_qa( 3 );
+check_qa( 404 === rest_qa( 'POST', $lookup )->get_status(), 'unit member cannot access manager receipt attachment' );
+echo "Unit receipts: bank, cash, POS, optional reference and image, duplicate prevention, privacy and unaffected invoice balance passed.", PHP_EOL;

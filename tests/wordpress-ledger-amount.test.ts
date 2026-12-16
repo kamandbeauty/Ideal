@@ -53,7 +53,10 @@ it('shows the selected invoice balance and leaves excess receipts unsaved',async
   return {ok:true,json:async()=>structuredClone([building])};
  }));
  await import('../wordpress/ideal-core/ideal.js');
- fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
+ const card=document.querySelector<HTMLDetailsElement>('details:has([data-page="invoice_payment"][data-target="small"])')!;
+ card.open=true;
+ fireEvent.click(card.querySelector('[data-page="invoice_payment"]')!);
  const field=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
  const picker=screen.getByLabelText('فاکتور');
  fireEvent.change(picker,{target:{value:'small'}});
@@ -70,4 +73,45 @@ it('shows the selected invoice balance and leaves excess receipts unsaved',async
  fireEvent.submit(field.form!);
  await waitFor(()=>expect(writes).toHaveLength(1));
  expect(writes[0]).toMatchObject({type:'payment',amount:1200,target:'large',method:'cash'});
+});
+
+
+it('records unit credit without invoice, bank tracking code or photo',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const posts:Record<string,unknown>[]=[];
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱'}],canManage:true,events:[] as any[]};
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const data=JSON.parse(String(options.body));posts.push(data);
+   building.events.push({...data,at:'2026-12-16T08:00:00Z',number:1});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>structuredClone([building])};
+ }));
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ const field=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
+ expect(screen.queryByLabelText('فاکتور')).toBeNull();
+ expect(screen.getByLabelText('روش دریافت').querySelectorAll('option')).toHaveLength(4);
+ expect(screen.getByLabelText('کد رهگیری (اختیاری)').hasAttribute('required')).toBe(false);
+ expect(screen.getByLabelText(/تصویر رسید/).hasAttribute('required')).toBe(false);
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
+ for (const method of ['bank','cash','pos']){
+  if(posts.length){
+   fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+   fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
+  }
+  const amount=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:method}});
+  fireEvent.input(amount,{target:{value:'۴٬۵۰۰'}});
+  fireEvent.submit(amount.form!);
+  await screen.findByRole('heading',{name:'گردش صندوق'});
+  const post=posts.at(-1)!;
+  expect(post).toMatchObject({type:'advance_deposit',unit:'u',role:'resident',fund:'default',method,amount:4500,reference:''});
+  expect(post).not.toHaveProperty('target');
+  expect(post).not.toHaveProperty('image');
+ }
+ expect(posts).toHaveLength(3);
 });
