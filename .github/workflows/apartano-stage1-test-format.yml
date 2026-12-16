@@ -1,0 +1,45 @@
+name: Apartano stage 1 test formatting preview
+on:
+  push:
+    branches:
+      - qa/apartano-stage1-format-2295412
+    paths:
+      - '.github/workflows/apartano-stage1-test-format.yml'
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, mysqli, xml, zip
+          tools: composer:v2
+          coverage: none
+      - run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Produce a review-only formatting candidate
+        shell: bash
+        run: |
+          bin=tools/wp-quality/vendor/bin
+          mapfile -d '' -t files < <(git ls-files -z 'tests/*.php')
+          "$bin/phpcs" --standard=tools/wp-quality/phpcs.xml.dist --report=json --report-file="$RUNNER_TEMP/before.json" "${files[@]}" || true
+          code=0
+          "$bin/phpcbf" --standard=tools/wp-quality/phpcs.xml.dist "${files[@]}" || code=$?
+          if [ "$code" -gt 2 ]; then exit "$code"; fi
+          "$bin/phpcs" --standard=tools/wp-quality/phpcs.xml.dist --report=json --report-file="$RUNNER_TEMP/after.json" "${files[@]}" || true
+          php -r 'foreach(array_slice($argv,1) as $p){$r=json_decode(file_get_contents($p),true); echo basename($p).": ".json_encode($r["totals"]).PHP_EOL; if (basename($p)==="after.json"){foreach($r["files"] as $file=>$entry)foreach($entry["messages"] as $m)echo "TEST_FINDING ".basename($file).":".$m["line"].":".$m["column"]." ".$m["type"]." ".$m["source"]." ".$m["message"].PHP_EOL;}}' "$RUNNER_TEMP/before.json" "$RUNNER_TEMP/after.json"
+          git diff --stat -- tests
+          git diff --check -- tests
+          for file in "${files[@]}"; do
+            php -l "$file"
+            case "$file" in tests/apartano-wp-*.php) ;; *) php -d error_reporting=E_ALL "$file" ;; esac
+          done
+          # Include only repository test files; the candidate is never pushed by CI.
+          while IFS= read -r -d '' file; do
+            echo "FORMAT_BEGIN $file $(sha256sum "$file" | cut -d' ' -f1)"
+            gzip -n -c "$file" | base64 -w 120 | sed 's/^/FORMAT_DATA /'
+            echo "FORMAT_END $file"
+          done < <(git diff --name-only -z -- tests)
