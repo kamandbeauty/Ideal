@@ -24,10 +24,11 @@ function archive_fixture_order($rid,$label) {
     check_archive(is_int($id)&&$id>0,'Order seed failed');
     return $id;
 }
-function archive_dashboard_for($rid,$page=null,$view=null) {
+function archive_dashboard_for($rid,$page=null,$view=null,$state=null) {
     $_GET=array('restaurant'=>(string)$rid);
     if ($page!==null) { $_GET['srm_orders_page']=$page; }
     if ($view!==null) { $_GET['srm_orders_view']=$view; }
+    if ($state!==null) { $_GET['srm_open_state']=$state; }
     return srm_dashboard();
 }
 function archive_order_ids($html) {
@@ -66,6 +67,15 @@ update_post_meta($descending[0],'_srm_order_state','cancelled');
 update_post_meta($foreign,'_srm_order_state','new');
 $open=archive_dashboard_for($ra,'1','open');
 check_archive(archive_order_ids($open)===array($older_open),'Only matching open order #51 must be found on the first page; cancelled or foreign records excluded');
+check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open','new'))===array($older_open),'New filter includes legacy records with no saved status');
+check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open','ready'))===array(),'Ready filter does not include legacy new orders');
+update_post_meta($older_open,'_srm_order_state','ready');
+update_post_meta($foreign,'_srm_order_state','ready');
+$ready=archive_dashboard_for($ra,'1','open','ready');
+check_archive(archive_order_ids($ready)===array($older_open),'Ready filter includes the older order, never another restaurant');
+check_archive(strpos($ready,'name="srm_open_state" value="ready"')!==false&&strpos($ready,'aria-current="true">آماده')!==false,'Show the selected state and preserve it in the update form');
+check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open','cancelled'))===array($older_open),'Closed state cannot turn the open view into a closed-order query');
+check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open',array('ready')))===array($older_open),'Malformed state falls back safely to open orders');
 check_archive(strpos($open,'data-srm-live')===false&&strpos($open,'name="srm_orders_view" value="open"')!==false,'Open list is independent of polling and keeps the view field');
 check_archive(archive_order_ids(archive_dashboard_for($rb,'1','open'))===array(),'Open list must remain tenant-scoped');
 check_archive(archive_order_ids(archive_dashboard_for($ra,'1',array('open')))===array_slice($descending,50,50),'Malformed open filter must use normal history');
@@ -98,17 +108,18 @@ check_archive(get_post_meta($ids[0],'_srm_order_state',true)==='ready','Updated 
 check_archive(strpos(archive_dashboard_for($ra,'2'),'آماده')!==false,'Archive must display the updated status');
 check_archive(get_post_meta($foreign,'_srm_order_state',true)==='served','Unrelated restaurant order must be unchanged');
 check_archive(archive_order_ids(archive_dashboard_for($ra))===array_slice($descending,0,50),'Status-only update must not reshuffle the live feed');
-$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$older_open,'state'=>'served','srm_orders_page'=>'1','srm_orders_view'=>'open');
+$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$older_open,'state'=>'served','srm_orders_page'=>'1','srm_orders_view'=>'open','srm_open_state'=>'accepted');
 try {
     srm_update_tenant_order();
     throw new RuntimeException('Closing an open order must redirect');
 } catch (MenuMaOrderRedirect $redirect) {
     parse_str((string)wp_parse_url($redirect->getMessage(),PHP_URL_QUERY),$args);
-    check_archive(($args['srm_orders_view']??'')==='open'&&($args['srm_orders_page']??'')==='1'&&($args['srm_notice']??'')==='saved','Status save must return to the same open-order view');
+    check_archive(($args['srm_orders_view']??'')==='open'&&($args['srm_open_state']??'')==='accepted'&&($args['srm_orders_page']??'')==='1'&&($args['srm_notice']??'')==='saved','Status save must return to the same open-order view');
 }
+check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open','accepted'))===array(),'Closed order must disappear from the selected state list');
 check_archive(get_post_meta($older_open,'_srm_order_state',true)==='served','Closed order must keep selected status');
 check_archive(archive_order_ids(archive_dashboard_for($ra,'1','open'))===array($ids[0]),'Closed order must leave open view without changing other open orders');
 wp_set_current_user($b);
 check_archive(archive_order_ids(archive_dashboard_for($rb))===array($foreign),'Second restaurant must see only its own order');
 check_archive(strpos(archive_dashboard_for($rb),'آرشیو سفارش‌های قدیمی')===false,'Do not show archive link with only one order');
-echo "MenuMa archive acceptance passed: 103+1 sample orders, two managers, live feed, two history pages, and paged all-open lookup and save.\n";
+echo "MenuMa archive acceptance passed: 103+1 sample orders, two managers, live feed, two history pages, and paged all-open lookup, status views, and save.\n";

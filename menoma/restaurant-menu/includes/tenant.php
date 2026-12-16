@@ -150,7 +150,7 @@ function srm_update_tenant_order() {
         $status='saved';
     }
     if ($archive_page) {
-        wp_safe_redirect(add_query_arg('srm_notice',$status,srm_order_archive_url($rid,$archive_page,srm_text('srm_orders_view')==='open'))); exit;
+        wp_safe_redirect(add_query_arg('srm_notice',$status,srm_order_archive_url($rid,$archive_page,srm_text('srm_orders_view')==='open',srm_text('srm_open_state')))); exit;
     }
     srm_go($status,$rid);
 }
@@ -218,7 +218,7 @@ function srm_dashboard() {
     if (!srm_owns_restaurant($uid,$rid)) { echo '<p>رستوران در دسترس نیست.</p></section>'; return ob_get_clean(); }
     foreach($restaurants as $r) { echo '<a style="margin:8px" href="'.esc_url(add_query_arg('restaurant',$r->ID,srm_dashboard_url())).'">'.esc_html($r->post_title).'</a>'; }
     if (isset($_GET['srm_orders_page'])) {
-        srm_order_archive_panel($uid,$rid,srm_order_archive_page($_GET['srm_orders_page']),($_GET['srm_orders_view']??'')==='open');
+        srm_order_archive_panel($uid,$rid,srm_order_archive_page($_GET['srm_orders_page']),($_GET['srm_orders_view']??'')==='open',$_GET['srm_open_state']??'');
         echo '</section>'; return ob_get_clean();
     }
     echo '<h3>'.esc_html(get_the_title($rid)).'</h3><p><a href="'.esc_url(srm_public_url($rid)).'">مشاهده منوی عمومی</a> | <a href="'.esc_url(srm_qr_url($rid)).'">ساخت و چاپ QR</a></p>'; srm_subscription_manager_notice($rid); srm_design_panel($rid); echo '<h3>افزودن غذا</h3>'; srm_food_editor($rid);
