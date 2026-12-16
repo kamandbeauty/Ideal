@@ -6,6 +6,8 @@ import http.cookiejar
 import json
 import os
 import secrets
+import struct
+import zlib
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 from threading import Barrier
@@ -18,6 +20,17 @@ from urllib.request import HTTPRedirectHandler, HTTPCookieProcessor, ProxyHandle
 def ensure(condition, message):
     if not condition:
         raise AssertionError(message)
+
+
+def sample_png():
+    def chunk(tag, data):
+        return struct.pack('!I', len(data)) + tag + data + struct.pack('!I', zlib.crc32(tag + data))
+
+    size = 8
+    pixels = (b'\x00' + b'\x26\x93\x60' * size) * size
+    return (b'\x89PNG\r\n\x1a\n'
+            + chunk(b'IHDR', struct.pack('!IIBBBBB', size, size, 8, 2, 0, 0, 0))
+            + chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b''))
 
 
 class Inputs(HTMLParser):
@@ -59,17 +72,21 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
         return build_opener(ProxyHandler({}), LocalRedirect(),
                             HTTPCookieProcessor(http.cookiejar.CookieJar()))
 
-    def request(browser, path, data=None, video_bytes=None):
+    def request(browser, path, data=None, video_bytes=None, *, image_bytes=None):
         target = urljoin(base, path)
         ensure(urlsplit(target)[:2] == urlsplit(base)[:2], 'Unexpected non-local URL')
         body = None if data is None else urlencode(data).encode()
         headers = {}
-        if video_bytes is not None:
+        if video_bytes is not None or image_bytes is not None:
+            ensure(video_bytes is None or image_bytes is None, 'Only one sample upload per request')
+            field, filename, mime, content = (
+                ('food_video', 'sample.mp4', 'video/mp4', video_bytes) if video_bytes is not None
+                else ('food_image', 'qa-menu-photo.png', 'image/png', image_bytes))
             marker = secrets.token_hex(16)
             head = ''.join(f'--{marker}\r\nContent-Disposition: form-data; name="{key}"\r\n\r\n{value}\r\n'
                            for key, value in data.items())
-            file_header = f'--{marker}\r\nContent-Disposition: form-data; name="food_video"; filename="sample.mp4"\r\nContent-Type: video/mp4\r\n\r\n'
-            body = (head + file_header).encode() + video_bytes + f'\r\n--{marker}--\r\n'.encode()
+            file_header = f'--{marker}\r\nContent-Disposition: form-data; name="{field}"; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'
+            body = (head + file_header).encode() + content + f'\r\n--{marker}--\r\n'.encode()
             headers['Content-Type'] = f'multipart/form-data; boundary={marker}'
         with browser.open(Request(target, data=body, headers=headers), timeout=20) as result:
             return result.read().decode('utf-8'), result.url
@@ -447,6 +464,43 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
     ensure(restored.count('/assets/cart.js') == 1, 'Restocked QR menu loads the cart script exactly once')
     ensure('<bdi>' + table + '</bdi>' in restored and Inputs(restored).fields('srm_order')['table'] == table,
            'Restocking brings the order form back without changing the table')
+    # Verify an ordinary image replacement and reset through the restaurant's panel.
+    image_edit = dict(last_dish)
+    image_edit.pop('remove_video', None)
+    image_edit.pop('reset_image', None)
+    custom_menu_url = reopen
+    other_html, _ = request(guests, restaurants[1][-1])
+    other_images = [attrs.get('src') for tag, attrs in Inputs(other_html).tags if tag == 'img']
+    _, result = request(manager, '/wp-admin/admin-post.php', image_edit, image_bytes=sample_png())
+    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['saved'], 'Sample restaurant photo was not saved')
+    custom_html, _ = request(guests, custom_menu_url)
+    custom_url = next((attrs['src'] for tag, attrs in Inputs(custom_html).tags if tag == 'img'
+                       and '/uploads/' in attrs.get('src', '') and 'qa-menu-photo' in attrs['src']), None)
+    ensure(custom_url and '/assets/food/fries.webp' not in custom_html and 'تصویر نمونه' not in custom_html,
+           'Custom photo should override the bundled sample and remove the sample label')
+    photo_target = urljoin(base, custom_url)
+    ensure(urlsplit(photo_target)[:2] == urlsplit(base)[:2], 'Photo must be served by the disposable site')
+    with guests.open(photo_target, timeout=20) as response:
+        ensure(response.headers.get_content_type() == 'image/png' and response.read(8) == b'\x89PNG\r\n\x1a\n',
+               'The photo URL did not serve a PNG')
+
+    # A rejected replacement must not discard the old image, even if reset was checked.
+    image_edit['reset_image'] = '1'
+    _, result = request(manager, '/wp-admin/admin-post.php', image_edit, image_bytes=b'not an image')
+    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['image_failed'], 'Invalid photo should report failure')
+    preserved, _ = request(guests, custom_menu_url)
+    ensure(custom_url in preserved and '/assets/food/fries.webp' not in preserved,
+           'The previous restaurant photo must survive a failed replacement')
+
+    request(manager, '/wp-admin/admin-post.php', image_edit)
+    fallback, _ = request(guests, custom_menu_url)
+    other_after, _ = request(guests, restaurants[1][-1])
+    ensure('/assets/food/fries.webp' in fallback and 'تصویر نمونه' in fallback and custom_url not in fallback
+           and '<bdi>' + table + '</bdi>' in fallback, 'Explicit reset should restore the bundled image on the same QR')
+    ensure([attrs.get('src') for tag, attrs in Inputs(other_after).tags if tag == 'img'] == other_images
+           and custom_url not in other_after, 'The second restaurant should be unaffected by photo changes')
+    print('Food photos passed: upload, rejected replacement preserves the previous image, explicit reset, and restaurant separation.')
+
     if admin:
         # Use the normal WordPress administrator form on a disposable install only.
         central = client()

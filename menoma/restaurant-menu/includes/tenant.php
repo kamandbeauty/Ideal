@@ -111,10 +111,10 @@ function srm_save_tenant_food() {
     if (is_wp_error($result)||!$result) { srm_go('save_failed',$rid,$food_page); }
     update_post_meta($result,'_srm_category',srm_category_name(srm_text('category')));
     update_post_meta($result,'_srm_restaurant',$rid); update_post_meta($result,'_srm_price',(int)$price); update_post_meta($result,'_srm_available',srm_text('available')==='1'?'1':'0');
-    if (srm_text('reset_image')==='1') { update_post_meta($result,'_srm_image',0); }
     $image=srm_upload_food_image($result);
     if (is_wp_error($image)) { srm_go('image_failed',$rid,$food_page); }
     if ($image) { update_post_meta($result,'_srm_image',$image); }
+    elseif (srm_text('reset_image')==='1') { update_post_meta($result,'_srm_image',0); }
     $video=srm_upload_food_video($result,$uid);
     if (is_wp_error($video)) { srm_go('video_failed',$rid,$food_page); }
     if ($video) { update_post_meta($result,'_srm_video',$video); }
