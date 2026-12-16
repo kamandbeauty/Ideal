@@ -68,3 +68,10 @@ NODE_PATH="$deps/node_modules" node menoma/check-qr-card.cjs --raster
 ffmpeg -f lavfi -i color=green:s=160x96:r=10 -t 2 -c:v libx264 -pix_fmt yuv420p -y /tmp/menoma-sample.mp4
 python3 menoma/check-wordpress.py http://127.0.0.1:46721 '/?page_id=4' --video /tmp/menoma-sample.mp4
 ```
+
+### بستهٔ نصب وردپرس
+با Python 3.9 یا بالاتر:
+```sh
+python3 menoma/package.py /tmp/menoma-test.zip
+```
+خروجی فقط فایل‌های اجرایی و دارایی‌های افزونه را زیر مسیر `restaurant-menu/` دارد؛ تست، نمونهٔ دیتابیس و فایل‌های پنهان در بسته نیستند. مسیر خروجی باید تازه باشد. این دستور چیزی نصب یا منتشر نمی‌کند.
