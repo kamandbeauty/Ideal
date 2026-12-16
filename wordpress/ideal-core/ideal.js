@@ -168,7 +168,7 @@ function sample(){
    units.forEach((u,i)=>events.push({id:'historical-'+p+'-'+i,type:'invoice',unit:u.id,number:++serial,role:owner(i),amount:(tower?1150000:1500000)+10000*i,title:'شارژ دوره '+jalaliDisplay(p+'-01'),at:stamp(p,2)}));
    units.forEach((u,i)=>{
     const amount=(tower?1150000:1500000)+10000*i;
-    events.push({id:'received-'+p+'-'+i,type:'payment',target:'historical-'+p+'-'+i,number:++serial,amount:i===units.length-1?amount-100000:amount,reference:'DEMO-'+k+'-'+p+'-'+i,method:'bank',fund:bank,at:stamp(p,8+i%6)});
+    events.push({id:'received-'+p+'-'+i,type:'payment',target:'historical-'+p+'-'+i,number:++serial,amount:i===units.length-1?amount-100000:amount,reference:'DEMO-'+k+'-'+(offset+6)+'-'+i,method:'bank',fund:bank,at:stamp(p,8+i%6)});
    });
    upkeep(p,day=>stamp(p,day),offset+5);
    events.push({id:'budget-service-'+k+'-'+p,type:'budget_save',period:p,category:'maintenance',amount:tower?5800000:1400000,at:stamp(p,1)});
@@ -438,11 +438,15 @@ function exportSheets(b){
  }
  return sheets;
 }
+function reportFileDate(period){
+ const label=period?periodLabel(period):jalaliDisplay(tehranIsoDate());
+ return label.replaceAll('/','-').replace(' تا ','_تا_');
+}
 function downloadWorkbook(b,period=''){
  if(!b||(period&&!canManage()))return;
  const blob=new Blob([idealXlsx(period?financePeriodSheets(b,period):exportSheets(b))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
  const href=URL.createObjectURL(blob),a=document.createElement('a');
- a.href=href;a.download='apartano-'+(guest?'sample-':'')+(period?'finance-'+period:tehranIsoDate())+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+ a.href=href;a.download='apartano-'+(guest?'sample-':'')+((period?'finance-':'')+reportFileDate(period))+'.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
 }
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
@@ -661,7 +665,7 @@ async function downloadPdf(target){
   if(lines.length>10000)throw Error('گزارش بیش از حد بزرگ است.');
   const pages=await idealPdfPages(lines,{thermal:page==='print_thermal',qr:invoice?'APARTANO:'+invoice.id:'',sample:guest});
   const blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):period?'finance-'+period:'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):period?'finance-'+reportFileDate(period):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
   if(status)status.textContent='فایل PDF آماده شد.';
  }catch(err){error(err)}finally{busy=false;}
 }
@@ -1275,8 +1279,8 @@ function dashboardMetrics(events,now=new Date()){
  }
  return {due,settled,gross,paid,credit,count:balances.size,groups:Array.from(groups.values()).sort((a,b)=>b.amount-a.amount),months};
 }
-function dashTile(label,value,link,sub=''){
- return '<button class="ideal-kpi" type="button" data-page="'+link+'"><span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</button>';
+function dashTile(label,value,link,sub='',icon=''){
+ return '<button class="ideal-kpi" type="button" data-page="'+link+'">'+(icon?emeraldIcon(icon):'')+'<span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</button>';
 }
 function dashChart(events){
  const calendar=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{year:'numeric',month:'long',timeZone:'UTC'});
@@ -1312,7 +1316,16 @@ function debtorView(b){
  return '<div class="ideal-kpis">'+dashTile('کل مطالبات',money(m.due),'list')+dashTile('حساب‌های بدهکار',fmt(m.groups.length),'debtors')+'</div><p class="ideal-muted">مرتب‌شده بر اساس بیشترین مانده. حساب‌های دوره‌های مختلف جدا هستند. مانده بدهی به معنی سررسید گذشته نیست.</p>'+
  (m.groups.map(g=>row(debtAccountLabel(b,g)+' · '+money(g.amount),g.invoices.map(card).join(''))).join('')||'<p>بدهی ثبت‌شده‌ای وجود ندارد.</p>')+button('reports','گزارش و خروجی Excel');
 }
+const activityClock=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
+function activityTime(at,today){
+ const instant=new Date(at);
+ const day=tehranIsoDate(instant);
+ const days=(Date.parse(today)-Date.parse(day))/86400000;
+ const label=days===0?'امروز':days===1?'دیروز':jalaliDisplay(day);
+ return '<time datetime="'+instant.toISOString()+'">'+label+' <bdi>'+activityClock.format(instant)+'</bdi></time>';
+}
 function dashActivities(b){
+ const today=tehranIsoDate();
  const labels={invoice:'صدور صورتحساب',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',done:'تکمیل تعمیر',announcement:'اطلاعیه',rule:'قانون ساختمان',receipt_submit:'اعلام پرداخت',receipt_reject:'رد رسید',space_book:'درخواست رزرو',space_approve:'تأیید رزرو',rental_request:'درخواست اجاره',rental_approve:'تأیید اجاره',advance_deposit:'پیش‌پرداخت',advance_apply:'مصرف اعتبار',invoice_adjust:'اصلاح صورتحساب',financial_reverse:'برگشت سند',fund_transfer:'انتقال صندوق',meter_bill:'صدور قبض',purchase_doc:'خرید',sale_doc:'فروش'};
  const items=b.events.filter(e=>labels[e.type]&&e.at&&Number.isFinite(Date.parse(e.at))).map(e=>({id:e.id,type:e.type,label:labels[e.type],detail:e.title||'',at:e.at,amount:e.amount}));
  for(const n of b.notifications||[])if(n.at&&Number.isFinite(Date.parse(n.at)))items.push({label:'اعلان',detail:n.title,at:n.at});
@@ -1321,7 +1334,9 @@ function dashActivities(b){
   const outgoing=['expense','purchase_doc'].includes(e.type);
   const incoming=['payment','sale_doc','advance_deposit'].includes(e.type);
   const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):e.type==='repair'&&canManage()?button('repairs','درخواست‌های تعمیر'):incoming||outgoing?button(canManage()?'ledger':'list',canManage()?'گردش صندوق':'صورتحساب‌ها'):'';
-  return '<details><summary class="ideal-activity">'+emeraldIcon(outgoing||incoming?'wallet':'document')+'<strong>'+esc(e.detail||e.label)+'</strong>'+(Number.isFinite(e.amount)?'<b class="'+(outgoing?'outgoing':incoming?'incoming':'')+'">'+money(e.amount)+'</b>':'')+'</summary><p>'+esc(e.label)+' · '+date(e.at)+'</p>'+action+'</details>';
+  const icon=e.type==='repair'?'repair':incoming?'wallet':outgoing?'expense':'document';
+  const sign=incoming?'+':outgoing?'−':'';
+  return '<details><summary class="ideal-activity"><span class="ideal-activity-icon '+icon+'">'+emeraldIcon(icon)+'</span><strong>'+esc(e.detail||e.label)+'</strong>'+(Number.isFinite(e.amount)?'<b class="'+(outgoing?'outgoing':incoming?'incoming':'')+'">'+sign+money(e.amount)+'</b>':'')+activityTime(e.at,today)+'</summary><p>'+esc(e.label)+' · '+date(e.at)+'</p>'+action+'</details>';
  }).join('')||'<p>هنوز فعالیتی ثبت نشده است.</p>')+'</section>';
 }
 function dashboardView(b){
@@ -1336,7 +1351,7 @@ function dashboardView(b){
  const ratio=m.count?Math.round(m.settled*100/m.count):0;
  const shortcuts=manager?[['expense','ثبت هزینه','plus'],['charge_batch','صدور شارژ','document'],['units','واحدها','building'],['reports','گزارش‌ها','chart']]:[['list','صورتحساب‌ها','document'],['repair','درخواست تعمیر','plus'],['spaces','رزرو مشاعات','building'],['reports','گزارش‌ها','chart']];
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
-  dashTile('شارژ دریافتی',money(m.paid),'list')+dashTile('بدهی واحدها',money(m.due),'debtors')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
+  dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
  let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
  if(manager)html+='<section class="ideal-dash-panel"><h3>بیشترین بدهی‌ها</h3>'+(m.groups.slice(0,5).map(g=>'<div class="ideal-debt-line"><span>'+debtAccountLabel(b,g)+'</span><strong>'+money(g.amount)+'</strong></div>').join('')||'<p>بدهی ثبت نشده است.</p>')+button('debtors','مشاهده همه بدهکاران')+'</section>';
  html+='<section class="ideal-dash-panel"><h3>کارهای در انتظار</h3><div class="ideal-quick">'+[dashTile('تعمیرات باز',fmt(repairs),'repairs'),dashTile('پیام‌های خوانده‌نشده',fmt(unread),'messages'),dashTile('اعلان‌ها',fmt(notifications),'notifications'),...(manager?[dashTile('درخواست رزرو',fmt(spaceState(b).bookings.filter(x=>x.status==='pending').length),'spaces'),dashTile('درخواست اجاره',fmt(rentalState(b).requests.filter(x=>x.status==='pending').length),'rentals')]:[])].join('')+'</div></section>';
@@ -1345,6 +1360,9 @@ function dashboardView(b){
 }
 function emeraldIcon(name){
  const paths={plus:'M12 5v14M5 12h14',building:'M3 21h18M5 21V5h9v16m0-12h5v12M8 9h3m-3 4h3m-3 4h3',document:'M6 3h8l4 4v14H6zM9 11h6m-6 4h6',chart:'M4 20h16M7 16v-5m5 5V7m5 9V4',wallet:'M3 7h17v13H3zM3 7l13-4 2 4m2 5h-5v4h5',bell:'M18 8a6 6 0 0 0-12 0c0 6-3 7-3 9h18c0-2-3-3-3-9m-8 12a2 2 0 0 0 4 0'};
+ paths.repair='M21 5l-4 4-3-3 4-4a6 6 0 0 0-8 7L3 16a3 3 0 0 0 5 5l7-7a6 6 0 0 0 6-9Z';
+ paths.expense='M4 13v7h16v-7M12 16V3m-5 5 5-5 5 5';
+ paths.coins='M10 6a5 2 0 1 0 10 0 5 2 0 1 0-10 0v5m10-5v11q0 3-6 3M3 13a5 2 0 1 0 10 0 5 2 0 1 0-10 0v6a5 2 0 0 0 10 0v-6M3 16q5 4 10 0';
  paths.home='M3 11l9-8 9 8M5 10v11h14V10m-9 11v-6h4v6';
  paths.grid='M4 4h6v6H4zm10 0h6v6h-6zM4 14h6v6H4zm10 0h6v6h-6z';
  return '<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[name]+'"/></svg>';

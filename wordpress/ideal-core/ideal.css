@@ -423,3 +423,44 @@
  font-size:clamp(17px,3vw,24px);
  font-weight:750;
 }
+
+#ideal-app .ideal-emerald-kpis .ideal-kpi {
+ display:grid;
+ grid-template-columns:auto minmax(0,1fr);
+ align-content:center;
+ align-items:center;
+ gap:3px 8px;
+ background:linear-gradient(115deg,#eefaf7,#ccf3e5);
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child {
+ background:linear-gradient(115deg,#eefaf7,#ffe8e5);
+ color:#10221f;
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi svg {
+ grid-row:span 2;
+ width:clamp(23px,6vw,36px);
+ color:#006c40;
+ filter:drop-shadow(0 3px 3px #006c4033);
+}
+#ideal-app .ideal-emerald-kpis .ideal-kpi:last-child svg {color:#b3212b}
+#ideal-app .ideal-emerald-kpis .ideal-kpi strong {overflow-wrap:anywhere;font-size:clamp(13px,3vw,19px)}
+#ideal-app .ideal-emerald-activity summary {cursor:pointer;padding-block:6px;flex-wrap:wrap}
+#ideal-app .ideal-emerald-activity summary strong {flex:1 1 6rem;overflow-wrap:anywhere}
+#ideal-app .ideal-emerald-activity summary b {max-width:100%;overflow-wrap:anywhere}
+#ideal-app .ideal-activity time {font-size:11px;color:#425c53;margin-inline-start:auto}
+#ideal-app .ideal-activity-icon {
+ display:grid;
+ place-items:center;
+ width:32px;
+ height:32px;
+ border-radius:11px;
+ background:#e5f5ed;
+ color:#006c40;
+}
+#ideal-app .ideal-activity-icon.expense {background:#ffe9e8;color:#ad242a}
+#ideal-app .ideal-activity-icon.repair {background:#fff1df;color:#874100}
+@media(max-width:390px){
+ #ideal-app .ideal-emerald-kpis .ideal-kpi {grid-template-columns:1fr auto;padding:8px;gap:4px}
+ #ideal-app .ideal-emerald-kpis .ideal-kpi svg {grid-row:1;grid-column:2}
+ #ideal-app .ideal-emerald-kpis .ideal-kpi strong {grid-column:1/-1}
+}
