@@ -1653,7 +1653,7 @@ function unitDirectoryFilters(b){
   '<label>بلوک<select data-directory-block><option value="">همه بلوک‌ها</option>'+
   blocks.map(block=>'<option value="'+esc(block)+'">'+esc(block)+'</option>').join('')+'</select></label>'+
   '<label>طبقه<select data-directory-floor><option value="">همه طبقات</option>'+
-  (b.floors||[]).map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+  (b.floors||[]).filter(f=>b.units.some(u=>String(u.floor)===String(f.id))).map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
   '<p aria-live="polite" data-directory-count>'+fmt(b.units.length)+' واحد</p></div>';
 }
 function filterUnitDirectory(){
