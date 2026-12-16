@@ -67,7 +67,7 @@ jobs:
           wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-rest-smoke.log
           wp --path="$wp_path" db export "$RUNNER_TEMP/apartano-backup.sql"
           snapshot() {
-            wp --path="$wp_path" db export "$1" --tables=wp_ideal_buildings,wp_ideal_events --no-create-info --order-by-primary --skip-comments --skip-dump-date
+            wp --path="$wp_path" db query 'SELECT * FROM wp_ideal_buildings ORDER BY 1; SELECT * FROM wp_ideal_events ORDER BY 1;' --batch > "$1"
           }
           snapshot "$RUNNER_TEMP/apartano-before.sql"
           wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --force --activate
