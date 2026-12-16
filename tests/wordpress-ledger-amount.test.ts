@@ -155,7 +155,9 @@ it('filters standalone receipts by method without changing the balance, entries 
  const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'u',number:'۱'}],canManage:true,events:[
   {...deposit,id:'legacy',number:1},
   {...deposit,id:'pos',number:2,method:'pos',has_image:true},
-  {...deposit,id:'bank',number:3,method:'bank'},
+  {type:'fund_create',id:'bank-fund',title:'حساب بانک',kind:'bank',amount:0,at},
+  {...deposit,id:'bank',number:3,method:'bank',fund:'bank-fund'},
+  {type:'fund_transfer',id:'transfer',from:'bank-fund',to:'default',amount:200,at},
   {type:'financial_reverse',source_type:'advance_deposit',id:'reverse',number:5,reverses:'pos',amount:2500,cash_delta:-2500,fund:'default',unit:'u',role:'resident',reason:'اصلاح ثبت',at},
   {type:'expense',id:'expense',number:4,amount:500,title:'سرویس آسانسور',fund:'default',at},
  ]};
@@ -170,7 +172,7 @@ it('filters standalone receipts by method without changing the balance, entries 
  const rows=document.querySelector('[data-ledger-rows]')!;
  const visible=()=>Array.from(rows.children).filter(row=>!row.hasAttribute('hidden')).map(row=>row.querySelector('summary')!.textContent);
  const all=visible();
- expect(all).toHaveLength(5);
+ expect(all).toHaveLength(7);
  expect(all).toContainEqual(expect.stringContaining('سند معکوس'));
  filter.focus();
  fireEvent.change(filter,{target:{value:'unit'}});
@@ -186,6 +188,19 @@ it('filters standalone receipts by method without changing the balance, entries 
  fireEvent.change(filter,{target:{value:''}});
  expect(visible()).toEqual(all);
  expect(document.querySelector('[data-ledger-empty]')?.hasAttribute('hidden')).toBe(true);
+ const fundFilter=screen.getByLabelText('فیلتر صندوق');
+ fireEvent.change(fundFilter,{target:{value:'bank-fund'}});
+ expect(visible()).toEqual([expect.stringContaining('انتقال'),expect.stringContaining('بانکی'),expect.stringContaining('مانده اولیه')]);
+ fireEvent.change(filter,{target:{value:'pos'}});
+ expect(visible()).toEqual([]);
+ expect(screen.getByText('تراکنشی مطابق این فیلترها نیست.').hasAttribute('hidden')).toBe(false);
+ fireEvent.change(fundFilter,{target:{value:'default'}});
+ expect(visible()).toEqual([expect.stringMatching(/کارت‌خوان.*برگشت‌خورده/)]);
+ fireEvent.change(filter,{target:{value:''}});
+ expect(visible()).toContainEqual(expect.stringContaining('انتقال'));
+ expect(visible()).not.toContainEqual(expect.stringContaining('بانکی'));
+ fireEvent.change(fundFilter,{target:{value:''}});
+ expect(visible()).toEqual(all);
  expect(document.querySelector('[data-ledger-balance]')!.textContent).toBe(balance);
  expect(document.activeElement).toBe(filter);
  expect(api).toHaveBeenCalledTimes(1);

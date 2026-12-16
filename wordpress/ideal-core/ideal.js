@@ -259,7 +259,9 @@ const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.h
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
  managerWriteAttributes(id)+'>'+esc(label)+'</button>';
-const row=(heading,body,receiptMethod='')=>'<details'+(receiptMethod?' data-ledger-receipt-method="'+esc(receiptMethod)+'"':'')+'><summary>'+heading+'</summary>'+body+'</details>';
+const row=(heading,body,receiptMethod='',ledgerFunds=null)=>'<details'+(receiptMethod?' data-ledger-receipt-method="'+esc(receiptMethod)+'"':'')+
+ (ledgerFunds?' data-ledger-fund="'+esc(ledgerFunds[0])+'" data-ledger-other-fund="'+esc(ledgerFunds[1])+'"':'')+
+ '><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
 const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
 const staffRoles=()=>current()?.staff?.roles||[];
@@ -1066,29 +1068,35 @@ function unitReceiptDetails(e){
 function cashLedgerView(b,invoices,cash){
  const events=b.events.filter(isCashLedgerEntry).reverse();
  const action=canManage()?button('payment','ثبت دریافت از واحد'):'';
- const summary='<h3 data-ledger-balance>'+money(cash)+'</h3>'+action;
+ const summary='<p>ماندهٔ کل صندوق‌ها</p><h3 data-ledger-balance>'+money(cash)+'</h3>'+action;
  if(!events.length)return summary+'<p>هنوز تراکنشی برای این ساختمان ثبت نشده است.</p>';
+ const funds=fundState(b),nameForFund=id=>funds.get(id||'default')?.title||'صندوق نامشخص';
+ const fundFilter=funds.size>1?'<label>فیلتر صندوق<select data-ledger-fund-filter><option value="">همهٔ صندوق‌ها</option>'+
+  Array.from(funds.values(),f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('')+'</select></label>':'';
  const reversedReceipts=new Set(b.events.filter(e=>e.type==='financial_reverse'&&e.source_type==='advance_deposit').map(e=>e.reverses));
  const hasUnitReceipts=events.some(e=>e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method));
  const filters=hasUnitReceipts?'<label>فیلتر دریافت از واحد<select data-ledger-filter><option value="">همهٔ تراکنش‌ها</option><option value="unit">همهٔ دریافت‌ها از واحد</option>'+
  Object.entries(unitReceiptMethods).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+
- '</select></label><p data-ledger-empty role="status" hidden>دریافتی با این روش ثبت نشده است.</p>':'';
+ '</select></label>':'';
  const rows=events.map(e=>{
   const when='<p>'+date(e.at)+'</p>';
-  if(e.type==='fund_create')return row('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);
-  if(e.type==='fund_transfer')return row('انتقال · '+money(e.amount),'<p>'+esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+'</p>'+when);
-  const detail='<p>'+esc(fundName(b,e.fund))+'</p>';
-  if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');
+  const main=e.type==='fund_create'?e.id:e.type==='fund_transfer'?e.from:e.fund||'default';
+  const extra=e.type==='fund_transfer'?e.to:'';
+  const entry=(heading,body,method='')=>row(heading,body,method,[main,extra]);
+  if(e.type==='fund_create')return entry('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);
+  if(e.type==='fund_transfer')return entry('انتقال · '+money(e.amount),'<p>'+esc(nameForFund(e.from))+' به '+esc(nameForFund(e.to))+'</p>'+when);
+  const detail='<p>'+esc(nameForFund(e.fund))+'</p>';
+  if(e.type==='financial_reverse')return entry('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');
   if(e.type==='advance_deposit'){
    const method=Object.hasOwn(unitReceiptMethods,e.method)?e.method:'';
-   return row((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount)+(reversedReceipts.has(e.id)?' · برگشت‌خورده':''),detail+when+unitReceiptDetails(e),method);
+   return entry((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount)+(reversedReceipts.has(e.id)?' · برگشت‌خورده':''),detail+when+unitReceiptDetails(e),method);
   }
-  if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);
-  if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));
+  if(['purchase_doc','sale_doc'].includes(e.type))return entry((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);
+  if(e.type==='expense')return entry('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));
   const invoice=invoices.find(i=>i.id===e.target);
-  return row('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));
+  return entry('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));
  }).join('');
- return summary+'<section data-cash-ledger>'+filters+'<div data-ledger-rows>'+rows+'</div></section>';
+ return summary+'<section data-cash-ledger>'+fundFilter+filters+'<p data-ledger-empty role="status" hidden>تراکنشی مطابق این فیلترها نیست.</p><div data-ledger-rows>'+rows+'</div></section>';
 }
 function form(b,invoices,target){
  const pay=['invoice_payment','collected_payment'].includes(page),due=invoices.filter(e=>left(e)>0);
@@ -2049,12 +2057,16 @@ root.addEventListener('submit',async ev=>{
 });
 root.addEventListener('change',ev=>{
  const el=ev.target;
- if(el.matches('[data-ledger-filter]')){
+ if(el.matches('[data-ledger-filter],[data-ledger-fund-filter]')){
   const ledger=el.closest('[data-cash-ledger]');
+  const method=ledger.querySelector('[data-ledger-filter]')?.value||'';
+  const fund=ledger.querySelector('[data-ledger-fund-filter]')?.value||'';
   let visible=0;
   for(const entry of ledger.querySelector('[data-ledger-rows]').children){
-   const method=entry.dataset.ledgerReceiptMethod;
-   entry.hidden=el.value!==''&&(el.value==='unit'?!method:method!==el.value);
+   const receipt=entry.dataset.ledgerReceiptMethod;
+   const matchesMethod=!method||(method==='unit'?Boolean(receipt):receipt===method);
+   const matchesFund=!fund||fund===entry.dataset.ledgerFund||fund===entry.dataset.ledgerOtherFund;
+   entry.hidden=!matchesMethod||!matchesFund;
    if(!entry.hidden)visible++;
   }
   ledger.querySelector('[data-ledger-empty]').hidden=visible>0;
