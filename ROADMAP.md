@@ -20,6 +20,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 - آزمون وردپرس و MySQL روی کامیت `1118cc9` موفق بود. رسید نمونه از مسیر REST ثبت شد، تصویر به WebP تبدیل شد و مدیر ساختمان دیگر اجازهٔ مشاهده نداشت. رکوردهای ساختمان، رویدادهای مالی و محتوای تصاویر خصوصی پس از ارتقای ۰٫۱۶٫۸ به ۰٫۱۶٫۹ و بازیابی در پایگاه جداگانه با نسخهٔ اولیه مطابقت داشتند. هر ۱۰۹ تست رابط گذشت. بکاپ واقعی و کنترل‌های باقی‌ماندهٔ A1/A3 باز هستند. در کامیت `e909b7e`، پس از ارتقا و پس از بازیابی، مالک و مدیر مجاز همان تصویر را از REST گرفتند و مدیر ساختمان دیگر رد شد. [آزمون REST پس از بازیابی](https://github.com/kamandbeauty/Ideal/actions/runs/49817486110) PHPCS صفر خطا و ۱۱۹ هشدار گزارش کرد. [گزارش آزمون](https://github.com/kamandbeauty/Ideal/actions/runs/49786832241)
 
+- صفحهٔ گردش صندوق مدیر در `1acf6ef`: جدول اسناد با فیلتر صندوق و ماه شمسی و مسیرهای ثبت دریافت، ثبت هزینه و بررسی رسید. در `6280960`، هر ۱۱۰ تست رابط و آزمون ارتقا و بازیابی موفق بودند. تطبیق بصری و خروجی فیلترشدهٔ خود جدول هنوز باز است. [گزارش اجرا](https://github.com/kamandbeauty/Ideal/actions/runs/49829966638)
+
 ## Migration checkpoint · 2026-12-14
 
 Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer local-only work was not available for inspection. Do not merge until the newer development history is reconciled. No production deployment or database migration was performed.
