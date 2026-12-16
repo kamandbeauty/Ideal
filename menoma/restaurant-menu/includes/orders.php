@@ -35,7 +35,7 @@ function srm_live_orders_ajax() {
 add_action('wp_ajax_srm_live_orders','srm_live_orders_ajax');
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
-    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.0',true);
+    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.1',true);
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
         echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1)).'">آرشیو سفارش‌های قدیمی</a></p>';
     }

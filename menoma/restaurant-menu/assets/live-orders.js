@@ -4,7 +4,10 @@
     const list = root.querySelector('[data-srm-orders]');
     const status = root.querySelector('[data-srm-live-status]');
     const sound = root.querySelector('[data-srm-sound]');
-    let known = new Set(JSON.parse(root.dataset.ids)), audio = null, enabled = false, busy = false, stopped = false;
+    let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
+    let audio = null, enabled = false, busy = false, stopped = false;
+    const fmt = new Intl.NumberFormat('fa-IR');
+    const announce = text => { if (status.textContent !== text) status.textContent = text; };
     const beep = () => {
       if (!enabled || !audio || audio.state !== 'running') return;
       const oscillator = audio.createOscillator(), gain = audio.createGain();
@@ -31,8 +34,15 @@
         const fresh = result.data.ids.filter(id => !known.has(id));
         known = new Set(result.data.ids);
         if (fresh.length) beep();
-        if (!editing && !list.contains(document.activeElement)) { list.innerHTML = result.data.html; status.textContent = fresh.length ? `${fresh.length} سفارش جدید` : 'سفارش‌ها به‌روز هستند.'; }
-        else { status.textContent = 'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.'; }
+        const pending = result.data.ids.filter(id => !shown.has(id)).length;
+        if (!editing && !list.contains(document.activeElement)) {
+          list.innerHTML = result.data.html;
+          shown = new Set(known);
+          announce(pending ? `${fmt.format(pending)} سفارش جدید` : 'سفارش‌ها به‌روز هستند.');
+        } else {
+          announce(pending ? `${fmt.format(pending)} سفارش جدید در انتظار نمایش است؛ تغییرات فرم شما دست‌نخورده است.` :
+            'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
+        }
       } catch (_) { status.textContent = 'ارتباط قطع است؛ تلاش مجدد انجام می‌شود.'; }
       finally { busy = false; }
     }
