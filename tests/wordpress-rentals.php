@@ -139,3 +139,16 @@ $view = ideal_rental_view( $history, array( 'a' => array( 'resident' ) ), 'lesso
 check( count( $view['requests'] ) === 1 && ! isset( $view['requests'][0]['unit'] ), 'lessor privacy' );
 check( ideal_fund_state( $history )['default']['balance'] === 0, 'no cash movement' );
 echo "Rental contract tests passed.\n";
+
+check( ideal_rental_period_bounds( '2024-02' ) === array( 'start'=>'2024-02-01', 'end'=>'2024-02-29' ), 'legacy leap month retains exact endpoints' );
+check( ideal_rental_period_bounds( 'j-1403-12' ) === array( 'start'=>'2025-02-19', 'end'=>'2025-03-20' ), 'Solar Hijri leap Esfand' );
+check( ideal_rental_period_bounds( 'j-1404-01' ) === array( 'start'=>'2025-03-21', 'end'=>'2025-04-20' ), 'Farvardin follows leap Esfand' );
+check( null === ideal_rental_period_bounds( '0000-01' ) && null === ideal_rental_period_bounds( 'j-1404-13' ), 'invalid periods' );
+$mixed = array( array( 'type'=>'rental_cycle', 'period'=>'j-1403-12', 'role'=>'resident', 'rows'=>array() ) );
+check( ideal_rental_cycle_closed( $mixed, 'resident', '2025-03-20' ), 'inclusive period close across calendars' );
+check( ! ideal_rental_cycle_closed( $mixed, 'resident', '2025-03-21' ), 'next date stays open' );
+check( is_wp_error( ideal_rental_quote( $building, $mixed, '2025-03', 'resident' ) ), 'partially overlapping legacy cycle is blocked' );
+check( ! is_wp_error( ideal_rental_quote( $building, $mixed, '2025-04', 'resident' ) ), 'later Gregorian month stays open' );
+check( ! is_wp_error( ideal_rental_quote( $building, $mixed, '2025-03', 'owner' ) ), 'closed date is scoped to the role' );
+check( is_wp_error( ideal_rental_quote( $building, array(), 'j-1404-01', 'resident' ) ), 'new Solar Hijri issuance is not yet enabled' );
+echo "Rental period boundary and mixed calendar guard tests passed.\n";

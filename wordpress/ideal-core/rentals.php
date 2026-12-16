@@ -7,6 +7,50 @@
 
 defined( 'ABSPATH' ) || exit;
 require_once __DIR__ . '/tenancies.php';
+require_once __DIR__ . '/persian-calendar.php';
+
+/**
+ * Resolve a stored rental period to inclusive ISO dates, without reinterpreting older keys.
+ *
+ * @param mixed $period Gregorian YYYY-MM or Solar Hijri j-YYYY-MM.
+ * @return array{start:string,end:string}|null
+ */
+function ideal_rental_period_bounds( $period ) {
+	if ( ! is_string( $period ) || ! preg_match( '/^(j-)?([0-9]{4})-(0[1-9]|1[0-2])$/D', $period, $parts ) ) {
+		return null;
+	}
+	if ( 'j-' === $parts[1] ) {
+		return ideal_persian_month_bounds( (int) $parts[2], (int) $parts[3] );
+	}
+	$start = $period . '-01';
+	if ( ! ideal_check_date( $start ) ) {
+		return null;
+	}
+	$first = new DateTimeImmutable( $start, new DateTimeZone( 'UTC' ) );
+	return array( 'start' => $start, 'end' => $first->modify( 'last day of this month' )->format( 'Y-m-d' ) );
+}
+
+/**
+ * Check whether a date is within or before the last closed cycle for this role.
+ *
+ * @param array  $history Building ledger.
+ * @param string $role Account role.
+ * @param string $start ISO date of the candidate period or rental.
+ * @return bool
+ */
+function ideal_rental_cycle_closed( $history, $role, $start ) {
+	foreach ( $history as $event ) {
+		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || $role !== ( $event['role'] ?? '' ) ) {
+			continue;
+		}
+		$bounds = ideal_rental_period_bounds( $event['period'] ?? null );
+		if ( null === $bounds || $bounds['end'] >= $start ) {
+			return true;
+		}
+	}
+	return false;
+}
+
 
 /**
  * Reconstruct the rental catalogue and request lifecycle.
@@ -138,10 +182,8 @@ function ideal_rental_entry( $p, $building, $history, $actor, $manager, $roles )
 				return ideal_fail( 'این فضا در بازه انتخابی اجاره داده شده است.', 409 );
 			}
 		}
-		foreach ( $history as $event ) {
-			if ( ( $event['type'] ?? '' ) === 'rental_cycle' && $event['role'] === $request['role'] && $event['period'] >= substr( $request['start'], 0, 7 ) ) {
-				return ideal_fail( 'بازه اجاره با دوره شارژ بسته‌شده تداخل دارد.', 409 );
-			}
+		if ( ideal_rental_cycle_closed( $history, $request['role'], $request['start'] ) ) {
+			return ideal_fail( 'بازه اجاره با دوره شارژ بسته‌شده تداخل دارد.', 409 );
 		}
 	}
 	return $base + array( 'target' => $target );
@@ -225,17 +267,17 @@ function ideal_rental_balances( $history, $role ) {
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_rental_quote( $building, $history, $period, $role ) {
-	if ( ! is_string( $period ) || ! preg_match( '/^[0-9]{4}-(0[1-9]|1[0-2])$/D', $period ) || ! ideal_check_date( $period . '-01' ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
+	$bounds = ideal_rental_period_bounds( $period );
+	if ( null === $bounds || 0 === strpos( $period, 'j-' ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
 		return ideal_fail( 'ماه و حساب معتبر انتخاب کنید.' );
 	}
-	foreach ( $history as $event ) {
-		if ( ( $event['type'] ?? '' ) === 'rental_cycle' && $event['role'] === $role && $event['period'] >= $period ) {
-			return ideal_fail( 'این دوره یا دوره‌ای بعد از آن قبلاً ثبت شده است.', 409 );
-		}
+	if ( ideal_rental_cycle_closed( $history, $role, $bounds['start'] ) ) {
+		return ideal_fail( 'این دوره یا دوره‌ای بعد از آن قبلاً ثبت شده است.', 409 );
 	}
-	$first = new DateTimeImmutable( $period . '-01', new DateTimeZone( 'UTC' ) );
-	$last  = $first->modify( 'last day of this month' );
-	$days  = (int) $last->format( 'j' );
+	$utc   = new DateTimeZone( 'UTC' );
+	$first = new DateTimeImmutable( $bounds['start'], $utc );
+	$last  = new DateTimeImmutable( $bounds['end'], $utc );
+	$days  = $first->diff( $last )->days + 1;
 	$carry = ideal_rental_balances( $history, $role );
 	$rows  = array();
 	foreach ( $building['units'] ?? array() as $unit ) {
@@ -250,15 +292,15 @@ function ideal_rental_quote( $building, $history, $period, $role ) {
 		if ( 'approved' !== $r['status'] || $r['role'] !== $role ) {
 			continue;
 		}
-		$start = max( $r['start'], $first->format( 'Y-m-d' ) );
-		$end   = min( $r['end'], $last->format( 'Y-m-d' ) );
+		$start = max( $r['start'], $bounds['start'] );
+		$end   = min( $r['end'], $bounds['end'] );
 		if ( $start > $end ) {
 			continue;
 		}
 		if ( ! isset( $rows[ $r['unit'] ], $rows[ $r['owner_unit'] ] ) ) {
 			return ideal_fail( 'یکی از واحدهای اجاره در ساختمان یافت نشد.', 409 );
 		}
-		$active                              = ( new DateTimeImmutable( $start ) )->diff( new DateTimeImmutable( $end ) )->days + 1;
+		$active                              = ( new DateTimeImmutable( $start, $utc ) )->diff( new DateTimeImmutable( $end, $utc ) )->days + 1;
 		$amount                              = intdiv( $r['amount'] * $active + intdiv( $days, 2 ), $days );
 		$rows[ $r['unit'] ]['debit']        += $amount;
 		$rows[ $r['owner_unit'] ]['credit'] += $amount;
