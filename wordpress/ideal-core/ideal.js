@@ -1505,7 +1505,20 @@ function render(target=''){
   else if(page==='ledger')html+='<h3>'+money(cash)+'</h3>'+b.events.filter(e=>(['payment','expense','fund_create','fund_transfer','purchase_doc','sale_doc','advance_deposit'].includes(e.type)||e.type==='financial_reverse'&&Number.isFinite(e.cash_delta))).slice().reverse().map(e=>{const when='<p>'+date(e.at)+'</p>';if(e.type==='fund_create')return row('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);if(e.type==='fund_transfer')return row('انتقال · '+money(e.amount),'<p>'+esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+'</p>'+when);const detail='<p>'+esc(fundName(b,e.fund))+'</p>';if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');if(e.type==='advance_deposit')return row('پیش‌پرداخت · '+unit(e.unit)+' · '+money(e.amount),detail+when);if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));const invoice=invoices.find(i=>i.id===e.target);return row('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));}).join('');
   else if(page==='charge_batch'&&canManage())html+=chargeForm(b);
   else if(page==='repair')html+=b.units.length?form(b,invoices,target):'<p>واحدی در دسترس نیست.</p>';
-  else if(page==='repairs')html+=b.events.filter(e=>e.type==='repair').slice().reverse().map(e=>row(unit(e.unit)+' · '+esc(e.title),'<p>'+date(e.at)+'</p><p>'+esc(e.body||'')+'</p>'+(e.has_image?button('attachment_view','مشاهده تصویر تعمیر',e.id):'')+(b.events.some(x=>x.type==='done'&&x.target===e.id)?'انجام شد':'در انتظار رسیدگی'+(canManage()?button('done','تکمیل درخواست',e.id):'')))).join('')||'درخواستی ثبت نشده است.';
+  else if(page==='repairs'){
+   const completed=new Set(b.events.filter(e=>e.type==='done').map(e=>e.target));
+   const cards=b.events.filter(e=>e.type==='repair').reverse().map(e=>{
+    const done=completed.has(e.id);
+    const status='<span class="ideal-receipt-status" data-status="'+(done?'approved':'pending')+'">'+
+     (done?'انجام شد':'در انتظار رسیدگی')+'</span>';
+    return row(unit(e.unit)+' · '+esc(e.title)+status,
+     '<p>'+date(e.at)+'</p><p>'+esc(e.body||'')+'</p>'+
+     (e.has_image?button('attachment_view','مشاهده تصویر تعمیر',e.id):'')+
+     (!done&&canManage()?button('done','تکمیل درخواست',e.id):''));
+   }).join('');
+   html+='<section class="ideal-record-grid" aria-label="فهرست درخواست‌های تعمیر">'+
+    (cards||'<p>درخواستی ثبت نشده است.</p>')+'</section>';
+  }
   else if(page==='settlements'&&central())html+=settlements(b);
   else if(page==='settlement_account'&&central())html+='<form><label>شماره شبا<input name="iban" required value="'+esc(b.settlement_iban||'')+'"></label><button>ثبت شبا</button></form>';
   else if(page==='settlement'&&central())html+='<form><input name="target" type="hidden" value="'+esc(target)+'"><label>کد رهگیری واریز انجام‌شده<input required name="reference" maxlength="100"></label><button>ثبت واریز</button></form>';
