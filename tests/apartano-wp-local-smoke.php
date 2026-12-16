@@ -159,3 +159,45 @@ if ( $fixture_path ) {
  $fixture = array( 'building'=>$ids[1], 'target'=>$claim_id, 'sha256'=>hash( 'sha256', $stored_image ) );
  check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
 }
+
+as_manager_qa( 1 );
+$batch_id = wp_generate_uuid4();
+$batch = array( 'id'=>$batch_id, 'building'=>$ids[1], 'title'=>'QA group charge', 'role'=>'owner', 'charge_method'=>'fixed', 'rates'=>array( 'fixed'=>100000 ) );
+$preview = rest_qa( 'POST', array_merge( $batch, array( 'type'=>'charge_preview' ) ) );
+check_qa( 200 === $preview->get_status(), 'manager can preview group charge' );
+$rows = $preview->get_data()['rows'];
+check_qa( 5 === count( $rows ), 'group preview covers five units' );
+foreach ( $rows as &$row ) {
+ check_qa( 100000 === $row['calculated'], 'preview has the fixed rate' );
+ $row['amount'] = $units[1][0] === $row['unit'] ? 120000 : 0;
+}
+unset( $row );
+$issue = array_merge( $batch, array( 'type'=>'charge_issue', 'rows'=>$rows ) );
+ok_qa( $issue );
+check_qa( 409 === rest_qa( 'POST', $issue )->get_status(), 'duplicate issuance is rejected' );
+
+as_manager_qa( 3 );
+$statement = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+check_qa( 120000 === ( $statement[$batch_id]['amount'] ?? null ), 'owner sees the edited group charge' );
+$group_claim = wp_generate_uuid4();
+ok_qa( array( 'type'=>'receipt_submit', 'building'=>$ids[1], 'id'=>$group_claim, 'target'=>$batch_id, 'amount'=>30000, 'reference'=>'QA-GROUP-RECEIPT', 'image'=>$png ) );
+
+as_manager_qa( 1 );
+$before = rest_qa( 'GET' )->get_data()[0]['events'];
+$fund_before = ideal_fund_state( $before )['default']['balance'];
+check_qa( 120000 === ideal_notice_debt( $before, $statement[$batch_id] ), 'pending receipt does not settle the charge' );
+$approval_id = wp_generate_uuid4();
+$approval = array( 'type'=>'receipt_approve', 'building'=>$ids[1], 'id'=>$approval_id, 'target'=>$group_claim, 'fund'=>'default' );
+ok_qa( $approval );
+$approval['id'] = wp_generate_uuid4();
+check_qa( 409 === rest_qa( 'POST', $approval )->get_status(), 'receipt cannot be posted twice' );
+$after = rest_qa( 'GET' )->get_data()[0]['events'];
+$payments = array_values( array_filter( $after, static fn( $event ) => ( $event['receipt_id'] ?? '' ) === $group_claim ) );
+check_qa( 1 === count( $payments ) && $batch_id === $payments[0]['target'] && 30000 === $payments[0]['amount'], 'one linked payment reaches the ledger' );
+check_qa( $fund_before + 30000 === ideal_fund_state( $after )['default']['balance'], 'fund balance rises by the approved receipt only' );
+
+as_manager_qa( 3 );
+$statement = rest_qa( 'GET' )->get_data()[0]['events'];
+$visible = array_column( $statement, null, 'id' );
+check_qa( isset( $visible[$approval_id] ) && 90000 === ideal_notice_debt( $statement, $visible[$batch_id] ), 'owner statement shows the linked payment and 90000 remaining' );
+echo "Group charge, receipt approval, fund balance and owner statement reconcile.", PHP_EOL;
