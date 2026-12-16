@@ -176,3 +176,49 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  }
  expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('downloads only currently filtered cash ledger rows and leaves the workspace unchanged',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const deposit={type:'advance_deposit',unit:'u',role:'resident',at};
+ const building={id:'b',name:'ساختمان گزارش',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'}],events:[
+  {type:'fund_create',id:'bank',title:'حساب بانک',kind:'bank',amount:900,at},
+  {...deposit,id:'pos',method:'pos',fund:'bank',amount:12345,reference:'INTERNAL-REF'},
+  {...deposit,id:'cash',method:'cash',fund:'default',amount:6789},
+  {type:'fund_transfer',id:'transfer',from:'bank',to:'default',amount:1500,at},
+ ]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>structuredClone([building])}));
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/ledger');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
+ fireEvent.click(document.querySelector('[data-page="ledger"]')!);
+ const exportBtn=screen.getByRole('button',{name:'اکسل گردش نمایش‌داده‌شده'}) as HTMLButtonElement;
+ const method=screen.getByLabelText('فیلتر دریافت از واحد'),fund=screen.getByLabelText('فیلتر صندوق');
+ fireEvent.change(fund,{target:{value:'bank'}});
+ fireEvent.change(method,{target:{value:'cash'}});
+ expect(exportBtn.disabled).toBe(true);
+ fireEvent.change(method,{target:{value:'pos'}});
+ expect(exportBtn.disabled).toBe(false);
+ fireEvent.click(exportBtn);
+ const files=zipEntries(await readBlob(download.mock.calls[0][0]));
+ const scope=files.get('xl/worksheets/sheet1.xml')!,sheet=files.get('xl/worksheets/sheet2.xml')!;
+ expect(scope).toContain('ساختمان گزارش');
+ expect(scope).toContain('حساب بانک');
+ expect(sheet).toContain('<c r="F2" t="n"><v>12345</v>');
+ expect(sheet).not.toContain('6789');
+ expect(sheet).not.toContain('INTERNAL-REF');
+ expect(sheet).not.toContain('انتقال داخلی');
+ fireEvent.change(method,{target:{value:''}});
+ fireEvent.click(exportBtn);
+ const full=zipEntries(await readBlob(download.mock.calls[1][0])).get('xl/worksheets/sheet2.xml')!;
+ expect(full.match(/انتقال داخلی/g)).toHaveLength(1);
+ expect(full).toContain('صندوق اصلی');
+ expect(full).not.toContain('6789');
+ expect(api).toHaveBeenCalledTimes(1);
+});
