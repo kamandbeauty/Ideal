@@ -1428,10 +1428,15 @@ function render(target=''){
     )).join('')||'<p>هنوز موردی ثبت نشده است.</p>';
    }
   }
-  else if(page==='list')html+=(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'')+
-   (rentalCreditView(b)+invoices.slice().reverse().map(invoice=>
-    card(invoice)+(!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')
-   ).join('')||'هنوز صورتحساب ندارید.');
+  else if(page==='list'){
+   if(!guest&&!staffOnly()&&config.url)html+=invoiceQrLookupView();
+   html+=rentalCreditView(b);
+   html+='<section class="ideal-record-grid" aria-label="فهرست صورتحساب‌ها">'+
+    (invoices.slice().reverse().map(invoice=>
+     '<div class="ideal-invoice-entry">'+card(invoice)+
+     (!guest&&!canManage()&&config.payCharge&&left(invoice)>0?onlinePaymentForm('charge',left(invoice),invoice.id):'')+'</div>'
+    ).join('')||'<p>هنوز صورتحساب ندارید.</p>')+'</section>';
+  }
   else if(page==='units_bulk'&&canManage()&&!readOnly()){
    html+=button('unit_template','دانلود نمونه Excel')+'<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
     '<label>فایل Excel یا CSV<input type="file" name="unit_file" accept=".xlsx,.csv,.tsv,.txt"></label><label>یا کپی ستون‌ها از Excel<textarea name="rows" maxlength="30000" rows="8"></textarea></label>'+
@@ -1441,7 +1446,7 @@ function render(target=''){
    const entries=page==='floor_save'?b.floors:b.units;
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
   }
-  else if(page==='units')html+='<section class="ideal-unit-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
+  else if(page==='units')html+='<section class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
   else if(page==='finance'&&canManage())html+=financeView(b);
   else if(page==='recurring'&&canManage())html+=recurringView(b);
   else if(page==='recurring_save'&&canManage())html+=recurringForm(b);

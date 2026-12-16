@@ -21,6 +21,14 @@ it('navigates the guest workspace from mobile shortcuts without fetching or writ
  fireEvent.click(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}));
  expect(nav().getByRole('button',{name:'میانبر صورتحساب‌ها'}).getAttribute('aria-current')).toBe('page');
  expect(document.activeElement?.tagName).toBe('H2');
+ const invoices=screen.getByRole('region',{name:'فهرست صورتحساب‌ها'});
+ const unpaid=Array.from(invoices.querySelectorAll('details')).find(item=>item.querySelector('[data-page="receipt_submit"]'));
+ unpaid?.querySelector('summary')?.click();
+ expect(unpaid?.open).toBe(true);
+ fireEvent.click(within(unpaid!).getByRole('button',{name:'اعلام پرداخت با تصویر'}));
+ expect(screen.getByRole('heading',{name:'اعلام پرداخت'})).toBeTruthy();
+ expect(document.querySelector('input[type="file"]')).toBeTruthy();
+
  fireEvent.click(nav().getByRole('button',{name:'میانبر ساختمان'}));
  const units=screen.getByRole('region',{name:'واحدهای ساختمان'});
  const unit=units.querySelector('details');

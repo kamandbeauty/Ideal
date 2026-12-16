@@ -331,7 +331,7 @@
  .ideal-shell #ideal-app .ideal-nav-group button {text-align:start;margin:0}
 }
 
-#ideal-app .ideal-unit-grid {
+#ideal-app .ideal-record-grid {
  display:grid;
  grid-template-columns:repeat(auto-fit,minmax(min(100%,16rem),1fr));
  align-items:start;
@@ -339,7 +339,10 @@
  min-width:0;
  margin-block:12px;
 }
-#ideal-app .ideal-unit-grid>details {
+#ideal-app .ideal-invoice-entry {min-width:0}
+#ideal-app .ideal-invoice-entry:has(>details[open]) {grid-column:1/-1}
+#ideal-app .ideal-record-grid>details,
+#ideal-app .ideal-invoice-entry>details {
  min-width:0;
  margin:0;
  padding:0 12px;
@@ -349,13 +352,15 @@
  box-shadow:var(--ap-shadow);
  overflow-wrap:anywhere;
 }
-#ideal-app .ideal-unit-grid>details>summary {
+#ideal-app .ideal-record-grid>details>summary,
+#ideal-app .ideal-invoice-entry>details>summary {
  min-height:44px;
  padding-block:10px;
  line-height:1.55;
  color:#005338;
 }
-#ideal-app .ideal-unit-grid>details[open] {
+#ideal-app .ideal-record-grid>details[open],
+#ideal-app .ideal-invoice-entry>details[open] {
  grid-column:1/-1;
  padding-block-end:12px;
  border-color:#a9d8bd;
