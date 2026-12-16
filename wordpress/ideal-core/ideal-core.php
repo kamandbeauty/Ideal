@@ -563,6 +563,10 @@ function ideal_workspace( $request ) {
 				$role    = $p['role'] ?? '';
 				$period  = $p['rental_period'] ?? '';
 				$rental  = null;
+				$transition = $p['rental_transition_preview'] ?? false;
+				if ( ! is_bool( $transition ) || ( $transition && ( 'charge_preview' !== $p['type'] || '' === $period ) ) ) {
+					return ideal_fail( 'دورهٔ گذار فقط برای پیش‌نمایش ماه شمسی است.' );
+				}
 				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
 				if ( is_wp_error( $history ) ) {
 					return $history;
@@ -571,7 +575,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
 				}
 				if ( '' !== $period ) {
-					$rental = ideal_rental_quote( $building, $history, $period, $role, 'charge_preview' === $p['type'] );
+					$rental = ideal_rental_quote( $building, $history, $period, $role, 'charge_preview' === $p['type'], $transition );
 					if ( is_wp_error( $rental ) ) {
 						return $rental;
 					}

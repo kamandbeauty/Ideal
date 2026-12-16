@@ -185,3 +185,15 @@ check( null === ideal_rental_persian_transition( $mixed, 'resident' ), 'existing
 check( is_wp_error( ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'invalid', 'role'=>'resident' ) ), 'resident' ) ), 'invalid stored period blocks the transition' );
 check( is_wp_error( ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'9999-12', 'role'=>'resident' ) ), 'resident' ) ), 'out-of-range transition is not issued' );
 echo "Rental calendar transition planning tests passed (no issuance).\n";
+
+$transition_history = array_merge( $leap_history, $prior_gregorian );
+$transition_history[1]['start'] = '2025-02-19';
+$transition_quote = ideal_rental_quote( $building, $transition_history, 'j-1403-12', 'resident', true, true );
+check( true === $transition_quote['preview_only'] && $handover === $transition_quote['transition'], 'transition quote discloses the clipped and full month lengths' );
+check( array( 'start'=>'2025-03-01', 'end'=>'2025-03-20' ) === $transition_quote['bounds'], 'transition quote does not cover already billed days' );
+check( 200000 === $transition_quote['rows'][0]['credit'] && 200000 === $transition_quote['rows'][1]['debit'], 'twenty eligible days of thirty form a balanced quote' );
+check( is_wp_error( ideal_rental_quote( $building, $transition_history, 'j-1404-01', 'resident', true, true ) ), 'explicit transition must match the next unbilled month' );
+check( is_wp_error( ideal_rental_quote( $building, $transition_history, 'j-1403-12', 'resident', false, true ) ), 'transition cannot issue a rental cycle' );
+check( is_wp_error( ideal_rental_quote( $building, $transition_history, '2025-03', 'resident', true, true ) ), 'legacy month cannot use Solar Hijri transition' );
+check( is_wp_error( ideal_rental_quote( $building, $leap_history, 'j-1403-12', 'resident', true, true ) ), 'no transition is offered without legacy history' );
+echo "Read-only rental transition quote tests passed.\n";

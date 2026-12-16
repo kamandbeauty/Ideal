@@ -317,14 +317,29 @@ function ideal_rental_balances( $history, $role ) {
  * @param mixed  $period Accounting period.
  * @param string $role Account role.
  * @param bool   $allow_persian_preview Whether to calculate a Solar Hijri preview.
+ * @param bool   $transition_preview Whether to preview only the first unbilled days.
  *
  * @return mixed Operation result or error, as applicable.
  */
-function ideal_rental_quote( $building, $history, $period, $role, $allow_persian_preview = false ) {
+function ideal_rental_quote( $building, $history, $period, $role, $allow_persian_preview = false, $transition_preview = false ) {
 	$bounds  = ideal_rental_period_bounds( $period );
 	$persian = null !== $bounds && 0 === strpos( $period, 'j-' );
 	if ( null === $bounds || ( $persian && ! $allow_persian_preview ) || ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
 		return ideal_fail( 'ماه و حساب معتبر انتخاب کنید.' );
+	}
+	$transition = null;
+	if ( $transition_preview ) {
+		if ( ! $persian || ! $allow_persian_preview ) {
+			return ideal_fail( 'دورهٔ گذار فقط برای پیش‌نمایش ماه شمسی است.' );
+		}
+		$transition = ideal_rental_persian_transition( $history, $role );
+		if ( is_wp_error( $transition ) ) {
+			return $transition;
+		}
+		if ( null === $transition || $period !== $transition['period'] ) {
+			return ideal_fail( 'ماه انتخاب‌شده با دورهٔ گذار اجاره هم‌خوانی ندارد.', 409 );
+		}
+		$bounds['start'] = $transition['start'];
 	}
 	if ( ideal_rental_cycle_closed( $history, $role, $bounds['start'] ) ) {
 		return ideal_fail( 'این دوره یا دوره‌ای بعد از آن قبلاً ثبت شده است.', 409 );
@@ -332,7 +347,7 @@ function ideal_rental_quote( $building, $history, $period, $role, $allow_persian
 	$utc   = new DateTimeZone( 'UTC' );
 	$first = new DateTimeImmutable( $bounds['start'], $utc );
 	$last  = new DateTimeImmutable( $bounds['end'], $utc );
-	$days  = $first->diff( $last )->days + 1;
+	$days  = $transition['month_days'] ?? ( $first->diff( $last )->days + 1 );
 	$carry = ideal_rental_balances( $history, $role );
 	$rows  = array();
 	foreach ( $building['units'] ?? array() as $unit ) {
@@ -365,13 +380,18 @@ function ideal_rental_quote( $building, $history, $period, $role, $allow_persian
 			return ideal_fail( 'جمع تعدیلات اجاره خارج از محدوده است.' );
 		}
 	}
-	$rows = array_values( $rows );
-	return array(
-		'period' => $period,
-		'role'   => $role,
-		'rows'   => $rows,
-		'token'  => hash( 'sha256', json_encode( array( $period, $role, $rows ) ) ),
-	) + ( $persian ? array( 'bounds' => $bounds, 'preview_only' => true ) : array() );
+	$rows        = array_values( $rows );
+	$token_input = array( $period, $role, $rows );
+	$quote       = array( 'period' => $period, 'role' => $role, 'rows' => $rows );
+	if ( $persian ) {
+		$quote += array( 'bounds' => $bounds, 'preview_only' => true );
+	}
+	if ( null !== $transition ) {
+		$token_input[]       = $transition;
+		$quote['transition'] = $transition;
+	}
+	$quote['token'] = hash( 'sha256', json_encode( $token_input ) );
+	return $quote;
 }
 
 /**

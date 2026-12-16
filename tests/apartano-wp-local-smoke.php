@@ -173,3 +173,22 @@ $issue = rest_qa( 'POST', array_replace( $preview_input, array( 'type'=>'charge_
 check_qa( 400 === $issue->get_status(), 'a preview token cannot issue a Solar Hijri rental cycle yet' );
 check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'preview and rejected issuance do not alter any ledger entries' );
 echo "Solar Hijri rental preview is read-only through WordPress REST; issuance remains disabled.", PHP_EOL;
+
+$legacy_input = array_replace( $preview_input, array( 'id'=>wp_generate_uuid4(), 'rental_period'=>'2025-02' ) );
+$legacy = rest_qa( 'POST', $legacy_input );
+check_qa( 200 === $legacy->get_status(), 'legacy preview is available' );
+ok_qa( array_replace( $legacy_input, array(
+ 'type'=>'charge_issue', 'rows'=>$legacy->get_data()['rows'], 'rental_token'=>$legacy->get_data()['rental']['token'],
+) ) );
+$before = rest_qa( 'GET' )->get_data()[0]['events'];
+check_qa( 409 === rest_qa( 'POST', $preview_input )->get_status(), 'regular Persian quote cannot overlap issued Gregorian days' );
+$transition_input = $preview_input + array( 'rental_transition_preview'=>true );
+$transition = rest_qa( 'POST', $transition_input );
+$quote = $transition->get_data()['rental'] ?? array();
+check_qa( 200 === $transition->get_status() && true === ( $quote['preview_only'] ?? false ), 'explicit transition is available only as a preview' );
+check_qa( array( 'start'=>'2025-03-01', 'end'=>'2025-03-20' ) === $quote['bounds'], 'the transition begins after the closed cycle' );
+check_qa( 20 === $quote['transition']['covered_days'] && 30 === $quote['transition']['month_days'], 'effective and denominator lengths are separately exposed' );
+check_qa( 409 === rest_qa( 'POST', array_replace( $transition_input, array( 'rental_period'=>'j-1404-01' ) ) )->get_status(), 'stale transition month is rejected' );
+check_qa( 400 === rest_qa( 'POST', array_replace( $transition_input, array( 'type'=>'charge_issue', 'rows'=>$transition->get_data()['rows'], 'rental_token'=>$quote['token'] ) ) )->get_status(), 'the transition quote cannot issue an invoice' );
+check_qa( $before === rest_qa( 'GET' )->get_data()[0]['events'], 'the ledger is untouched by transition preview and rejected issuance' );
+echo "The rental calendar transition passed WordPress REST coverage without ledger changes.", PHP_EOL;
