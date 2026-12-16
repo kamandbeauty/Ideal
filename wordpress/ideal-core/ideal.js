@@ -1072,7 +1072,8 @@ function cashLedgerView(b,invoices,cash){
  if(!events.length)return summary+'<p>هنوز تراکنشی برای این ساختمان ثبت نشده است.</p>';
  const funds=fundState(b),nameForFund=id=>funds.get(id||'default')?.title||'صندوق نامشخص';
  const fundFilter=funds.size>1?'<label>فیلتر صندوق<select data-ledger-fund-filter><option value="">همهٔ صندوق‌ها</option>'+
-  Array.from(funds.values(),f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('')+'</select></label>':'';
+  Array.from(funds.values(),f=>'<option value="'+esc(f.id)+'" data-balance="'+esc(money(f.balance))+'">'+esc(f.title)+'</option>').join('')+
+  '</select></label><p data-ledger-fund-balance role="status" hidden></p>':'';
  const reversedReceipts=new Set(b.events.filter(e=>e.type==='financial_reverse'&&e.source_type==='advance_deposit').map(e=>e.reverses));
  const hasUnitReceipts=events.some(e=>e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method));
  const filters=hasUnitReceipts?'<label>فیلتر دریافت از واحد<select data-ledger-filter><option value="">همهٔ تراکنش‌ها</option><option value="unit">همهٔ دریافت‌ها از واحد</option>'+
@@ -2060,7 +2061,15 @@ root.addEventListener('change',ev=>{
  if(el.matches('[data-ledger-filter],[data-ledger-fund-filter]')){
   const ledger=el.closest('[data-cash-ledger]');
   const method=ledger.querySelector('[data-ledger-filter]')?.value||'';
-  const fund=ledger.querySelector('[data-ledger-fund-filter]')?.value||'';
+  const fundSelect=ledger.querySelector('[data-ledger-fund-filter]');
+  const fund=fundSelect?.value||'';
+  const selectedBalance=ledger.querySelector('[data-ledger-fund-balance]');
+  if(selectedBalance){
+   const selected=fundSelect.selectedOptions[0];
+   const label=fund&&selected?.dataset.balance?'ماندهٔ '+selected.textContent+' (همهٔ تراکنش‌ها): '+selected.dataset.balance:'';
+   if(selectedBalance.textContent!==label)selectedBalance.textContent=label;
+   selectedBalance.hidden=!label;
+  }
   let visible=0;
   for(const entry of ledger.querySelector('[data-ledger-rows]').children){
    const receipt=entry.dataset.ledgerReceiptMethod;
