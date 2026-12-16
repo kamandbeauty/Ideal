@@ -179,6 +179,14 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
                'Confirmation should show the matching number without customer details')
         again, _ = request(guests, done)
         ensure(f'شمارهٔ سفارش: <bdi>{receipt_id}</bdi>' in again, 'Refresh should keep the confirmation without submitting again')
+        back = Inputs(html).tag(**{'data-srm-receipt-menu': '1'})
+        ensure(back and back.get('href'), 'Confirmation must offer a normal link back to its menu')
+        back_query = parse_qs(urlsplit(back['href']).query)
+        ensure(back_query == ({'srm_menu': [rid], 'srm_table': [table]} if table else {'srm_menu': [rid]}),
+               'Return link must preserve only the original restaurant and optional table')
+        back_html, _ = request(guests, back['href'])
+        ensure('سفارش شما ثبت شد' not in back_html and 'name="srm_attempt"' in back_html,
+               'Returning must dismiss the receipt and show a fresh order form')
         unfounded, _ = request(guests, q(menu, srm_sent='1'))
         ensure('سفارش شما ثبت شد' not in unfounded, 'An ordinary menu URL is not an order receipt')
         if table:

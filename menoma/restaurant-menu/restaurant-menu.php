@@ -103,11 +103,15 @@ function srm_menu_render($attrs, &$ordering=null){
     <section dir="rtl" class="srm-menu srm-theme-<?php echo esc_attr($design['theme']); ?>" style="--srm-accent:<?php echo esc_attr($design['accent']); ?>;--srm-accent-ink:<?php echo esc_attr(srm_design_ink($design['accent'])); ?>">
       <header class="srm-menu-heading"><?php if($logo): ?><img class="srm-menu-logo" src="<?php echo esc_url($logo); ?>" width="72" height="72" alt=""><?php endif; ?><span>منوما | منوی دیجیتال</span><h2><?php echo esc_html(get_the_title($rid)); ?></h2></header>
       <?php if($table!==''): ?><p class="srm-menu-table" data-srm-menu-table>شمارهٔ میز این منو: <bdi><?php echo esc_html($table); ?></bdi></p><?php endif; ?>
+      <?php if($receipt_id): $menu_url=srm_public_url($rid); if($table!==''){ $menu_url=add_query_arg('srm_table',rawurlencode($table),$menu_url); } ?>
+        <div class="srm-success"><p role="status">سفارش شما ثبت شد و برای رستوران ارسال شد. شمارهٔ سفارش: <bdi><?php echo esc_html($receipt_id); ?></bdi></p>
+          <a data-srm-receipt-menu="1" href="<?php echo esc_url($menu_url); ?>">بازگشت به منو</a>
+        </div>
+      <?php endif; ?>
       <?php if(count($groups)>1): ?><nav class="srm-category-links" aria-label="دسته‌بندی منو">
         <?php foreach($anchors as $category=>$id): ?><a href="#<?php echo esc_attr($id); ?>"><?php echo esc_html($category); ?></a><?php endforeach; ?>
       </nav><?php endif; ?>
       <?php if($can_order): ?><a class="srm-order-shortcut" href="#<?php echo esc_attr($prefix.'-checkout'); ?>">رفتن به فرم سفارش</a><?php endif; ?>
-      <?php if($receipt_id): ?><p class="srm-success" role="status">سفارش شما ثبت شد و برای رستوران ارسال شد. شمارهٔ سفارش: <bdi><?php echo esc_html($receipt_id); ?></bdi></p><?php endif; ?>
       <?php if($can_order): ?><form class="srm-cart-form" data-coupon-url="<?php echo esc_url(admin_url('admin-ajax.php')); ?>" method="post" action="<?php echo esc_url(admin_url('admin-post.php')); ?>">
         <input type="hidden" name="action" value="srm_order"><input type="hidden" name="restaurant" value="<?php echo esc_attr($rid); ?>">
         <?php wp_nonce_field('srm_order_'.$rid,'srm_nonce'); ?>
