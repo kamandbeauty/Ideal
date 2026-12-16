@@ -222,7 +222,15 @@ it('previews only the chosen financial period without changing the full report',
   expect(screen.getByText(/بودجه‌های میلادی به این بازه/)).toBeTruthy();
   click('بازگشت به عملکرد مالی');
   fireEvent.change(screen.getByLabelText('تقویم گزارش'),{target:{value:'legacy'}});
-  fireEvent.change(screen.getByLabelText(/دوره گزارش/),{target:{value:'2027-01'}});
+  const legacyAnchor=screen.getByLabelText('انتخاب روز از بازهٔ قبلی (شمسی)') as HTMLInputElement;
+  expect(legacyAnchor.type).toBe('text');
+  expect(document.querySelector('input[type="month"]')).toBeNull();
+  fireEvent.input(legacyAnchor,{target:{value:'۱۴۰۵/۱۰/۳۱'}});
+  fireEvent.submit(legacyAnchor.form!);
+  expect(legacyAnchor.getAttribute('aria-invalid')).toBe('true');
+  fireEvent.input(legacyAnchor,{target:{value:'۱۴۰۵/۱۰/۲۰'}});
+  fireEvent.submit(legacyAnchor.form!);
+  expect(document.activeElement).toBe(screen.getByRole('button',{name:'نمایش بازهٔ قبلی'}));
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
   expect(screen.getAllByText('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱').length).toBeGreaterThan(0);

@@ -827,7 +827,8 @@ function financeView(b){
  const period=selectedFinancePeriod(),report=financeReport(b,period),solar=guest||financeCalendar==='jalali',option=financeOption;
  const periodControls=solar?'<label>سال شمسی<select data-finance-jyear>'+financeYearOptions()+'</select></label>'+
  (!financeAnnual?'<label>ماه شمسی<select data-finance-jmonth>'+financeMonthOptions()+'</select></label>':''):
- '<label>دوره گزارش قبلی (میلادی)<input type="month" data-finance-month value="'+esc(financeMonth)+'"></label>';
+ '<form data-legacy-report-period><p>برای پیدا کردن یک بازهٔ قبلی، یکی از روزهای داخل آن را از تقویم شمسی انتخاب کنید. مرزهای گزارش و بودجهٔ قبلی تغییر نمی‌کند.</p>'+
+ '<label>انتخاب روز از بازهٔ قبلی (شمسی)<input type="date" name="legacy_anchor" value="'+esc(financeMonth)+'-01" required></label><button type="submit">نمایش بازهٔ قبلی</button></form>';
  return button('budget_save','تعیین بودجه')+button('purchase_doc','ثبت فاکتور خرید')+button('sale_doc','ثبت فاکتور فروش')+
  '<h3>عملکرد مالی</h3>'+(guest?'':'<label>تقویم گزارش<select data-finance-calendar>'+option('jalali','شمسی',financeCalendar)+option('legacy','بازه‌های قبلی و بودجه‌های میلادی',financeCalendar)+'</select></label>')+
  '<label>نوع گزارش<select data-finance-annual>'+option('month','ماهانه',financeAnnual?'year':'month')+option('year','سالانه',financeAnnual?'year':'month')+'</select></label>'+periodControls+
@@ -1710,6 +1711,13 @@ root.addEventListener('submit',async ev=>{
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
+ if(ev.target.matches('[data-legacy-report-period]')){
+  if(!guest&&page==='finance'&&financeCalendar==='legacy'){
+   financeMonth=data.legacy_anchor.slice(0,7);
+   render();root.querySelector('[data-legacy-report-period] button[type=submit]')?.focus();
+  }
+  return;
+ }
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
  if(ev.target.matches('[data-charge-preview]')){
@@ -1815,7 +1823,6 @@ root.addEventListener('change',ev=>{
   if(key==='data-finance-jyear')financeYear=Number(el.value);else financeJalaliMonth=Number(el.value);
   render();root.querySelector('['+key+']')?.focus();return;
  }
- if(el.matches('[data-finance-month]')&&el.value){financeMonth=el.value;render();return;}
  if(el.matches('[data-finance-annual]')){financeAnnual=el.value==='year';render();return;}
  if(el.name==='direction'){
   const field=el.form.querySelector('[data-check-invoice]');
