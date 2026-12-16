@@ -168,3 +168,20 @@ check( is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1403-12'
 check( ! is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1404-01', 'resident', true ) ), 'later Persian month allowed for preview' );
 check( ! isset( $next['bounds'], $next['preview_only'] ), 'legacy quote response remains unchanged' );
 echo "Read-only Persian rental preview, leap day proration and legacy isolation passed.\n";
+
+$history_transition = array(
+	array( 'type'=>'rental_cycle', 'period'=>'2025-02', 'role'=>'resident' ),
+	array( 'type'=>'rental_cycle', 'period'=>'2025-01', 'role'=>'resident' ),
+	array( 'type'=>'rental_cycle', 'period'=>'2025-07', 'role'=>'owner' ),
+);
+$handover = ideal_rental_persian_transition( $history_transition, 'resident' );
+check( $handover === array( 'period'=>'j-1403-12', 'closed_through'=>'2025-02-28', 'start'=>'2025-03-01', 'end'=>'2025-03-20', 'covered_days'=>20, 'month_days'=>30 ), 'only remaining leap Esfand days are proposed; newest close is by date and role' );
+$normal = ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'2026-02', 'role'=>'resident' ) ), 'resident' );
+check( $normal['start'] === '2026-03-01' && $normal['end'] === '2026-03-20' && $normal['covered_days'] === 20 && $normal['month_days'] === 29, 'ordinary Esfand keeps its 29-day denominator' );
+$farvardin_plan = ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'2025-03', 'role'=>'resident' ) ), 'resident' );
+check( $farvardin_plan['period'] === 'j-1404-01' && $farvardin_plan['start'] === '2025-04-01' && $farvardin_plan['end'] === '2025-04-20', 'new year does not skip or rebill covered days' );
+check( null === ideal_rental_persian_transition( array(), 'resident' ), 'new buildings need no transition' );
+check( null === ideal_rental_persian_transition( $mixed, 'resident' ), 'existing Persian billing needs no transition' );
+check( is_wp_error( ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'invalid', 'role'=>'resident' ) ), 'resident' ) ), 'invalid stored period blocks the transition' );
+check( is_wp_error( ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'9999-12', 'role'=>'resident' ) ), 'resident' ) ), 'out-of-range transition is not issued' );
+echo "Rental calendar transition planning tests passed (no issuance).\n";

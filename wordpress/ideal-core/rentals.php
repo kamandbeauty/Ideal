@@ -53,6 +53,59 @@ function ideal_rental_cycle_closed( $history, $role, $start ) {
 
 
 /**
+ * Plan the first Solar Hijri cycle after the last closed Gregorian rental month.
+ *
+ * The transition covers only unbilled days. Proration uses the full Persian
+ * month's length, even when the effective first interval is shorter.
+ *
+ * @param array  $history Building ledger.
+ * @param string $role Account role.
+ * @return array|null|WP_Error Plan, no migration needed, or invalid stored history.
+ */
+function ideal_rental_persian_transition( $history, $role ) {
+	if ( ! in_array( $role, array( 'owner', 'resident' ), true ) ) {
+		return ideal_fail( 'حساب اجاره نامعتبر است.' );
+	}
+	$closed_end = null;
+	$solar_used = false;
+	foreach ( $history as $event ) {
+		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || $role !== ( $event['role'] ?? '' ) ) {
+			continue;
+		}
+		$period = $event['period'] ?? null;
+		$bounds = ideal_rental_period_bounds( $period );
+		if ( null === $bounds ) {
+			return ideal_fail( 'دورهٔ ثبت‌شدهٔ اجاره معتبر نیست.', 409 );
+		}
+		if ( 0 === strpos( $period, 'j-' ) ) {
+			$solar_used = true;
+		}
+		$closed_end = null === $closed_end ? $bounds['end'] : max( $closed_end, $bounds['end'] );
+	}
+	if ( null === $closed_end || $solar_used ) {
+		return null;
+	}
+	$utc    = new DateTimeZone( 'UTC' );
+	$start  = ( new DateTimeImmutable( $closed_end, $utc ) )->modify( '+1 day' )->format( 'Y-m-d' );
+	$parts  = ideal_persian_date_parts( $start );
+	if ( null === $parts ) {
+		return ideal_fail( 'دورهٔ گذار خارج از بازهٔ پشتیبانی‌شدهٔ تقویم شمسی است.', 409 );
+	}
+	$bounds = ideal_persian_month_bounds( $parts['year'], $parts['month'] );
+	$base   = new DateTimeImmutable( $bounds['start'], $utc );
+	$first  = new DateTimeImmutable( $start, $utc );
+	$last   = new DateTimeImmutable( $bounds['end'], $utc );
+	return array(
+		'period'       => sprintf( 'j-%04d-%02d', $parts['year'], $parts['month'] ),
+		'closed_through' => $closed_end,
+		'start'        => $start,
+		'end'          => $bounds['end'],
+		'covered_days' => $first->diff( $last )->days + 1,
+		'month_days'   => $base->diff( $last )->days + 1,
+	);
+}
+
+/**
  * Reconstruct the rental catalogue and request lifecycle.
  *
  * @param array $history Building ledger events in sequence.
