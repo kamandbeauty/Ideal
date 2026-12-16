@@ -61,6 +61,21 @@ function srm_club_phone($raw) {
     elseif (strpos($raw,'0098')===0) { $raw='0'.substr($raw,4); }
     return preg_match('/^09[0-9]{9}$/D',$raw)?$raw:'';
 }
+/**
+ * Prepare one club contact removal without altering the order itself.
+ * The caller must authorize the manager, verify order ownership, and persist the result.
+ * Return null for no match; never treat an invalid number as an empty match.
+ */
+function srm_club_scrub_order($data,$order_restaurant,$rid,$requested_phone) {
+    $restaurant=(int)$rid;
+    if ($restaurant<=0 || (int)$order_restaurant!==$restaurant || !is_array($data)
+        || (int)($data['restaurant']??0)!==$restaurant) { return null; }
+    $phone=srm_club_phone($requested_phone);
+    if ($phone==='' || $phone!==srm_club_phone($data['club_phone']??'')) { return null; }
+    $data['club_phone']='';
+    $data['club_consent']=false;
+    return $data;
+}
 function srm_club_add(&$members,$data,$state,$rid) {
     if ($state!=='served' || !is_array($data) || (int)($data['restaurant']??0)!==(int)$rid || empty($data['club_consent'])) { return; }
     $phone=srm_club_phone($data['club_phone']??'');
