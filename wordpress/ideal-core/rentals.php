@@ -406,6 +406,8 @@ function ideal_rental_quote( $building, $history, $period, $role, $allow_persian
 	$token_input = array( $period, $role, $rows );
 	$quote       = array( 'period' => $period, 'role' => $role, 'rows' => $rows );
 	if ( $persian ) {
+		// Bind the reviewed interval even if it happens to produce zero offsets.
+		$token_input[] = array( 'calendar' => 'persian', 'bounds' => $bounds );
 		$quote += array( 'bounds' => $bounds, 'preview_only' => true );
 	}
 	if ( null !== $transition ) {

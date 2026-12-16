@@ -211,3 +211,16 @@ check( ideal_rental_recorded_bounds( array( 'period'=>'2024-02' ) ) === array( '
 check( null === ideal_rental_recorded_bounds( array( 'period'=>'2024-02', 'bounds'=>array( 'start'=>'2024-02-02', 'end'=>'2024-02-29' ) ) ), 'legacy Gregorian coverage may not be clipped' );
 echo "Stored rental cycle boundary validation tests passed.
 ";
+
+$preview = ideal_rental_quote( $building, array(), 'j-1404-01', 'resident', true );
+$bound = array( 'calendar'=>'persian', 'bounds'=>array( 'start'=>'2025-03-21', 'end'=>'2025-04-20' ) );
+$seed = array( $preview['period'], $preview['role'], $preview['rows'] );
+check( $preview['token'] === hash( 'sha256', json_encode( array_merge( $seed, array( $bound ) ) ) ), 'Solar token includes exact dates even with zero rental offsets' );
+$changed = $bound;
+$changed['bounds']['start'] = '2025-03-22';
+check( $preview['token'] !== hash( 'sha256', json_encode( array_merge( $seed, array( $changed ) ) ) ), 'same amounts with changed dates cannot match the preview token' );
+$transition_seed = array( $transition_quote['period'], $transition_quote['role'], $transition_quote['rows'], array( 'calendar'=>'persian', 'bounds'=>$transition_quote['bounds'] ), $transition_quote['transition'] );
+check( $transition_quote['token'] === hash( 'sha256', json_encode( $transition_seed ) ), 'transition commits to effective dates and the proration plan' );
+check( $next['token'] === hash( 'sha256', json_encode( array( $next['period'], $next['role'], $next['rows'] ) ) ), 'legacy confirmation token remains stable' );
+echo "Rental preview binds exact Persian dates and preserves legacy tokens.
+";
