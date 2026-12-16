@@ -16,6 +16,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 - همگام‌سازی محلی ۰٫۱۶٫۹: کارت‌های تعمیرات از `954f3a0` و بررسی‌کنندهٔ بسته از `9cc2f32` روی کاندید محلی اعمال شدند. ۱۰۸ تست رابط گذشت. بستهٔ تازه با ۲۹ فایل و چهار نسخهٔ دارایی با منبع تطبیق داشت و بررسی ZIP بستهٔ قبلی را به‌دلیل تفاوت `ideal.js` رد کرد. آزمون ارتقای وردپرس و بازیابی همچنان باز است.
 
+- تقویم شمسی در عرض حداکثر ۴۸۰ پیکسل: عنوان ماه بالای دو دکمهٔ جابه‌جایی قرار گرفت و نام روزها می‌تواند در ستون خود بشکند. چهار تست ناوبری موبایل و ساخت PWA موفق بودند. تطبیق بصری و آزمون‌های وردپرس باز هستند.
+
 ## Migration checkpoint · 2026-12-14
 
 Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer local-only work was not available for inspection. Do not merge until the newer development history is reconciled. No production deployment or database migration was performed.

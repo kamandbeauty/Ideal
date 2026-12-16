@@ -323,6 +323,12 @@
 }
 #ideal-app .ideal-agenda-grid .has-events {background:#d9f3e5;color:#004b31;font-weight:750}
 #ideal-app .ideal-agenda-grid [aria-current=date] {box-shadow:inset 0 0 0 2px #087549;font-weight:750}
+@media screen and (max-width:480px) {
+ #ideal-app .ideal-agenda-head {display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #ideal-app .ideal-agenda-head h3 {grid-column:1/-1;grid-row:1;margin:0;text-align:center}
+ #ideal-app .ideal-agenda-head button {grid-row:2;margin:0}
+ #ideal-app .ideal-agenda-grid small {overflow-wrap:anywhere;line-height:1.5}
+}
 @media screen and (min-width:1050px) {
  .ideal-shell #ideal-app {display:flow-root}
  .ideal-shell #ideal-app .ideal-desktop-menu-toggle {display:block;margin-inline-start:0}
