@@ -45,7 +45,7 @@ jobs:
         run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
       - name: Run independent quality checks
         run: bash scripts/check-apartano-quality.sh
-      - name: Test building and role isolation in disposable WordPress
+      - name: Test isolation, upgrade and restore in disposable WordPress
         if: ${{ !cancelled() && steps.candidate_package.outcome == 'success' }}
         shell: bash
         run: |
@@ -56,9 +56,31 @@ jobs:
           wp --path="$wp_path" config set WP_ENVIRONMENT_TYPE local
           wp --path="$wp_path" db create
           wp --path="$wp_path" core install --url=http://localhost --title="Apartano CI" --admin_user=apartano_ci --admin_password="$(openssl rand -hex 24)" --admin_email=ci@example.invalid --skip-email
-          wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --activate
+          baseline=954f3a0d2ad1e1b9499c608a7a08ebafe94f18b6
+          git fetch --no-tags --depth=1 origin "$baseline"
+          baseline_path="$(mktemp -d "$RUNNER_TEMP/apartano-baseline.XXXXXX")"
+          git archive "$baseline" wordpress/ideal-core | tar -x -C "$baseline_path"
+          (cd "$baseline_path/wordpress" && zip -qr "$RUNNER_TEMP/apartano-baseline.zip" ideal-core)
+          wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano-baseline.zip" --activate
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.8
           mkdir -p .cache/apartano-quality
           wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-rest-smoke.log
+          wp --path="$wp_path" db export "$RUNNER_TEMP/apartano-backup.sql"
+          snapshot() {
+            wp --path="$wp_path" db export "$1" --tables=wp_ideal_buildings,wp_ideal_events --no-create-info --order-by-primary --skip-comments --skip-dump-date
+          }
+          snapshot "$RUNNER_TEMP/apartano-before.sql"
+          wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --force --activate
+          wp --path="$wp_path" plugin is-active ideal-core
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.9
+          snapshot "$RUNNER_TEMP/apartano-after.sql"
+          cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-after.sql"
+          wp --path="$wp_path" config set DB_NAME apartano_restore_ci
+          wp --path="$wp_path" db create
+          wp --path="$wp_path" db import "$RUNNER_TEMP/apartano-backup.sql"
+          snapshot "$RUNNER_TEMP/apartano-restored.sql"
+          cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-restored.sql"
+          echo "Building and financial records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
       - name: Preserve audit logs even if checks fail
         if: always()
         uses: actions/upload-artifact@v4
