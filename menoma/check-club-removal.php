@@ -130,6 +130,20 @@ $over_cap=array_slice($filler_ids,0,srm_club_bulk_limit()+1);
 foreach ($over_cap as $id) { update_post_meta($id,'_srm_data',wp_slash($limit_data)); }
 $limit_preview=srm_club_removal_preview($rid,$limit_phone);
 club_check($limit_preview['matches']===31,'Preview reports the true count rather than truncating to the write limit');
+$render_summary=static function ($snapshot) {
+ ob_start();
+ srm_render_club_preview_summary($snapshot);
+ return ob_get_clean();
+};
+$summary=$render_summary($limit_preview);
+club_check(strpos($summary,'data-srm-club-matches="31"')!==false && strpos($summary,'از سقف')!==false && strpos($summary,'تک‌سفارش')!==false,'Over-cap preview retains the full count and points to single-order removal');
+foreach (array($limit_phone,$limit_preview['fingerprint'],'<form','<input') as $private) {
+ club_check(strpos($summary,$private)===false,'Manager preview is read-only and carries no contact or proof fields');
+}
+$partial_summary=$render_summary(array_replace($limit_preview,array('complete'=>false)));
+club_check(strpos($partial_summary,'بررسی کامل نبود')!==false && strpos($partial_summary,'از سقف')===false,'Incomplete count is never treated as a complete over-cap result');
+club_check(strpos($render_summary($miss),'هیچ سفارشی با این شماره پیدا نشد')!==false,'A complete zero count explains the empty result');
+club_check(strpos($render_summary($preview),'از سقف')===false,'A single match is not over the batch limit');
 $limit_proof=srm_club_preview_proof($limit_preview,time());
 $over=srm_club_remove_verified_contacts($rid,$limit_phone,$limit_proof,$bulk_nonce,true);
 club_check($over===array('status'=>'limit','matched'=>31,'removed'=>0),'Over-limit bulk run rejects the whole batch');

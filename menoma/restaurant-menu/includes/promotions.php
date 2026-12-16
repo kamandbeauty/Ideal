@@ -199,6 +199,22 @@ function srm_club_remove_verified_contacts($rid,$raw_phone,$proof,$nonce,$confir
     return $result;
 }
 
+// Keep the manager's result read-only; never render phone, order IDs or proof.
+function srm_render_club_preview_summary($preview) {
+    $count=(int)$preview['matches'];
+    $limit=srm_club_bulk_limit();
+    echo '<p>سفارش‌های منطبق: <strong data-srm-club-matches="'.esc_attr($count).'">'.esc_html(number_format_i18n($count)).'</strong></p>';
+    if (!$preview['complete']) {
+        echo '<p>بررسی کامل نبود؛ تعداد فقط برای سفارش‌های بررسی‌شده است. از این نتیجه برای پاک‌کردن گروهی استفاده نکنید.</p>';
+    } elseif ($count===0) {
+        echo '<p>هیچ سفارشی با این شماره پیدا نشد.</p>';
+    } elseif ($count>$limit) {
+        printf(
+            '<p>تعداد سفارش‌ها از سقف %s سفارش برای هر نوبت بیشتر است. فعلاً برای پاک‌کردن شماره، از فرم تک‌سفارش در پنل باشگاه استفاده کنید.</p>',
+            esc_html(number_format_i18n($limit))
+        );
+    }
+}
 function srm_club_preview_contact_post() {
     nocache_headers();
     header('Cache-Control: no-store, private',true);
@@ -210,8 +226,8 @@ function srm_club_preview_contact_post() {
     $back=add_query_arg('restaurant',$rid,srm_dashboard_url()).'#srm-club';
     header('Content-Type: text/html; charset=UTF-8',true);
     echo '<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>پیش‌نمایش اطلاعات باشگاه | منوما</title><body><main>';
-    echo '<h1>پیش‌نمایش اطلاعات باشگاه</h1><p>سفارش‌های منطبق: <strong data-srm-club-matches="'.esc_attr($preview['matches']).'">'.esc_html(number_format_i18n($preview['matches'])).'</strong></p>';
-    if (!$preview['complete']) { echo '<p>بررسی کامل نبود؛ تعداد فقط برای سفارش‌های بررسی‌شده است.</p>'; }
+    echo '<h1>پیش‌نمایش اطلاعات باشگاه</h1>';
+    srm_render_club_preview_summary($preview);
     echo '<p>هیچ اطلاعاتی پاک یا تغییر داده نشد.</p><p><a href="'.esc_url($back).'">بازگشت به باشگاه مشتریان</a></p></main></body></html>';
     exit;
 }
