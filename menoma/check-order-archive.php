@@ -109,7 +109,7 @@ update_post_meta($foreign,'_srm_order_state','served');
 class MenuMaOrderRedirect extends RuntimeException {}
 add_filter('wp_redirect',function($url){throw new MenuMaOrderRedirect($url);});
 $_SERVER['REQUEST_METHOD']='POST';
-$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$ids[0],'state'=>'ready','srm_orders_page'=>'2');
+$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$ids[0],'state'=>'ready','srm_seen_order_state'=>'served','srm_orders_page'=>'2');
 try {
     srm_update_tenant_order();
     throw new RuntimeException('Order status update must redirect');
@@ -118,10 +118,20 @@ try {
     check_archive(($args['srm_orders_page']??'')==='2'&&($args['srm_notice']??'')==='saved','Order update must return to the same page');
 }
 check_archive(get_post_meta($ids[0],'_srm_order_state',true)==='ready','Updated status must persist');
+check_archive(strpos(archive_dashboard_for($ra,'2'),'name="srm_seen_order_state" value="ready"')!==false,'Status form stores the state it showed when rendered');
+$_POST['state']='cancelled'; // Another tab still shows the original served state.
+try {
+    srm_update_tenant_order();
+    throw new RuntimeException('Stale status update must redirect');
+} catch (MenuMaOrderRedirect $redirect) {
+    parse_str((string)wp_parse_url($redirect->getMessage(),PHP_URL_QUERY),$args);
+    check_archive(($args['srm_orders_page']??'')==='2'&&($args['srm_notice']??'')==='order_state_changed','Stale form returns with a conflict notice to the same page');
+}
+check_archive(get_post_meta($ids[0],'_srm_order_state',true)==='ready','Stale form must not overwrite the latest status');
 check_archive(strpos(archive_dashboard_for($ra,'2'),'آماده')!==false,'Archive must display the updated status');
 check_archive(get_post_meta($foreign,'_srm_order_state',true)==='served','Unrelated restaurant order must be unchanged');
 check_archive(archive_order_ids(archive_dashboard_for($ra))===array_slice($descending,0,50),'Status-only update must not reshuffle the live feed');
-$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$older_open,'state'=>'served','srm_orders_page'=>'1','srm_orders_view'=>'open','srm_open_state'=>'accepted');
+$_POST=array('srm_nonce'=>wp_create_nonce('srm_manage'),'restaurant'=>(string)$ra,'order'=>(string)$older_open,'state'=>'served','srm_seen_order_state'=>'accepted','srm_orders_page'=>'1','srm_orders_view'=>'open','srm_open_state'=>'accepted');
 try {
     srm_update_tenant_order();
     throw new RuntimeException('Closing an open order must redirect');

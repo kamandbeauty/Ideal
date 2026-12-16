@@ -146,8 +146,19 @@ function srm_update_tenant_order() {
     $archive_page=$raw_page!==''?srm_order_archive_page($raw_page):0;
     $status='invalid';
     if (array_key_exists($state,srm_order_states())) {
-        update_post_meta($id,'_srm_order_state',$state);
-        $status='saved';
+        $stored=(string)get_post_meta($id,'_srm_order_state',true);
+        $current=$stored?:'new';
+        if (srm_text('srm_seen_order_state')!==$current) {
+            $status='order_state_changed';
+        } elseif ($state===$current) {
+            $status='saved';
+        } elseif (update_post_meta($id,'_srm_order_state',$state,$stored)) {
+            $status='saved';
+        } else {
+            // The conditional update can fail if a second panel has already saved.
+            wp_cache_delete($id,'post_meta');
+            $status=(get_post_meta($id,'_srm_order_state',true)?:'new')!==$current?'order_state_changed':'save_failed';
+        }
     }
     if ($archive_page) {
         wp_safe_redirect(add_query_arg('srm_notice',$status,srm_order_archive_url($rid,$archive_page,srm_text('srm_orders_view')==='open',srm_text('srm_open_state')))); exit;
@@ -203,7 +214,7 @@ function srm_food_admin_list($uid,$rid,$page) {
     echo '</section>';
 }
 function srm_dashboard() {
-    $messages=array('club_removed'=>'شماره و رضایت باشگاه از همین سفارش پاک شدند.','club_unchanged'=>'شمارهٔ منطبق برای این سفارش پیدا نشد؛ تغییری انجام نشد.','registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','invalid_image'=>'عکس باید JPG، PNG یا WebP معتبر و حداکثر ۵ مگابایت باشد؛ غذا تغییر نکرد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
+    $messages=array('order_state_changed'=>'وضعیت سفارش قبلاً عوض شده یا فرم قدیمی است. وضعیت فعلی را ببینید و دوباره انتخاب کنید.','club_removed'=>'شماره و رضایت باشگاه از همین سفارش پاک شدند.','club_unchanged'=>'شمارهٔ منطبق برای این سفارش پیدا نشد؛ تغییری انجام نشد.','registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','invalid_image'=>'عکس باید JPG، PNG یا WebP معتبر و حداکثر ۵ مگابایت باشد؛ غذا تغییر نکرد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
     $notice=isset($_GET['srm_notice'])&&is_string($_GET['srm_notice'])?sanitize_key($_GET['srm_notice']):'';
     ob_start(); echo '<section dir="rtl" class="srm-dashboard"><h2>منوما | پنل مدیریت رستوران</h2>';
     if (isset($messages[$notice])) { echo '<p role="status">'.esc_html($messages[$notice]).'</p>'; }

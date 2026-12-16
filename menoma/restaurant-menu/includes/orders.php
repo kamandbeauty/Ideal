@@ -10,6 +10,7 @@ function srm_order_status_form($rid,$id,$archive_page=0,$open_only=false,$open_s
     $state=get_post_meta($id,'_srm_order_state',true)?:'new';
     srm_tenant_form_start('srm_update_order',$rid);
     echo '<input type="hidden" name="order" value="'.esc_attr($id).'">';
+    echo '<input type="hidden" name="srm_seen_order_state" value="'.esc_attr($state).'">';
     if ($archive_page) { echo '<input type="hidden" name="srm_orders_page" value="'.esc_attr($archive_page).'">'; }
     if ($archive_page && $open_only) { echo '<input type="hidden" name="srm_orders_view" value="open">'; }
     if ($archive_page && $open_only && srm_order_open_state($open_state)!=='') { echo '<input type="hidden" name="srm_open_state" value="'.esc_attr($open_state).'">'; }
