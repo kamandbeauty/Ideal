@@ -232,7 +232,7 @@ it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month acros
  document.body.innerHTML='<main id="ideal-app"></main>';
  const at='2026-12-21T20:29:59Z',next='2026-12-21T20:30:00Z';
  const deposit={type:'advance_deposit',unit:'u',role:'resident',method:'pos',fund:'bank',at};
- const buildings=[{id:'one',name:'ساختمان الف',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'},{id:'v',number:'۲۰۳'}],events:[
+ const buildings=[{id:'one',name:'ساختمان الف',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'},{id:'v',number:'۲۰۳'},{id:'none',number:'۴۰۵'}],events:[
   {type:'fund_create',id:'bank',title:'حساب بانک',kind:'bank',amount:0,at},
   {...deposit,id:'pos',amount:12345,reference:'000012345'},
   {...deposit,id:'other-unit',unit:'v',amount:28001,reference:'OTHER-UNIT'},
@@ -251,10 +251,22 @@ it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month acros
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف',exact:true}));
- const openLedger=()=>fireEvent.click(document.querySelector('[data-page="ledger"]')!);
- openLedger();
- const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
+ const openLedger=()=>fireEvent.click(document.querySelector('nav [data-page="ledger"]')!);
  const shown=()=>Array.from(document.querySelector('[data-ledger-rows]')!.children).filter(e=>!e.hasAttribute('hidden'));
+ fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
+ const units=screen.getByRole('region',{name:'واحدهای ساختمان'});
+ const cards=Array.from(units.querySelectorAll('details')).filter(e=>e.parentElement===units);
+ cards[2].open=true;
+ expect(within(cards[2]).queryByRole('button',{name:'دریافت‌های این واحد'})).toBeNull();
+ cards[0].open=true;
+ fireEvent.click(within(cards[0]).getByRole('button',{name:'دریافت‌های این واحد'}));
+ expect((screen.getByLabelText('شماره واحد دریافت') as HTMLSelectElement).value).toBe('u');
+ expect(shown()).toHaveLength(3);
+ expect(shown().map(e=>e.textContent).join(' ')).not.toContain('OTHER-UNIT');
+ expect(document.activeElement?.textContent).toBe('گردش صندوق');
+ openLedger();
+ expect((screen.getByLabelText('شماره واحد دریافت') as HTMLSelectElement).value).toBe('');
+ const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
  const balance=document.querySelector('[data-ledger-balance]')!.textContent;
  choose('شماره واحد دریافت','u');
  choose('فیلتر صندوق','bank');
