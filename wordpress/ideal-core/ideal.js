@@ -251,7 +251,8 @@ function adjustmentBreakdown(e){
  }
  return html;
 }
-const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return 'واحد '+esc(String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))))+(u?.block?' · بلوک '+esc(u.block):'')+(u?.floor&&b.floors?.find(f=>f.id===u.floor)?' · '+esc(b.floors.find(f=>f.id===u.floor).name):'');};
+const unitLocation=(u,floor)=>'واحد '+String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x)))+(u?.block?' · بلوک '+u.block:'')+(floor?' · '+floor:'');
+const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return esc(unitLocation(u,u?.floor&&b.floors?.find(f=>f.id===u.floor)?.name));};
 const unitSetupPages=new Set(['floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','payment','invoice_payment','expense']);
 const managerWriteDestinations={charge_settings:'home',fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
@@ -1079,10 +1080,13 @@ function downloadLedger(b,ledger){
  const funds=fundState(b),name=id=>funds.get(id)?.title||'صندوق نامشخص';
  const title={payment:'دریافت صورتحساب',expense:'هزینه',fund_create:'ماندهٔ اولیه',fund_transfer:'انتقال داخلی',purchase_doc:'خرید',sale_doc:'فروش',advance_deposit:'پیش‌پرداخت',financial_reverse:'سند معکوس'};
  const reversed=new Set(b.events.filter(e=>e.type==='financial_reverse').map(e=>e.reverses));
- const rows=events.map(([e,{main,other,receipt}])=>{
+ const units=new Map(b.units.map(u=>[u.id,u])),floorNames=new Map((b.floors||[]).map(f=>[f.id,f.name]));
+ const rows=events.map(([e,{main,other,receipt,unit:unitId}])=>{
+  const u=receipt?units.get(unitId):null;
+  const unitLabel=receipt?(u?.number?unitLocation(u,floorNames.get(u.floor)):'واحد نامشخص'):'';
   return [e.at?date(e.at):'',receipt?'دریافت از واحد':title[e.type],e.title||'',name(main),other?name(other):'',
    e.type==='financial_reverse'?e.cash_delta:e.amount,receipt?unitReceiptMethods[receipt]:e.type==='payment'?(e.method==='bank'?'بانکی':'نقدی'):'',
-   reversed.has(e.id)?'برگشت‌خورده':''];
+   reversed.has(e.id)?'برگشت‌خورده':'',unitLabel];
  });
  saveWorkbook([
   {name:'محدودهٔ خروجی',rows:[['عنوان','مقدار'],['ساختمان',b.name],['صندوق',filters.fund?name(filters.fund):'همهٔ صندوق‌ها'],
@@ -1091,7 +1095,7 @@ function downloadLedger(b,ledger){
    ...(filters.month?[['ماه شمسی دریافت',ledgerMonthLabel(filters.month)]]:[]),
    ['یادداشت','مبالغ به تومان‌اند. انتقال داخلی یک بار ثبت می‌شود. از جمع این ستون نمی‌توان ماندهٔ صندوق را به دست آورد.'],
    ...(guest?[['اعتبار','نمونهٔ آزمایشی، فاقد اعتبار مالی']]:[])]},
-  {name:'گردش صندوق',rows:[['تاریخ شمسی','نوع سند','عنوان','صندوق','مقصد انتقال','مبلغ تومان','روش','وضعیت'],...rows]},
+  {name:'گردش صندوق',rows:[['تاریخ شمسی','نوع سند','عنوان','صندوق','مقصد انتقال','مبلغ تومان','روش','وضعیت','واحد دریافت'],...rows]},
  ],'apartano-'+(guest?'sample-':'')+'ledger-'+reportFileDate('')+'.xlsx');
 }
 function unitReceiptForm(b){

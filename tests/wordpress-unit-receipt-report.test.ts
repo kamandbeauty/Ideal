@@ -182,7 +182,7 @@ it('downloads only currently filtered cash ledger rows and leaves the workspace 
  document.body.innerHTML='<main id="ideal-app"></main>';
  const at='2026-12-16T08:00:00Z';
  const deposit={type:'advance_deposit',unit:'u',role:'resident',at};
- const building={id:'b',name:'ساختمان گزارش',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'}],events:[
+ const building={id:'b',name:'ساختمان گزارش',canManage:true,floors:[{id:'f',name:'طبقه دوم'}],units:[{id:'u',number:'0102',block:'الف & ب',floor:'f'}],events:[
   {type:'fund_create',id:'bank',title:'حساب بانک',kind:'bank',amount:900,at},
   {...deposit,id:'pos',method:'pos',fund:'bank',amount:12345,reference:'INTERNAL-REF'},
   {...deposit,id:'cash',method:'cash',fund:'default',amount:6789},
@@ -213,12 +213,16 @@ it('downloads only currently filtered cash ledger rows and leaves the workspace 
  expect(sheet).toContain('<c r="F2" t="n"><v>12345</v>');
  expect(sheet).not.toContain('6789');
  expect(sheet).not.toContain('INTERNAL-REF');
+ expect(sheet).toMatch(/<c r="I1" t="inlineStr">.*?واحد دریافت<\/t>/);
+ expect(sheet).toMatch(/<c r="I2" t="inlineStr">.*?واحد ۰۱۰۲ · بلوک الف &amp; ب · طبقه دوم<\/t>/);
  expect(sheet).not.toContain('انتقال داخلی');
  fireEvent.change(method,{target:{value:''}});
  fireEvent.click(exportBtn);
  const full=zipEntries(await readBlob(download.mock.calls[1][0])).get('xl/worksheets/sheet2.xml')!;
  expect(full.match(/انتقال داخلی/g)).toHaveLength(1);
  expect(full).toContain('صندوق اصلی');
+ expect(full).toMatch(/<c r="I2" t="inlineStr"><is><t(?: [^>]*)?><\/t>/);
+ expect(full).toMatch(/<c r="I3" t="inlineStr">.*?واحد ۰۱۰۲/);
  expect(full).not.toContain('6789');
  expect(api).toHaveBeenCalledTimes(1);
 });
