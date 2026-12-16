@@ -381,3 +381,15 @@
 #ideal-app .ideal-receipt-status[data-status="pending"] {background:#fff1cf;color:#694300}
 #ideal-app .ideal-receipt-status[data-status="approved"] {background:#def4e7;color:#005338}
 #ideal-app .ideal-receipt-status[data-status="rejected"] {background:#fce7e7;color:#8c2630}
+
+#ideal-app .ideal-fund-overview {
+ display:grid;
+ gap:4px;
+ padding:16px;
+ margin-block:12px;
+ border-radius:var(--ap-radius,20px);
+ background:linear-gradient(125deg,#007447,#003f2e);
+ color:#fff;
+ overflow-wrap:anywhere;
+}
+#ideal-app .ideal-fund-overview strong {font-size:clamp(20px,4vw,32px)}

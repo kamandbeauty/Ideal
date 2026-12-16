@@ -395,7 +395,10 @@ it('keeps funds and check history readable but blocks writes until membership is
   const open=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
   const control=(name:string)=>screen.getByRole<HTMLButtonElement>('button',{name,exact:true});
   open('funds');
-  expect(screen.getByText(/صندوق نمونه ·/)).toBeTruthy();
+  const balances=screen.getByRole('region',{name:'مانده صندوق‌ها'});
+  expect(balances.textContent).toContain('صندوق نمونه ·');
+  expect(screen.getByText('مانده کل صندوق‌ها').nextElementSibling?.textContent).toMatch(/۱[٬,]۲۰۰/);
+  expect(screen.getByRole('region',{name:'انتقال‌های ثبت‌شده'}).textContent).toContain('انتقالی ثبت نشده است.');
   for(const name of ['صندوق جدید','انتقال بین صندوق‌ها','تطبیق موجودی صندوق']){
    expect(control(name).disabled).toBe(true);
    expect(control(name).getAttribute('aria-describedby')).toBe('ideal-membership-readonly');
@@ -403,6 +406,7 @@ it('keeps funds and check history readable but blocks writes until membership is
    expect(document.querySelector('form')).toBeNull();
   }
   open('checks');
+  expect(screen.getByRole('region',{name:'فهرست چک‌ها'}).textContent).toContain('QA-101');
   fireEvent.click(screen.getByText(/QA-101/));
   expect(screen.getByText(/بانک نمونه/)).toBeTruthy();
   for(const name of ['ثبت چک جدید','ثبت وصول / پرداخت','ثبت برگشت']){

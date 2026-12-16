@@ -690,8 +690,22 @@ function fundReconcileForm(b){
  return '<form><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>موجودی واقعی به تومان<input name="actual" inputmode="numeric" required></label><label>توضیح مغایرت<textarea name="reason" maxlength="500"></textarea></label><p>این گزارش موجودی ثبت‌شده را تغییر نمی‌دهد.</p><button>ثبت تطبیق حساب</button></form>';
 }
 function fundView(b){
- return button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+ '<h3>سوابق تطبیق</h3>'+(b.events.filter(e=>e.type==='fund_reconcile').slice().reverse().map(e=>row(esc(fundName(b,e.fund))+' · مغایرت '+money(e.difference),'<p>ثبت‌شده: '+money(e.expected)+' · واقعی: '+money(e.actual)+'</p><p>'+esc(e.reason)+' · '+date(e.at)+'</p>')).join('')||'<p>تطبیقی ثبت نشده است.</p>')+Array.from(fundState(b).values(),f=>row(esc(f.title)+' · '+money(f.balance),'<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>')).join('')+
- '<h3>انتقال‌های ثبت‌شده</h3>'+b.events.filter(e=>e.type==='fund_transfer').slice().reverse().map(e=>row(esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+' · '+money(e.amount),'<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>')).join('');
+ const funds=Array.from(fundState(b).values());
+ const balances=funds.map(f=>row(esc(f.title)+' · '+money(f.balance),
+  '<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>')).join('');
+ const reconciliations=b.events.filter(e=>e.type==='fund_reconcile').reverse().map(e=>
+  row(esc(fundName(b,e.fund))+' · مغایرت '+money(e.difference),
+   '<p>ثبت‌شده: '+money(e.expected)+' · واقعی: '+money(e.actual)+'</p><p>'+esc(e.reason)+' · '+date(e.at)+'</p>')).join('');
+ const transfers=b.events.filter(e=>e.type==='fund_transfer').reverse().map(e=>
+  row(esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+' · '+money(e.amount),
+   '<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>')).join('');
+ return '<div class="ideal-fund-overview"><span>مانده کل صندوق‌ها</span><strong>'+money(funds.reduce((sum,f)=>sum+f.balance,0))+'</strong></div>'+
+  button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+
+  '<section class="ideal-record-grid" aria-label="مانده صندوق‌ها">'+balances+'</section>'+
+  '<h3 id="ideal-fund-reconciliation-title">سوابق تطبیق</h3><section class="ideal-record-grid" aria-labelledby="ideal-fund-reconciliation-title">'+
+  (reconciliations||'<p>تطبیقی ثبت نشده است.</p>')+'</section>'+
+  '<h3 id="ideal-fund-transfers-title">انتقال‌های ثبت‌شده</h3><section class="ideal-record-grid" aria-labelledby="ideal-fund-transfers-title">'+
+  (transfers||'<p>انتقالی ثبت نشده است.</p>')+'</section>';
 }
 const financeCategories={utilities:'آب، برق و گاز',maintenance:'تعمیرات',cleaning:'نظافت',staff:'حقوق و دستمزد',insurance:'بیمه',supplies:'ملزومات',other:'سایر'};
 const categoryOptions=()=>Object.entries(financeCategories).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
@@ -934,12 +948,12 @@ function checkView(b){
   if(e.type==='check_create')state.set(e.id,{...e,status:'pending'});
   if(e.check_id&&state.has(e.check_id))state.get(e.check_id).status=e.type==='check_return'?'returned':'cleared';
  }
- return button('check_create','ثبت چک جدید')+(Array.from(state.values()).reverse().map(e=>{
+ return button('check_create','ثبت چک جدید')+'<section class="ideal-record-grid" aria-label="فهرست چک‌ها">'+(Array.from(state.values()).reverse().map(e=>{
   const status={pending:'در انتظار وصول',cleared:'وصول شده',returned:'برگشت خورده'}[e.status];
   return row(esc(e.reference)+' · '+(e.direction==='received'?'دریافتی':'پرداختی')+' · '+money(e.amount)+' · '+status,
    '<p>بانک: '+esc(e.bank)+' · طرف حساب: '+esc(e.party)+'</p><p>صندوق: '+esc(fundName(b,e.fund))+'</p><p>سررسید: '+jalaliDisplay(e.due)+'</p><p>'+esc(e.title||'')+'</p>'+
    (e.status==='pending'?button('check_clear','ثبت وصول / پرداخت',e.id)+button('check_return','ثبت برگشت',e.id):''));
- }).join('')||'<p>چکی ثبت نشده است.</p>');
+ }).join('')||'<p>چکی ثبت نشده است.</p>')+'</section>';
 }
 function checkForm(b,invoices){
  return '<form><label>نوع چک<select name="direction"><option value="received">دریافتی</option><option value="issued">پرداختی</option></select></label>'+
