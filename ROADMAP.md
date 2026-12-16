@@ -18,6 +18,8 @@ Work from the first open item. If blocked, record the dependency and continue wi
 
 - تقویم شمسی در عرض حداکثر ۴۸۰ پیکسل: عنوان ماه بالای دو دکمهٔ جابه‌جایی قرار گرفت و نام روزها می‌تواند در ستون خود بشکند. چهار تست ناوبری موبایل و ساخت PWA موفق بودند. تطبیق بصری و آزمون‌های وردپرس باز هستند.
 
+- آزمون وردپرس و MySQL روی کامیت `1118cc9` موفق بود. رسید نمونه از مسیر REST ثبت شد، تصویر به WebP تبدیل شد و مدیر ساختمان دیگر اجازهٔ مشاهده نداشت. رکوردهای ساختمان، رویدادهای مالی و محتوای تصاویر خصوصی پس از ارتقای ۰٫۱۶٫۸ به ۰٫۱۶٫۹ و بازیابی در پایگاه جداگانه با نسخهٔ اولیه مطابقت داشتند. هر ۱۰۹ تست رابط گذشت. مشاهدهٔ پیوست از REST بعد از بازیابی، بکاپ واقعی و کنترل‌های باقی‌ماندهٔ A1/A3 باز هستند. PHPCS صفر خطا و ۱۱۹ هشدار گزارش کرد. [گزارش آزمون](https://github.com/kamandbeauty/Ideal/actions/runs/49786832241)
+
 ## Migration checkpoint · 2026-12-14
 
 Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer local-only work was not available for inspection. Do not merge until the newer development history is reconciled. No production deployment or database migration was performed.
