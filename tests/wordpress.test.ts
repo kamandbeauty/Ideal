@@ -162,7 +162,7 @@ it('starts manager registration with a name and a Bale challenge',async()=>{
  }finally{vi.unstubAllGlobals()}
 });
 
-it('previews a batch using WordPress, confirms edited amounts and reloads statements',async()=>{
+it.each([false,true])('previews and confirms a batch with a legacy period when selected (%s)',async(legacy)=>{
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
@@ -184,13 +184,21 @@ it('previews a batch using WordPress, confirms edited amounts and reloads statem
   fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'شارژ دی'}});
   fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  const day=screen.getByLabelText('روز در دورهٔ قبلی اجاره (شمسی)');
+  expect(document.querySelector('input[type="month"]')).toBeNull();
+  if(legacy){
+   fireEvent.input(day,{target:{value:'۱۴۰۵/۱۰/۲۰'}});
+   expect(document.querySelector('[data-legacy-rental-range]')?.textContent).toBe('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱');
+  }
   fireEvent.submit(document.querySelector('[data-charge-preview]')!);
   await screen.findByRole('button',{name:'تأیید صدور گروهی'});
   fireEvent.input(document.querySelector('[name=charge_0]')!,{target:{value:'150'}});
   fireEvent.submit(document.querySelector('[data-charge-confirm]')!);
   await screen.findByText(/شارژ دی · ساکن/);
   const posts=api.mock.calls.filter(([,options])=>options.method==='POST').map(([,options])=>JSON.parse(String(options.body)));
-  expect(posts[0]).toMatchObject({type:'charge_preview',rates:{fixed:100}});
+  expect(posts[0]).toMatchObject({type:'charge_preview',rates:{fixed:100},rental_period:legacy?'2027-01':''});
+  expect(posts[1].rental_period).toBe(legacy?'2027-01':'');
+  expect(posts[1]).not.toHaveProperty('legacy_rental_day');
   expect(posts[1]).toMatchObject({type:'charge_issue',id:posts[0].id,rows:[{unit:'u',calculated:100,amount:150}]});
  }finally{vi.unstubAllGlobals()}
 });

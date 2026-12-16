@@ -146,8 +146,9 @@ function enhanceDateFields(){
   attachJalaliPicker(field,label,++index);
  }
 }
-function normalizeDateFields(form,data){
+function normalizeDateFields(form,data,ignored=null){
  for(const field of form.querySelectorAll('[data-jalali]')){
+  if(field.name===ignored){delete data[field.name];continue;}
   if(!field.value&&!field.required)continue;
   try{data[field.name]=jalaliToIso(field.value);field.removeAttribute('aria-invalid');}
   catch(err){field.setAttribute('aria-invalid','true');field.focus();throw err;}
@@ -1094,7 +1095,7 @@ function chargeForm(b){
  '<label>روش محاسبه<select name="charge_method">'+Object.entries(chargeMethods).map(([key,label])=>'<option value="'+key+'" '+(key===selected?'selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>'+
  '<label>واحد خالی<select name="vacancy"><option value="include">محاسبه طبق فرمول</option><option value="exclude" '+(previous.vacancy==='exclude'?'selected':'')+'>معاف از شارژ</option></select></label>'+
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
- (guest?'<p>برای دیدن تأثیر اجاره‌های نمونه بر شارژ، پیش‌نمایش ماه شمسی را باز کنید.</p>':'<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p>')+
+ (guest?'<p>برای دیدن تأثیر اجاره‌های نمونه بر شارژ، پیش‌نمایش ماه شمسی را باز کنید.</p>':'<label>روز در دورهٔ قبلی اجاره (شمسی)<input name="legacy_rental_day" type="date" value="'+(defaultPeriod?esc(defaultPeriod)+'-01':'')+'" aria-describedby="ideal-legacy-rental-range"></label><p>بازهٔ قبلی اجاره: <bdi id="ideal-legacy-rental-range" data-legacy-rental-range aria-live="polite">'+historicalPeriodLabel(defaultPeriod)+'</bdi></p><p>برای اعمال اجاره و بستانکاری، یک روز از همان بازهٔ قبلی را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p>')+
  '<p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button>'+
  '<details><summary>پیش‌نمایش اجاره برای ماه شمسی</summary><p>این گزینه فقط پیش‌نمایش است و شارژ صادر نمی‌کند.</p><label>سال شمسی اجاره<select name="rental_jyear">'+Array.from({length:Math.min(1578,year+5)-1300+1},(_,i)=>Math.min(1578,year+5)-i).map(y=>financeOption(y,fmt(y).replace(/[,٬]/g,''),year)).join('')+'</select></label>'+
  '<label>ماه شمسی اجاره<select name="rental_jmonth">'+jalaliMonths.map((label,i)=>financeOption(i+1,label,month)).join('')+'</select></label><button data-rental-persian>نمایش اجارهٔ شمسی</button>'+
@@ -1693,10 +1694,10 @@ root.addEventListener('input',ev=>{
   status?.replaceChildren();
   status?.removeAttribute('data-invoice-balance-error');
  }
- if(el.name==='legacy_budget_day'){
-  const output=el.form?.querySelector('[data-legacy-budget-range]');
+ if(['legacy_budget_day','legacy_rental_day'].includes(el.name)){
+  const output=el.form?.querySelector(el.name==='legacy_budget_day'?'[data-legacy-budget-range]':'[data-legacy-rental-range]');
   if(output){
-   try{output.textContent=historicalPeriodLabel(jalaliToIso(el.value).slice(0,7));}catch{output.textContent='تاریخ شمسی معتبر انتخاب کنید.';}
+   try{output.textContent=el.value?historicalPeriodLabel(jalaliToIso(el.value).slice(0,7)):'—';}catch{output.textContent='تاریخ شمسی معتبر انتخاب کنید.';}
   }
   return;
  }
@@ -1718,7 +1719,8 @@ root.addEventListener('submit',async ev=>{
  if(busy)return;
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  let data;
- try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
+ const ignoresLegacy=ev.target.matches('[data-charge-preview]')&&ev.submitter?.matches('[data-rental-persian],[data-rental-transition]');
+ try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)),ignoresLegacy?'legacy_rental_day':null);}catch(err){error(err);return;}
  if(ev.target.matches('[data-legacy-report-period]')){
   if(!guest&&page==='finance'&&financeCalendar==='legacy'){
    financeMonth=data.legacy_anchor.slice(0,7);
@@ -1742,7 +1744,7 @@ root.addEventListener('submit',async ev=>{
    const solar=transition||ev.submitter?.hasAttribute('data-rental-persian')===true;
    if(solar)chargeDraft=null;
    if(transition&&guest)throw Error('پیش‌نمایش گذار برای حساب مدیر در دسترس است.');
-   const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):(guest?'':data.rental_period||'');
+   const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):(guest?'':(data.legacy_rental_day||'').slice(0,7));
    if(solar&&!financeJalaliBounds(rental_period))throw Error('سال و ماه شمسی معتبر را انتخاب کنید.');
    const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period,...(transition?{rental_transition_preview:true}:{})};
    const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});
