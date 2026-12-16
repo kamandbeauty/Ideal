@@ -72,6 +72,7 @@ function jalaliToIso(value){
  }
  throw Error('روز انتخاب‌شده در تقویم شمسی وجود ندارد.');
 }
+const jalaliYearLabel=new Intl.NumberFormat('fa-IR',{useGrouping:false});
 const jalaliMonths=['فروردین','اردیبهشت','خرداد','تیر','مرداد','شهریور','مهر','آبان','آذر','دی','بهمن','اسفند'];
 function jalaliMonthGrid(year,month){
  const iso=jalaliToIso(year+'/'+month+'/1');
@@ -99,7 +100,7 @@ function attachJalaliPicker(field,label,index){
  const open=()=>{if(!panel.hidden)return;[year,month]=current().split('/').map(Number);panel.hidden=false;toggle.setAttribute('aria-expanded','true');draw();};
  function draw(){
   const {weekday,length}=jalaliMonthGrid(year,month),selected=current();
-  panel.innerHTML='<div class="ideal-jalali-controls"><button type="button" data-cal="prev" aria-label="ماه قبل">‹</button><div class="ideal-jalali-month-year"><select aria-label="ماه شمسی" data-cal-month>'+jalaliMonths.map((name,i)=>'<option value="'+(i+1)+'" '+(i+1===month?'selected':'')+'>'+name+'</option>').join('')+'</select><select aria-label="سال شمسی" data-cal-year>'+Array.from({length:279},(_,i)=>'<option value="'+(1578-i)+'" '+(1578-i===year?'selected':'')+'>'+fmt(1578-i)+'</option>').join('')+'</select></div><button type="button" data-cal="next" aria-label="ماه بعد">›</button></div><div class="ideal-jalali-grid">'+['ش','ی','د','س','چ','پ','ج'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(weekday)+Array.from({length},(_,i)=>{const d=i+1,v=year+'/'+String(month).padStart(2,'0')+'/'+String(d).padStart(2,'0');return '<button type="button" data-cal-day="'+v+'" aria-label="'+fmt(d)+' '+jalaliMonths[month-1]+' '+fmt(year)+'" aria-pressed="'+(v===selected)+'" '+(v===today?'aria-current="date"':'')+'>'+fmt(d)+'</button>';}).join('')+'</div><div class="ideal-jalali-controls"><button type="button" data-cal="today">امروز</button><button type="button" data-cal="close">بستن</button></div>';
+  panel.innerHTML='<div class="ideal-jalali-controls"><button type="button" data-cal="prev" aria-label="ماه قبل">‹</button><div class="ideal-jalali-month-year"><select aria-label="ماه شمسی" data-cal-month>'+jalaliMonths.map((name,i)=>'<option value="'+(i+1)+'" '+(i+1===month?'selected':'')+'>'+name+'</option>').join('')+'</select><select aria-label="سال شمسی" data-cal-year>'+Array.from({length:279},(_,i)=>'<option value="'+(1578-i)+'" '+(1578-i===year?'selected':'')+'>'+jalaliYearLabel.format(1578-i)+'</option>').join('')+'</select></div><button type="button" data-cal="next" aria-label="ماه بعد">›</button></div><div class="ideal-jalali-grid">'+['ش','ی','د','س','چ','پ','ج'].map(d=>'<span>'+d+'</span>').join('')+'<span></span>'.repeat(weekday)+Array.from({length},(_,i)=>{const d=i+1,v=year+'/'+String(month).padStart(2,'0')+'/'+String(d).padStart(2,'0');return '<button type="button" data-cal-day="'+v+'" aria-label="'+fmt(d)+' '+jalaliMonths[month-1]+' '+jalaliYearLabel.format(year)+'" aria-pressed="'+(v===selected)+'" '+(v===today?'aria-current="date"':'')+'>'+fmt(d)+'</button>';}).join('')+'</div><div class="ideal-jalali-controls"><button type="button" data-cal="today">امروز</button><button type="button" data-cal="close">بستن</button></div>';
   panel.querySelector('[data-cal=prev]').disabled=year===1300&&month===1;
   panel.querySelector('[data-cal=next]').disabled=year===1578&&month===12;
  }
@@ -129,7 +130,9 @@ function attachJalaliPicker(field,label,index){
   const action=btn.dataset.cal;
   if(action==='prev'){if(month===1){year--;month=12;}else month--;}
   if(action==='next'){if(month===12){year++;month=1;}else month++;}
-  draw();panel.querySelector('[data-cal='+action+']')?.focus();
+  draw();
+  const navigation=panel.querySelector('[data-cal='+action+']');
+  (navigation?.disabled?panel.querySelector('[data-cal-month]'):navigation)?.focus();
  });
 }
 function enhanceDateFields(){
