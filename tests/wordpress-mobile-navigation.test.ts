@@ -44,6 +44,18 @@ it('navigates the guest workspace from mobile shortcuts without fetching or writ
  expect(document.querySelector('.ideal-agenda-head h3')?.textContent).not.toBe(month);
  fireEvent.click(screen.getByRole('button',{name:'ماه بعد'}));
  expect(document.querySelector('.ideal-agenda-head h3')?.textContent).toBe(month);
+ expect(document.querySelector('.ideal-agenda-grid [aria-current="date"]')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'ماه قبل'}));
+ const day=document.querySelector<HTMLButtonElement>('.ideal-agenda-grid button.has-events')!;
+ const details=document.getElementById(day.getAttribute('aria-controls')!) as HTMLDetailsElement;
+ fireEvent.click(day);
+ expect(details.open).toBe(true);
+ expect(document.activeElement).toBe(details.querySelector('summary'));
+ const today=screen.getByRole('button',{name:'بازگشت به امروز'});
+ fireEvent.click(today);
+ expect(document.querySelector('.ideal-agenda-head h3')?.textContent).toBe(month);
+ expect(document.activeElement).toBe(screen.getByRole('button',{name:'بازگشت به امروز'}));
+
  fireEvent.click(nav().getByRole('button',{name:'همهٔ امکانات'}));
  expect(document.activeElement?.closest('nav')?.getAttribute('aria-label')).toBe('منوی آپارتانو');
  fireEvent.click(nav().getByRole('button',{name:'میانبر خانه'}));

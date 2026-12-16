@@ -1307,7 +1307,7 @@ function emeraldIcon(name){
 let agendaOffset=0;
 names.agenda='تقویم ساختمان';
 function agendaView(building){
- const [year,month]=tehranJalaliToday().split('/').map(Number);
+ const [year,month,today]=tehranJalaliToday().split('/').map(Number);
  const absolute=year*12+month-1+agendaOffset;
  const y=Math.floor(absolute/12),m=absolute%12+1;
  const {weekday,length}=jalaliMonthGrid(y,m);
@@ -1322,10 +1322,23 @@ function agendaView(building){
   if(!entries.has(day))entries.set(day,[]);
   entries.get(day).push(check?'سررسید چک · '+(event.title||event.party||''):event.title||labels[event.type]);
  }
- return '<section class="ideal-dash-panel ideal-agenda"><div class="ideal-agenda-head">'+button('agenda_prev','ماه قبل')+'<h3>'+jalaliMonths[m-1]+' '+fmt(y)+'</h3>'+button('agenda_next','ماه بعد')+'</div><div class="ideal-agenda-grid">'+
- ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(day=>'<small>'+day+'</small>').join('')+'<span aria-hidden="true"></span>'.repeat(weekday)+
- Array.from({length},(_,i)=>'<span'+(entries.has(i+1)?' class="has-events"':'')+'>'+fmt(i+1)+'</span>').join('')+'</div><h3>رویدادهای این ماه</h3>'+
- ([...entries].sort(([a],[b])=>a-b).map(([day,items])=>'<details><summary>'+fmt(day)+' '+jalaliMonths[m-1]+' · '+fmt(items.length)+' رویداد</summary><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></details>').join('')||'<p>رویدادی برای این ماه ثبت نشده است.</p>')+'</section>';
+ const monthLabel=jalaliMonths[m-1];
+ const days=Array.from({length},(_,i)=>{
+  const day=i+1,count=entries.get(day)?.length;
+  const current=agendaOffset===0&&day===today?' aria-current="date"':'';
+  if(!count)return '<span'+current+'>'+fmt(day)+'</span>';
+  return '<button type="button" class="has-events" data-page="agenda_day" data-target="'+day+'" aria-controls="ideal-agenda-day-'+day+'"'+current+
+   ' aria-label="'+fmt(day)+' '+monthLabel+'، '+fmt(count)+' رویداد">'+fmt(day)+'</button>';
+ }).join('');
+ const events=[...entries].sort(([a],[b])=>a-b).map(([day,items])=>
+  '<details id="ideal-agenda-day-'+day+'"><summary>'+fmt(day)+' '+monthLabel+' · '+fmt(items.length)+' رویداد</summary><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></details>'
+ ).join('');
+ return '<section class="ideal-dash-panel ideal-agenda"><div class="ideal-agenda-head">'+button('agenda_prev','ماه قبل')+
+  '<h3 aria-live="polite">'+monthLabel+' '+fmt(y)+'</h3>'+button('agenda_next','ماه بعد')+'</div>'+
+  button('agenda_today','بازگشت به امروز')+'<div class="ideal-agenda-grid">'+
+  ['شنبه','یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه'].map(day=>'<small>'+day+'</small>').join('')+
+  '<span aria-hidden="true"></span>'.repeat(weekday)+days+'</div><h3>رویدادهای این ماه</h3>'+
+  (events||'<p>رویدادی برای این ماه ثبت نشده است.</p>')+'</section>';
 }
 const navGroups=[
  ['نمای کلی',['home','agenda','notifications','messages','community','polls']],
@@ -1822,8 +1835,13 @@ root.addEventListener('click',ev=>{
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
- if(page==='agenda'&&['agenda_prev','agenda_next'].includes(next)){
-  agendaOffset=Math.max(-120,Math.min(120,agendaOffset+(next==='agenda_prev'?-1:1)));
+ if(page==='agenda'&&next==='agenda_day'){
+  const details=root.querySelector('#ideal-agenda-day-'+Number(target));
+  if(details){details.open=true;details.querySelector('summary')?.focus();}
+  return;
+ }
+ if(page==='agenda'&&['agenda_prev','agenda_next','agenda_today'].includes(next)){
+  agendaOffset=next==='agenda_today'?0:Math.max(-120,Math.min(120,agendaOffset+(next==='agenda_prev'?-1:1)));
   render();
   root.querySelector('[data-page="'+next+'"]')?.focus();
   return;
