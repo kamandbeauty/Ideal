@@ -123,3 +123,38 @@ $workspace = rest_qa( 'GET' )->get_data()[0];
 $matching = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
 check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
 echo "Expense retry keeps exactly one persisted document and the workspace confirms its amount.", PHP_EOL;
+
+// Exercise both calendar modes through the workspace route and persisted ledger.
+$today = ( new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) ) )->format( 'Y-m-d' );
+$parts = ideal_persian_date_parts( $today );
+check_qa( null !== $parts, 'today is in the supported Solar Hijri range' );
+$periods = array( 'persian'=>sprintf( 'j-%04d-%02d', $parts['year'], $parts['month'] ), 'legacy'=>substr( $today, 0, 7 ) );
+foreach ( $periods as $mode=>$period ) {
+ $rule = array(
+  'type'=>'recurring_save', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(),
+  'kind'=>'expense', 'title'=>'QA recurring '.$mode, 'on'=>$today,
+  'amount'=>20700, 'fund'=>'default', 'category'=>'maintenance',
+ );
+ if ( 'persian' === $mode ) {
+  $rule['calendar'] = 'persian';
+ }
+ ok_qa( $rule );
+ $events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+ check_qa( isset( $events[$rule['id']] ) && ( $events[$rule['id']]['calendar'] ?? 'legacy' ) === $mode, 'calendar persisted on the saved rule' );
+ check_qa( ! in_array( $rule['id'], array_column( $events, 'recurring_id' ), true ), 'saving a rule creates no expense' );
+ $run = array( 'type'=>'recurring_run', 'building'=>$ids[1], 'id'=>wp_generate_uuid4(), 'target'=>$rule['id'] );
+ if ( 'persian' === $mode ) {
+  check_qa( 409 === rest_qa( 'POST', $run )->get_status(), 'Solar Hijri confirmation needs an explicit period' );
+  check_qa( 409 === rest_qa( 'POST', $run + array( 'period'=>'j-1300-01' ) )->get_status(), 'stale Solar Hijri confirmation rejected' );
+  $run['period'] = $period;
+ }
+ ok_qa( $run );
+ $retry = array_replace( $run, array( 'id'=>wp_generate_uuid4() ) );
+ check_qa( 409 === rest_qa( 'POST', $retry )->get_status(), 'a different request ID cannot issue the same monthly expense twice' );
+ $events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+ $posted = array_values( array_filter( $events, static fn( $event ) => ( $event['recurring_id'] ?? null ) === $rule['id'] ) );
+ check_qa( 1 === count( $posted ) && 'expense' === $posted[0]['type'] && 20700 === $posted[0]['amount'], 'one expense with the correct amount persisted' );
+ check_qa( $period === $posted[0]['recurring_period'] && $today === $posted[0]['recurring_due'], 'document retains its exact cycle and due date' );
+ check_qa( $period === $events[$run['id']]['period'] && array( $posted[0]['id'] ) === $events[$run['id']]['documents'], 'execution history links the same document and period' );
+}
+echo "Solar Hijri and legacy recurring expenses passed through WordPress REST and persisted exactly once per calendar period.", PHP_EOL;
