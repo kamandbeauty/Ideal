@@ -13,7 +13,7 @@ const spans = ['discount','payable','count','total','bar-count','bar-total','err
   .map(which=>`<span data-srm-${which}></span>`).join('');
 const dom = new JSDOM(`<form class="srm-cart-form">${rows}
   <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
-  <input name="customer" value="آزمایشی"><input name="coupon"><details><summary>Club</summary><input name="club_consent" type="checkbox"><input name="club_phone"></details>
+  <input name="restaurant" value="123"><input name="srm_nonce" value="test"><input name="customer" value="آزمایشی"><input name="coupon"><details><summary>Club</summary><input name="club_consent" type="checkbox"><input name="club_phone"></details>
   <input data-srm-quote><input data-srm-discount-quote><button type="button" data-srm-apply></button>
   <button type="button" data-srm-clear></button><button data-srm-submit></button></section></div>
   <div data-srm-bar><button type="button" data-srm-review></button></div></form>`, {runScripts:'outside-only'});
@@ -82,5 +82,41 @@ assert.equal(club.open, true, 'An opted-in guest can reach an invalid phone fiel
 consent.click();
 assert.equal(phone.disabled, true);
 assert.equal(phone.required, false);
-dom.window.close();
-console.log('Cart focus: review heading, quantity limits, next/previous item, last item, and clear passed.');
+async function checkCouponCancellation() {
+  const calls = [];
+  dom.window.fetch = (_url, options) => new Promise(resolve => calls.push({ options, resolve }));
+  const coupon = query('[name="coupon"]');
+  const apply = query('[data-srm-apply]');
+  const submit = query('[data-srm-submit]');
+  const status = query('[data-srm-coupon-status]');
+  const inputCode = value => {
+    coupon.value = value;
+    coupon.dispatchEvent(new dom.window.Event('input', {bubbles:true}));
+  };
+  const respond = async (call, discount) => {
+    call.resolve({ok:true, json:async () => ({success:true,data:{discount}})});
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  inputCode('SLOW');
+  apply.click();
+  assert.equal(submit.disabled, true);
+  inputCode('');
+  assert.equal(calls[0].options.signal.aborted, true);
+  assert.equal(submit.disabled, false, 'Removing a pending coupon immediately re-enables checkout');
+  assert.equal(query('[data-srm-discount-quote]').value, '0');
+  await respond(calls[0], 2000);
+  assert.equal(status.textContent, '', 'A late response must not restore a removed coupon');
+  inputCode('OLD'); apply.click();
+  inputCode('NEW'); apply.click();
+  await respond(calls[1], 2000);
+  assert.equal(submit.disabled, true, 'An old response must not unlock an unverified new code');
+  await respond(calls[2], 5000);
+  assert.equal(submit.disabled, false);
+  assert.equal(query('[data-srm-discount-quote]').value, '5000');
+}
+checkCouponCancellation().then(() => {
+  console.log('Cart focus, quantity validation and stale coupon cancellation passed.');
+}).catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+}).finally(() => dom.window.close());

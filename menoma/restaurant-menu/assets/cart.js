@@ -8,7 +8,7 @@
     const get = selector => form.querySelector(selector);
     const items = [...form.querySelectorAll('[data-srm-item]')].map(el => ({el, input: el.querySelector('[data-srm-qty]'), plus: el.querySelector('[data-srm-plus]'), minus: el.querySelector('[data-srm-minus]'), price: Number(el.dataset.price), title: el.dataset.title}));
     const lines = get('[data-srm-lines]'), submit = get('[data-srm-submit]'), quote = get('[data-srm-quote]');
-    let submitting = false, applied = null, previewing = false;
+    let submitting = false, applied = null, previewing = null;
     const coupon = get('[name="coupon"]'), apply = get('[data-srm-apply]'), discountQuote = get('[data-srm-discount-quote]');
     const couponStatus = get('[data-srm-coupon-status]'), consent = get('[name="club_consent"]'), phone = get('[name="club_phone"]');
     let subtotal = 0;
@@ -21,20 +21,28 @@
       if (club) club.open = true;
     });
     apply.hidden = false;
-    coupon.addEventListener('input', () => { applied = null; couponStatus.textContent = ''; render(); });
+    coupon.addEventListener('input', () => {
+      if (previewing) { previewing.abort(); previewing = null; }
+      applied = null; couponStatus.textContent = ''; render();
+    });
     apply.addEventListener('click', async () => {
       if (previewing || !couponKey() || apply.disabled) return;
       const code = couponKey(), amount = subtotal;
-      previewing = true; applied = null; couponStatus.textContent = 'در حال بررسی کد…'; render();
+      const pending = new AbortController();
+      previewing = pending; applied = null; couponStatus.textContent = 'در حال بررسی کد…'; render();
       try {
         const body = new URLSearchParams({action:'srm_coupon_preview',restaurant:get('[name="restaurant"]').value,srm_nonce:get('[name="srm_nonce"]').value,coupon:code,subtotal:String(amount)});
-        const result = await fetch(form.dataset.couponUrl,{method:'POST',body,credentials:'same-origin',cache:'no-store'});
+        const result = await fetch(form.dataset.couponUrl,{method:'POST',body,credentials:'same-origin',cache:'no-store',signal:pending.signal});
         const json = await result.json();
+        if (previewing !== pending) return;
         if (code !== couponKey() || amount !== subtotal) { couponStatus.textContent = 'سبد یا کد تغییر کرد؛ دوباره اعمال کنید.'; return; }
         if (!result.ok || !json.success || !Number.isSafeInteger(json.data.discount) || json.data.discount < 0 || json.data.discount > amount) { couponStatus.textContent = json.data?.message || 'بررسی کد ناموفق بود.'; return; }
         applied = {code,subtotal:amount,discount:json.data.discount}; couponStatus.textContent = 'کد تخفیف اعمال شد.';
-      } catch (_) { couponStatus.textContent = 'ارتباط برقرار نشد؛ دوباره تلاش کنید.'; }
-      finally { previewing = false; render(); }
+      } catch (_) {
+        if (previewing === pending) couponStatus.textContent = 'ارتباط برقرار نشد؛ دوباره تلاش کنید.';
+      } finally {
+        if (previewing === pending) { previewing = null; render(); }
+      }
     });
     const set = (selector, value) => { get(selector).textContent = fmt.format(value); };
     function render() {
