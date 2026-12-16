@@ -236,7 +236,8 @@ const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" dat
  managerWriteAttributes(id)+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
-const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
+const managesBuilding=b=>guest||b?.canManage===true||(b?.canManage!==false&&config.manager!==false);
+const canManage=()=>managesBuilding(current());
 const staffRoles=()=>current()?.staff?.roles||[];
 const staffOnly=()=>!canManage()&&staffRoles().length>0&&!current()?.units?.length;
 const staffLabels={accountant:'حسابدار',guard:'نگهبان',technician:'تعمیرکار'};
@@ -1668,7 +1669,7 @@ function focusWorkspaceHeading(){
 }
 function buildingAccessLabel(b){
  if(guest)return 'مدیر مهمان';
- if(b.canManage===true||config.manager!==false&&b.canManage!==false)return 'مدیر ساختمان';
+ if(managesBuilding(b))return 'مدیر ساختمان';
  const roles=new Set(b.units.flatMap(u=>u.roles||[]));
  const labels=[];
  if(roles.has('owner'))labels.push('مالک');
@@ -1901,6 +1902,29 @@ async function authRequest(url,body){
 
 }
 function error(e){const alert=root.querySelector('[role=alert]');if(alert){alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
+function clearWorkspaceContext(){
+ buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+}
+function workspaceAccessLost(err){
+ if(guest||![401,403].includes(err?.httpStatus))return false;
+ clearWorkspaceContext();
+ otpDetails=null;signup=false;
+ if(config.requestCode)landing();
+ else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
+ error(Error(err.httpStatus===401?'نشست شما پایان یافته است. دوباره وارد شوید.':'دسترسی به حساب تأیید نشد. دوباره وارد شوید.'));
+ return true;
+}
+function adoptWorkspace(data,buildingId){
+ const previous=current();
+ const before=previous?.id===buildingId?buildingAccessLabel(previous):null;
+ buildings=data;index=buildings.findIndex(b=>b.id===buildingId);
+ if(index>=0&&(!before||before===buildingAccessLabel(current())))return true;
+ page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+ if(index<0&&buildings.length)renderBuildingPicker();
+ else {render();focusWorkspaceHeading();}
+ error(Error(index<0?'دسترسی به ساختمان قبلی دیگر در دسترس نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
+ return false;
+}
 async function load(){
  if(!guest&&config.requestCode&&inviteToken){landing();return}
  if(!guest&&!config.url){landing();return}
@@ -1913,7 +1937,7 @@ async function load(){
   index=ask?-1:0;
   if(ask)renderBuildingPicker();else renderEntry();
  }
- catch(e){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}
+ catch(e){if(!workspaceAccessLost(e)){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}}
  finally{busy=false}
 }
 // A lost response is not proof of failure. Re-read the same building before
@@ -2040,8 +2064,8 @@ async function save(e){
   {
    const {saved,workspace}=await saveWorkspaceEntry(e);
    invite=saved.invite||'';
-   try{buildings=workspace??await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
-   catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
+   try{if(!adoptWorkspace(workspace??await api(),e.type==='building_create'?saved.id:b?.id))return;}
+   catch(err){if(!workspaceAccessLost(err)){clearWorkspaceContext();root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');}return}
   }
   page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
@@ -2052,7 +2076,7 @@ async function save(e){
    return;
   }
   root.querySelector('[role=alert]').textContent='ثبت شد';
- }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
+ }catch(err){if(!workspaceAccessLost(err))error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
@@ -2329,7 +2353,7 @@ root.addEventListener('click',ev=>{
  if(next==='ledger_xlsx'||next==='ledger_pdf')return exportLedger(next==='ledger_xlsx'?'xlsx':'pdf');
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
- if(next==='switch'){leftGuest=guest;guest=!guest;buildings=[];return load()}
+ if(next==='switch'){leftGuest=guest;guest=!guest;clearWorkspaceContext();otpDetails=null;signup=false;return load()}
  if(next==='building_picker'){if(buildings.length>1)renderBuildingPicker();return;}
  if(next==='building_picker_back'){page='home';render();focusWorkspaceHeading();return;}
  if(next==='building_open'){
@@ -2350,7 +2374,7 @@ root.addEventListener('click',ev=>{
   if(guest){render(target);return;}
   busy=true;
   const building=current()?.id;
-  return api().then(data=>{buildings=data;index=Math.max(0,buildings.findIndex(b=>b.id===building));render(target);}).catch(error).finally(()=>{busy=false});
+  return api().then(data=>{if(adoptWorkspace(data,building))render(target);}).catch(err=>{if(!workspaceAccessLost(err))error(err);}).finally(()=>{busy=false});
  }
  if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});

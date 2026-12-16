@@ -867,3 +867,47 @@ it('filters the statement unit picker and separates historical balances, pending
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('clears revoked buildings, resets a changed role and drops expired sessions on refresh',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,requestCode:'/otp'});
+ const at='2026-12-16T08:00:00Z';
+ const manager={id:'a',name:'ساختمان مدیر',canManage:true,units:[{id:'u',number:'12',area:70}],events:[],
+  notifications:[{id:'private',title:'اعلان خصوصی مدیر',at,read:false,page:'home'}]};
+ const member={id:'b',name:'ساختمان عضو',canManage:false,units:[{id:'v',number:'12',area:70,roles:['resident']}],events:[],
+  notifications:[{id:'other',title:'اعلان ساختمان عضو',at,read:false,page:'home'}]};
+ let workspace:any[]=[manager,member],expired=false;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>expired?
+  {ok:false,status:401,json:async()=>({message:'expired'})}:{ok:true,json:async()=>workspace});
+ vi.stubGlobal('fetch',api);
+ try {
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:manager.name}));
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByText('اعلان خصوصی مدیر');
+  workspace=[{...manager,canManage:false,units:[{id:'u',number:'12',area:70,roles:['resident']}],notifications:[]},member];
+  fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await screen.findByText(/نقش شما در این ساختمان تغییر کرده/);
+  expect(screen.queryByText('اعلان خصوصی مدیر')).toBeNull();
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  workspace=[member];
+  fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await screen.findByText(/دسترسی به ساختمان قبلی دیگر در دسترس نیست/);
+  expect(screen.queryByText('اعلان ساختمان عضو')).toBeNull();
+  expect(screen.queryByText('ساختمان مدیر')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:member.name}));
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByText('اعلان ساختمان عضو');
+  expired=true;
+  fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await screen.findByText(/نشست شما پایان یافته است/);
+  expect(screen.queryByText('اعلان ساختمان عضو')).toBeNull();
+  expect(screen.getByLabelText('شماره موبایل')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'ورود مهمان'}));
+  await screen.findByRole('button',{name:'مجتمع آفتاب'});
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+ }finally{vi.unstubAllGlobals()}
+});
