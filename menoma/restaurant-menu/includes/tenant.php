@@ -195,7 +195,7 @@ function srm_food_admin_list($uid,$rid,$page) {
     echo '</section>';
 }
 function srm_dashboard() {
-    $messages=array('registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
+    $messages=array('club_removed'=>'شماره و رضایت باشگاه از همین سفارش پاک شدند.','club_unchanged'=>'شمارهٔ منطبق برای این سفارش پیدا نشد؛ تغییری انجام نشد.','registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
     $notice=isset($_GET['srm_notice'])&&is_string($_GET['srm_notice'])?sanitize_key($_GET['srm_notice']):'';
     ob_start(); echo '<section dir="rtl" class="srm-dashboard"><h2>منوما | پنل مدیریت رستوران</h2>';
     if (isset($messages[$notice])) { echo '<p role="status">'.esc_html($messages[$notice]).'</p>'; }

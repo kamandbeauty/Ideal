@@ -93,6 +93,18 @@ function srm_club_remove_order_contact($rid,$order_id,$phone) {
     if ($updated===null) { return 'unchanged'; }
     return update_post_meta($order_id,'_srm_data',wp_slash($updated),$previous)?'removed':'retry';
 }
+function srm_club_remove_contact_post() {
+    $rid=absint(srm_text('restaurant'));
+    srm_require_post('srm_club_remove_'.$rid);
+    if (!srm_owns_restaurant(get_current_user_id(),$rid)) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
+    $order=srm_text('order');
+    $phone=srm_club_phone(srm_text('club_phone'));
+    if (srm_text('confirm_remove')!=='1' || !preg_match('/^[1-9][0-9]{0,17}$/D',$order) || $phone==='') { srm_go('invalid',$rid); }
+    $status=srm_club_remove_order_contact($rid,(int)$order,$phone);
+    if ($status==='denied') { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
+    srm_go($status==='removed'?'club_removed':($status==='unchanged'?'club_unchanged':'save_failed'),$rid);
+}
+add_action('admin_post_srm_club_remove_contact','srm_club_remove_contact_post');
 function srm_club_add(&$members,$data,$state,$rid) {
     if ($state!=='served' || !is_array($data) || (int)($data['restaurant']??0)!==(int)$rid || empty($data['club_consent'])) { return; }
     $phone=srm_club_phone($data['club_phone']??'');
@@ -120,5 +132,10 @@ function srm_promotions_panel($uid,$rid) {
     if (!$complete) { echo '<p role="alert">فهرست محدود به ۵۰۰۰ سفارش اخیر است.</p>'; }
     echo '<p>تعداد مشتریان: '.esc_html(count($members)).'</p><table><thead><tr><th>نام</th><th>شماره</th><th>سفارش تحویل‌شده</th><th>مجموع خرید (تومان)</th></tr></thead><tbody>';
     foreach($members as $phone=>$member) { echo '<tr><td>'.esc_html($member['name']).'</td><td dir="ltr">'.esc_html($phone).'</td><td>'.esc_html($member['orders']).'</td><td>'.esc_html(number_format_i18n($member['total'])).'</td></tr>'; }
-    echo '</tbody></table></section>';
+    echo '</tbody></table><details><summary>پاک‌کردن شمارهٔ باشگاه از یک سفارش</summary>';
+    echo '<p>شمارهٔ سفارش و موبایل را وارد کنید. فقط شماره و رضایت باشگاه از همین سفارش پاک می‌شوند؛ نام، مبلغ و اقلام سفارش می‌مانند.</p>';
+    echo '<form method="post" action="'.esc_url(admin_url('admin-post.php')).'"><input type="hidden" name="action" value="srm_club_remove_contact"><input type="hidden" name="restaurant" value="'.esc_attr($rid).'">';
+    wp_nonce_field('srm_club_remove_'.$rid,'srm_nonce',false);
+    echo '<p><label>شماره سفارش <input name="order" inputmode="numeric" pattern="[1-9][0-9]{0,17}" maxlength="18" dir="ltr" required></label></p><p><label>موبایل باشگاه <input type="tel" name="club_phone" maxlength="24" autocomplete="off" dir="ltr" required></label></p>';
+    echo '<p><label><input type="checkbox" name="confirm_remove" value="1" required> پاک‌کردن اطلاعات باشگاه برای همین سفارش را تأیید می‌کنم</label></p><button type="submit">پاک‌کردن شماره از سفارش</button></form></details></section>';
 }

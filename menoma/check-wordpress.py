@@ -299,6 +299,48 @@ def check(base, dashboard, concurrent=False, video=None):
     live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
     ensure(len(json.loads(live['data-ids'])) == 3, 'Exactly one new order from the corrected cart')
     print('Unavailable item: no partial order; the updated menu retained the table and accepted a corrected cart.')
+    # Explicit, tenant-scoped removal after a synthetic opted-in order.
+    phone = '09000000001'
+    club_buyer = 'QA Club Guest ' + stamp
+    club_html, _ = request(guests, reopen)
+    club_cart = Inputs(club_html).fields('srm_order')
+    _, result = request(guests, '/wp-admin/admin-post.php', {
+        'action': 'srm_order', 'restaurant': rid, 'srm_nonce': club_cart['srm_nonce'],
+        'srm_attempt': club_cart['srm_attempt'], 'customer': club_buyer,
+        'table': table, available_quantity: '1', 'club_phone': phone, 'club_consent': '1',
+    })
+    ensure(parse_qs(urlsplit(result).query).get('srm_sent') == ['1'], 'Synthetic club order failed')
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    live = Inputs(panel).tag(**{'data-srm-live': None, 'data-restaurant': rid})
+    order = str(max(json.loads(live['data-ids'])))
+    status = next(form for form in Inputs(panel).forms
+                  if form.get('action') == 'srm_update_order' and form.get('order') == order)
+    panel, _ = request(manager, '/wp-admin/admin-post.php', {**status, 'state': 'served'})
+    ensure(phone in panel and club_buyer in panel, 'Test contact should appear after service')
+    remove = Inputs(panel).fields('srm_club_remove_contact')
+    remove.pop('confirm_remove', None)  # Unchecked checkboxes are not sent by browsers.
+    remove.update(order=order, club_phone=phone)
+    unchanged, _ = request(manager, '/wp-admin/admin-post.php', remove)
+    ensure(phone in unchanged, 'Missing confirmation must not remove the number')
+    other_manager, other_rid, _, _, _ = restaurants[1]
+    other_panel, _ = request(other_manager, q(dashboard, restaurant=other_rid))
+    other_form = Inputs(other_panel).fields('srm_club_remove_contact')
+    for actor, submitted in (
+        (manager, {**remove, 'srm_nonce': 'wrong', 'confirm_remove': '1'}),
+        (other_manager, {**other_form, 'order': order, 'club_phone': phone, 'confirm_remove': '1'}),
+    ):
+        try:
+            request(actor, '/wp-admin/admin-post.php', submitted)
+        except HTTPError as exc:
+            ensure(exc.code == 403, 'Invalid nonce or foreign order must be denied')
+        else:
+            raise AssertionError('The club removal accepted an unauthorized request')
+    panel, result = request(manager, '/wp-admin/admin-post.php', {**remove, 'confirm_remove': '1'})
+    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['club_removed'] and phone not in result,
+           'Removal must redirect safely without the phone')
+    ensure(phone not in panel and club_buyer in panel and ('سفارش #' + order) in panel,
+           'Only club details should disappear; order remains visible')
+    print('Manager-only club removal verified: explicit confirmation, nonce and restaurant scope; order remains.')
     print('Menoma WordPress acceptance passed: two managers, separate menus, QR targets, '
           'guest orders with/without table, no duplicate on refresh or repeated POST, fresh quote recovery.' + (' Concurrent submissions passed.' if concurrent else ''))
 
