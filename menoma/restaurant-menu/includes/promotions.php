@@ -94,14 +94,12 @@ function srm_club_remove_order_contact($rid,$order_id,$phone) {
     return update_post_meta($order_id,'_srm_data',wp_slash($updated),$previous)?'removed':'retry';
 }
 /**
- * Count matching contact records across a manager's recent and archived orders.
- * No contact, order ID, or order contents leave this function.
- * The optional internal fingerprint is not sent to the browser. It can detect
- * a same-count change in the matched set; it is not permission to delete.
+ * Collect matching IDs for the signed-in manager, without writes.
+ * Internal only: do not use this object in an HTTP response or URL.
  *
- * @return array|null Match count, completeness and internal fingerprint, or null if denied/invalid.
+ * @return array|null Match summary and internal IDs, or null if denied/invalid.
  */
-function srm_club_removal_preview($rid,$raw_phone) {
+function srm_club_removal_snapshot($rid,$raw_phone) {
     $rid=(int)$rid; $phone=srm_club_phone($raw_phone); $uid=get_current_user_id();
     if (!$rid || $phone==='' || !srm_owns_restaurant($uid,$rid)) { return null; }
     $matches=array(); $seen=array(); $overlap=false; $complete=false;
@@ -119,7 +117,26 @@ function srm_club_removal_preview($rid,$raw_phone) {
     }
     sort($matches,SORT_NUMERIC);
     $fingerprint=$complete?hash_hmac('sha256',implode(':',array('srm-club-preview-v1',$uid,$rid,$phone,implode(',',$matches))),wp_salt('nonce')):null;
-    return array('matches'=>count($matches),'complete'=>$complete,'fingerprint'=>$fingerprint);
+    return array('matches'=>count($matches),'complete'=>$complete,'fingerprint'=>$fingerprint,'ids'=>$complete?$matches:array());
+}
+/** Return only the count and proof inputs, never the order IDs. */
+function srm_club_removal_preview($rid,$raw_phone) {
+    $snapshot=srm_club_removal_snapshot($rid,$raw_phone);
+    if ($snapshot===null) { return null; }
+    unset($snapshot['ids']);
+    return $snapshot;
+}
+/**
+ * Resolve exactly the orders covered by a still-valid preview.
+ * Internal, read-only. A later write also needs POST nonce, explicit
+ * confirmation, and per-order authorization and concurrent-write checks.
+ *
+ * @return array|null Complete verified ID set, or null when it cannot be trusted.
+ */
+function srm_club_verified_removal_ids($rid,$raw_phone,$proof,$now) {
+    $snapshot=srm_club_removal_snapshot($rid,$raw_phone);
+    if (!srm_club_preview_proof_matches($proof,$snapshot,$now)) { return null; }
+    return $snapshot['ids'];
 }
 /**
  * Create a short-lived internal proof for a complete preview with matches.

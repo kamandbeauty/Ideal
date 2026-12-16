@@ -78,3 +78,18 @@ club_check(!srm_club_preview_proof_matches(substr($proof,0,-1).($proof[-1]==='0'
 club_check(srm_club_preview_proof($miss,$issued)===null,'No proof for zero matches');
 club_check(srm_club_preview_proof(array_replace($preview,array('complete'=>false)),$issued)===null,'No proof for a partial scan');
 echo "MenuMa local WordPress: paginated contact count, same-restaurant scope, expiry and no-write checks passed.\n";
+
+wp_set_current_user($manager);
+club_check(!isset($preview['ids']),'The public-facing preview data never includes IDs');
+club_check(srm_club_verified_removal_ids($rid,'۰۹۰۰۰۰۰۰۰۰۱',$proof,$issued+10)===array($archived),'Verified snapshot resolves only the exact old matching order');
+club_check(srm_club_verified_removal_ids($rid,'09000000001',$proof,$issued+600)===null,'Expired proof never resolves IDs');
+club_check(srm_club_verified_removal_ids($rid,'09000000002',$proof,$issued+10)===null,'Wrong phone never resolves IDs');
+club_check(srm_club_verified_removal_ids($other_rid,'09000000001',$proof,$issued+10)===null,'Wrong restaurant never resolves IDs');
+update_post_meta($archived,'_srm_data',wp_slash($original));
+update_post_meta($order,'_srm_data',wp_slash($archive_before));
+club_check(srm_club_verified_removal_ids($rid,'09000000001',$proof,$issued+10)===null,'Replacing one match at the same count is rejected');
+club_check(get_post_meta($order,'_srm_data',true)===$archive_before,'Verification did not write the replacement order');
+wp_set_current_user(0);
+club_check(srm_club_verified_removal_ids($rid,'09000000001',$proof,$issued+10)===null,'Anonymous verified ID resolution is denied');
+echo "MenuMa local WordPress: verified ID set is internal, exact, scoped and read-only.
+";
