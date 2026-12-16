@@ -464,3 +464,60 @@
  #ideal-app .ideal-emerald-kpis .ideal-kpi svg {grid-row:1;grid-column:2}
  #ideal-app .ideal-emerald-kpis .ideal-kpi strong {grid-column:1/-1}
 }
+
+/* Building calendar */
+#ideal-app .ideal-agenda-head {
+ background:linear-gradient(130deg,#003f2e,#006c40);
+ border-radius:18px;
+ color:#fff;
+ padding:12px;
+}
+#ideal-app .ideal-agenda-head h3 {color:inherit;margin:0;text-align:center}
+#ideal-app .ideal-agenda-head button {
+ margin:0;
+ background:#fff;
+ color:#003f2e;
+ min-height:44px;
+}
+#ideal-app .ideal-agenda-grid {
+ margin-block:12px 20px;
+ padding:clamp(4px,1.8vw,14px);
+ border:1px solid #dcebe3;
+ border-radius:18px;
+ background:#f4f7f9;
+}
+#ideal-app .ideal-agenda-grid small {
+ display:grid;
+ place-items:center;
+ min-height:32px;
+ color:#425c53;
+}
+#ideal-app .ideal-agenda-grid :is(span,button) {
+ position:relative;
+ min-height:44px;
+ border-radius:10px;
+}
+#ideal-app .ideal-agenda-grid span:not([aria-hidden]) {background:#fff}
+#ideal-app .ideal-agenda-grid button.has-events {padding-block:3px 11px}
+#ideal-app .ideal-agenda-grid button.has-events::after {
+ content:"";
+ position:absolute;
+ inset-inline:0;
+ inset-block-end:5px;
+ margin-inline:auto;
+ width:5px;
+ height:5px;
+ border-radius:50%;
+ background:currentColor;
+}
+#ideal-app .ideal-agenda-grid [aria-current=date] {
+ background:#e5f5ed;
+ color:#003f2e;
+}
+#ideal-app .ideal-agenda details {
+ background:#fff;
+ border-color:#dcebe3;
+ border-radius:12px;
+}
+#ideal-app .ideal-agenda details[open] {background:#e5f5ed}
+#ideal-app .ideal-agenda details summary {cursor:pointer;color:#003f2e}
