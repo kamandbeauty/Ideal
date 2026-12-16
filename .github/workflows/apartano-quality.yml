@@ -3,6 +3,7 @@ on:
   push:
     branches:
       - feat/apartano-wordpress-parity-20261214
+      - feat/apartano-emerald-redesign
     paths:
       - 'wordpress/ideal-core/**'
       - 'tests/**'
