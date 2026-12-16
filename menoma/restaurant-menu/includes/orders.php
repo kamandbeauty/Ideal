@@ -104,7 +104,10 @@ function srm_order_archive_panel($uid,$rid,$page,$open_only=false,$open_state=''
         if (!srm_owns_item($uid,$rid,$order->ID,'srm_order')) { continue; }
         $visible++;
         $state=get_post_meta($order->ID,'_srm_order_state',true)?:'new';
-        echo '<details><summary>سفارش #'.esc_html($order->ID).' · '.esc_html(get_the_date('Y/m/d H:i',$order)).' · '.esc_html($labels[$state]??'نامشخص').'</summary>';
+        $data=get_post_meta($order->ID,'_srm_data',true);
+        $table=is_array($data)&&is_scalar($data['table']??null)?trim((string)$data['table']):'';
+        $table_label=$table!==''?'میز <bdi>'.esc_html($table).'</bdi>':'بدون شمارهٔ میز';
+        echo '<details><summary>سفارش #'.esc_html($order->ID).' · '.esc_html(get_the_date('Y/m/d H:i',$order)).' · '.esc_html($labels[$state]??'نامشخص').' · '.$table_label.'</summary>';
         srm_order_box($order);
         srm_order_status_form($rid,$order->ID,$page,$open_only,$open_state);
         echo '</details>';
