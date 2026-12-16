@@ -841,7 +841,8 @@ function financeView(b){
 }
 function financeForm(b,type){
  if(type==='budget_save'){
-  const controls=!guest&&financeCalendar==='legacy'?'<label>ماه بودجه قبلی (میلادی)<input name="period" type="month" value="'+esc(financeMonth)+'" required></label>':
+  const controls=!guest&&financeCalendar==='legacy'?'<label>روز در بازهٔ بودجهٔ قبلی (شمسی)<input name="legacy_budget_day" type="date" value="'+esc(financeMonth)+'-01" aria-describedby="ideal-legacy-budget-range" required></label>'+
+   '<p id="ideal-legacy-budget-range">بازهٔ بودجهٔ قبلی: <bdi data-legacy-budget-range aria-live="polite">'+historicalPeriodLabel(financeMonth)+'</bdi></p>':
    '<label>سال بودجهٔ شمسی<select name="budget_year">'+financeYearOptions()+'</select></label><label>ماه بودجهٔ شمسی<select name="budget_month">'+financeMonthOptions()+'</select></label>';
   return '<form>'+controls+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
  }
@@ -1692,6 +1693,13 @@ root.addEventListener('input',ev=>{
   status?.replaceChildren();
   status?.removeAttribute('data-invoice-balance-error');
  }
+ if(el.name==='legacy_budget_day'){
+  const output=el.form?.querySelector('[data-legacy-budget-range]');
+  if(output){
+   try{output.textContent=historicalPeriodLabel(jalaliToIso(el.value).slice(0,7));}catch{output.textContent='تاریخ شمسی معتبر انتخاب کنید.';}
+  }
+  return;
+ }
  if(el.id!=='ideal-quote-units')return;
  const output=root.querySelector('[data-ideal-quote-result]');
  if(!output)return;
@@ -1777,6 +1785,10 @@ root.addEventListener('submit',async ev=>{
   data.period='j-'+data.budget_year+'-'+String(data.budget_month).padStart(2,'0');
   if(!financeJalaliBounds(data.period)){error(Error('ماه بودجه نامعتبر است.'));return;}
   delete data.budget_year;delete data.budget_month;
+ }
+ if(page==='budget_save'&&data.legacy_budget_day){
+  data.period=data.legacy_budget_day.slice(0,7);
+  delete data.legacy_budget_day;
  }
  if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page});return}
  const form=ev.target;

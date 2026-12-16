@@ -328,6 +328,7 @@ The numbers below refer to the product comparison reviewed for this roadmap. Exi
 - Disposable WordPress REST checks cover stable quote tokens, role and period separation, and rejection of a Persian quote token on Gregorian issuance without changing the ledger.
 - Calendar years are displayed without digit grouping. Keyboard focus stays inside the picker when navigating into the first or last supported month.
 - Historical reports can be selected by a day entered or picked in Solar Hijri. The matching original Gregorian month still determines the precise report and budget boundaries.
+- Historical budget revisions use a Persian date picker and show the exact historical range before saving. Existing budget keys and values are not migrated.
 - Next priority: design a separate explicit confirmation path and test atomic issuance. Keep existing issued records and legacy boundaries intact; label historical intervals by their exact Persian start/end rather than relabeling Gregorian months as Persian months. Test Farvardin/year rollover, leap Esfand, Tehran midnight, export totals, and duplicate prevention before changing billing period calculation.
 
 ### Local QA checkpoint · 2026-12-15 Tehran

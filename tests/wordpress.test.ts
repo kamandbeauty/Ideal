@@ -701,6 +701,23 @@ it('saves a Persian budget revision in the chosen month and reopens that report'
   expect(screen.getByText('۱۴۰۴/۰۱/۰۱ تا ۱۴۰۴/۰۱/۳۱',{selector:'bdi'})).toBeTruthy();
   expect(screen.getAllByText('۲۰۰').length).toBeGreaterThan(0);
   expect(screen.queryByText('۹۸٬۷۶۵')).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به عملکرد مالی'}));
+  update('تقویم گزارش','legacy');
+  fireEvent.click(screen.getByRole('button',{name:'تعیین بودجه'}));
+  const legacyDay=screen.getByLabelText('روز در بازهٔ بودجهٔ قبلی (شمسی)') as HTMLInputElement;
+  expect(legacyDay.type).toBe('text');
+  expect(document.querySelector('input[type="month"]')).toBeNull();
+  fireEvent.input(legacyDay,{target:{value:'۱۴۰۵/۱۰/۲۰'}});
+  expect(document.querySelector('[data-legacy-budget-range]')?.textContent).toBe('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱');
+  update('دسته هزینه','maintenance');
+  update('بودجه (تومان)','۳۰۰');
+  fireEvent.submit(legacyDay.form!);
+  await screen.findByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'});
+  const writes=api.mock.calls.filter(([,options])=>options.method==='POST');
+  const legacy=JSON.parse(String(writes[1][1].body));
+  expect(legacy).toMatchObject({type:'budget_save',period:'2027-01',category:'maintenance',amount:300});
+  expect(legacy).not.toHaveProperty('legacy_budget_day');
+  expect(events[0].amount).toBe(98765);
  }finally{vi.unstubAllGlobals()}
 });
 
