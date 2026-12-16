@@ -733,7 +733,7 @@ it('opens a unit statement with separate owner and resident balances and clears 
  const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'one',number:'1'},{id:'two',number:'2'}],events:[
   {type:'invoice',id:'a',unit:'one',role:'owner',title:'هزینه مالک',amount:120000,number:1,at},
   {type:'invoice',id:'b',unit:'one',role:'resident',title:'هزینه ساکن',amount:50000,number:2,at},
-  {type:'payment',id:'p',target:'a',amount:30000,number:3,method:'cash',at}
+  {type:'payment',id:'p',target:'a',amount:30000,number:3,method:'cash',at:'2027-01-03T08:00:00Z'}
  ]};
  const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
  vi.stubGlobal('fetch',api);
@@ -741,6 +741,9 @@ it('opens a unit statement with separate owner and resident balances and clears 
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click((await screen.findAllByRole('button',{name:'کارت حساب واحد'}))[0]);
   const choose=(value:string)=>fireEvent.change(screen.getByRole('combobox',{name:/انتخاب واحد/}),{target:{value}});
+  fireEvent.input(screen.getByRole('searchbox'),{target:{value:'۲'}});
+  expect(document.querySelector<HTMLOptionElement>('option[value=one]')?.hidden).toBe(true);
+  fireEvent.input(screen.getByRole('searchbox'),{target:{value:''}});
   choose('one');
   const owner=screen.getByRole('region',{name:'حساب مالک'});
   expect(owner.textContent).toContain('۹۰٬۰۰۰');
@@ -751,6 +754,13 @@ it('opens a unit statement with separate owner and resident balances and clears 
   expect(rows[1].lastElementChild?.textContent).toBe('۹۰٬۰۰۰');
   expect(owner.textContent).not.toContain('هزینه ساکن');
   expect(screen.getByRole('region',{name:'حساب ساکن'}).textContent).toContain('۵۰٬۰۰۰');
+  fireEvent.change(document.querySelector('[data-period-start]')!,{target:{value:'۱۴۰۵/۱۰/۰۱'}});
+  fireEvent.click(screen.getByRole('button',{name:'اعمال بازه'}));
+  expect(owner.querySelectorAll('tr[data-posted]:not([hidden])')).toHaveLength(1);
+  expect(owner.querySelector('[data-period-balance]')?.textContent).toContain('۱۲۰٬۰۰۰');
+  expect(owner.querySelector('[data-period-balance]')?.textContent).toContain('۹۰٬۰۰۰');
+  fireEvent.click(screen.getByRole('button',{name:'همه تاریخ‌ها'}));
+  expect(owner.querySelectorAll('tr[data-posted]:not([hidden])')).toHaveLength(2);
   choose('two');
   expect(document.body.textContent).not.toContain('هزینه مالک');
   expect(api).toHaveBeenCalledTimes(1);

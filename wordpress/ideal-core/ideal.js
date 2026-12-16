@@ -1369,19 +1369,67 @@ function statementLedger(events,bills){
   postings.set(event.id,{amount,label});
   balance+=amount;
   const number=event.number?' · سند '+fmt(event.number):'';
-  rows.push('<tr><td>'+esc(label)+number+'<small>'+date(event.at)+'</small></td>'+
+  rows.push('<tr data-posted="'+esc(financeEventDay(event))+'" data-delta="'+amount+'"><td>'+esc(label)+number+'<small>'+date(event.at)+'</small></td>'+
    '<td data-label="بدهکار">'+(amount>0?fmt(amount):'—')+'</td>'+
    '<td data-label="بستانکار">'+(amount<0?fmt(-amount):'—')+'</td>'+
    '<td data-label="مانده">'+fmt(balance)+'</td></tr>');
  }
- return '<table class="ideal-statement-ledger"><caption>گردش صورتحساب‌ها · تومان</caption>'+
+ return '<p data-period-balance aria-live="polite" hidden></p><table class="ideal-statement-ledger"><caption>گردش صورتحساب‌ها · تومان</caption>'+
   '<thead><tr><th scope="col">شرح و تاریخ</th><th scope="col">بدهکار</th><th scope="col">بستانکار</th><th scope="col">مانده</th></tr></thead>'+
   '<tbody>'+rows.join('')+'</tbody></table>';
 }
+function filterStatement(reset){
+ const start=root.querySelector('[data-period-start]'),end=root.querySelector('[data-period-end]');
+ if(!start||!end)return;
+ const status=root.querySelector('[data-period-error]');
+ status.textContent='';
+ if(reset){start.value='';end.value='';}
+ let from='',to='';
+ try{
+  if(start.value.trim())from=jalaliToIso(start.value);
+  if(end.value.trim())to=jalaliToIso(end.value);
+  if(from&&to&&from>to)throw Error('تاریخ شروع از پایان بزرگ‌تر است.');
+ }catch(err){status.textContent=err.message+' نتیجهٔ قبلی حفظ شد.';return;}
+ const tables=root.querySelectorAll('.ideal-statement-ledger');
+ if((from||to)&&root.querySelector('.ideal-statement-ledger tr[data-posted=""]')){
+  status.textContent='سند بدون تاریخ معتبر وجود دارد. نتیجهٔ قبلی حفظ شد.';
+  return;
+ }
+ for(const table of tables){
+  const rows=table.querySelectorAll('tr[data-posted]');
+  let opening=0,count=0;
+  for(const row of rows){
+   if(from&&row.dataset.posted<from)opening+=Number(row.dataset.delta);
+   row.hidden=Boolean((from&&row.dataset.posted<from)||(to&&row.dataset.posted>to));
+  }
+  let balance=opening;
+  for(const row of rows){
+   if(row.hidden)continue;
+   balance+=Number(row.dataset.delta);
+   row.lastElementChild.textContent=fmt(balance);
+   count++;
+  }
+  const summary=table.previousElementSibling;
+  summary.hidden=!from&&!to;
+  summary.textContent='مانده ابتدای بازه '+money(opening)+' · '+fmt(count)+' سند · مانده پایان بازه '+money(balance);
+ }
+}
+root.addEventListener('input',ev=>{
+ if(!ev.target.matches('[data-unit-search]'))return;
+ const query=digits(ev.target.value.trim()).toLowerCase();
+ const select=root.querySelector('[data-statement-unit]');
+ let count=0;
+ for(const option of select.options){
+  if(!option.value)continue;
+  option.hidden=!digits(option.textContent).toLowerCase().includes(query);
+  if(!option.hidden)count++;
+ }
+ root.querySelector('[data-unit-matches]').textContent=fmt(count)+' واحد یافت شد';
+});
 function unitStatement(b,target){
  const selected=b.units.find(u=>u.id===target);
  const options=b.units.map(u=>'<option value="'+esc(u.id)+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
- const picker='<div class="ideal-statement-picker"><label>انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
+ const picker='<div class="ideal-statement-picker"><label>جست‌وجوی شماره واحد، بلوک یا طبقه<input type="search" data-unit-search></label><p data-unit-matches aria-live="polite"></p><label>انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
  if(!selected)return picker+(b.units.length?'':'<p>هنوز واحدی ثبت نشده است.</p>');
  const events=b.events.filter(e=>e.unit===target);
  const sections=['owner','resident'].map(role=>{
@@ -1407,7 +1455,12 @@ function unitStatement(b,target){
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · '+esc(name):'')+'</h3>'+
    (blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
  }).join('');
- return picker+'<h3>'+unit(target)+'</h3><div class="ideal-account-columns">'+sections+'</div>';
+ return picker+'<h3>'+unit(target)+'</h3>'+
+  '<div class="ideal-ledger-filters"><label>گردش از تاریخ<input type="date" data-period-start></label>'+
+  '<label>گردش تا تاریخ<input type="date" data-period-end></label></div>'+
+  button('statement_filter','اعمال بازه')+button('statement_reset','همه تاریخ‌ها')+
+  '<p data-period-error role="status"></p><p class="ideal-muted">بازه فقط روی جدول گردش اثر دارد. خلاصهٔ حساب و جزئیات اسناد مربوط به کل دوره‌اند.</p>'+
+  '<div class="ideal-account-columns">'+sections+'</div>';
 }
 function debtorView(b){
  const m=dashboardMetrics(b.events);
@@ -2135,6 +2188,7 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
+ if(page==='unit_statement'&&canManage()&&['statement_filter','statement_reset'].includes(next))return filterStatement(next==='statement_reset');
  if(next==='ledger_xlsx'||next==='ledger_pdf')return exportLedger(next==='ledger_xlsx'?'xlsx':'pdf');
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
