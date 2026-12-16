@@ -533,3 +533,9 @@
 #ideal-app .ideal-ledger-table td:first-child {white-space:nowrap}
 #ideal-app .ideal-ledger-table td:last-child {width:65%}
 #ideal-app .ideal-ledger-table td>details {margin:0;padding:4px 8px}
+
+#ideal-app .ideal-account-columns {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px;align-items:start}
+#ideal-app .ideal-account-columns section {min-width:0;overflow-wrap:anywhere}
+#ideal-app .ideal-account-period dl>div {display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:8px;border-block-end:1px solid #dcebe3}
+#ideal-app .ideal-account-period dd {margin:0;font-weight:700}
+#ideal-app .ideal-account-period dl>div:nth-child(4) {background:#e5f5ed;color:#003f2e;border-radius:10px}
