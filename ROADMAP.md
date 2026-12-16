@@ -52,6 +52,8 @@ Selected logo: the owner-provided green building with balconies and a tree, pair
 
 ### پیشرفت مرحلهٔ ۰۲
 
+- در [3485fca](https://github.com/kamandbeauty/Ideal/commit/3485fca050ea40acd6db5713867d20e0afd84735) ظاهر فرم‌ها، فیلترها، دکمه‌های عملیات، فوکوس و کارت‌ها یکپارچه شد. [آزمون Chrome](https://github.com/kamandbeauty/Ideal/actions/runs/49843543921) اکنون ۲۰ تصویر شامل دریافت و پرداخت و فرم هزینه را ثبت می‌کند. در دو صفحهٔ جدید سرریز افقی سند و کنترل بررسی‌شدهٔ کوتاه‌تر از ۴۴ پیکسل ثبت نشد. [۱۱۱ تست رابط و ارتقا و بازیابی](https://github.com/kamandbeauty/Ideal/actions/runs/49843543654) موفق بودند. PHPCS همچنان ۱۱۹ هشدار دارد. ارزیابی دستی گرافیک و کارایی فهرست بلند اسناد باز است.
+
 - در `45f5ed8` گردش سطری هر نقش و دوره، در `b43debf` جست‌وجوی واحد و فیلتر شمسی گردش با ماندهٔ ابتدا و پایان، و در `59b5440` اصلاح رویداد ورودی ثبت شد. خلاصهٔ حساب کل دوره را نشان می‌دهد. [۱۱۱ تست رابط، ورود و بازیابی](https://github.com/kamandbeauty/Ideal/actions/runs/49842192986) و [نمایش در چهار عرض](https://github.com/kamandbeauty/Ideal/actions/runs/49842193088) موفق بودند. PHPCS هنوز ۱۱۹ هشدار دارد. خروجی کارت حساب، انتخاب دورهٔ سکونت و تأیید دستی بازند.
 
 ### گزارش مرحلهٔ ۰۱
