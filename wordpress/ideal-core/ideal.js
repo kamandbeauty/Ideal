@@ -1083,7 +1083,8 @@ function chargeForm(b){
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
  '<label>دوره اعمال اجاره (ماه میلادی)<input name="rental_period" type="month" value="'+esc(defaultPeriod)+'"></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button>'+
  '<details><summary>پیش‌نمایش اجاره برای ماه شمسی</summary><p>این گزینه فقط پیش‌نمایش است و شارژ صادر نمی‌کند.</p><label>سال شمسی اجاره<select name="rental_jyear">'+Array.from({length:Math.min(1578,year+5)-1300+1},(_,i)=>Math.min(1578,year+5)-i).map(y=>financeOption(y,fmt(y).replace(/[,٬]/g,''),year)).join('')+'</select></label>'+
- '<label>ماه شمسی اجاره<select name="rental_jmonth">'+jalaliMonths.map((label,i)=>financeOption(i+1,label,month)).join('')+'</select></label><button data-rental-persian>نمایش اجارهٔ شمسی</button></details></form>';
+ '<label>ماه شمسی اجاره<select name="rental_jmonth">'+jalaliMonths.map((label,i)=>financeOption(i+1,label,month)).join('')+'</select></label><button data-rental-persian>نمایش اجارهٔ شمسی</button>'+
+ (!guest?'<p>اگر قبلاً اجاره را میلادی ثبت کرده‌اید، ماه شمسیِ اولین روز ثبت‌نشده را انتخاب کنید. روزهای قبلی دوباره حساب نمی‌شوند.</p><button data-rental-transition>پیش‌نمایش گذار از میلادی</button>':'')+'</details></form>';
 }
 function guestChargeQuote(b,data){
  const quote={settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
@@ -1113,7 +1114,9 @@ function displayChargeQuote(form,quote){
  const offsets=new Map((quote.rental?.rows||[]).map(r=>[r.unit,r]));
  let sum=0;
  const readOnly=quote.rental?.preview_only===true;
- const intro=readOnly?'<section data-rental-readonly><p>بازهٔ اجاره: '+esc(jalaliDisplay(quote.rental.bounds.start))+' تا '+esc(jalaliDisplay(quote.rental.bounds.end))+'</p><p>فقط پیش‌نمایش؛ هیچ شارژی صادر نمی‌شود.</p>':'<form data-charge-confirm><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>';
+ const transition=readOnly?quote.rental.transition:null;
+ const explanation=transition?'<p>دورهٔ گذار: '+fmt(transition.covered_days)+' روز از '+fmt(transition.month_days)+' روز ماه شمسی محاسبه می‌شود.</p><p>آخرین روزی که قبلاً برای آن اجاره ثبت شده: '+esc(jalaliDisplay(transition.closed_through))+'</p>':'';
+ const intro=readOnly?'<section data-rental-readonly><p>بازهٔ اجاره: '+esc(jalaliDisplay(quote.rental.bounds.start))+' تا '+esc(jalaliDisplay(quote.rental.bounds.end))+'</p>'+explanation+'<p>فقط پیش‌نمایش؛ هیچ شارژی صادر نمی‌شود.</p>':'<form data-charge-confirm><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>';
  form.outerHTML=intro+quote.rows.map((item,i)=>{
   const r=offsets.get(item.unit)||{debit:0,credit:0,prior_credit:0};
   const delta=r.debit-r.credit-r.prior_credit;
@@ -1707,12 +1710,16 @@ root.addEventListener('submit',async ev=>{
     if(!/^\d+$/.test(raw)||Number(raw)>1e9)throw Error('نرخ شارژ نامعتبر است.');
     return [key,Number(raw)];
    }));
-   const solar=ev.submitter?.hasAttribute('data-rental-persian')===true;
+   const transition=ev.submitter?.hasAttribute('data-rental-transition')===true;
+   const solar=transition||ev.submitter?.hasAttribute('data-rental-persian')===true;
+   if(solar)chargeDraft=null;
+   if(transition&&guest)throw Error('پیش‌نمایش گذار برای حساب مدیر در دسترس است.');
    const rental_period=solar?'j-'+data.rental_jyear+'-'+String(data.rental_jmonth).padStart(2,'0'):data.rental_period||'';
    if(solar&&!financeJalaliBounds(rental_period))throw Error('سال و ماه شمسی معتبر را انتخاب کنید.');
-   const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period};
+   const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period,...(transition?{rental_transition_preview:true}:{})};
    const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});
    if(solar&&(quote.rental?.preview_only!==true||!quote.rental.bounds))throw Error('پیش‌نمایش شمسی در این نسخه آماده نیست.');
+   if(transition&&quote.rental?.transition?.period!==rental_period)throw Error('پیش‌نمایش گذار اجاره در این نسخه آماده نیست.');
    chargeDraft=solar?null:{...input,building:current().id,rows:quote.rows,...(quote.rental?{rental_token:quote.rental.token}:{})};
    displayChargeQuote(ev.target,quote);
   }catch(err){error(err)}finally{busy=false}
