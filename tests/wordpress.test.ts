@@ -887,8 +887,10 @@ it('clears revoked buildings, resets a changed role and drops expired sessions o
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
   await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
   expect(screen.getByText('اعلان خصوصی مدیر')).toBeTruthy();
+  expect(api).toHaveBeenCalledTimes(2);
   workspace=[{...manager,canManage:false,units:[{id:'u',number:'12',area:70,roles:['resident']}],notifications:[]},member];
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await waitFor(()=>expect(api).toHaveBeenCalledTimes(3));
   await screen.findByText(/نقش شما در این ساختمان تغییر کرده/);
   expect(screen.queryByText('اعلان خصوصی مدیر')).toBeNull();
   expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();

@@ -2374,7 +2374,11 @@ root.addEventListener('click',ev=>{
   if(guest){render(target);return;}
   busy=true;
   const building=current()?.id;
-  return api().then(data=>{if(adoptWorkspace(data,building))render(target);}).catch(err=>{if(!workspaceAccessLost(err))error(err);}).finally(()=>{busy=false});
+  return (async()=>{
+   try{const data=await api();if(adoptWorkspace(data,building))render(target);}
+   catch(err){if(!workspaceAccessLost(err))error(err);}
+   finally{busy=false;}
+  })();
  }
  if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
