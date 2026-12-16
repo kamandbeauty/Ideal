@@ -486,11 +486,26 @@ def check(base, dashboard, concurrent=False, video=None, admin=None):
 
     # A rejected replacement must not discard the old image, even if reset was checked.
     image_edit['reset_image'] = '1'
-    _, result = request(manager, '/wp-admin/admin-post.php', image_edit, image_bytes=b'not an image')
-    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['image_failed'], 'Invalid photo should report failure')
+    rejected_edit = dict(image_edit, food_name='QA unsaved dish rename', price='999999', available='0')
+    html, result = request(manager, '/wp-admin/admin-post.php', rejected_edit, image_bytes=b'not an image')
+    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['invalid_image']
+           and 'غذا تغییر نکرد' in html, 'Invalid photo should communicate that the dish was unchanged')
     preserved, _ = request(guests, custom_menu_url)
-    ensure(custom_url in preserved and '/assets/food/fries.webp' not in preserved,
-           'The previous restaurant photo must survive a failed replacement')
+    ensure(custom_url in preserved and '/assets/food/fries.webp' not in preserved
+           and 'data-title="سیب زمینی سرخ کرده"' in preserved
+           and 'data-price="' + image_edit['price'] + '"' in preserved
+           and 'QA unsaved dish rename' not in preserved,
+           'Photo, name, price and availability must survive a rejected edit')
+
+    panel, _ = request(manager, q(dashboard, restaurant=rid))
+    new_dish = Inputs(panel).fields('srm_save_food')
+    ensure(new_dish['food'] == '0', 'Expected the new dish form for image validation')
+    new_dish.update(food_name='QA unsaved new dish', price='12345', available='1')
+    html, result = request(manager, '/wp-admin/admin-post.php', new_dish, image_bytes=b'not an image')
+    public, _ = request(guests, custom_menu_url)
+    ensure(parse_qs(urlsplit(result).query).get('srm_notice') == ['invalid_image']
+           and 'QA unsaved new dish' not in public and 'QA unsaved new dish' not in html,
+           'An invalid image should not create a dish in public or in the manager list')
 
     request(manager, '/wp-admin/admin-post.php', image_edit)
     fallback, _ = request(guests, custom_menu_url)

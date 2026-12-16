@@ -90,13 +90,20 @@ function srm_require_tenant() {
     if (!srm_owns_restaurant(get_current_user_id(),$rid)) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
     return $rid;
 }
-function srm_upload_food_image($food,$field='food_image') {
+function srm_food_image_upload_state($field) {
     if (!in_array($field,array('food_image','menu_logo'),true)) { return new WP_Error('invalid_image'); }
-    if (empty($_FILES[$field]['name'])) { return 0; }
+    if (!isset($_FILES[$field])) { return 0; }
     $f=$_FILES[$field];
-    if (!isset($f['error'],$f['size'],$f['tmp_name'],$f['name']) || !is_string($f['tmp_name']) || !is_string($f['name']) || $f['error']!==UPLOAD_ERR_OK || $f['size']>5*1024*1024 || !is_uploaded_file($f['tmp_name'])) { return new WP_Error('invalid_image'); }
+    if (!is_array($f)) { return new WP_Error('invalid_image'); }
+    if (($f['error']??null)===UPLOAD_ERR_NO_FILE) { return 0; }
+    if (!isset($f['error'],$f['size'],$f['tmp_name'],$f['name']) || !is_string($f['tmp_name']) || !is_string($f['name']) || $f['name']==='' || $f['error']!==UPLOAD_ERR_OK || $f['size']>5*1024*1024 || !is_uploaded_file($f['tmp_name'])) { return new WP_Error('invalid_image'); }
     $info=@getimagesize($f['tmp_name']);
     if (!$info || $info[0]>5000 || $info[1]>5000 || !in_array($info['mime'],array('image/jpeg','image/png','image/webp'),true)) { return new WP_Error('invalid_image'); }
+    return 1;
+}
+function srm_upload_food_image($food,$field='food_image') {
+    $state=srm_food_image_upload_state($field);
+    if ($state!==1) { return $state; }
     require_once ABSPATH.'wp-admin/includes/file.php'; require_once ABSPATH.'wp-admin/includes/media.php'; require_once ABSPATH.'wp-admin/includes/image.php';
     return media_handle_upload($field,$food,array('post_author'=>get_current_user_id()),array('test_form'=>false,'mimes'=>array('jpg|jpeg'=>'image/jpeg','png'=>'image/png','webp'=>'image/webp')));
 }
@@ -105,6 +112,7 @@ function srm_save_tenant_food() {
     if ($id && !srm_owns_item($uid,$rid,$id,'srm_food')) { wp_die('دسترسی غیرمجاز.', '', array('response'=>403)); }
     if (!$name || strlen($name)>320 || !preg_match('/^[0-9]{1,10}$/D',$price) || (float)$price>1000000000) { srm_go('invalid',$rid,$food_page); }
     if (!srm_validate_food_video_upload()) { srm_go('invalid_video',$rid,$food_page); }
+    if (is_wp_error(srm_food_image_upload_state('food_image'))) { srm_go('invalid_image',$rid,$food_page); }
     $args=array('post_type'=>'srm_food','post_title'=>$name,'post_status'=>'publish');
     if ($id) { $args['ID']=$id; $result=wp_update_post($args,true); }
     else { $args['post_author']=$uid; $result=wp_insert_post($args,true); }
@@ -195,7 +203,7 @@ function srm_food_admin_list($uid,$rid,$page) {
     echo '</section>';
 }
 function srm_dashboard() {
-    $messages=array('club_removed'=>'شماره و رضایت باشگاه از همین سفارش پاک شدند.','club_unchanged'=>'شمارهٔ منطبق برای این سفارش پیدا نشد؛ تغییری انجام نشد.','registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
+    $messages=array('club_removed'=>'شماره و رضایت باشگاه از همین سفارش پاک شدند.','club_unchanged'=>'شمارهٔ منطبق برای این سفارش پیدا نشد؛ تغییری انجام نشد.','registered'=>'رستوران شما ساخته شد.','saved'=>'تغییرات ذخیره شد.','invalid'=>'اطلاعات نامعتبر است.','signup_failed'=>'ثبت‌نام انجام نشد. اگر حساب دارید وارد شوید.','save_failed'=>'ذخیره انجام نشد.','invalid_image'=>'عکس باید JPG، PNG یا WebP معتبر و حداکثر ۵ مگابایت باشد؛ غذا تغییر نکرد.','image_failed'=>'مشخصات غذا ذخیره شد، اما تصویر بارگذاری نشد.','design_image_failed'=>'لوگو نامعتبر بود؛ تنظیمات ظاهر تغییر نکرد.','invalid_video'=>'ویدئو باید MP4 معتبر، حداکثر ۲۰ ثانیه و ۵ مگابایت باشد؛ غذا تغییر نکرد.','video_failed'=>'مشخصات غذا ذخیره شد، اما ویدئو بارگذاری نشد.');
     $notice=isset($_GET['srm_notice'])&&is_string($_GET['srm_notice'])?sanitize_key($_GET['srm_notice']):'';
     ob_start(); echo '<section dir="rtl" class="srm-dashboard"><h2>منوما | پنل مدیریت رستوران</h2>';
     if (isset($messages[$notice])) { echo '<p role="status">'.esc_html($messages[$notice]).'</p>'; }
