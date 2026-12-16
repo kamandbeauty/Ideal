@@ -56,3 +56,55 @@ it.each(['confirmed','offline','mismatch','invalid'] as const)('handles an expen
  expect(building.events).toHaveLength(mode==='invalid'?0:1);
  if(mode==='offline')expect(writes[1].id).toBe(writes[0].id);
 });
+
+it.each(['confirmed','offline','wrong-method','wrong-unit','wrong-photo'] as const)('reconciles an invoice-free POS receipt by the original request (%s)',async mode=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'b',name:'ساختمان',floors:[],units:[{id:'one',number:'۱'},{id:'two',number:'۲'}],canManage:true,events:[] as Record<string,unknown>[]};
+ const writes:Record<string,unknown>[]=[];
+ let reads=0;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   writes.push(body);
+   if(writes.length>1)return {ok:false,status:409,json:async()=>({message:'ثبت تکراری'})};
+   building.events.push({...body,at:'2026-12-16T08:00:00Z',number:1,...(mode==='wrong-method'?{method:'bank'}:mode==='wrong-unit'?{unit:'two'}:mode==='wrong-photo'?{has_image:true}:{})});
+   throw new TypeError('response lost after save');
+  }
+  reads++;
+  if(mode==='offline'&&reads===2)throw new TypeError('still offline');
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ const form=document.querySelector('[data-unit-receipt]')!;
+ const method=screen.getByLabelText('روش دریافت');
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'one'}});
+ fireEvent.change(method,{target:{value:'pos'}});
+ fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۲۰٬۰۰۰'}});
+ fireEvent.submit(form);
+ if(mode==='offline'){
+  await screen.findByText(/نتیجهٔ ثبت مشخص نیست/);
+  fireEvent.change(method,{target:{value:'cash'}});
+  fireEvent.submit(form);
+  await screen.findByText(/نتیجهٔ ثبت قبلی هنوز مشخص نیست/);
+  expect(writes).toHaveLength(1);
+  fireEvent.change(method,{target:{value:'pos'}});
+  fireEvent.submit(form);
+ }
+ if(mode.startsWith('wrong')){
+  await screen.findByText(/با اطلاعات فعلی فرق دارد/);
+  expect(document.querySelector('[data-unit-receipt]')).toBe(form);
+ }else{
+  await screen.findByRole('heading',{name:'گردش صندوق'});
+  expect(screen.getByText(/دریافت از واحد/)).toBeTruthy();
+ }
+ expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'default',method:'pos',amount:20000,reference:''});
+ expect(writes[0]).not.toHaveProperty('target');
+ expect(building.events).toHaveLength(1);
+ expect(reads).toBe(mode==='offline'?3:2);
+ expect(writes).toHaveLength(mode==='offline'?2:1);
+ if(mode==='offline')expect(writes[1].id).toBe(writes[0].id);
+});
