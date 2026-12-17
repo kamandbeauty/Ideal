@@ -1335,6 +1335,15 @@ add_action(
 		}
 		register_rest_route(
 			'ideal/v1',
+			'/profile',
+			array(
+				'methods'             => array( 'GET', 'POST' ),
+				'callback'            => 'ideal_app_profile',
+				'permission_callback' => 'ideal_profile_request',
+			)
+		);
+		register_rest_route(
+			'ideal/v1',
 			'/workspace',
 			array(
 				'methods'             => array( 'GET', 'POST' ),
@@ -1382,6 +1391,7 @@ add_action(
 		);
 		if ( $session ) {
 			$config['url']        = rest_url( 'ideal/v1/workspace' );
+			$config['profile']    = rest_url( 'ideal/v1/profile' );
 			$config['name']       = $session['name'];
 			$config['payUrl']     = rest_url( 'ideal/v1/payment_start' );
 			$config['payService'] = (bool) ideal_gateway_pin( 'sms' );

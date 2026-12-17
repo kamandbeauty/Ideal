@@ -59,7 +59,9 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                                       env=env, stdout=log, stderr=log)
             try:
                 def request(route, data=None, token=None, expected=200, request_origin=origin):
-                    headers = {"X-Ideal-App": "1", "Origin": request_origin, "Content-Type": "application/json"}
+                    headers = {"X-Ideal-App": "1", "Content-Type": "application/json"}
+                    if request_origin is not None:
+                        headers["Origin"] = request_origin
                     if token:
                         # Secure cookies are normally transmitted only over TLS.
                         # This isolated HTTP fixture explicitly sends the cookie
@@ -74,6 +76,8 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         body = response.read()
                         statuses = (expected,) if isinstance(expected, int) else expected
                         require(response.status in statuses, f"{route}: expected {statuses}, received HTTP {response.status}")
+                        if route == "profile" and response.status == 200:
+                            require("no-store" in response.headers.get("Cache-Control", ""), "profile is not cacheable")
                         cookies = response.headers.get_all("Set-Cookie", [])
                         return json.loads(body), cookies
                     finally:
@@ -140,6 +144,18 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 request("verify_code", {"phone": manager, "code": code, **signup}, expected=401)
                 require(workspace(token) == [], "new manager cannot see unrelated buildings")
                 print("OTP signup, origin check, resend limit, wrong code, replay and secure cookie passed.")
+                request("profile", expected=401)
+                profile = request("profile", token=token, request_origin=None)[0]
+                require(profile == {"name": "QA manager", "phone": manager}, "profile reads only authenticated account")
+                request("profile", token=token, expected=(401, 403), request_origin="https://invalid.example")
+                request("profile", {"name": "blocked change"}, token, expected=(401, 403), request_origin=None)
+                request("profile", {"name": "blocked change"}, token, expected=(401, 403), request_origin="https://invalid.example")
+                for invalid in [{"name": "   "}, {"name": "ا" * 81}, {"name": 9}, {"name": "fake", "phone": member}, {"name": "fake", "role": "manager"}]:
+                    request("profile", invalid, token, expected=400)
+                require(request("profile", token=token)[0] == profile, "invalid and foreign requests do not change the account")
+                updated_manager_name = "مدیر آزمون"
+                require(request("profile", {"name": updated_manager_name}, token)[0] == {"name": updated_manager_name, "phone": manager}, "owner can update only display name")
+                require(request("profile", {"name": updated_manager_name}, token)[0]["name"] == updated_manager_name, "repeated same-name save is idempotent")
 
                 building = uid()
                 floor = uid()
@@ -163,6 +179,11 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         and not member_workspace[0].get("canManage") and
                         [u["id"] for u in member_workspace[0]["units"]] == [unit],
                         "accepted invite scopes resident to only assigned building/unit")
+                require(request("profile", token=member_token)[0] == {"name": "QA resident", "phone": member}, "resident sees their own profile")
+                request("profile", {"name": "ساکن آزمون"}, member_token)
+                require(request("profile", token=token)[0] == {"name": updated_manager_name, "phone": manager}, "resident edit leaves manager account untouched")
+                require(workspace(member_token) == member_workspace, "profile edit does not alter building permissions or financial projection")
+                print("Profile owner-only read/edit, cross-origin rejection and stable building/role identity passed.")
                 request("verify_code", {"phone": member, "invite": invite, "code": member_code}, expected=401)
                 allow_resend(member)
                 reused = send(member, invite=invite)
@@ -195,11 +216,14 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         new_token = jar["ideal_session"].value
                 require(new_token and new_token != token, "login rotates the old session token")
                 workspace(token, expected=401)
+                request("profile", token=token, expected=401)
+                require(request("profile", token=new_token)[0] == {"name": updated_manager_name, "phone": manager}, "name change persists across login")
                 require([b["id"] for b in workspace(new_token)] == [building], "rotated session works")
                 _, cleared = request("signout", {}, new_token)
                 require(any("ideal_session=" in header and ("Max-Age=0" in header or "max-age=0" in header.lower()) for header in cleared),
                         "logout expires the session cookie")
                 workspace(new_token, expected=401)
+                request("profile", {"name": "expired"}, new_token, expected=401)
                 allow_resend(manager)
                 last = verify(manager, send(manager))
                 key = "ideal_s_" + hashlib.sha256(last.encode()).hexdigest()

@@ -662,3 +662,14 @@
  #ideal-app [data-directory-count] {align-self:center;font-weight:650;color:#003f2e}
  #ideal-app [data-directory-list]>details[hidden] {display:none}
 }
+
+/* Account profile is available independently of a selected building or role. */
+#ideal-app .ideal-account-profile {text-align:start;max-width:500px}
+#ideal-app .ideal-account-profile h1 {text-align:center;color:#003f2e}
+#ideal-app .ideal-account-profile form {display:grid;gap:12px;margin:0;text-align:start}
+#ideal-app .ideal-account-profile label {display:grid;gap:5px;font-weight:650}
+#ideal-app .ideal-account-profile input {width:100%;min-width:0;min-height:44px}
+#ideal-app .ideal-account-profile input[readonly] {background:#f4f7f9;color:#425c53;cursor:default}
+#ideal-app .ideal-account-profile .ideal-profile-primary {background:#006c40;color:#fff;min-height:44px;width:100%;font-weight:750}
+#ideal-app .ideal-account-profile #ideal-profile-status:not(:empty) {padding:10px 12px;border-radius:10px;background:#f4f7f9;color:#10221f}
+#ideal-app .ideal-account-profile .ideal-guest-notice {margin:0}

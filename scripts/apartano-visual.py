@@ -167,6 +167,15 @@ with sync_playwright() as runtime:
         capture(page, 'login', width)
         page.get_by_role('button', name='ورود مهمان').first.click()
         capture(page, 'building-picker', width)
+        page.get_by_role('button', name='حساب کاربری').click()
+        capture(page, 'account-profile', width)
+        name = page.get_by_label('نام و نام خانوادگی')
+        assert page.get_by_label('شماره موبایل ورود').get_attribute('readonly') is not None
+        name.fill('نام آزمایشی')
+        page.get_by_role('button', name='ذخیره تغییرات').click()
+        assert 'نمی‌توانید چیزی ذخیره کنید' in page.get_by_role('alert').inner_text()
+        assert page.get_by_label('نام و نام خانوادگی').input_value() == 'آقای فلاحی'
+        page.get_by_role('button', name='بازگشت', exact=True).click()
         page.locator('[data-page=building_open]').first.click()
         capture(page, 'dashboard', width)
         if not page.locator('[data-page=unit_statement]').first.is_visible():

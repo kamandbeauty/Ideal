@@ -915,3 +915,100 @@ it('clears revoked buildings, resets a changed role and drops expired sessions o
   expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('edits the account profile from the building chooser and staff view without changing roles or building selection',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:false,profile:'/profile',name:'نام قدیمی',signout:'/signout',requestCode:'/otp'});
+ const manager={id:'a',name:'مجتمع مدیر',canManage:true,units:[],events:[]};
+ const guard={id:'b',name:'مجتمع نگهبان',canManage:false,units:[],events:[],staff:{roles:['guard'],bookings:[]}};
+ let profile={name:'نام قدیمی',phone:'09000000001'},fail=true;
+ const api=vi.fn(async(url:string,options:RequestInit)=>{
+  if(url==='/workspace')return {ok:true,json:async()=>[manager,guard]};
+  if(url==='/profile'&&options.method==='POST'){
+   if(fail)return {ok:false,status:503,json:async()=>({message:'ذخیره ناموفق بود'})};
+   const body=JSON.parse(String(options.body));profile={...profile,name:body.name};
+  }
+  return {ok:true,json:async()=>profile};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('button',{name:manager.name});
+  fireEvent.click(screen.getByRole('button',{name:'حساب کاربری'}));
+  const field=await screen.findByLabelText('نام و نام خانوادگی') as HTMLInputElement;
+  const phone=screen.getByLabelText('شماره موبایل ورود') as HTMLInputElement;
+  expect(phone.readOnly).toBe(true);
+  expect(phone.value).toBe('۰۹۰۰۰۰۰۰۰۰۱');
+  fireEvent.change(field,{target:{value:'   '}});
+  fireEvent.submit(field.form!);
+  expect(field.getAttribute('aria-invalid')).toBe('true');
+  expect(api.mock.calls.filter(([url,options])=>url==='/profile'&&options.method==='POST')).toHaveLength(0);
+  fireEvent.change(field,{target:{value:'نام تازه'}});
+  fireEvent.submit(field.form!);
+  await screen.findByText('ذخیره ناموفق بود');
+  expect(field.value).toBe('نام تازه');
+  fail=false;
+  fireEvent.submit(field.form!);
+  await screen.findByText('نام حساب ذخیره شد.');
+  expect(JSON.parse(String(api.mock.calls.filter(([url,options])=>url==='/profile'&&options.method==='POST').at(-1)?.[1].body))).toEqual({name:'نام تازه'});
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت',exact:true}));
+  await screen.findByRole('button',{name:guard.name});
+  expect(screen.queryByText(/نام تازه، خوش آمدید/)).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:guard.name}));
+  expect(screen.getByText('رزروهای تأییدشده')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button',{name:'حساب کاربری'}));
+  await screen.findByLabelText('نام و نام خانوادگی');
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت به داشبورد'}));
+  await screen.findByText('رزروهای تأییدشده');
+  expect(screen.getByText(/نام تازه، خوش آمدید/)).toBeTruthy();
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  expect(api.mock.calls.filter(([url,options])=>url==='/workspace'&&options.method==='POST')).toHaveLength(0);
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('keeps demo profile entirely offline and clears private account context after successful signout',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const config={url:'/workspace',manager:false,profile:'/profile',name:'نام خصوصی',signout:'/signout',requestCode:'/otp'};
+ vi.stubGlobal('idealConfig',config);
+ const building={id:'a',name:'ساختمان خصوصی',canManage:true,units:[],events:[]};
+ let fail=true;
+ const api=vi.fn(async(url:string,options:RequestInit)=>{
+  if(url==='/workspace')return {ok:true,json:async()=>[building]};
+  if(url==='/profile')return {ok:true,json:async()=>({name:'نام خصوصی',phone:'09000000001'})};
+  return fail?{ok:false,status:503,json:async()=>({message:'خروج ناموفق بود'})}:{ok:true};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByText(/نام خصوصی، خوش آمدید/);
+  fireEvent.click(screen.getByRole('button',{name:'ورود مهمان'}));
+  await screen.findByRole('button',{name:'مجتمع آفتاب'});
+  const before=api.mock.calls.length;
+  fireEvent.click(screen.getByRole('button',{name:'حساب کاربری'}));
+  const field=screen.getByLabelText('نام و نام خانوادگی') as HTMLInputElement;
+  expect(field.value).toBe('آقای فلاحی');
+  expect(document.body.textContent).not.toContain('نام خصوصی');
+  fireEvent.change(field,{target:{value:'نام آزمایشی'}});
+  fireEvent.submit(field.form!);
+  expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  expect((screen.getByLabelText('نام و نام خانوادگی') as HTMLInputElement).value).toBe('آقای فلاحی');
+  expect(api.mock.calls.length).toBe(before);
+  fireEvent.click(screen.getByRole('button',{name:'خروج از مهمان'}));
+  await screen.findByText(/نام خصوصی، خوش آمدید/);
+  fireEvent.click(screen.getByRole('button',{name:'حساب کاربری'}));
+  await screen.findByLabelText('شماره موبایل ورود');
+  fireEvent.click(screen.getByRole('button',{name:'خروج از حساب'}));
+  await screen.findByText('خروج ناموفق بود');
+  expect((screen.getByLabelText('نام و نام خانوادگی') as HTMLInputElement).value).toBe('نام خصوصی');
+  fail=false;
+  fireEvent.click(screen.getByRole('button',{name:'خروج از حساب'}));
+  await screen.findByText('از حساب خارج شدید.');
+  expect(screen.queryByLabelText('شماره موبایل ورود')).toBeNull();
+  expect(document.body.textContent).not.toContain('نام خصوصی');
+  expect(document.body.textContent).not.toContain('ساختمان خصوصی');
+  expect(config.url).toBeUndefined();
+  expect(config.profile).toBeUndefined();
+ }finally{vi.unstubAllGlobals()}
+});

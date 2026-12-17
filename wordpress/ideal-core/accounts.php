@@ -66,7 +66,10 @@ function ideal_account_create( $phone, $name ) {
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_start_session( $phone ) {
-	ideal_app_signout();
+	$signed_out = ideal_app_signout();
+	if ( is_wp_error( $signed_out ) ) {
+		return $signed_out;
+	}
 	$token = bin2hex( random_bytes( 32 ) );
 	if ( headers_sent() || ! set_transient( 'ideal_s_' . hash( 'sha256', $token ), $phone, DAY_IN_SECONDS ) ) {
 		return ideal_fail( 'ایجاد نشست ناموفق بود', 500 );
@@ -97,9 +100,12 @@ function ideal_start_session( $phone ) {
 function ideal_app_signout() {
 	$token = sanitize_text_field( wp_unslash( $_COOKIE['ideal_session'] ?? '' ) );
 	if ( preg_match( '/^[a-f0-9]{64}$/D', $token ) ) {
-		delete_transient( 'ideal_s_' . hash( 'sha256', $token ) );
+		$key = 'ideal_s_' . hash( 'sha256', $token );
+		if ( false !== get_transient( $key ) && ! delete_transient( $key ) && false !== get_transient( $key ) ) {
+			return ideal_fail( 'خروج از حساب ناموفق بود. دوباره تلاش کنید.', 503 );
+		}
 	}
-	setcookie(
+	$cleared = setcookie(
 		'ideal_session',
 		'',
 		array(
@@ -110,6 +116,9 @@ function ideal_app_signout() {
 			'samesite' => 'Strict',
 		)
 	);
+	if ( ! $cleared ) {
+		return ideal_fail( 'خروج از حساب ناموفق بود. دوباره تلاش کنید.', 503 );
+	}
 	return array( 'ok' => true );
 }
 
@@ -126,6 +135,68 @@ function ideal_app_request( $request ) {
 	$url         = wp_parse_url( home_url() );
 	$site_origin = $url['scheme'] . '://' . $url['host'] . ( isset( $url['port'] ) ? ':' . $url['port'] : '' );
 	return $request->get_header( 'x-ideal-app' ) === '1' && $origin === $site_origin;
+}
+
+/**
+ * Allow same-origin app profile access; browsers omit Origin on same-origin GET.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return bool Whether the request originates from the app.
+ */
+function ideal_profile_request( $request ) {
+	if ( 'GET' === $request->get_method() && in_array( $request->get_header( 'origin' ), array( null, '' ), true ) ) {
+		return '1' === $request->get_header( 'x-ideal-app' );
+	}
+	return ideal_app_request( $request );
+}
+
+/**
+ * Read or update only the authenticated account's display name.
+ *
+ * The phone is the stable login identity; never accept it or a role in the body.
+ *
+ * @param WP_REST_Request $request REST request.
+ * @return mixed Operation result or error, as applicable.
+ */
+function ideal_app_profile( $request ) {
+	$session = ideal_app_session();
+	if ( ! $session ) {
+		return ideal_fail( 'ورود لازم است', 401 );
+	}
+	$phone = $session['phone'];
+	$name  = $session['name'];
+	if ( 'POST' === $request->get_method() ) {
+		if ( strlen( $request->get_body() ) > 2048 ) {
+			return ideal_fail( 'درخواست نامعتبر است.', 413 );
+		}
+		$params = $request->get_json_params();
+		if ( ! is_array( $params ) || 1 !== count( $params ) || ! is_string( $params['name'] ?? null ) ) {
+			return ideal_fail( 'فقط نام حساب قابل تغییر است.' );
+		}
+		$name = trim( sanitize_text_field( $params['name'] ) );
+		if ( ! preg_match( '/^.{1,80}$/uD', $name ) ) {
+			return ideal_fail( 'نام باید بین ۱ تا ۸۰ نویسه باشد.' );
+		}
+		$key     = 'ideal_account_' . $phone;
+		$account = get_option( $key );
+		if ( ! is_array( $account ) ) {
+			return ideal_fail( 'ورود لازم است', 401 );
+		}
+		if ( $name !== ( $account['name'] ?? '' ) ) {
+			$account['name'] = $name;
+			if ( ! update_option( $key, $account, false ) ) {
+				return ideal_fail( 'ذخیره نام ناموفق بود. دوباره تلاش کنید.', 503 );
+			}
+		}
+	}
+	$response = new WP_REST_Response(
+		array(
+			'name'  => $name,
+			'phone' => $phone,
+		)
+	);
+	$response->header( 'Cache-Control', 'no-store, private, max-age=0' );
+	return $response;
 }
 
 /**

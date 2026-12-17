@@ -1711,7 +1711,7 @@ function renderBuildingPicker(){
  root.innerHTML='<section class="ideal-login ideal-building-picker" aria-labelledby="ideal-building-picker-title">'+
   '<h1 id="ideal-building-picker-title" tabindex="-1">کدام ساختمان را می‌خواهید ببینید؟</h1>'+
   '<div class="ideal-building-choices">'+buildings.map(b=>'<div class="ideal-building-choice">'+button('building_open',esc(b.name),b.id)+'<small>'+buildingAccessLabel(b)+' · '+fmt(b.units.length)+' واحد در دسترس</small></div>').join('')+'</div>'+
-  back+(guest?publicNavigation(true):'')+'</section><p role="alert"></p>';
+  accountButton()+back+(guest?publicNavigation(true):'')+'</section><p role="alert"></p>';
  root.querySelector('#ideal-building-picker-title').focus();
 }
 function renderEntry(){
@@ -1729,6 +1729,7 @@ function render(target=''){
  const alerts=b&&!staffOnly()?'<button type="button" class="ideal-header-alerts" data-page="notifications" aria-label="مرکز اعلان‌ها'+(unreadAlerts?'، '+fmt(unreadAlerts)+' خوانده‌نشده':'')+'">'+emeraldIcon('bell')+(unreadAlerts?'<span aria-hidden="true">'+fmt(unreadAlerts)+'</span>':'')+'</button>':'';
  let html='<header class="ideal-workspace-header"><div>'+brand+'<small>مدیریت آپارتمان</small></div><div class="ideal-header-actions">'+alerts+button('switch',guest?'خروج از مهمان':'ورود مهمان')+'</div></header>';
  if(guest)html+=publicNavigation(true);
+ html+=accountButton();
  if(!guest&&config.signout)html+=button('signout','خروج از حساب');
  if(!guest&&config.privacyRequest)html+=button('privacy_request','درخواست حذف داده‌های حساب');
  html+=privacyPolicyLink();
@@ -1893,6 +1894,73 @@ function render(target=''){
  root.querySelector('form input')?.focus();
 }
 function accountFields(){return '<label>شماره موبایل<input required name="member" type="tel"></label><label>نام کاربر جدید<input name="name"></label>'}
+function accountButton(){return guest||config.profile?button('account_profile','حساب کاربری'):'';}
+function renderAccountProfile(data=null,loading=false){
+ const fields=data?'<form data-account-profile novalidate><label>نام و نام خانوادگی<input name="name" autocomplete="name" maxlength="80" required value="'+esc(data.name)+'"></label>'+
+  '<label>شماره موبایل ورود<input name="phone" type="tel" dir="ltr" value="'+esc(String(data.phone).replace(/[0-9]/g,n=>'۰۱۲۳۴۵۶۷۸۹'[Number(n)]))+'" readonly aria-describedby="ideal-profile-phone-note"></label>'+
+  '<p id="ideal-profile-phone-note" class="ideal-muted">شماره موبایل شناسه ورود شماست و در این صفحه تغییر نمی‌کند.</p><button class="ideal-profile-primary" type="submit">ذخیره تغییرات</button></form>':
+  '<p>'+(loading?'در حال دریافت اطلاعات حساب…':'اطلاعات حساب دریافت نشد.')+'</p>'+(loading?'':button('account_profile','تلاش مجدد'));
+ root.innerHTML='<section class="ideal-login ideal-account-profile" aria-labelledby="ideal-profile-title"><h1 id="ideal-profile-title" tabindex="-1">حساب کاربری</h1>'+
+  (guest?'<p class="ideal-guest-notice">حالت مهمان؛ اطلاعات نمونه و بدون امکان ذخیره.</p>':'')+fields+
+  '<p role="alert" id="ideal-profile-status"></p><div class="ideal-login-actions">'+button('account_back',current()?'بازگشت به داشبورد':'بازگشت')+
+  (guest?button('switch','خروج از مهمان'):config.signout?button('signout','خروج از حساب'):'')+'</div>'+
+  (!guest&&config.privacyRequest?button('privacy_request','درخواست حذف داده‌های حساب'):'')+privacyPolicyLink()+'</section>';
+ root.querySelector('#ideal-profile-title').focus();
+}
+async function accountApi(body){
+ const res=await fetch(config.profile,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const data=await res.json().catch(()=>null);
+ if(!res.ok)throw Object.assign(Error(data?.message||'ارتباط برقرار نشد. دوباره امتحان کنید.'),{httpStatus:res.status});
+ if(typeof data?.name!=='string'||!/^09[0-9]{9}$/.test(data?.phone))throw Error('پاسخ حساب کاربری نامعتبر است.');
+ return data;
+}
+async function openAccountProfile(){
+ if(!guest&&!config.profile)return;
+ page='account_profile';pendingLedgerWrite=null;chargeDraft=null;
+ if(guest){renderAccountProfile({name:'آقای فلاحی',phone:'09000000000'});return;}
+ busy=true;renderAccountProfile(null,true);
+ try{const data=await accountApi();config.name=data.name;renderAccountProfile(data);}
+ catch(err){if(!workspaceAccessLost(err)){renderAccountProfile();error(err);}}
+ finally{busy=false;}
+}
+async function saveAccountProfile(form){
+ if(page!=='account_profile')return;
+ if(guest){renderAccountProfile({name:'آقای فلاحی',phone:'09000000000'});error(Error('شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.'));return;}
+ if(!config.profile)return;
+ const field=form.elements.name,name=field.value.trim();
+ if(!name||Array.from(name).length>80){field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','ideal-profile-status');field.focus();error(Error('نام باید بین ۱ تا ۸۰ نویسه باشد.'));return;}
+ const submit=form.querySelector('button[type=submit]');
+ busy=true;submit.disabled=true;form.setAttribute('aria-busy','true');
+ root.querySelector('#ideal-profile-status').textContent='در حال ذخیره…';
+ try{
+  const data=await accountApi({name});config.name=data.name;renderAccountProfile(data);
+  root.querySelector('#ideal-profile-status').textContent='نام حساب ذخیره شد.';
+ }catch(err){if(!workspaceAccessLost(err))error(err);}
+ finally{busy=false;submit.disabled=false;form.removeAttribute('aria-busy');}
+}
+async function backFromAccountProfile(){
+ if(page!=='account_profile')return;
+ const building=current()?.id;
+ if(guest){page='home';if(building)renderEntry();else renderBuildingPicker();return;}
+ busy=true;
+ try{
+  const data=await api();
+  if(building){if(adoptWorkspace(data,building)){page='home';renderEntry();focusWorkspaceHeading();}}
+  else{buildings=data;page='home';index=data.length?-1:0;if(data.length)renderBuildingPicker();else renderEntry();}
+ }catch(err){if(!workspaceAccessLost(err))error(err);}
+ finally{busy=false;}
+}
+async function signOutAccount(btn){
+ if(guest||!config.signout)return;
+ busy=true;btn.disabled=true;
+ try{
+  await authRequest(config.signout,{});
+  clearWorkspaceContext();otpDetails=null;signup=false;leftGuest=false;
+  delete config.url;delete config.profile;delete config.name;delete config.privacyRequest;delete config.payUrl;config.payService=false;config.payCharge=false;
+  landing();root.querySelector('[name=phone]')?.focus();error(Error('از حساب خارج شدید.'));
+ }catch(err){error(err);}
+ finally{busy=false;btn.disabled=false;}
+}
 async function authRequest(url,body){
  const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!result.ok){
@@ -2110,6 +2178,7 @@ root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
+ if(ev.target.matches('[data-account-profile]'))return saveAccountProfile(ev.target);
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
@@ -2342,7 +2411,9 @@ root.addEventListener('click',ev=>{
    root.querySelector('[role=alert]').textContent='درخواست حذف داده‌های حساب برای بررسی ثبت شد. هنوز داده‌ای حذف نشده است.';
   }).catch(error).finally(()=>{busy=false;btn.disabled=false});
  }
- if(next==='signout'){busy=true;return authRequest(config.signout,{}).then(()=>location.reload()).catch(error).finally(()=>{busy=false})}
+ if(next==='account_profile')return openAccountProfile();
+ if(next==='account_back')return backFromAccountProfile();
+ if(next==='signout')return signOutAccount(btn);
  if(next==='attachment_view')return showPrivateImage(target);
  if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد دورهٔ '+periodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
