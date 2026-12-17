@@ -1080,3 +1080,62 @@ it('requires explicit building choice for multiple member-only buildings and res
   expect(screen.getByRole('heading',{name:'خانه'})).toBeTruthy();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('requires a separate authorized view in a multi-role building and clears the previous role on revocation',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:false,requestCode:'/otp'});
+ const at='2026-12-17T08:00:00Z';
+ const roles=['owner','resident','guard'];
+ const base={id:'a',name:'ساختمان چندنقشی',canManage:false,view_roles:roles};
+ const view=(role:string)=>({...base,view_role:role,
+  units:role==='guard'?[]:[{id:'u',number:'1',area:70,roles:[role]}],
+  events:[],staff:role==='guard'?{roles:['guard'],bookings:[]}:undefined,
+  notifications:role==='guard'?[]:[{id:role,title:role==='owner'?'اعلان فقط مالک':'اعلان فقط ساکن',at,read:false,page:'home'}]});
+ let revoked=false;
+ const api=vi.fn(async(url:string,options:RequestInit)=>{
+  const role=new URL(url,location.href).searchParams.get('view_role');
+  if(role==='resident'&&revoked)return {ok:false,status:403,json:async()=>({code:'ideal_view_scope',message:'revoked'})};
+  if(role)return {ok:true,json:async()=>[view(role)]};
+  return {ok:true,json:async()=>[{...base,units:[{id:'u',number:'1',area:70,roles:['owner','resident']}],events:[],staff:{roles:['guard'],bookings:[]}}]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const filter=()=>screen.getByLabelText<HTMLSelectElement>('نقش موردنظر');
+  fireEvent.click(await screen.findByRole('button',{name:base.name}));
+  await screen.findByText(/ابتدا یکی از نقش‌های مجاز/);
+  fireEvent.change(filter(),{target:{value:'owner'}});
+  fireEvent.click(screen.getByRole('button',{name:base.name}));
+  await screen.findByRole('heading',{name:'خانه'});
+  expect(document.querySelector('.ideal-access-tag')?.textContent).toBe('مالک');
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByText('اعلان فقط مالک');
+  expect(screen.queryByText('اعلان فقط ساکن')).toBeNull();
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب نقش'}));
+  await screen.findByLabelText('نقش موردنظر');
+  expect(screen.queryByText('اعلان فقط مالک')).toBeNull();
+  fireEvent.change(filter(),{target:{value:'guard'}});
+  fireEvent.click(screen.getByRole('button',{name:base.name}));
+  await screen.findByText('رزروهای تأییدشده');
+  expect(document.querySelector('.ideal-access-tag')?.textContent).toBe('نگهبان');
+  expect(screen.queryByRole('button',{name:/مرکز اعلان‌ها/})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب نقش'}));
+  await screen.findByLabelText('نقش موردنظر');
+  fireEvent.change(filter(),{target:{value:'resident'}});
+  fireEvent.click(screen.getByRole('button',{name:base.name}));
+  await screen.findByRole('heading',{name:'خانه'});
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByText('اعلان فقط ساکن');
+  expect(screen.queryByText('اعلان فقط مالک')).toBeNull();
+  revoked=true;
+  fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await screen.findByRole('button',{name:'بازخوانی نقش‌ها'});
+  expect(screen.queryByText('اعلان فقط ساکن')).toBeNull();
+  expect(screen.queryByRole('heading',{name:'خانه'})).toBeNull();
+  const scoped=api.mock.calls.map(([url])=>new URL(url,location.href).searchParams).filter(q=>q.has('view_role'));
+  expect(scoped.map(q=>q.get('view_role'))).toEqual(['owner','owner','guard','resident','resident','resident']);
+  expect(scoped.every(q=>q.get('view_building')==='a')).toBe(true);
+ }finally{vi.unstubAllGlobals()}
+});

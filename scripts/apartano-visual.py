@@ -207,6 +207,56 @@ def role_acceptance(browser, width, height):
     print(f'{width}: authorized role selection, revoked choice and fresh GET-only access passed')
 
 
+def scoped_role_acceptance(browser, width, height):
+    from urllib.parse import urlparse, parse_qs
+    base = dict(id='qa-mixed', name='ساختمان چندنقشی', canManage=False, view_roles=['owner','resident'])
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    selected = []
+
+    def route_workspace(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:false,requestCode:'/otp'"))
+        parsed = urlparse(route.request.url)
+        if parsed.path == '/test':
+            query = parse_qs(parsed.query)
+            role = query.get('view_role', [''])[0]
+            assert route.request.method == 'GET'
+            if role:
+                assert query.get('view_building') == [base['id']]
+                selected.append(role)
+            unit = dict(id='u', number='1', area=80, roles=[role] if role else base['view_roles'])
+            events = [dict(id=role, type='invoice', unit='u', role=role, amount=90000 if role=='owner' else 120000,
+                           title='شارژ مالک' if role=='owner' else 'شارژ ساکن', at='2026-12-17T08:00:00Z')] if role else []
+            return route.fulfill(json=[dict(base, view_role=role, units=[unit], events=events)])
+        return local_only(route)
+
+    page.route('**/*', route_workspace)
+    page.goto('http://localhost/?ideal_app=1')
+    chooser = page.locator('[data-building-role]')
+    chooser.wait_for()
+    page.get_by_role('button', name=base['name']).click()
+    page.get_by_text('برای این ساختمان ابتدا یکی از نقش‌های مجاز را انتخاب کنید.').wait_for()
+    capture(page, 'multi-role-picker', width)
+    chooser.select_option('owner')
+    page.get_by_role('button', name=base['name']).click()
+    page.locator('.ideal-building-context').wait_for()
+    assert page.locator('.ideal-access-tag').inner_text() == 'مالک'
+    capture(page, 'multi-role-owner', width)
+    page.get_by_role('button', name='انتخاب نقش').click()
+    chooser.wait_for()
+    chooser.select_option('resident')
+    page.get_by_role('button', name=base['name']).click()
+    page.locator('.ideal-building-context').wait_for()
+    assert page.locator('.ideal-access-tag').inner_text() == 'ساکن'
+    assert page.locator('[data-page=payment]').count() == 0
+    assert selected == ['owner','resident']
+    capture(page, 'multi-role-resident', width)
+    page.close()
+    print(f'{width}: same-building exclusive role views passed')
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -252,6 +302,7 @@ with sync_playwright() as runtime:
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
         statement_acceptance(browser, width, height)
         role_acceptance(browser, width, height)
+        scoped_role_acceptance(browser, width, height)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))
 if issues:

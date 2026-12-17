@@ -173,27 +173,87 @@ function ideal_is_building_manager( $building, $phone ) {
 }
 
 /**
+ * Return the actual accepted roles of an app account in a building.
+ *
+ * @param array  $building Building snapshot.
+ * @param string $actor App account identifier.
+ * @return array Available roles.
+ */
+function ideal_workspace_roles( $building, $actor ) {
+	$roles = array();
+	if ( str_starts_with( $actor, 'app:' ) && ideal_is_building_manager( $building, substr( $actor, 4 ) ) ) {
+		$roles[] = 'manager';
+	}
+	foreach ( ideal_active_roles( $building, $actor ) as $unit_roles ) {
+		$roles = array_merge( $roles, $unit_roles );
+	}
+	$roles = array_merge( $roles, ideal_staff_roles( $building, $actor ) );
+	return array_values( array_intersect( array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), $roles ) );
+}
+
+/**
+ * Narrow the account membership in a temporary authorization snapshot.
+ *
+ * Never persist this copy: the original snapshot retains every assignment.
+ *
+ * @param array  $building Building snapshot.
+ * @param string $actor App account identifier.
+ * @param string $role Selected role, or empty for the legacy workspace.
+ * @return array Authorization context.
+ */
+function ideal_workspace_role_context( $building, $actor, $role ) {
+	if ( '' === $role || 'manager' === $role ) {
+		return $building;
+	}
+	foreach ( $building['members'][ $actor ] ?? array() as $unit => $unit_roles ) {
+		$building['members'][ $actor ][ $unit ] = array_values( array_intersect( $unit_roles, array( $role ) ) );
+	}
+	return $building;
+}
+
+/**
+ * Report a revoked or unassigned workspace view without selecting another role.
+ *
+ * @return WP_Error Role authorization error.
+ */
+function ideal_workspace_view_denied() {
+	return new WP_Error( 'ideal_view_scope', 'دسترسی به نقش انتخاب‌شده یا ساختمان تغییر کرده است. دوباره انتخاب کنید.', array( 'status' => 403 ) );
+}
+
+/**
  * Build the authorized per-account workspace.
  *
  * @param string $user Authenticated account identifier.
+ * @param string $view_building Optional selected building.
+ * @param string $view_role Optional accepted role.
  *
  * @return mixed Operation result or error, as applicable.
  */
-function ideal_member_workspace( $user ) {
+function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
 	$items                = array();
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and role membership from the plugin-owned table before constructing the authorized workspace.
 	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) ) as $row ) {
+		if ( '' !== $view_building && $row->id !== $view_building ) {
+			continue;
+		}
 		$snapshot = json_decode( $row->snapshot, true );
 		if ( ! is_array( $snapshot ) || ! is_array( $snapshot['units'] ?? null ) ) {
 			return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 		}
-		$roles = ideal_active_roles( $snapshot, $user );
-		if ( str_starts_with( $user, 'app:' ) && ideal_is_building_manager( $snapshot, substr( $user, 4 ) ) ) {
+		$view_roles = ideal_workspace_roles( $snapshot, $user );
+		if ( '' !== $view_role && ! in_array( $view_role, $view_roles, true ) ) {
+			return ideal_workspace_view_denied();
+		}
+		$snapshot = ideal_workspace_role_context( $snapshot, $user, $view_role );
+		$roles    = ideal_active_roles( $snapshot, $user );
+		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
 			$message_building = $snapshot;
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
-			$snapshot['canManage'] = true;
+			$snapshot['canManage']  = true;
+			$snapshot['view_roles'] = $view_roles;
+			$snapshot['view_role']  = $view_role;
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 			$snapshot['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $snapshot['events'] ) ) {
@@ -225,6 +285,16 @@ function ideal_member_workspace( $user ) {
 			unset( $snapshot['sms_log'], $snapshot['membership_log'], $snapshot['membership_end'] );
 			$snapshot['polls']    = ideal_poll_views( $snapshot['polls'] ?? array(), $roles );
 			$snapshot['receipts'] = ideal_gateway_receipts( $snapshot, substr( $user, 4 ) );
+			if ( 'manager' === $view_role ) {
+				$snapshot['receipts'] = array_values(
+					array_filter(
+						$snapshot['receipts'],
+						static function ( $receipt ) {
+							return 'charge' !== ( $receipt['purpose'] ?? '' );
+						}
+					)
+				);
+			}
 			unset( $snapshot['online_receipts'] );
 			$items[] = $snapshot;
 			continue;
@@ -306,25 +376,55 @@ function ideal_member_workspace( $user ) {
 			},
 			$snapshot['units']
 		) : array();
-		$items[]     = array(
+		$periods  = ideal_tenancy_view( $snapshot, $user, false );
+		$receipts = ideal_gateway_receipts( $snapshot, substr( $user, 4 ) );
+		if ( '' !== $view_role ) {
+			$periods = array_values(
+				array_filter(
+					$periods,
+					static function ( $period ) use ( $roles ) {
+						return in_array( $period['role'], $roles[ $period['unit'] ] ?? array(), true );
+					}
+				)
+			);
+			$receipts = array_values(
+				array_filter(
+					$receipts,
+					static function ( $receipt ) use ( $invoices ) {
+						return 'charge' === ( $receipt['purpose'] ?? '' ) && isset( $invoices[ $receipt['target'] ?? '' ] );
+					}
+				)
+			);
+		}
+		$staff_view = in_array( $view_role, array( 'accountant', 'guard', 'technician' ), true );
+		$items[]   = array(
 			'id'               => $row->id,
 			'name'             => $snapshot['name'],
+			'view_roles'       => $view_roles,
+			'view_role'        => $view_role,
+			'canManage'        => false,
 			'staff'            => $staff,
 			'staff_units'      => $staff_units,
-			'tenancy_periods'  => ideal_tenancy_view( $snapshot, $user, false ),
+			'tenancy_periods'  => $periods,
 			'units'            => $units,
-			'events'           => $visible,
-			'rentals'          => ideal_rental_view( $history, $roles, $user, $snapshot ),
-			'spaces'           => ideal_space_view( $history, $roles, $user, $snapshot ),
-			'messages'         => ideal_message_view( $snapshot, $history, $user, false ),
-			'notifications'    => ideal_notice_view( $snapshot, $history, $user, false ),
-			'sms_consent'      => ideal_notice_sms_consent( $history, $user ),
+			'events'           => $staff_view ? array() : $visible,
+			'rentals'          => $staff_view ? array( 'assets' => array(), 'requests' => array() ) : ideal_rental_view( $history, $roles, $user, $snapshot ),
+			'spaces'           => $staff_view ? array( 'spaces' => array(), 'bookings' => array(), 'busy' => array() ) : ideal_space_view( $history, $roles, $user, $snapshot ),
+			'messages'         => $staff_view ? array() : ideal_message_view( $snapshot, $history, $user, false ),
+			'notifications'    => $staff_view ? array() : ideal_notice_view( $snapshot, $history, $user, false ),
+			'sms_consent'      => ! $staff_view && ideal_notice_sms_consent( $history, $user ),
 			'payment_receipts' => ideal_receipt_view( $history, $roles, $user, false, $snapshot ),
 			'rental_credits'   => $rental_credits,
-			'print_profile'    => $snapshot['print_profile'] ?? array(),
-			'receipts'         => ideal_gateway_receipts( $snapshot, substr( $user, 4 ) ),
-			'polls'            => ideal_poll_views( $snapshot['polls'] ?? array(), $roles ),
+			'print_profile'    => $staff_view ? array() : ( $snapshot['print_profile'] ?? array() ),
+			'receipts'         => $receipts,
+			'polls'            => $staff_view ? array() : ideal_poll_views( $snapshot['polls'] ?? array(), $roles ),
 		);
+	}
+	if ( $wpdb->last_error ) {
+		return ideal_fail( 'خواندن ساختمان‌ها ناموفق بود', 500 );
+	}
+	if ( '' !== $view_building && ! $items ) {
+		return ideal_workspace_view_denied();
 	}
 	return rest_ensure_response( $items );
 }
@@ -352,8 +452,17 @@ function ideal_workspace( $request ) {
 		return ideal_fail( 'نشست مدیریت منقضی شده است.', 403 );
 	}
 	if ( $request->get_method() === 'GET' ) {
+		$query         = $request->get_query_params();
+		$view_role     = $query['view_role'] ?? '';
+		$view_building = $query['view_building'] ?? '';
+		if ( '' !== $view_role || '' !== $view_building ) {
+			if ( $admin || ! is_string( $view_building ) || ! wp_is_uuid( $view_building )
+				|| ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) ) {
+				return ideal_fail( 'انتخاب نقش نامعتبر است.' );
+			}
+		}
 		if ( ! $admin ) {
-			return ideal_member_workspace( 'app:' . $user );
+			return ideal_member_workspace( 'app:' . $user, $view_building, $view_role );
 		}
 		$items = array();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and role membership from the plugin-owned table before constructing the authorized workspace.
@@ -409,6 +518,10 @@ function ideal_workspace( $request ) {
 	$valid = ideal_workspace_payload( $p );
 	if ( is_wp_error( $valid ) ) {
 		return $valid;
+	}
+	$view_role = $p['view_role'] ?? '';
+	if ( '' !== $view_role && ( $admin || ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) || in_array( $p['type'], array( 'building_create', 'import' ), true ) ) ) {
+		return ideal_fail( 'انتخاب نقش نامعتبر است.' );
 	}
 	foreach ( array( 'title', 'type', 'reference', 'id', 'unit', 'building', 'target', 'method', 'role' ) as $key ) {
 		if ( array_key_exists( $key, $p ) && ( ! is_string( $p[ $key ] ) || strlen( $p[ $key ] ) > 800 ) ) {
@@ -511,9 +624,15 @@ function ideal_workspace( $request ) {
 			if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 				return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 			}
+			if ( '' !== $view_role && ! in_array( $view_role, ideal_workspace_roles( $building, 'app:' . $user ), true ) ) {
+				return ideal_workspace_view_denied();
+			}
+			// Use a narrowed copy only for authorization and event preparation; never persist it.
+			$context = $admin ? $building : ideal_workspace_role_context( $building, 'app:' . $user, $view_role );
+			$manager = $admin || ( in_array( $view_role, array( '', 'manager' ), true ) && ideal_is_building_manager( $building, $user ) );
 			if ( in_array( $p['type'] ?? '', array( 'poll_create', 'poll_vote', 'poll_publish' ), true ) ) {
-				$can_manage = $admin || ideal_is_building_manager( $building, $user );
-				$roles      = $admin ? array() : ideal_active_roles( $building, 'app:' . $user );
+				$can_manage = $manager;
+				$roles      = $admin ? array() : ideal_active_roles( $context, 'app:' . $user );
 				if ( ! $can_manage && ! $roles ) {
 					return ideal_fail( 'دسترسی ندارید', 403 );
 				}
@@ -532,10 +651,9 @@ function ideal_workspace( $request ) {
 				}
 				return array( 'saved' => true );
 			}
-			$manager = $admin || ideal_is_building_manager( $building, $user );
 			if ( ! $manager ) {
-				$member_roles    = ideal_active_roles( $building, 'app:' . $user );
-				$staff_roles     = ideal_staff_roles( $building, 'app:' . $user );
+				$member_roles    = ideal_active_roles( $context, 'app:' . $user );
+				$staff_roles     = ideal_staff_roles( $context, 'app:' . $user );
 				$op              = $p['type'] ?? '';
 				$staff_operation = ( 'staff_done' === $op && in_array( 'technician', $staff_roles, true ) ) || ( 'guard_arrival' === $op && in_array( 'guard', $staff_roles, true ) ) || ( 'attachment_read' === $op && in_array( 'technician', $staff_roles, true ) );
 				// Staff operations still require the record-level checks after loading history.
@@ -903,7 +1021,7 @@ function ideal_workspace( $request ) {
 					'invite' => $changed['invite'],
 				);
 			}
-			$roles = $manager ? array() : ideal_active_roles( $building, $actor );
+			$roles = $manager ? array() : ideal_active_roles( $context, $actor );
 			if ( 'attachment_read' === ( $p['type'] ?? '' ) ) {
 				$source = null;
 				foreach ( $history as $event ) {
@@ -911,7 +1029,7 @@ function ideal_workspace( $request ) {
 						$source = $event;
 						break;}
 				}
-				if ( ! $source || ( ! ideal_attachment_allowed( $source, $roles, $actor, $manager, $building ) && ! ( 'repair' === ( $source['type'] ?? '' ) && ! empty( $source['has_image'] ) && ideal_staff_can_repair( $building, $history, $actor, $source['id'] ) ) ) ) {
+				if ( ! $source || ( ! ideal_attachment_allowed( $source, $roles, $actor, $manager, $context ) && ! ( 'repair' === ( $source['type'] ?? '' ) && ! empty( $source['has_image'] ) && ideal_staff_can_repair( $context, $history, $actor, $source['id'] ) ) ) ) {
 					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
 				}
 				$table = ideal_attachment_table();
@@ -955,15 +1073,15 @@ function ideal_workspace( $request ) {
 			} elseif ( in_array( $p['type'] ?? '', array( 'invoice_adjust', 'installment_save', 'advance_deposit', 'advance_apply' ), true ) ) {
 				$entry = ideal_adjustment_entry( $p, $building, $history, $actor );
 			} elseif ( in_array( $p['type'] ?? '', array( 'repair_assign', 'staff_done', 'guard_arrival' ), true ) ) {
-				$entry = ideal_staff_entry( $p, $building, $history, $actor, $manager );
+				$entry = ideal_staff_entry( $p, $context, $history, $actor, $manager );
 			} elseif ( in_array( $p['type'] ?? '', array( 'receipt_submit', 'receipt_approve', 'receipt_reject' ), true ) ) {
-				$entry = ideal_receipt_entry( $p, $building, $history, $actor, $manager, $roles );
+				$entry = ideal_receipt_entry( $p, $context, $history, $actor, $manager, $roles );
 			} elseif ( in_array( $p['type'] ?? '', array( 'notice_read', 'notice_preference', 'debt_reminder' ), true ) ) {
-				$entry = ideal_notice_entry( $p, $building, $history, $actor, $manager );
+				$entry = ideal_notice_entry( $p, $context, $history, $actor, $manager );
 			} elseif ( in_array( $p['type'] ?? '', array( 'message_send', 'message_read' ), true ) ) {
-				$entry = ideal_message_entry( $p, $building, $history, $actor, $manager );
+				$entry = ideal_message_entry( $p, $context, $history, $actor, $manager );
 			} elseif ( in_array( $p['type'] ?? '', array( 'space_save', 'space_book', 'space_approve', 'space_reject', 'space_cancel' ), true ) ) {
-				$entry = ideal_space_entry( $p, $building, $history, $actor, $manager, $admin ? array() : ideal_active_roles( $building, 'app:' . $user ) );
+				$entry = ideal_space_entry( $p, $context, $history, $actor, $manager, $admin ? array() : ideal_active_roles( $context, 'app:' . $user ) );
 				if ( ! is_wp_error( $entry ) && 'space_approve' === $p['type'] ) {
 					$booking = ideal_space_state( $history )['bookings'][ $entry['target'] ];
 					if ( $booking['fee'] > 0 ) {
@@ -1049,7 +1167,7 @@ function ideal_workspace( $request ) {
 			} elseif ( in_array( $p['type'] ?? '', array( 'meter_create', 'meter_read', 'meter_replace' ), true ) ) {
 				$entry = ideal_meter_entry( $p, $building, $history, $actor );
 			} elseif ( in_array( $p['type'] ?? '', array( 'rental_asset', 'rental_request', 'rental_approve', 'rental_reject' ), true ) ) {
-				$entry = ideal_rental_entry( $p, $building, $history, $actor, $manager, $admin ? array() : ideal_active_roles( $building, 'app:' . $user ) );
+				$entry = ideal_rental_entry( $p, $context, $history, $actor, $manager, $admin ? array() : ideal_active_roles( $context, 'app:' . $user ) );
 			} elseif ( in_array( $p['type'] ?? '', array( 'fund_create', 'fund_transfer', 'check_create', 'check_clear', 'check_return' ), true ) ) {
 				$entry = ideal_cash_entry( $p, $building, $history, $actor );
 			} else {

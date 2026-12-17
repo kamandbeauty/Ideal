@@ -473,6 +473,116 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 require(workspace(token)[0]["canManage"] is True, "staff revocations leave manager authority intact")
                 print("Guard approved booking visibility, date gate, single arrival and live staff role revocations passed.")
 
+                # One account now has several independent roles in the same
+                # building. Explicit views must narrow reads AND writes while
+                # preserving every underlying membership assignment.
+                for role in ["owner", "accountant", "guard", "technician"]:
+                    mutate(token, "membership", building, member=invite_rotated,
+                           unit=unit if role == "owner" else building, role=role, grant=True)
+                owner_invoice = uid()
+                mutate(token, "invoice", building, id=owner_invoice, unit=unit, role="owner",
+                       title="QA owner-only invoice", amount=90500)
+                mutate(token, "repair_assign", building, target=hidden_repair, member=invite_rotated)
+
+                def role_workspace(session, selected_building, role, expected=200):
+                    result = request(f"workspace&view_building={selected_building}&view_role={role}",
+                                     token=session, expected=expected)[0]
+                    if expected != 200:
+                        return result
+                    require(len(result) == 1 and result[0]["id"] == selected_building
+                            and result[0]["view_role"] == role, "scoped read returns only the selected building and role")
+                    return result[0]
+
+                expected_roles = ["owner", "resident", "accountant", "guard", "technician"]
+                owner_view = role_workspace(fresh_token, building, "owner")
+                resident_view = role_workspace(fresh_token, building, "resident")
+                require(owner_view["view_roles"] == resident_view["view_roles"] == expected_roles
+                        and owner_view["units"][0]["roles"] == ["owner"]
+                        and resident_view["units"][0]["roles"] == ["resident"],
+                        "each role retains the list of genuinely accepted roles but projects only its own units")
+                owner_events = {e["id"]: e for e in owner_view["events"]}
+                resident_events = {e["id"]: e for e in resident_view["events"]}
+                require(owner_invoice in owner_events and invoice_id not in owner_events and payment_id not in owner_events
+                        and invoice_id in resident_events and payment_id in resident_events and owner_invoice not in resident_events,
+                        "same-building owner and resident invoices and receipts are distinct")
+                require(not owner_view["payment_receipts"] and resident_view["payment_receipts"][0]["id"] == claim_id
+                        and not owner_view["staff"]["roles"] and not resident_view["staff"]["roles"],
+                        "private receipt and staff data stay in their own role view")
+                owner_thread = next(t for t in owner_view["messages"] if t["role"] == "owner")["id"]
+                resident_thread = next(t for t in resident_view["messages"] if t["role"] == "resident")["id"]
+                require(all(t["role"] == "owner" for t in owner_view["messages"])
+                        and all(t["role"] == "resident" for t in resident_view["messages"])
+                        and owner_thread != resident_thread, "private threads are scoped by exact account role")
+                request("workspace", {"type": "message_send", "id": uid(), "building": building, "view_role": "owner",
+                                      "target": resident_thread, "body": "Denied cross-role message"}, fresh_token, expected=403)
+                mutate(fresh_token, "message_send", building, view_role="owner", target=owner_thread, body="QA owner message")
+                require(any(m["body"] == "QA owner message" for t in role_workspace(fresh_token, building, "owner")["messages"]
+                            for m in t["messages"])
+                        and "QA owner message" not in json.dumps(role_workspace(fresh_token, building, "resident")),
+                        "allowed owner message persists without appearing in resident view")
+                request("workspace", {"type": "receipt_submit", "id": uid(), "building": building, "view_role": "owner",
+                                      "target": invoice_id, "amount": 1, "reference": "QA wrong role", "image": png}, fresh_token, expected=403)
+                request("workspace", {"type": "attachment_read", "id": uid(), "building": building, "view_role": "owner",
+                                      "target": claim_id}, fresh_token, expected=404)
+                require(request("workspace", {"type": "attachment_read", "id": uid(), "building": building, "view_role": "resident",
+                                              "target": claim_id}, fresh_token)[0]["mime"] == "image/webp",
+                        "only matching scoped charge role can preview a private receipt")
+                poll_id = uid()
+                mutate(token, "poll_create", building, id=poll_id, title="QA role vote", body="A\nB")
+                mutate(fresh_token, "poll_vote", building, view_role="owner", unit=unit, target=poll_id, choice=0)
+                request("workspace", {"type": "poll_vote", "id": uid(), "building": building, "view_role": "resident",
+                                      "unit": unit, "target": poll_id, "choice": 1}, fresh_token, expected=409)
+                require(role_workspace(fresh_token, building, "resident")["view_roles"] == expected_roles,
+                        "persisting a scoped poll vote never saves the narrowed authorization copy")
+                print("Scoped owner/resident ledger, message, receipt, vote and membership preservation passed.")
+
+                accountant = role_workspace(fresh_token, building, "accountant")
+                guard = role_workspace(fresh_token, building, "guard")
+                technician = role_workspace(fresh_token, building, "technician")
+                require(all(v["units"] == [] and v["events"] == [] and not v["messages"]
+                            and v["staff"]["roles"] == [role] for v, role in
+                            [(accountant, "accountant"), (guard, "guard"), (technician, "technician")]),
+                        "staff view does not include unrelated member ledger or conversations")
+                require(accountant["staff"]["finance"]["events"] and not accountant["staff"]["bookings"]
+                        and not accountant["staff"]["repairs"] and not guard["staff"]["finance"]
+                        and not guard["staff"]["repairs"] and guard["staff"]["bookings"][0]["id"] == booking_id
+                        and not technician["staff"]["finance"] and not technician["staff"]["bookings"]
+                        and technician["staff"]["repairs"][0]["id"] == hidden_repair,
+                        "each staff projection contains only its authorized operational data")
+                request("workspace", {"type": "staff_done", "id": uid(), "building": building, "view_role": "guard",
+                                      "target": hidden_repair}, fresh_token, expected=403)
+                mutate(fresh_token, "staff_done", building, view_role="technician", target=hidden_repair)
+                require(role_workspace(fresh_token, building, "technician")["staff"]["repairs"][0]["done"],
+                        "selected technician can complete assigned repair")
+                require(role_workspace(fresh_token, building, "manager", expected=403)["code"] == "ideal_view_scope",
+                        "unassigned manager role cannot be selected")
+                request(f"workspace&view_building={building}&view_role=block_manager", token=fresh_token, expected=400)
+                request("workspace&view_role=owner", token=fresh_token, expected=400)
+                request("workspace", {"type": "floor_save", "id": uid(), "building": building, "view_role": "manager",
+                                      "title": "Unassigned manager"}, fresh_token, expected=403)
+
+                # A manager can also legitimately occupy their own building.
+                # Explicit member view cannot borrow management privileges.
+                own_unit = uid()
+                mutate(fresh_token, "unit_save", own_building, id=own_unit, floor=own_floor, title="2", area=75)
+                mutate(fresh_token, "membership", own_building, member=invite_rotated, unit=own_unit, role="resident", grant=True)
+                scoped_manager = role_workspace(fresh_token, own_building, "manager")
+                scoped_member = role_workspace(fresh_token, own_building, "resident")
+                require(scoped_manager["canManage"] is True and not scoped_member["canManage"]
+                        and scoped_manager["view_roles"] == scoped_member["view_roles"] == ["manager", "resident"],
+                        "manager and occupant roles are explicit, not inferred")
+                request("workspace", {"type": "floor_save", "id": uid(), "building": own_building, "view_role": "resident",
+                                      "title": "Denied in resident view"}, fresh_token, expected=403)
+                mutate(fresh_token, "floor_save", own_building, view_role="manager", title="Allowed in manager view")
+                mutate(token, "membership", building, member=invite_rotated, unit=unit, role="owner", grant=False)
+                require(role_workspace(fresh_token, building, "owner", expected=403)["code"] == "ideal_view_scope",
+                        "revoked selected role fails closed even when other roles remain")
+                request("workspace", {"type": "poll_vote", "id": uid(), "building": building, "view_role": "owner",
+                                      "unit": unit, "target": poll_id, "choice": 0}, fresh_token, expected=403)
+                require(role_workspace(fresh_token, building, "resident")["units"][0]["roles"] == ["resident"],
+                        "revoking owner does not alter accepted resident role")
+                print("Scoped staff, same-building manager/member isolation, invalid role and revoked view passed.")
+
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
                 request("verify_code", {"phone": expired, "code": expired_code, **signup}, expected=401)
