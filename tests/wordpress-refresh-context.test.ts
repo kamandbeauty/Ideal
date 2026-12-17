@@ -99,3 +99,41 @@ it.each(['revoked','role','expired','no-buildings'] as const)('leaves stale view
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
  expect(JSON.parse(String(api.mock.calls[1][1].body))).toMatchObject({type:'advance_deposit',building:'a',unit:'a-1',method:'pos',amount:20000});
 });
+
+it.each([401,403])('provides sign-in instead of a retry loop for an expired initial GET (%s)',async status=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({
+  ok:false,status,json:async()=>{
+   if(status===403)throw new SyntaxError('HTML response');
+   return {message:'session expired'};
+  },
+ }));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true,requestCode:'/test-login'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ expect(await screen.findByText(/دسترسی به حساب تأیید نشد/)).toBeTruthy();
+ expect(screen.getByLabelText('شماره موبایل')).toBeTruthy();
+ expect(screen.queryByRole('button',{name:'تلاش مجدد'})).toBeNull();
+ fireEvent.click(screen.getByRole('button',{name:'ورود مهمان'}));
+ expect(await screen.findByText('مجتمع آفتاب',{exact:true})).toBeTruthy();
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
+});
+
+it('offers a retry for an unavailable workspace without treating network errors as logout',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'a',name:'ساختمان بازخوانی',canManage:true,units:[],floors:[],events:[]};
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>{
+  if(api.mock.calls.length===1)throw new TypeError('network offline');
+  return {ok:true,status:200,json:async()=>[building]};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true,requestCode:'/test-login'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ const retry=await screen.findByRole('button',{name:'تلاش مجدد'});
+ expect(screen.queryByLabelText('شماره موبایل')).toBeNull();
+ fireEvent.click(retry);
+ expect(await screen.findByText(building.name,{exact:true})).toBeTruthy();
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','GET']);
+});

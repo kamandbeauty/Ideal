@@ -223,8 +223,13 @@ function sample(){
 }
 async function api(body){
  const res=await fetch(idealConfig.url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
- const data=await res.json();
- if(!res.ok)throw Object.assign(Error(data.message||'خطای ارتباط'),{httpStatus:res.status});
+ let data;
+ try{data=await res.json();}
+ catch(err){
+  if(!body&&[401,403].includes(res.status))throw Object.assign(Error('دسترسی به حساب تأیید نشد.'),{httpStatus:res.status});
+  throw err;
+ }
+ if(!res.ok)throw Object.assign(Error(data?.message||'خطای ارتباط'),{httpStatus:res.status});
  return data;
 }
 const current=()=>buildings[index];
@@ -1916,13 +1921,18 @@ async function load(){
  busy=true;
  root.innerHTML='<p>در حال دریافت اطلاعات…</p>';
  try{
-  buildings=guest?sample():await api();
+  const workspace=guest?sample():await api();
+  if(!Array.isArray(workspace))throw Error('پاسخ دریافت اطلاعات معتبر نیست.');
+  buildings=workspace;
   page=!guest&&new URLSearchParams(location.search).has('payment_result')?'receipts':'home';
   const ask=!guest&&buildings.length>1&&(config.manager!==false||buildings.some(b=>b.canManage===true));
   index=ask?-1:0;
   if(ask)renderBuildingPicker();else renderEntry();
  }
- catch(e){root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e)}
+ catch(e){
+  if(!guest&&showWorkspaceSignIn(e))return;
+  root.innerHTML='<p role="alert"></p>'+button('retry','تلاش مجدد')+button('switch','ورود مهمان');error(e);
+ }
  finally{busy=false}
 }
 // A lost response is not proof of failure. Re-read the same building before
