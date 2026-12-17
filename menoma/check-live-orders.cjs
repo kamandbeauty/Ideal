@@ -126,6 +126,24 @@ async function check() {
     assert.deepEqual([...list.children],renderedOrders,'The same rendered rows stay in place');
     assert.deepEqual(visibleOrders(),['سفارش 4','سفارش 3','سفارش 2','سفارش 1']);
     assert.equal(hint.textContent,'');
+    let online = false;
+    Object.defineProperty(w.navigator,'onLine',{configurable:true,get:()=>online});
+    const beforeOffline = fetches;
+    const beforeOfflineRow = list.firstElementChild;
+    w.dispatchEvent(new w.Event('offline'));
+    assert.match(status.textContent,/اینترنت قطع است/);
+    await repeat();
+    refresh.click();
+    await tick();
+    assert.equal(fetches,beforeOffline,'No poll or manual request while the browser is offline');
+    assert.equal(list.firstElementChild,beforeOfflineRow);
+    ids = [5,4,3,2,1];
+    online = true;
+    w.dispatchEvent(new w.Event('online'));
+    await tick();
+    assert.equal(fetches,beforeOffline+1);
+    assert.match(status.textContent,/۱ سفارش جدید/);
+    assert.match(list.firstElementChild.textContent,/سفارش 5/);
   } finally { w.close(); }
 }
 

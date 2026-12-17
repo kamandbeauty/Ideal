@@ -60,8 +60,13 @@
     });
     let editing = false, editRevision = 0, lastHtml = null;
     list.addEventListener('change', () => { editing = true; editRevision++; });
+    const offline = () => navigator.onLine === false;
+    const announceOffline = () => {
+      if (!stopped) announce('اینترنت قطع است. سفارش‌های فعلی باقی می‌مانند و پس از اتصال دوباره بررسی می‌شوند.');
+    };
     async function refresh(force = false) {
       if (busy || stopped || (!force && document.hidden)) return;
+      if (offline()) { announceOffline(); return; }
       busy = true;
       const requestedRevision = editRevision;
       const controller = new AbortController();
@@ -72,6 +77,7 @@
         if (response.status === 403 || response.status === 401) { stopped = true; status.textContent = 'نشست پایان یافته؛ صفحه را دوباره باز کنید.'; return; }
         if (!response.ok) throw new Error('request');
         const result = await response.json();
+        if (offline()) { announceOffline(); return; }
         if (!result.success || !Array.isArray(result.data.ids) || typeof result.data.html !== 'string') throw new Error('response');
         const fresh = result.data.ids.filter(id => !known.has(id));
         known = new Set(result.data.ids);
@@ -99,6 +105,7 @@
             'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
         }
       } catch (_) {
+        if (offline()) { announceOffline(); return; }
         const failed = controller.signal.aborted ? 'پاسخ به‌موقع نرسید.' : 'دریافت سفارش‌ها ناموفق بود.';
         announce(editing ? failed+' تغییرات فرم حفظ شد؛ برای بازخوانی دوباره «به‌روزرسانی» را بزنید.' : failed+' دوباره تلاش می‌کنیم.');
       } finally {
@@ -106,7 +113,10 @@
         busy = false;
       }
     }
-    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
+    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
+    window.addEventListener('offline', announceOffline);
+    window.addEventListener('online', () => refresh());
+    if (offline()) announceOffline();
     setInterval(() => refresh(), 12000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   });
