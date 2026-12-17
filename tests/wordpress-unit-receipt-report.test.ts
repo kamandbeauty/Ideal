@@ -354,7 +354,10 @@ it('searches the account card by localized unit number, block and floor without 
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  const building={
-  id:'b',name:'ساختمان نمونه',canManage:true,events:[],
+  id:'b',name:'ساختمان نمونه',canManage:true,events:[
+   {id:'ia',title:'شارژ نمونه الف',unit:'a',type:'invoice',role:'owner',number:1,amount:15000,at:'2026-12-01T04:30:00Z'},
+   {id:'ib',title:'شارژ نمونه ب',unit:'b',type:'invoice',role:'resident',number:2,amount:17000,at:'2026-12-02T04:30:00Z'},
+  ],
   floors:[{id:'one',name:'طبقه اول'},{id:'two',name:'طبقه دوم'}],
   units:[{id:'a',number:'۱۰۲',block:'یک',floor:'one'},{id:'b',number:'0102',block:'دو',floor:'two'},{id:'c',number:'۲۰۳',block:'دو',floor:'two'}],
  };
@@ -366,7 +369,15 @@ it('searches the account card by localized unit number, block and floor without 
  vi.stubGlobal('idealConfig',{url:'/test'});
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
- fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+ const unitsButton=await screen.findByRole('button',{name:'واحدها',exact:true});
+ findUnit.mockClear();findFloor.mockClear();
+ fireEvent.click(unitsButton);
+ expect(findUnit.mock.calls.length).toBeLessThanOrEqual(2);
+ expect(findFloor.mock.calls.length).toBeLessThanOrEqual(2);
+ const first=screen.getByText(/شارژ نمونه الف/).closest('details')?.parentElement;
+ const second=screen.getByText(/شارژ نمونه ب/).closest('details')?.parentElement;
+ expect(first?.querySelector('[data-page=unit_statement]')?.getAttribute('data-target')).toBe('a');
+ expect(second?.querySelector('[data-page=unit_statement]')?.getAttribute('data-target')).toBe('b');
  findUnit.mockClear();findFloor.mockClear();
  fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
  expect(findUnit.mock.calls.length).toBeLessThanOrEqual(1);

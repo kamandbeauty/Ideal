@@ -1926,8 +1926,14 @@ function render(target='',statementPeriod='',statementRange=['','']){
   }
   else if(page==='units'){
    const receiptUnitIds=canManage()?new Set(b.events.filter(isDirectUnitReceipt).map(e=>e.unit)):new Set();
+   const floors=new Map((b.floors||[]).map(f=>[f.id,f.name]));
+   const invoicesByUnit=new Map();
+   for(const invoice of invoices){
+    if(!invoicesByUnit.has(invoice.unit))invoicesByUnit.set(invoice.unit,[]);
+    invoicesByUnit.get(invoice.unit).push(invoice);
+   }
    if(canManage())html+=button('unit_statement','کارت حساب واحد');
-   html+='<section class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id)+button('unit_statement','دیدن کارت حساب',u.id)+(receiptUnitIds.has(u.id)?button('ledger','دریافت‌های این واحد',u.id):''):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
+   html+='<section class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(esc(unitLocation(u,u.floor&&floors.get(u.floor)))+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(floors.get(u.floor)):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+(invoicesByUnit.get(u.id)||[]).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id)+button('unit_statement','دیدن کارت حساب',u.id)+(receiptUnitIds.has(u.id)?button('ledger','دریافت‌های این واحد',u.id):''):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
   }
   else if(page==='unit_statement'&&canManage()){
    if(ledgerStatementReturn)html+=button('ledger_statement_return','بازگشت به گردش صندوق');
