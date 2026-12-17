@@ -696,3 +696,9 @@
 .ideal-shell #ideal-app[data-ideal-lite] button.ideal-fund-card {
  padding-inline-end:18px;background:linear-gradient(125deg,#007447,#003f2e);
 }
+
+#ideal-app .ideal-ledger-pagination {
+ display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin-block:12px;
+}
+#ideal-app .ideal-ledger-pagination[hidden] {display:none}
+#ideal-app .ideal-ledger-pagination button {min-height:44px;margin:0}

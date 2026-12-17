@@ -1363,13 +1363,30 @@ it('keeps financial history lookups bounded for a large building while preservin
   await screen.findByRole('button',{name:'مشاهده کارت حساب'});
   typeReads=0;
   fireEvent.click(document.querySelector('[data-page=cash_documents]')!);
-  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(100);
+  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(50);
   expect(document.querySelector('[data-ledger-count]')?.textContent).toContain('۱۰۰');
   expect(document.querySelector('tr[data-ledger-id]')?.textContent).toContain('مانده ۸۰٬۰۰۰');
   // A structural budget, not a fragile wall-clock threshold. Repeated full
   // scans for each document formerly exceeded hundreds of thousands of reads.
   console.info('Large-building ledger type reads:',typeReads,'for',events.length,'events');
   expect(typeReads).toBeLessThan(events.length*30);
+  const previous=screen.getByRole('button',{name:'صفحه قبل'}) as HTMLButtonElement;
+  const next=screen.getByRole('button',{name:'صفحه بعد'}) as HTMLButtonElement;
+  expect(previous.disabled).toBe(true);
+  fireEvent.click(next);
+  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(50);
+  expect(document.querySelector('tr[data-ledger-id="p99"]')).toBeNull();
+  expect(document.querySelector('tr[data-ledger-id="p0"]')).toBeTruthy();
+  expect(next.disabled).toBe(true);
+  fireEvent.click(previous);
+  const query=document.querySelector('[data-ledger-filter=query]')!;
+  fireEvent.change(query,{target:{value:'شارژ 0'}});
+  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(1);
+  expect(document.querySelector('tr[data-ledger-id="p0"]')).toBeTruthy();
+  expect(document.querySelector('[data-ledger-count]')?.textContent).toContain('۱ تراکنش');
+  fireEvent.change(query,{target:{value:''}});
+  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(50);
+  expect(previous.disabled).toBe(true);
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });

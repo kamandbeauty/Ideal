@@ -392,6 +392,58 @@ def expense_connectivity_acceptance(browser, width, height):
 
 
 
+
+def ledger_paging_acceptance(browser):
+    """Page mounted rows, but export the entire filtered financial dataset."""
+    fixture = {'id':'large','name':'ساختمان بزرگ','canManage':True,'units':[],
+               'events':[{'id':f'e{i}','type':'expense','title':('دسته الف' if i<60 else 'دسته ب')+f' {i}',
+                          'fund':'default','amount':i+1,'at':'2026-03-22T08:00:00Z'} for i in range(75)]}
+    page = browser.new_page(viewport={'width':390,'height':844}, locale='fa-IR', timezone_id='Asia/Tehran', accept_downloads=True)
+    page.on('pageerror', lambda error: issues.append(str(error)))
+
+    def manager_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test' and route.request.method == 'GET':
+            return route.fulfill(json=[fixture])
+        return local_only(route)
+
+    page.route('**/*', manager_route)
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=cash_documents]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=cash_documents]').first.click()
+    rows = page.locator('tr[data-ledger-id]')
+    assert rows.count() == 50 and '۷۵' in page.locator('[data-ledger-count]').inner_text()
+    search = page.locator('[data-ledger-filter=query]')
+    search.fill('دسته الف')
+    search.press('Tab')
+    assert rows.count() == 50 and '۶۰' in page.locator('[data-ledger-count]').inner_text()
+    page.locator('[data-page=ledger_next]').click()
+    assert rows.count() == 10 and '۵۱' in page.locator('[data-ledger-count]').inner_text()
+    assert page.locator('[data-page=ledger_next]').is_disabled()
+    capture(page,'cash-documents-page2',390)
+    with page.expect_download() as info:
+        page.locator('[data-page=ledger_xlsx]').click()
+    target = output / '390-cash-documents-all-filtered.xlsx'
+    info.value.save_as(target)
+    ns = {'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    with zipfile.ZipFile(target) as book:
+        assert book.testzip() is None
+        sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+        assert len(sheet.findall('.//s:row',ns)) == 61
+        values = [int(c.find('s:v',ns).text) for c in sheet.findall('.//s:c',ns)
+                  if re.fullmatch(r'E[0-9]+',c.attrib['r']) and c.attrib.get('t') == 'n']
+        assert sorted(values) == list(range(1,61))
+    assert rows.count() == 10
+    page.locator('[data-page=ledger_prev]').click()
+    assert rows.count() == 50
+    page.close()
+    print('Large financial ledger: 50 mounted rows, 60 filtered results exported in one XLSX.')
+
+
 def slow_connection_acceptance(browser):
     """Use real HTTP, compressed static assets and Chrome network throttling.
     This is not a measurement of the production WordPress host or cache."""
@@ -525,6 +577,7 @@ with sync_playwright() as runtime:
         role_acceptance(browser, width, height)
         scoped_role_acceptance(browser, width, height)
         expense_connectivity_acceptance(browser, width, height)
+    ledger_paging_acceptance(browser)
     slow_connection_acceptance(browser)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))

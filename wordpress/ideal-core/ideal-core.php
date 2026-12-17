@@ -242,9 +242,6 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current membership from the plugin-owned table for the building selector.
 		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) );
 	}
-	if ( $wpdb->last_error ) {
-		return ideal_fail( 'خواندن ساختمان‌ها ناموفق بود', 500 );
-	}
 	foreach ( $rows as $row ) {
 		if ( '' !== $view_building && $row->id !== $view_building ) {
 			continue;
