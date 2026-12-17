@@ -156,6 +156,28 @@ async function checkCouponCancellation() {
   await respond(calls.at(-1),3000);
   assert.equal(submit.disabled,false);
   assert.equal(query('[data-srm-discount-quote]').value,'3000');
+  let online = true;
+  Object.defineProperty(dom.window.navigator,'onLine',{configurable:true,get:()=>online});
+  inputCode('UNANSWERED');
+  apply.click();
+  const interrupted = calls.at(-1), n = calls.length;
+  online = false;
+  dom.window.dispatchEvent(new dom.window.Event('offline'));
+  assert.equal(interrupted.options.signal.aborted,true);
+  assert.equal(timers.size,0);
+  assert.equal(firstQty.value,'2');
+  assert.match(status.textContent,/اینترنت قطع است/);
+  apply.click();
+  assert.equal(calls.length,n,'Checking coupons should not send a request offline');
+  await respond(interrupted,7000);
+  assert.equal(query('[data-srm-discount-quote]').value,'0');
+  online = true;
+  dom.window.dispatchEvent(new dom.window.Event('online'));
+  assert.equal(calls.length,n,'Returning online must not reapply the coupon automatically');
+  apply.click();
+  assert.equal(calls.length,n+1);
+  await respond(calls.at(-1),3000);
+  assert.equal(submit.disabled,false);
 }
 checkCouponCancellation().then(() => {
   const w = dom.window, form = query('.srm-cart-form'), coupon = query('[name="coupon"]');

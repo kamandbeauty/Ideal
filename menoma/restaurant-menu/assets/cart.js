@@ -21,6 +21,15 @@
     const coupon = get('[name="coupon"]'), apply = get('[data-srm-apply]'), discountQuote = get('[data-srm-discount-quote]');
     const couponStatus = get('[data-srm-coupon-status]'), consent = get('[name="club_consent"]'), phone = get('[name="club_phone"]');
     let subtotal = 0;
+    const couponOffline = 'اینترنت قطع است. بعد از اتصال، کد را دوباره بررسی کنید.';
+    const cancelPreview = message => {
+      if (!previewing) return false;
+      const obsolete = previewing;
+      previewing = null;
+      obsolete.abort();
+      couponStatus.textContent = message;
+      return true;
+    };
     function couponKey() { return coupon.value.trim().toUpperCase(); }
     function validCoupon() { return applied && applied.code === couponKey() && applied.subtotal === subtotal; }
     function syncClub() { phone.required = consent.checked; phone.disabled = !consent.checked; }
@@ -31,11 +40,12 @@
     });
     apply.hidden = false;
     coupon.addEventListener('input', () => {
-      if (previewing) { previewing.abort(); previewing = null; }
+      cancelPreview('');
       applied = null; couponStatus.textContent = ''; render();
     });
     apply.addEventListener('click', async () => {
       if (previewing || !couponKey() || apply.disabled) return;
+      if (isOffline()) { couponStatus.textContent = couponOffline; return; }
       const code = couponKey(), amount = subtotal;
       const pending = new AbortController();
       previewing = pending; applied = null; couponStatus.textContent = 'در حال بررسی کد…'; render();
@@ -91,10 +101,7 @@
       });
       items.forEach(item => { item.plus.disabled = !validQuantity(item.input) || clamp(item.input.value) >= 20 || units >= 100; });
       if (previewing && (total !== subtotal || invalidQuantity || !units || units > 100)) {
-        const obsolete = previewing;
-        previewing = null;
-        obsolete.abort();
-        couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.';
+        cancelPreview('سبد تغییر کرد؛ کد را دوباره اعمال کنید.');
       }
       subtotal = total;
       if (applied && !validCoupon()) { applied = null; couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.'; }
@@ -152,7 +159,10 @@
       quote.disabled = false; discountQuote.disabled = false;
       submit.disabled = true;
     });
-    window.addEventListener('offline', showCheckoutConnection);
+    window.addEventListener('offline', () => {
+      showCheckoutConnection();
+      if (cancelPreview(couponOffline)) render();
+    });
     window.addEventListener('online', showCheckoutConnection);
     window.addEventListener('pageshow', () => { submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); showCheckoutConnection(); render(); });
     showCheckoutConnection();
