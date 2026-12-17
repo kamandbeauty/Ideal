@@ -126,6 +126,16 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.equal(page.url(),base+'/','Enter in the table field should not submit');
     assert.equal(orders.length,0);
     assert.equal(await submit.evaluate(el=>document.activeElement===el),true);
+    await page.getByText('باشگاه مشتریان (اختیاری)',{exact:true}).tap();
+    const consent = form.locator('[name=club_consent]');
+    await consent.check();
+    const clubPhone = form.getByLabel('شماره موبایل برای عضویت');
+    await clubPhone.fill('09120000000');
+    await clubPhone.press('Enter');
+    assert.equal(page.url(),base+'/','Enter in the optional phone field should not send the order');
+    assert.equal(orders.length,0);
+    assert.equal(await submit.evaluate(el=>document.activeElement===el),true);
+    await consent.uncheck();
     await qty.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
     assert.equal(await qty.inputValue(),'2');
@@ -189,6 +199,7 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.match(await page.getByRole('status').innerText(),/۲۷/);
     assert.deepEqual(orders.map(order=>[order.restaurant,order.customer,order.table,order['qty[1]'],order['qty[2]'],order.quoted_total]),
       [['123','کاربر آزمایشی','۱۲','2',undefined,'90000']]);
+    assert.equal(orders[0].club_phone,undefined,'An optional number is never sent after consent is unchecked');
     await page.reload();
     assert.equal(orders.length,1);
     await page.goBack();

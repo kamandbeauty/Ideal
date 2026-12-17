@@ -56,7 +56,7 @@
     function syncClub() { phone.required = consent.checked; phone.disabled = !consent.checked; }
     consent.addEventListener('change', syncClub); syncClub();
     const customer = get('[name="customer"]'), table = get('[name="table"]');
-    for (const [field, next] of [[customer, table], [table, submit]]) {
+    for (const [field, next] of [[customer, table], [table, submit], [phone, submit]]) {
       field?.addEventListener('keydown', event => {
         if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
         event.preventDefault();
