@@ -1,0 +1,105 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const http = require('node:http');
+const path = require('node:path');
+const { chromium } = require('playwright-core');
+const root = path.join(__dirname, 'restaurant-menu');
+const template = fs.readFileSync(path.join(root, 'restaurant-menu.php'), 'utf8');
+const readAsset = name => fs.readFileSync(path.join(root, 'assets', name));
+function section(start, end) {
+  const from = template.indexOf(start), to = template.indexOf(end, from + start.length);
+  assert.ok(from >= 0 && to > from, 'the WordPress template must contain ' + start);
+  return template.slice(from, to);
+}
+const checkout = section('<div class="srm-checkout" data-srm-checkout>', '</form><?php else:')
+  .replace(/<\?php echo esc_attr\(\$prefix\.'-checkout'\); \?>/g, 'sample-checkout')
+  .replace(/<\?php echo esc_attr\(\$table\); \?>/g, '۱۲');
+assert.ok(!checkout.includes('<?php'), 'replace only known fixture values');
+const prices = [45000, 54000];
+const names = ['سوپ', 'سالاد'];
+const quantity = section('<div class="srm-quantity">', '<?php endif; ?>');
+const foods = names.map((name, i) => {
+  const controls = quantity.replace(/<\?php echo esc_attr\('([^']+) '.*?\?>/g, (_, label) => label + ' ' + name)
+    .replace(/<\?php echo esc_attr\(\$food->ID\); \?>/g, String(i + 1));
+  assert.ok(!controls.includes('<?php'));
+  return `<article class="srm-food-card" data-srm-item data-price="${prices[i]}" data-title="${name}">
+  <div class="srm-food-info"><strong>${name}</strong></div>${controls}</article>`;
+}).join('');
+const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="/assets/cart.css"><script defer src="/assets/cart.js"></script>
+<section class="srm-menu"><h2>منوی نمونه</h2><form class="srm-cart-form" data-coupon-url="/coupon" action="/order" method="post">
+<input type="hidden" name="restaurant" value="123"><input type="hidden" name="srm_nonce" value="sample">
+<input type="hidden" name="quoted_total" disabled data-srm-quote><div class="srm-food-group">${foods}</div>${checkout}</form></section></html>`;
+(async () => {
+  const orders = [];
+  const server = http.createServer(async (req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'POST' && url.pathname === '/order') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      orders.push(Object.fromEntries(new URLSearchParams(body)));
+      res.writeHead(303, {Location: '/receipt'}).end();
+      return;
+    }
+    const asset = {'/assets/cart.js': ['cart.js', 'text/javascript'], '/assets/cart.css': ['cart.css', 'text/css']}[url.pathname];
+    if (asset) { res.writeHead(200, {'Content-Type': asset[1]}).end(readAsset(asset[0])); return; }
+    if (url.pathname === '/receipt' || url.pathname === '/') {
+      res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}).end(url.pathname === '/'
+        ? menu : '<!doctype html><meta charset="utf-8"><p role="status">رسید آزمایشی: ۲۷</p><a href="/">بازگشت به منو</a>');
+      return;
+    }
+    res.writeHead(404).end();
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  let browser;
+  try {
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args:['--no-sandbox']});
+    const context = await browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
+    const page = await context.newPage();
+    page.setDefaultTimeout(5000);
+    await page.goto(base);
+    const form = page.locator('.srm-cart-form'), qty = page.getByRole('spinbutton',{name:'تعداد سوپ',exact:true});
+    const review = page.getByRole('button',{name:'مشاهده سبد'});
+    const submit = page.getByRole('button',{name:'ثبت سفارش'});
+    await qty.fill('1.5');
+    assert.equal(await qty.getAttribute('aria-invalid'),'true');
+    const invalidDescription = await qty.getAttribute('aria-describedby');
+    assert.ok(invalidDescription);
+    assert.equal(await page.locator('[data-srm-error]').getAttribute('id'),invalidDescription);
+    assert.match(await page.getByRole('alert').innerText(),/بین ۰ و ۲۰/);
+    await review.tap();
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
+    assert.equal(await submit.isDisabled(),true);
+    assert.equal(orders.length,0);
+    await page.getByRole('button',{name:'خالی کردن سبد'}).tap();
+    assert.equal(await qty.inputValue(),'0');
+    assert.equal(await qty.getAttribute('aria-invalid'),null);
+    assert.equal(await review.isVisible(),false);
+    await page.getByRole('button',{name:'افزایش تعداد سوپ'}).tap();
+    await page.getByRole('button',{name:'افزایش تعداد سوپ'}).tap();
+    await review.tap();
+    assert.match(await page.locator('[data-srm-lines]').innerText(),/سوپ × ۲/);
+    assert.match(await page.locator('[data-srm-total]').innerText(),/۹۰٬۰۰۰/);
+    await form.getByLabel('نام شما').fill('کاربر آزمایشی');
+    await context.setOffline(true);
+    await page.waitForFunction(() => !navigator.onLine);
+    await submit.tap();
+    assert.match(await page.locator('[data-srm-checkout-status]').innerText(),/اینترنت قطع است/);
+    assert.equal(await qty.inputValue(),'2');
+    assert.equal(orders.length,0);
+    await context.setOffline(false);
+    await page.waitForFunction(() => navigator.onLine && !document.querySelector('[data-srm-checkout-status]').textContent);
+    assert.equal(orders.length,0);
+    await Promise.all([page.waitForURL(base+'/receipt'),submit.tap()]);
+    assert.match(await page.getByRole('status').innerText(),/۲۷/);
+    assert.deepEqual(orders.map(order=>[order.restaurant,order.customer,order.table,order['qty[1]'],order['qty[2]'],order.quoted_total]),
+      [['123','کاربر آزمایشی','۱۲','2',undefined,'90000']]);
+    await page.reload();
+    assert.equal(orders.length,1);
+    console.log('MenuMa Chromium mobile cart: native quantity validation, touch controls, offline recovery and one simulated checkout passed.');
+  } finally {
+    await browser?.close();
+    await new Promise(resolve => server.close(resolve));
+  }
+})().catch(err => { console.error(err); process.exitCode = 1; });
