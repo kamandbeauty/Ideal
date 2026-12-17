@@ -22,7 +22,8 @@ function ideal_persian_year_starts() {
 		$leaps = '100010000100010001000100010001000100010000100010001000100010001000100010000100010001000100010001000100010000100010001000100010001000100010000100010001000100010001000100010000100010001000100010001000100001000100010001000100010001000100010000100010001000100010001000100010000100010';
 		$start = new DateTimeImmutable( '1921-03-21', new DateTimeZone( 'UTC' ) );
 		$years = array( 1300 => $start );
-		for ( $i = 0; $i < strlen( $leaps ); ++$i ) {
+		$count = strlen( $leaps );
+		for ( $i = 0; $i < $count; ++$i ) {
 			// Add a civil-day duration instead of inheriting Gregorian leap rules.
 			$years[ 1301 + $i ] = $years[ 1300 + $i ]->modify( ( '1' === $leaps[ $i ] ? 366 : 365 ) . ' days' );
 		}
@@ -33,8 +34,8 @@ function ideal_persian_year_starts() {
 /**
  * Get inclusive ISO endpoints of a fully supported Persian month.
  *
- * @param int $year Solar Hijri year.
- * @param int $month Solar Hijri month, one-based.
+ * @param mixed $year Solar Hijri year, accepted only as an integer.
+ * @param mixed $month One-based Solar Hijri month, accepted only as an integer.
  * @return array{start:string,end:string}|null
  */
 function ideal_persian_month_bounds( $year, $month ) {
@@ -56,7 +57,7 @@ function ideal_persian_month_bounds( $year, $month ) {
  *
  * The caller resolves a timestamp to a Tehran civil date before conversion.
  *
- * @param string $iso Gregorian YYYY-MM-DD.
+ * @param mixed $iso Gregorian YYYY-MM-DD, accepted only as a string.
  * @return array{year:int,month:int,day:int}|null
  */
 function ideal_persian_date_parts( $iso ) {
@@ -80,10 +81,18 @@ function ideal_persian_date_parts( $iso ) {
 	}
 	$days = (int) $years[ $low ]->diff( $date )->days;
 	if ( $days < 186 ) {
-		return array( 'year' => $low, 'month' => 1 + intdiv( $days, 31 ), 'day' => 1 + $days % 31 );
+		return array(
+			'year'  => $low,
+			'month' => 1 + intdiv( $days, 31 ),
+			'day'   => 1 + $days % 31,
+		);
 	}
 	$days -= 186;
-	return array( 'year' => $low, 'month' => 7 + intdiv( $days, 30 ), 'day' => 1 + $days % 30 );
+	return array(
+		'year'  => $low,
+		'month' => 7 + intdiv( $days, 30 ),
+		'day'   => 1 + $days % 30,
+	);
 }
 
 /**

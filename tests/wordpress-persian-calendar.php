@@ -12,12 +12,15 @@ function calendar_check( $ok ) {
 	}
 }
 
+calendar_check( null === ideal_persian_date_parts( array( '2026-02-28' ) ) );
+calendar_check( null === ideal_persian_date_parts( 20260228 ) );
 calendar_check( null === ideal_persian_date_parts( '2026-02-29' ) );
 calendar_check( null === ideal_persian_date_parts( '2026-03-20T20:30:00Z' ) );
 calendar_check( null === ideal_persian_date_parts( '1921-03-20' ) );
 calendar_check( null === ideal_persian_date_parts( '2200-03-21' ) );
 calendar_check( null === ideal_persian_month_bounds( 1404, 13 ) );
 calendar_check( null === ideal_persian_month_bounds( '1404', 12 ) );
+calendar_check( null === ideal_persian_month_bounds( 1404, 12.0 ) );
 calendar_check( '2025-03-20' === ideal_persian_month_bounds( 1403, 12 )['end'] );
 calendar_check( '2026-03-20' === ideal_persian_month_bounds( 1404, 12 )['end'] );
 

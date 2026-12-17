@@ -351,7 +351,7 @@ function ideal_rental_quote( $building, $history, $period, $role, $allow_persian
 	}
 	$transition = null;
 	if ( $transition_preview ) {
-		if ( ! $persian || ! $allow_persian_preview ) {
+		if ( ! $persian ) {
 			return ideal_fail( 'دورهٔ گذار فقط برای پیش‌نمایش ماه شمسی است.' );
 		}
 		$transition = ideal_rental_persian_transition( $history, $role );
