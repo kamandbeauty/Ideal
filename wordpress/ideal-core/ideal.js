@@ -1293,6 +1293,7 @@ function cashLedgerView(b,invoices,cash){
   receiptUnits.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>':'';
  const monthFilter=canManage()&&receiptMonths.length?'<label>ماه شمسی دریافت<select data-ledger-month-filter><option value="">همهٔ ماه‌ها</option>'+
   receiptMonths.map(key=>'<option value="'+key+'">'+ledgerMonthLabel(key)+'</option>').join('')+'</select></label>':'';
+ const statementUnits=canManage()?new Set(b.units.map(u=>u.id)):null;
  const rows=events.map(([e,scope])=>{
   const when='<p>'+date(e.at)+'</p>';
   const {receipt:method}=scope;
@@ -1302,7 +1303,7 @@ function cashLedgerView(b,invoices,cash){
   const detail='<p>'+esc(nameForFund(e.fund))+'</p>';
   if(e.type==='financial_reverse')return entry('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');
   if(e.type==='advance_deposit'){
-   return entry((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount)+(reversedReceipts.has(e.id)?' · برگشت‌خورده':''),detail+when+unitReceiptDetails(e));
+   return entry((method?'دریافت از واحد · '+unitReceiptMethods[method]+' · ':'پیش‌پرداخت · ')+unit(e.unit)+' · '+money(e.amount)+(reversedReceipts.has(e.id)?' · برگشت‌خورده':''),detail+when+unitReceiptDetails(e)+(statementUnits?.has(e.unit)?button('ledger_unit_statement','کارت حساب این واحد',e.unit):''));
   }
   if(['purchase_doc','sale_doc'].includes(e.type))return entry((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);
   if(e.type==='expense')return entry('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));
@@ -2477,6 +2478,10 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
+ if(next==='ledger_unit_statement'){
+  if(page!=='ledger'||!canManage()||!btn.closest('[data-ledger-rows]')||!current()?.units.some(u=>u.id===target))return;
+  page='unit_statement';render(target);focusWorkspaceHeading();return;
+ }
  if(next==='unit_statement_print'&&page==='unit_statement'&&canManage()){
   const {target,period,range}=unitStatementSelection();
   if(!target)return;

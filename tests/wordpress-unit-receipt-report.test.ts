@@ -516,8 +516,11 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  expect(writes).toHaveLength(1);
  expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'bank',method:'bank',amount:37500,reference:''});
  expect(writes[0]).not.toHaveProperty('target');
- fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ const receipt=screen.getByText(/^دریافت از واحد · بانکی ·/).closest('details')!;
+ receipt.open=true;
+ fireEvent.click(within(receipt).getByRole('button',{name:'کارت حساب این واحد'}));
+ expect((screen.getByLabelText('شماره واحد') as HTMLSelectElement).value).toBe('one');
+ expect(document.activeElement?.textContent).toBe('کارت حساب واحد');
  const choose=(value:string)=>fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value}});
  choose('two');
  expect(screen.queryByText(/دریافت پیش‌پرداخت · ۳۷٬۵۰۰/)).toBeNull();
