@@ -158,6 +158,11 @@
       item.plus.addEventListener('click', () => step(item.plus, 1));
       item.minus.addEventListener('click', () => step(item.minus, -1));
       item.input.addEventListener('input', () => { render(); });
+      item.input.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!event.repeat && validQuantity(item.input) && !get('[data-srm-bar]').hidden) reviewCart();
+      });
       item.input.addEventListener('change', () => { if (validQuantity(item.input)) item.input.value = String(clamp(item.input.value)); render(); });
     });
     get('[data-srm-summary]').hidden = false;
@@ -165,12 +170,13 @@
       items.forEach(item => { item.input.value = '0'; }); render();
       get('[data-srm-summary-heading]').focus();
     });
-    get('[data-srm-review]').addEventListener('click', () => {
+    function reviewCart() {
       // Start at the summary so users can review the order before opening a mobile keyboard.
       const heading = get('[data-srm-summary-heading]');
       heading.focus({preventScroll:true});
       heading.scrollIntoView({block:'start', behavior:'auto'});
-    });
+    }
+    get('[data-srm-review]').addEventListener('click', reviewCart);
     form.addEventListener('submit', event => {
       if (submitting) { event.preventDefault(); return; }
       if (isOffline()) { event.preventDefault(); showCheckoutConnection(); return; }

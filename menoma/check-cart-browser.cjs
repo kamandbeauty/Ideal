@@ -67,6 +67,9 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     const submit = page.getByRole('button',{name:'ثبت سفارش'});
     await page.getByRole('spinbutton',{name:'تعداد سالاد',exact:true}).fill('1');
     await qty.fill('1.5');
+    await qty.press('Enter');
+    assert.equal(await qty.evaluate(el => document.activeElement===el),true);
+    assert.equal(orders.length,0);
     assert.equal(await qty.getAttribute('aria-invalid'),'true');
     const invalidDescription = await qty.getAttribute('aria-describedby');
     assert.ok(invalidDescription);
@@ -104,6 +107,10 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),false);
     assert.match(await page.locator('[data-srm-total]').innerText(),/۹۰٬۰۰۰/);
     await form.getByLabel('نام شما').fill('کاربر آزمایشی');
+    await qty.press('Enter');
+    assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
+    assert.equal(await qty.inputValue(),'2');
+    assert.equal(orders.length,0,'Enter on quantity must not submit an already valid order');
     await context.setOffline(true);
     await page.waitForFunction(() => !navigator.onLine);
     await submit.tap();
