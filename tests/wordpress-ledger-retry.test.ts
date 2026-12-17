@@ -151,3 +151,53 @@ it('keeps receipt data and announces offline and slow submission beside its butt
   expect(submit.disabled).toBe(false);
  }finally{connection.mockRestore();}
 });
+
+it('keeps the expense draft offline and only confirms after a successful manual save',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'b',name:'ساختمان',floors:[],units:[],canManage:true,events:[] as Record<string,unknown>[]};
+ let online=false;
+ const connection=vi.spyOn(window.navigator,'onLine','get').mockImplementation(()=>online);
+ let confirm:((response:unknown)=>void)|undefined;
+ let written:Record<string,unknown>|undefined;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method!=='POST')return {ok:true,json:async()=>structuredClone([building])};
+  written=JSON.parse(String(options.body));
+  return new Promise(resolve=>{confirm=resolve;});
+ });
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'ثبت هزینه'}))[0]);
+  const title=screen.getByLabelText<HTMLInputElement>('عنوان');
+  const amount=screen.getByLabelText<HTMLInputElement>('مبلغ به تومان');
+  const form=title.form!;
+  const submit=form.querySelector('button')!;
+  fireEvent.input(title,{target:{value:'سرویس آسانسور'}});
+  fireEvent.input(amount,{target:{value:'۴۵۰۰'}});
+  fireEvent.submit(form);
+  const status=form.nextElementSibling;
+  expect(status?.textContent).toMatch(/اینترنت قطع است/);
+  expect(form.getAttribute('aria-busy')).toBeNull();
+  expect(submit.disabled).toBe(false);
+  expect(amount.value).toBe('۴۵۰۰');
+  expect(title.value).toBe('سرویس آسانسور');
+  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
+  online=true;
+  window.dispatchEvent(new Event('online'));
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.submit(form);
+  fireEvent.submit(form);
+  expect(status?.textContent).toMatch(/در حال ثبت هزینه/);
+  expect(submit.disabled).toBe(true);
+  expect(screen.queryByText('ثبت شد',{exact:true})).toBeNull();
+  await waitFor(()=>expect(written).toMatchObject({amount:4500,type:'expense',title:'سرویس آسانسور'}));
+  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST']);
+  building.events.push({...written,at:'2026-12-16T08:00:00Z'});
+  confirm!({ok:true,json:async()=>({saved:true})});
+  await screen.findByRole('heading',{name:'گردش صندوق'});
+  expect(screen.getByRole('alert').textContent).toBe('ثبت شد');
+  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
+ }finally{connection.mockRestore();}
+});
