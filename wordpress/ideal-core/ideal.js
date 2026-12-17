@@ -197,6 +197,10 @@ function sample(){
   return {id:String(k),name:'مجتمع '+name,units,floors,events,payment_receipts:[{id:'sample-receipt-'+k,target:'i1',unit:units[1].id,role:'resident',amount:300000,reference:'SAMPLE-RECEIPT-01',at:atNow,status:'pending',has_image:false}],notifications:[{id:'sample-notice-'+k,title:'درخواست تعمیر جدید',at:atNow,page:'repairs',target:'',read:false}],messages:[{id:'sample-thread-'+k,unit:units[0].id,role:'resident',member:'ساکن نمونه',active:true,unread:1,messages:[{id:'sample-message-'+k,side:'member',body:'سلام، لطفاً وضعیت سرویس آسانسور را اعلام کنید.',at:atNow}]}],polls:[{id:'poll'+k,title:'زمان جلسه ساختمان',options:['صبح','عصر'],eligible:units.map(u=>u.id),closed:false}]};
  });
 }
+async function networkFetch(url,options){
+ try{return await fetch(url,options);}
+ catch(err){if(err instanceof TypeError||isOffline())throw Object.assign(err,{networkUnavailable:true});throw err;}
+}
 async function api(body){
  let url=config.url,payload=body;
  if(activeView&&!guest&&!config.central){
@@ -207,7 +211,7 @@ async function api(body){
    url+=(url.includes('?')?'&':'?')+new URLSearchParams({view_building:activeView.building,view_role:activeView.role});
   }
  }
- const res=await fetch(url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(payload):undefined});
+ const res=await networkFetch(url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(payload):undefined});
  const data=await res.json();
  if(!res.ok)throw Object.assign(Error(data.message||'خطای ارتباط'),{httpStatus:res.status,code:data.code});
  if(!body&&activeView&&(!Array.isArray(data)||data.length!==1||data[0].id!==activeView.building||data[0].view_role!==activeView.role)){
@@ -524,7 +528,7 @@ async function submitInvoiceQr(form){
  }
  field.removeAttribute('aria-invalid');
  busy=true;submit.disabled=true;field.readOnly=true;form.setAttribute('aria-busy','true');
- result.textContent='در حال بررسی دسترسی به صورتحساب…';
+ formProgress(form,submit,'در حال بررسی صورتحساب… لطفاً منتظر بمانید.');
  try{
   // Refresh the usual authorized workspace. The scanned ID is never sent to the server.
   const workspace=await api(),found=findAuthorizedQrInvoice(workspace,buildingId,invoiceId);
@@ -533,9 +537,12 @@ async function submitInvoiceQr(form){
   result.innerHTML='<h4>صورتحساب پیدا شد</h4><p>'+esc(found.invoice.title)+' · شماره '+fmt(found.invoice.number)+'</p>'+
     '<p>مانده: '+money(left(found.invoice))+'</p>'+button('print','باز کردن صورتحساب',found.invoice.id);
  }catch(err){
-  if(!workspaceAccessLost(err))result.textContent='دسترسی به صورتحساب بررسی نشد. اتصال یا ورود به حساب را بررسی کنید.';
+  if(!workspaceAccessLost(err)){
+   if(reportFormConnection(form,err,submit,false))result.textContent='';
+   else result.textContent='دسترسی به صورتحساب بررسی نشد. اتصال یا ورود به حساب را بررسی کنید.';
+  }
  }finally{
-  busy=false;submit.disabled=false;field.readOnly=false;form.removeAttribute('aria-busy');
+  clearFormLoading(form);busy=false;submit.disabled=false;field.readOnly=false;form.removeAttribute('aria-busy');
  }
 }
 function printProfileForm(b){
@@ -1102,7 +1109,7 @@ function form(b,invoices,target){
  ['repair','expense'].includes(page)?imageInput(false):'',
  pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option>'+(page==='payment'?'<option value="cash">نقدی</option>':'')+'</select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
  ];
- return '<form'+(page==='expense'?' data-expense-form':'')+'>'+fields.join('')+(page==='expense'?'<p data-expense-connection-status role="status" aria-live="polite"></p>':'')+'<button>'+names[page]+'</button></form>';
+ return '<form'+(page==='expense'?' data-expense-form':'')+'>'+fields.join('')+'<button>'+names[page]+'</button>'+(page==='expense'?'<p data-form-status data-expense-connection-status role="status" aria-live="polite"></p>':'')+'</form>';
 }
 function validateLedgerAmount(form,data){
  const status=form.querySelector('#ideal-ledger-amount-error');
@@ -2010,7 +2017,7 @@ function renderAccountProfile(data=null,loading=false){
  root.querySelector('#ideal-profile-title').focus();
 }
 async function accountApi(body){
- const res=await fetch(config.profile,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
+ const res=await networkFetch(config.profile,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:body?JSON.stringify(body):undefined});
  const data=await res.json().catch(()=>null);
  if(!res.ok)throw Object.assign(Error(data?.message||'ارتباط برقرار نشد. دوباره امتحان کنید.'),{httpStatus:res.status});
  if(typeof data?.name!=='string'||!/^09[0-9]{9}$/.test(data?.phone))throw Error('پاسخ حساب کاربری نامعتبر است.');
@@ -2033,12 +2040,14 @@ async function saveAccountProfile(form){
  if(!name||Array.from(name).length>80){field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','ideal-profile-status');field.focus();error(Error('نام باید بین ۱ تا ۸۰ نویسه باشد.'));return;}
  const submit=form.querySelector('button[type=submit]');
  busy=true;submit.disabled=true;form.setAttribute('aria-busy','true');
- root.querySelector('#ideal-profile-status').textContent='در حال ذخیره…';
+ formProgress(form,submit,'در حال ذخیرهٔ اطلاعات حساب… لطفاً منتظر بمانید.');
  try{
-  const data=await accountApi({name});config.name=data.name;renderAccountProfile(data);
-  root.querySelector('#ideal-profile-status').textContent='نام حساب ذخیره شد.';
- }catch(err){if(!workspaceAccessLost(err))error(err);}
- finally{busy=false;submit.disabled=false;form.removeAttribute('aria-busy');}
+  const data=await accountApi({name});config.name=data.name;
+  await formSuccess(form,submit);
+  renderAccountProfile(data);
+  const status=root.querySelector('#ideal-profile-status');status.dataset.formStatus='success';status.textContent='نام حساب ذخیره شد.';
+ }catch(err){if(!workspaceAccessLost(err)&&!reportFormConnection(form,err,submit))error(err);}
+ finally{clearFormLoading(form);busy=false;submit.disabled=false;form.removeAttribute('aria-busy');}
 }
 async function backFromAccountProfile(){
  if(page!=='account_profile')return;
@@ -2064,14 +2073,14 @@ async function signOutAccount(btn){
  finally{busy=false;btn.disabled=false;}
 }
 async function authRequest(url,body){
- const result=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
+ const result=await networkFetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!result.ok){
   const payload=await result.json().catch(()=>null);
   throw Error(typeof payload?.message==='string'&&payload.message?payload.message:'ارتباط برقرار نشد. دوباره امتحان کنید.');
  }
 
 }
-function error(e){const alert=root.querySelector('[role=alert]');if(alert){alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
+function error(e){const alert=root.querySelector('[role=alert]');if(alert){if(alert.dataset)delete alert.dataset.formStatus;alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
 function clearWorkspaceContext(){
  buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;activeView=null;workspaceBuildingCount=0;
 }
@@ -2118,24 +2127,57 @@ async function load(){
 // A lost response is not proof of failure. Re-read the same building before
 // telling the manager to retry, without ever issuing a second POST here.
 let pendingLedgerWrite=null;
-const expenseConnectionMessage=uncertain=>uncertain
- ?'ارتباط اینترنت قطع یا ناپایدار است. نتیجهٔ ثبت مشخص نیست؛ هنوز ثبت هزینه تأیید نشده است. اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.'
- :'اینترنت قطع است. هزینه هنوز ثبت نشده است. اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.';
-const expenseConnectionError=uncertain=>Object.assign(Error(expenseConnectionMessage(uncertain)),{expenseConnectionNotice:true});
-function showExpenseConnectionStatus(form,message){
- const notice=form?.querySelector('[data-expense-connection-status]');
- if(!notice)return false;
+const uncertainForms=new WeakSet();
+const confirmedForms=new WeakMap();
+const formSubmitter=(form,submitter)=>submitter?.form===form?submitter:form?.querySelector('button:not([type]),button[type=submit],input[type=submit]');
+const formConnectionMessage=(uncertain=false,expense=false)=>uncertain
+ ?'ارتباط اینترنت قطع یا ناپایدار است. نتیجهٔ ثبت مشخص نیست؛ هنوز ثبت '+(expense?'هزینه':'اطلاعات')+' تأیید نشده است. اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.'
+ :'اینترنت قطع است. '+(expense?'هزینه هنوز ثبت نشده است.':'اطلاعات هنوز ثبت نشده است.')+' اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.';
+const isOffline=()=>globalThis.navigator?.onLine===false;
+const connectionFailure=err=>!err?.httpStatus&&(err?.formConnectionNotice||err?.networkUnavailable||isOffline());
+const formConnectionError=uncertain=>Object.assign(Error(formConnectionMessage(uncertain)),{formConnectionNotice:true,uncertain});
+function showFormStatus(form,message,kind='connection',submitter=null){
+ if(!form?.isConnected)return false;
+ const button=formSubmitter(form,submitter);
+ if(!button)return false;
+ let notice=form.querySelector('[data-form-status]');
+ if(!notice){notice=document.createElement('p');notice.setAttribute('role','status');notice.setAttribute('aria-live','polite');}
+ if(notice.previousElementSibling!==button)button.after(notice);
+ notice.dataset.formStatus=kind;
  const alert=root.querySelector('[role=alert]');
- if(alert)alert.textContent='';
+ if(alert){alert.textContent='';delete alert.dataset.formStatus;}
  notice.textContent=message;
  if(message)notice.scrollIntoView?.({block:'nearest'});
  return true;
 }
+function offlineForm(form,submitter){
+ if(guest||!isOffline())return false;
+ const confirmed=confirmedForms.has(form);
+ return showFormStatus(form,confirmed?'اطلاعات شما ثبت شد. اینترنت قطع است؛ پس از اتصال برای ادامه دوباره سعی کنید.':formConnectionMessage(uncertainForms.has(form)||!!pendingLedgerWrite&&pendingLedgerWrite.id===requestId,form.matches('[data-expense-form]')),confirmed?'success':'connection',submitter);
+}
+function reportFormConnection(form,err,submitter,uncertain=true){
+ if(!form||!connectionFailure(err))return false;
+ const unknown=err?.formConnectionNotice?err.uncertain:uncertain;
+ if(unknown)uncertainForms.add(form);
+ return showFormStatus(form,formConnectionMessage(unknown,form.matches('[data-expense-form]')),'connection',submitter);
+}
+function formProgress(form,submitter,message='در حال ثبت اطلاعات… لطفاً منتظر بمانید.'){
+ if(!showFormStatus(form,message,'loading',submitter)){
+  const status=root.querySelector('[role=alert]');if(status)status.textContent=message;
+ }
+}
+function clearFormLoading(form){
+ const notice=form?.querySelector('[data-form-status=loading]');
+ if(notice)notice.textContent='';
+}
+async function formSuccess(form,submitter,message='اطلاعات شما ثبت شد.'){
+ if(showFormStatus(form,message,'success',submitter))await new Promise(resolve=>setTimeout(resolve,500));
+}
 async function saveWorkspaceEntry(entry){
+ const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
+ if(isOffline())throw formConnectionError(sameForm);
  if(!['invoice','payment','expense','advance_deposit'].includes(entry.type))return {saved:await api(entry),workspace:null};
  const fingerprint=JSON.stringify(entry);
- const sameForm=pendingLedgerWrite?.id===entry.id;
- if(entry.type==='expense'&&navigator.onLine===false)throw expenseConnectionError(sameForm);
  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
  try{
   const saved=await api(entry);
@@ -2145,13 +2187,11 @@ async function saveWorkspaceEntry(entry){
  catch(err){
   if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
   pendingLedgerWrite={id:entry.id,fingerprint};
-  if(entry.type==='expense'&&navigator.onLine===false)throw expenseConnectionError(true);
+  if(isOffline())throw formConnectionError(true);
   let workspace;
   try{workspace=await api();}catch(readError){
-   if(entry.type==='expense'){
-    if([401,403].includes(readError.httpStatus))throw readError;
-    if(err instanceof TypeError||readError instanceof TypeError||navigator.onLine===false)throw expenseConnectionError(true);
-   }
+   if([401,403].includes(readError.httpStatus))throw readError;
+   if(connectionFailure(err)||connectionFailure(readError))throw formConnectionError(true);
    throw Error('نتیجهٔ ثبت مشخص نیست. وقتی اینترنت وصل شد، از همین فرم دوباره تلاش کنید.');
   }
   const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.building):null;
@@ -2159,7 +2199,7 @@ async function saveWorkspaceEntry(entry){
   const document=building.events?.find(e=>e.id===entry.id);
   if(!document){
    if(err.httpStatus===409)throw err;
-   if(entry.type==='expense'&&(err instanceof TypeError||navigator.onLine===false))throw expenseConnectionError(true);
+   if(connectionFailure(err))throw formConnectionError(true);
    throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
   }
   const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference','title']}[entry.type];
@@ -2170,7 +2210,7 @@ async function saveWorkspaceEntry(entry){
   return {saved:{saved:true},workspace};
  }
 }
-async function save(e){
+async function save(e,form=null,submitter=null){
  if(busy)return;
  if(guest){
   page='home';render();
@@ -2178,12 +2218,12 @@ async function save(e){
   return;
  }
  busy=true;
- const activeForm=e.type==='expense'?root.querySelector('[data-expense-form]'):root.querySelector('form:focus-within')||root.querySelector('form');
- if(e.type==='expense')showExpenseConnectionStatus(activeForm,'');
+ const activeForm=form;
+ if(activeForm)showFormStatus(activeForm,'','connection',submitter);
  const submitters=Array.from(activeForm?.querySelectorAll('button:not([type]),button[type=submit]')||[]).filter(btn=>!btn.disabled);
  activeForm?.setAttribute('aria-busy','true');
  submitters.forEach(btn=>{btn.disabled=true;});
- const status=root.querySelector('[role=alert]');if(status)status.textContent='در حال ثبت اطلاعات…';
+ formProgress(activeForm,submitter);
  try{
   const b=current();
   if(e.type!=='import'){
@@ -2266,27 +2306,62 @@ async function save(e){
    e.reference=digits(e.reference.trim());
    if(!e.image||!e.reference)throw Error('تصویر و شماره رهگیری لازم است.');
   }
-  let invite='';
-  {
-   const {saved,workspace}=await saveWorkspaceEntry(e);
-   invite=saved.invite||'';
-   try{if(!adoptWorkspace(workspace??await api(),e.type==='building_create'?saved.id:b?.id))return;}
-   catch(err){if(!workspaceAccessLost(err)){clearWorkspaceContext();root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');}return}
-  }
-  page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
-  if(e.type==='advance_deposit'&&e.method)page='cash_documents';
-  if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
-  render(['message_send','message_read'].includes(e.type)?e.target:'');
-  if(invite){
-   root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
-   root.querySelector('[role=alert] input').select();
+  const {saved,workspace}=await saveWorkspaceEntry(e);
+  const completion={e:{type:e.type,target:e.target,role:e.role,method:e.method},invite:saved.invite||'',workspace,buildingId:e.type==='building_create'?saved.id:b?.id};
+  await continueSavedForm(activeForm,submitter,completion);
+
+ }catch(err){
+  if(workspaceAccessLost(err))return;
+  if(!reportFormConnection(activeForm,err,submitter))error(err);
+ }finally{clearFormLoading(activeForm);busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
+}
+// Once a write is acknowledged, retrying continuation may only read; never POST again.
+async function continueSavedForm(form,submitter,completion){
+ const {e,invite,workspace,buildingId}=completion;
+ if(form)confirmedForms.set(form,completion);
+ const visible=formSuccess(form,submitter,'اطلاعات شما ثبت شد. در حال آماده‌سازی صفحهٔ بعد…');
+ try{
+  if(!workspace&&isOffline())throw formConnectionError(false);
+  const authorized=workspace??await api();
+  await visible;
+  if(!adoptWorkspace(authorized,buildingId))return;
+  finishSavedNavigation(e,invite);
+  if(form)confirmedForms.delete(form);
+ }catch(err){
+  if(workspaceAccessLost(err))return;
+  if(form?.isConnected){
+   const button=formSubmitter(form,submitter);
+   for(const field of form.querySelectorAll('input,select,textarea'))field.disabled=true;
+   if(button)button.textContent='ادامه';
+   showFormStatus(form,connectionFailure(err)?'اطلاعات شما ثبت شد. اینترنت قطع یا ناپایدار است؛ پس از اتصال برای ادامه دوباره سعی کنید.':'اطلاعات شما ثبت شد. برای دریافت اطلاعات تازه و ادامه دوباره سعی کنید.','success',button);
    return;
   }
-  root.querySelector('[role=alert]').textContent='ثبت شد';
- }catch(err){
-  if(e.type==='expense'&&err.expenseConnectionNotice&&showExpenseConnectionStatus(activeForm,err.message))return;
-  if(!workspaceAccessLost(err))error(err);
- }finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
+  clearWorkspaceContext();root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');
+  return;
+ }
+}
+function finishSavedNavigation(e,invite){
+ page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+ if(e.type==='advance_deposit'&&e.method)page='cash_documents';
+ if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
+ render(['message_send','message_read'].includes(e.type)?e.target:'');
+ if(invite){
+  root.querySelector('[role=alert]').innerHTML='<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly value="'+esc(invite)+'"></label>';
+  root.querySelector('[role=alert] input').select();
+  return;
+ }
+ const status=root.querySelector('[role=alert]');status.dataset.formStatus='success';status.textContent='ثبت شد';
+}
+async function resumeConfirmedForm(form,submitter){
+ if(busy)return;
+ const completion=confirmedForms.get(form);
+ if(!completion)return;
+ busy=true;
+ const button=formSubmitter(form,submitter);
+ if(button)button.disabled=true;
+ form.setAttribute('aria-busy','true');
+ try{await continueSavedForm(form,button,completion);}
+ finally{busy=false;form.removeAttribute('aria-busy');if(button)button.disabled=false;}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
@@ -2321,19 +2396,20 @@ root.addEventListener('input',ev=>{
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
+ const submitter=formSubmitter(ev.target,ev.submitter);
+ if(offlineForm(ev.target,submitter))return;
+ if(confirmedForms.has(ev.target))return resumeConfirmedForm(ev.target,submitter);
+ showFormStatus(ev.target,'','connection',submitter);
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  if(ev.target.matches('[data-account-profile]'))return saveAccountProfile(ev.target);
- if(!guest&&ev.target.matches('[data-expense-form]')&&navigator.onLine===false){
-  showExpenseConnectionStatus(ev.target,expenseConnectionMessage(pendingLedgerWrite?.id===requestId));
-  return;
- }
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
- if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'});
+ if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'},ev.target,submitter);
  if(ev.target.matches('[data-charge-preview]')){
-  busy=true;
+  busy=true;ev.target.setAttribute('aria-busy','true');if(submitter)submitter.disabled=true;
+  formProgress(ev.target,submitter,'در حال محاسبهٔ پیش‌نمایش شارژ… لطفاً منتظر بمانید.');
   try{
    const keys=chargeKeys[data.charge_method];
    if(!keys||!data.title.trim())throw Error('عنوان و روش محاسبه لازم است.');
@@ -2346,7 +2422,7 @@ root.addEventListener('submit',async ev=>{
    const quote=guest?guestChargeQuote(current(),input):await api({...input,building:current().id,id:requestId,type:'charge_preview'});
    chargeDraft={...input,building:current().id,rows:quote.rows,...(quote.rental?{rental_token:quote.rental.token}:{})};
    displayChargeQuote(ev.target,quote);
-  }catch(err){error(err)}finally{busy=false}
+  }catch(err){if(!workspaceAccessLost(err)&&!reportFormConnection(ev.target,err,submitter,false))error(err)}finally{clearFormLoading(ev.target);ev.target.removeAttribute('aria-busy');if(submitter)submitter.disabled=false;busy=false}
   return;
  }
  if(ev.target.matches('[data-charge-confirm]')){
@@ -2357,27 +2433,28 @@ root.addEventListener('submit',async ev=>{
     if(!/^\d+$/.test(raw)||Number(raw)>1e12)throw Error('مبلغ نهایی نامعتبر است.');
     return {...item,amount:Number(raw)};
    });
-   await save({...chargeDraft,type:'charge_issue',rows});
+   await save({...chargeDraft,type:'charge_issue',rows},ev.target,submitter);
   }catch(err){error(err)}
   return;
  }
  if(ev.target.matches('[data-online-payment]')){
   if(guest){page='home';render();root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';return;}
-  busy=true;
+  busy=true;ev.target.setAttribute('aria-busy','true');if(submitter)submitter.disabled=true;
+  formProgress(ev.target,submitter,'در حال آماده‌سازی انتقال به درگاه… لطفاً منتظر بمانید.');
   try{
    const amount=Number(digits(data.amount));
    if(!Number.isSafeInteger(amount)||amount<100||amount>50000000)throw Error('مبلغ باید بین ۱۰۰ تا ۵۰ میلیون تومان باشد.');
-   const result=await fetch(config.payUrl,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},
+   const result=await networkFetch(config.payUrl,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},
     body:JSON.stringify({building:current().id,purpose:data.purpose,target:data.target,amount})});
    const reply=await result.json();
    if(!result.ok)throw Error(reply.message||'خطا در اتصال به درگاه');
    const url=new URL(reply.url);
    if(url.origin!=='https://panel.aqayepardakht.ir'||!url.pathname.startsWith('/startpay/'))throw Error('نشانی درگاه نامعتبر است.');
    location.assign(url.href);
-  }catch(err){error(err)}finally{busy=false}
+  }catch(err){if(!reportFormConnection(ev.target,err,submitter))error(err)}finally{clearFormLoading(ev.target);ev.target.removeAttribute('aria-busy');if(submitter)submitter.disabled=false;busy=false}
   return;
  }
- if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page});return}
+ if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page},ev.target,submitter);return}
  const form=ev.target;
  const field=form.elements[otpDetails?'code':'phone'];
  const value=digits(field.value.trim());
@@ -2392,10 +2469,11 @@ root.addEventListener('submit',async ev=>{
  busy=true;
  const submit=form.querySelector('button:not([type]),button[type=submit]');
  form.setAttribute('aria-busy','true');if(submit)submit.disabled=true;
- root.querySelector('#ideal-otp-status').textContent=otpDetails?'در حال بررسی کد…':'در حال درخواست کد…';
+ formProgress(form,submit,otpDetails?'در حال بررسی کد… لطفاً منتظر بمانید.':'در حال درخواست کد… لطفاً منتظر بمانید.');
  try{
   if(otpDetails){
    await authRequest(config.verifyCode,{...otpDetails,code:value});
+   await formSuccess(form,submit,'ورود شما تأیید شد.');
    history.replaceState(null,'',location.pathname+location.search);
    location.reload();
   }else{
@@ -2404,10 +2482,10 @@ root.addEventListener('submit',async ev=>{
    await authRequest(config.requestCode,details);
    otpDetails=details;
    landing();
-   root.querySelector('[role=alert]').textContent='اگر این شماره مجاز باشد، کد در پیام‌رسان بله به آن ارسال می‌شود.';
+   const notice=root.querySelector('[role=alert]');if(notice.dataset)notice.dataset.formStatus='success';notice.textContent='اگر این شماره مجاز باشد، کد در پیام‌رسان بله به آن ارسال می‌شود.';
    root.querySelector('[name=code]')?.focus();
   }
- }catch(err){error(err)}finally{busy=false;form.removeAttribute('aria-busy');if(submit)submit.disabled=false}
+ }catch(err){if(!reportFormConnection(form,err,submit))error(err)}finally{clearFormLoading(form);busy=false;form.removeAttribute('aria-busy');if(submit)submit.disabled=false}
 
 });
 function filterLedger(ledger){
@@ -2524,6 +2602,10 @@ root.addEventListener('input',ev=>{
  ev.target.form.querySelector('[data-charge-total]').textContent=valid?money(sum):'نامعتبر';
 });
 root.addEventListener('click',ev=>{
+ if(!busy&&isOffline()){
+  const submit=ev.target.closest?.('button:not([type]),button[type=submit],input[type=submit]');
+  if(submit?.form&&offlineForm(submit.form,submit)){ev.preventDefault();return;}
+ }
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;

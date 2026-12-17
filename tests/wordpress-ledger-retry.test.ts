@@ -78,7 +78,7 @@ it.each(['before-click','during-request'] as const)('keeps expense input and wai
     window.dispatchEvent(new Event('offline'));
     throw new TypeError('network unavailable');
    }
-   building.events.push({...body,at:'2026-12-17T08:00:00Z'});
+   building.events.push({...body,number:building.events.length+1,at:'2026-12-17T08:00:00Z'});
    return {ok:true,json:async()=>({saved:true})};
   }
   reads++;
@@ -101,6 +101,7 @@ it.each(['before-click','during-request'] as const)('keeps expense input and wai
  fireEvent.click(submit);
  const message=await screen.findByText(mode==='before-click'?/اینترنت قطع است. هزینه هنوز ثبت نشده است/:/ارتباط اینترنت قطع یا ناپایدار است.*هنوز ثبت هزینه تأیید نشده است/);
  expect(message.getAttribute('role')).toBe('status');
+ expect(submit.nextElementSibling).toBe(message);
  expect(message.textContent).toContain('لطفاً دوباره سعی کنید');
  expect(screen.getByRole('alert').textContent).toBe('');
  expect(document.querySelector('[data-expense-form]')).toBe(form);
@@ -134,4 +135,107 @@ it.each(['before-click','during-request'] as const)('keeps expense input and wai
  expect(building.events).toHaveLength(1);
  expect(building.events[0]).toMatchObject({type:'expense',building:'b',title:'تعمیر پمپ آب',amount:mode==='before-click'?260000:250000});
  if(mode==='during-request')expect(writes[1].id).toBe(writes[0].id);
+});
+
+it('shows a live progress message on a slow receipt, confirms in green, then follows the normal route',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ let online=true,reads=0;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ const building={id:'b',name:'ساختمان',floors:[],units:[{id:'u',number:'12',area:70}],canManage:true,
+  events:[{id:'i',type:'invoice',unit:'u',role:'resident',title:'شارژ',number:1,amount:120000,at:'2026-12-17T08:00:00Z'}] as Record<string,unknown>[]};
+ const writes:Record<string,unknown>[]=[];
+ let finish:()=>void=()=>{};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));writes.push(body);
+   await new Promise<void>(resolve=>{finish=resolve;});
+   building.events.push({...body,number:building.events.length+1,at:'2026-12-17T08:00:00Z'});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  reads++;
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ const form=document.querySelector<HTMLFormElement>('form')!;
+ const submit=form.querySelector<HTMLButtonElement>('button:not([type])')!;
+ const description=screen.getByLabelText<HTMLInputElement>('توضیحات (اختیاری)');
+ const amount=screen.getByLabelText<HTMLInputElement>('مبلغ به تومان');
+ fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'cash'}});
+ fireEvent.input(description,{target:{value:'بابت آذر'}});
+ fireEvent.input(amount,{target:{value:'۳۰٬۰۰۰'}});
+ online=false;
+ fireEvent.click(submit);
+ expect(submit.nextElementSibling?.textContent).toContain('اینترنت قطع است');
+ expect(description.value).toBe('بابت آذر');
+ expect(amount.value).toBe('۳۰٬۰۰۰');
+ expect(writes).toHaveLength(0);
+ online=true;window.dispatchEvent(new Event('online'));
+ expect(writes).toHaveLength(0);
+ fireEvent.click(submit);
+ await waitFor(()=>expect(writes).toHaveLength(1));
+ expect(submit.disabled).toBe(true);
+ expect(submit.nextElementSibling?.getAttribute('data-form-status')).toBe('loading');
+ expect(submit.nextElementSibling?.textContent).toContain('در حال ثبت اطلاعات');
+ expect(document.querySelector('form')).toBe(form);
+ fireEvent.submit(form);
+ expect(writes).toHaveLength(1);
+ expect(reads).toBe(1);
+ finish();
+ const green=await screen.findByText(/اطلاعات شما ثبت شد. در حال آماده‌سازی/);
+ expect(green.getAttribute('data-form-status')).toBe('success');
+ expect(submit.nextElementSibling).toBe(green);
+ expect(document.querySelector('form')).toBe(form);
+ await screen.findByText('ثبت شد');
+ expect(screen.getByRole('alert').getAttribute('data-form-status')).toBe('success');
+ expect(screen.getByRole('heading',{name:'صورتحساب‌ها'})).toBeTruthy();
+ expect(writes).toHaveLength(1);
+ expect(reads).toBe(2);
+});
+
+it('keeps the confirmed expense form when its following read fails and continues without a second write',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ let online=true;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ const building={id:'b',name:'ساختمان',floors:[],units:[],canManage:true,events:[] as Record<string,unknown>[]};
+ const writes:Record<string,unknown>[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));writes.push(body);
+   building.events.push({...body,number:building.events.length+1,at:'2026-12-17T08:00:00Z'});
+   online=false;
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت هزینه'}))[0]);
+ const form=document.querySelector<HTMLFormElement>('[data-expense-form]')!;
+ const title=screen.getByLabelText<HTMLInputElement>('عنوان');
+ const amount=screen.getByLabelText<HTMLInputElement>('مبلغ به تومان');
+ fireEvent.input(title,{target:{value:'پمپ'}});
+ fireEvent.input(amount,{target:{value:'۵۰۰۰'}});
+ fireEvent.click(form.querySelector('button')!);
+ const next=await screen.findByRole('button',{name:'ادامه'});
+ expect(next.nextElementSibling?.getAttribute('data-form-status')).toBe('success');
+ expect(next.nextElementSibling?.textContent).toContain('اطلاعات شما ثبت شد. اینترنت قطع');
+ expect(title.value).toBe('پمپ');
+ expect(amount.value).toBe('۵۰۰۰');
+ expect(title.disabled).toBe(true);
+ expect(writes).toHaveLength(1);
+ fireEvent.click(next);
+ expect(writes).toHaveLength(1);
+ online=true;window.dispatchEvent(new Event('online'));
+ expect(writes).toHaveLength(1);
+ fireEvent.click(next);
+ await screen.findByText('ثبت شد');
+ expect(writes).toHaveLength(1);
+ expect(building.events).toHaveLength(1);
+ expect(screen.getByRole('heading',{name:'گردش صندوق'})).toBeTruthy();
 });

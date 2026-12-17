@@ -183,8 +183,9 @@
 }
 #ideal-app #ideal-ledger-amount-error:empty{margin:0}
 #ideal-app #ideal-ledger-amount-error:not(:empty){color:#922018;margin:-7px 0 12px}
-#ideal-app [data-expense-connection-status]:empty{margin:0}
-#ideal-app [data-expense-connection-status]:not(:empty){padding:12px;border:1px solid #d5e6df;border-radius:10px;background:#f0f7f3;color:#23483a;margin:8px 0 12px;line-height:1.75}
+#ideal-app form [data-form-status]:empty{margin:0}
+#ideal-app form [data-form-status]:not(:empty){padding:12px;border:1px solid #d5e6df;border-radius:10px;background:#f0f7f3;color:#23483a;margin:8px 0 0;line-height:1.75}
+#ideal-app [data-form-status=success]:not(:empty){background:#e5f5ed;color:#006c40;border-color:#9fd4b4;font-weight:600}
 
 /* Standalone login and mobile workspace hierarchy. */
 @media screen{
@@ -680,3 +681,9 @@
 #ideal-app .ideal-role-filter {display:grid;gap:6px;margin-block:12px;text-align:start;font-weight:650;color:#003f2e}
 #ideal-app .ideal-role-filter select {min-height:44px;width:100%;margin:0}
 #ideal-app #ideal-role-hint {text-align:start;font-size:13px;line-height:1.75;margin-block:0 12px}
+
+/* Inline form feedback uses no external artwork, scripts or network calls. */
+#ideal-app [data-form-status=loading]:not(:empty){color:#23483a}
+#ideal-app [data-form-status=loading]:not(:empty)::before{content:"";display:inline-block;width:.85em;height:.85em;margin-inline-end:.5em;vertical-align:middle;border:2px solid #a8cabb;border-block-start-color:#006c40;border-radius:50%;animation:ideal-form-progress .9s linear infinite}
+@keyframes ideal-form-progress{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){#ideal-app [data-form-status=loading]:not(:empty)::before{animation:none}}

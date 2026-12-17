@@ -298,6 +298,7 @@ def expense_connectivity_acceptance(browser, width, height):
     notice = form.locator('[data-expense-connection-status]')
     assert 'اینترنت قطع است. هزینه هنوز ثبت نشده است.' in notice.inner_text()
     assert 'لطفاً دوباره سعی کنید' in notice.inner_text()
+    assert notice.evaluate("(el)=>el.previousElementSibling?.matches('button:not([type]),button[type=submit]')")
     assert page.get_by_role('alert').inner_text() == ''
     assert title.input_value() == 'سرویس آسانسور' and amount.input_value() == '۲۵۰٬۰۰۰'
     assert submit.is_enabled() and not attempts and not writes
@@ -308,7 +309,11 @@ def expense_connectivity_acceptance(browser, width, height):
     page.wait_for_function('navigator.onLine === true')
     assert not attempts and not writes and title.input_value() == 'سرویس آسانسور'
     submit.click()
+    page.locator('[data-expense-form] [data-form-status=success]').wait_for()
+    assert 'اطلاعات شما ثبت شد' in notice.inner_text()
+    assert notice.evaluate("(el)=>el.previousElementSibling?.matches('button:not([type]),button[type=submit]')")
     page.wait_for_function("document.querySelector('[role=alert]')?.textContent === 'ثبت شد'")
+    assert page.locator('[role=alert]').get_attribute('data-form-status') == 'success'
     assert len(attempts) == len(writes) == len(fixture['events']) == 1
     assert writes[0]['title'] == 'سرویس آسانسور' and writes[0]['amount'] == 250000
     page.close()
