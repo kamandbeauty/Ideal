@@ -1513,3 +1513,28 @@ it('recovers a committed receipt batch after the network drops its response with
   expect(building.events).toHaveLength(2);
  }finally{vi.unstubAllGlobals()}
 });
+
+
+it('previews a guest Excel receipt locally and never saves it to the server',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',nonce:'test'});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ورود مهمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'مجتمع آفتاب'}));
+  fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+  const target=Array.from(document.querySelectorAll<HTMLOptionElement>('select[name=target] option')).find(o=>o.value)?.value;
+  expect(target).toBeTruthy();
+  fireEvent.click((await screen.findAllByRole('button',{name:'دریافت گروهی از Excel'}))[0]);
+  fireEvent.change(screen.getByLabelText(/ردیف‌های Excel را اینجا/),{target:{value:target+'\t1\tنقدی\tQA-GUEST'}});
+  fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش دریافت‌ها'}));
+  const confirm=await screen.findByRole('button',{name:'تأیید و ثبت گروهی دریافت'});
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.click(confirm);
+  expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});

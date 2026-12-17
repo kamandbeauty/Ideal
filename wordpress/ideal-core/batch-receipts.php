@@ -64,7 +64,7 @@ function ideal_receipt_batch_prepare( $p, $building, $history, $actor ) {
 	if ( $previous ) {
 		$matches = $is_post && count( $previous ) === count( $rows );
 		foreach ( $previous as $i => $event ) {
-			if ( ! $matches || 'payment' !== $event['type'] || $fund !== ( $event['fund'] ?? '' ) ) {
+			if ( ! $matches || 'payment' !== $event['type'] || ( $event['fund'] ?? '' ) !== $fund ) {
 				$matches = false;
 				break;
 			}
@@ -85,7 +85,7 @@ function ideal_receipt_batch_prepare( $p, $building, $history, $actor ) {
 		);
 	}
 	foreach ( $history as $event ) {
-		if ( $batch === $event['id'] || $batch === ( $event['batch_id'] ?? '' ) ) {
+		if ( $batch === $event['id'] || ( $event['batch_id'] ?? '' ) === $batch ) {
 			return ideal_fail( 'شناسه بسته تکراری است.', 409 );
 		}
 	}
@@ -130,15 +130,15 @@ function ideal_receipt_batch_prepare( $p, $building, $history, $actor ) {
 		$history[]                 = $entry;
 		$unit                      = $units[ $invoice['unit'] ];
 		$quote[]                   = $row + array(
-			'number'      => $invoice['number'],
-			'unit'        => (string) $unit['number'],
-			'block'       => (string) ( $unit['block'] ?? '' ),
-			'floor'       => (string) ( $floors[ $unit['floor'] ?? '' ]['name'] ?? '' ),
-			'role'        => $invoice['role'],
-			'tenancy'     => $invoice['tenancy'] ?? '',
-			'invoice'     => $invoice['title'],
-			'due_before'  => $due,
-			'due_after'   => $due - $row['amount'],
+			'number'     => $invoice['number'],
+			'unit'       => (string) $unit['number'],
+			'block'      => (string) ( $unit['block'] ?? '' ),
+			'floor'      => (string) ( $floors[ $unit['floor'] ?? '' ]['name'] ?? '' ),
+			'role'       => $invoice['role'],
+			'tenancy'    => $invoice['tenancy'] ?? '',
+			'invoice'    => $invoice['title'],
+			'due_before' => $due,
+			'due_after'  => $due - $row['amount'],
 		);
 
 		$total += $row['amount'];
