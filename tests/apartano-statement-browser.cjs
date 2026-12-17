@@ -16,7 +16,9 @@ async function run(){
   {type:'advance_deposit',id:'deposit',unit:'u',role:'resident',method:'bank',fund:'bank',number:2,amount:37500,at},
   {type:'advance_deposit',id:'other',unit:'u2',role:'resident',method:'cash',fund:'default',number:3,amount:17500,at},
  ]}];
- const requests=[];
+ const requests=[],receiptWrites=[];
+ const attachment=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64');
+ let rejectReceipt;
  const server=createServer(async(req,res)=>{
   try{
    if(req.url==='/'){
@@ -26,6 +28,19 @@ async function run(){
    if(req.url==='/sample'){
     requests.push(req.method);
     res.setHeader('content-type','application/json');
+    if(req.method==='POST'){
+     const chunks=[];
+     for await(const chunk of req)chunks.push(chunk);
+     const entry=JSON.parse(Buffer.concat(chunks).toString('utf8'));
+     receiptWrites.push(entry);
+     if(receiptWrites.length===1){
+      await new Promise(resolve=>{rejectReceipt=resolve;res.once('close',resolve);});
+      res.statusCode=400;
+      return res.end(JSON.stringify({message:'ثبت دریافت نمونه رد شد.'}));
+     }
+     fixture[0].events.push({...entry,at,has_image:true,image:undefined,number:4});
+     return res.end(JSON.stringify({saved:true}));
+    }
     if(req.method!=='GET'){res.statusCode=405;return res.end('{}');}
     return res.end(JSON.stringify(fixture));
    }
@@ -105,8 +120,54 @@ async function run(){
   assert.equal(await unit.inputValue(),'');
   assert.equal(await receipt.getAttribute('data-test-submit-count'),'0');
   assert.deepEqual(requests,['GET']);
+  await search.fill('١٠٢');
+  await unit.selectOption('u');
+  const file=receipt.locator('input[type=file]');
+  const submit=receipt.getByRole('button',{name:'ثبت دریافت',exact:true});
+  const status=page.locator('#unit-receipt-submit-status');
+  const attempted=[];
+  page.on('request',req=>{if(req.method()==='POST')attempted.push(req.url());});
+  await file.setInputFiles({name:'sample-receipt.png',mimeType:'image/png',buffer:attachment});
+  const assertPreserved=async()=>{
+   assert.equal(await receipt.getByLabel('مبلغ به تومان').inputValue(),'۳۷۵۰۰');
+   assert.equal(await unit.inputValue(),'u');
+   assert.deepEqual(await file.evaluate(el=>[el.files[0]?.name,el.files[0]?.size]),['sample-receipt.png',attachment.length]);
+  };
+  await page.context().setOffline(true);
+  await submit.tap();
+  await status.getByText(/اینترنت قطع است/).waitFor();
+  assert.equal(await submit.isEnabled(),true);
+  await assertPreserved();
+  assert.deepEqual(attempted,[]);
+  assert.deepEqual(requests,['GET']);
+  await page.context().setOffline(false);
+  assert.equal(await page.evaluate(()=>navigator.onLine),true);
+  assert.deepEqual(attempted,[]);
+  await submit.tap();
+  await status.getByText(/در حال ثبت دریافت/).waitFor();
+  assert.equal(await submit.isDisabled(),true);
+  await receipt.getByLabel('مبلغ به تومان').press('Enter');
+  const failed=page.waitForResponse(res=>res.request().method()==='POST'&&res.status()===400);
+  const deadline=Date.now()+5000;
+  while(!rejectReceipt&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(typeof rejectReceipt,'function');
+  assert.equal(attempted.length,1);
+  assert.equal(receiptWrites[0].image,attachment.toString('base64'));
+  rejectReceipt();
+  await failed;
+  await status.getByText('ثبت دریافت نمونه رد شد.').waitFor();
+  assert.equal(await submit.isEnabled(),true);
+  await assertPreserved();
+  await submit.tap();
+  await page.locator('[data-cash-ledger]').waitFor();
+  await page.getByRole('alert').getByText('ثبت شد',{exact:true}).waitFor();
+  assert.equal(attempted.length,2,'Only the two explicit submissions may send a request');
+  assert.deepEqual(requests,['GET','POST','POST','GET']);
+  assert.equal(receiptWrites[1].image,receiptWrites[0].image);
+  assert.equal(receiptWrites[1].amount,37500);
+  assert.equal(receiptWrites[1].unit,'u');
   if(process.argv[2])await pdf.saveAs(process.argv[2]);
-  console.log('Chromium mobile viewport: Persian PDF, ledger return and no accidental receipt submit verified.');
+  console.log('Chromium mobile viewport: Persian PDF, ledger return and receipt draft preservation through offline, slow response, rejection and manual retry verified.');
  }finally{try{await browser?.close()}finally{server.close()}}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
