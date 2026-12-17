@@ -13,6 +13,9 @@ async function check() {
    </div></div>`, {runScripts:'outside-only',pretendToBeVisual:true});
   const w = dom.window, d = w.document;
   try {
+    let now = '2026-12-17T02:41:00Z';
+    const RealDate = w.Date;
+    w.Date = class extends RealDate { constructor(...args){ super(...(args.length ? args : [now])); } };
     let repeat, fetches = 0, ids = [2,1], confirm = false, finishTimer, timedOut = false;
     w.setTimeout = (fn, delay) => { assert.equal(delay, 8000); finishTimer = fn; return 13; };
     w.clearTimeout = id => { assert.equal(id, 13); finishTimer = null; };
@@ -27,10 +30,13 @@ async function check() {
     const refresh = d.querySelector('[data-srm-refresh]'), edit = list.querySelector('select');
     const showAll = d.querySelector('[data-srm-show-all]');
     assert.equal(showAll.hidden,true);
+    const synced = d.querySelector('[data-srm-last-sync]');
+    assert.equal(synced.parentElement.hidden,true);
     const tick = () => new Promise(resolve => setImmediate(resolve));
     edit.focus();
     await repeat();
     assert.match(status.textContent,/۱ سفارش جدید در انتظار نمایش/);
+    assert.equal(synced.parentElement.hidden,true,'Do not timestamp a response that has not been applied');
     assert.equal(d.activeElement, edit);
     edit.value = 'ready';
     edit.dispatchEvent(new w.Event('change',{bubbles:true}));
@@ -80,6 +86,9 @@ async function check() {
     await tick();
     assert.equal(fetches,6);
     assert.equal(status.textContent,'۲ سفارش جدید');
+    assert.equal(synced.parentElement.hidden,false);
+    assert.equal(synced.dateTime,'2026-12-17T02:41:00.000Z');
+    assert.match(synced.textContent,/۰۶:۱۱/);
     assert.equal(list.querySelector('select'),null);
     assert.match(list.textContent,/سفارش 3/);
     const visibleOrders = () => [...list.children].filter(row=>!row.hidden).map(row=>row.textContent);
@@ -126,6 +135,7 @@ async function check() {
     assert.deepEqual([...list.children],renderedOrders,'The same rendered rows stay in place');
     assert.deepEqual(visibleOrders(),['سفارش 4','سفارش 3','سفارش 2','سفارش 1']);
     assert.equal(hint.textContent,'');
+    now = '2026-12-17T02:43:00Z';
     let online = false;
     Object.defineProperty(w.navigator,'onLine',{configurable:true,get:()=>online});
     const beforeOffline = fetches;
@@ -137,6 +147,7 @@ async function check() {
     await tick();
     assert.equal(fetches,beforeOffline,'No poll or manual request while the browser is offline');
     assert.equal(list.firstElementChild,beforeOfflineRow);
+    assert.equal(synced.dateTime,'2026-12-17T02:41:00.000Z');
     ids = [5,4,3,2,1];
     online = true;
     w.dispatchEvent(new w.Event('online'));
@@ -144,6 +155,7 @@ async function check() {
     assert.equal(fetches,beforeOffline+1);
     assert.match(status.textContent,/۱ سفارش جدید/);
     assert.match(list.firstElementChild.textContent,/سفارش 5/);
+    assert.equal(synced.dateTime,'2026-12-17T02:43:00.000Z');
   } finally { w.close(); }
 }
 

@@ -14,7 +14,15 @@
     showAll.hidden = true;
     showAll.setAttribute('data-srm-show-all','');
     showAll.textContent = 'نمایش همهٔ سفارش‌ها';
-    status.after(filteredHint, showAll);
+    const syncLine = document.createElement('p');
+    const syncTime = document.createElement('time');
+    syncLine.hidden = true;
+    syncTime.setAttribute('data-srm-last-sync','');
+    syncLine.append('آخرین همگام‌سازی فهرست (تهران): ', syncTime);
+    const timeLabel = new Intl.DateTimeFormat('fa-IR-u-ca-persian', {
+      timeZone:'Asia/Tehran', month:'long', day:'numeric', hour:'2-digit', minute:'2-digit', hourCycle:'h23'
+    });
+    status.after(syncLine, filteredHint, showAll);
     const hiddenNew = new Set();
     const fmt = new Intl.NumberFormat('fa-IR');
     const applyFilter = () => {
@@ -99,6 +107,11 @@
           if (filter?.value) pending.forEach(id => hiddenNew.add(String(id)));
           applyFilter();
           shown = new Set(known);
+          const syncedAt = new Date();
+          const label = timeLabel.format(syncedAt);
+          syncTime.dateTime = syncedAt.toISOString();
+          if (syncTime.textContent !== label) syncTime.textContent = label;
+          syncLine.hidden = false;
           announce(pending.length ? `${fmt.format(pending.length)} سفارش جدید` : 'سفارش‌ها به‌روز هستند.');
         } else {
           announce(pending.length ? `${fmt.format(pending.length)} سفارش جدید در انتظار نمایش است؛ تغییرات فرم شما دست‌نخورده است.` :
