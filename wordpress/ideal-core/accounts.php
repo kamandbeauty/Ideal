@@ -182,7 +182,7 @@ function ideal_app_profile( $request ) {
 		if ( ! is_array( $account ) ) {
 			return ideal_fail( 'ورود لازم است', 401 );
 		}
-		if ( $name !== ( $account['name'] ?? '' ) ) {
+		if ( ( $account['name'] ?? '' ) !== $name ) {
 			$account['name'] = $name;
 			if ( ! update_option( $key, $account, false ) ) {
 				return ideal_fail( 'ذخیره نام ناموفق بود. دوباره تلاش کنید.', 503 );
