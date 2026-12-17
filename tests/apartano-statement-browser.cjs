@@ -1,0 +1,64 @@
+/* Run with playwright-core available and CHROMIUM_EXECUTABLE set to a local Chromium.
+   Optional PDF output path is supplied as the sole positional argument. */
+const assert=require('node:assert/strict');
+const {readFile}=require('node:fs/promises');
+const {createServer}=require('node:http');
+const {once}=require('node:events');
+const {resolve}=require('node:path');
+const {chromium}=require('playwright-core');
+
+async function run(){
+ const assets=resolve(__dirname,'../wordpress/ideal-core');
+ const at='2026-12-16T08:00:00Z';
+ const fixture=[{id:'sample',name:'ساختمان سرو',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'}],events:[
+  {type:'invoice',id:'bill',unit:'u',role:'resident',title:'هزینه نگهداری آسانسور',number:1,amount:90000,at},
+  {type:'advance_deposit',id:'deposit',unit:'u',role:'resident',method:'bank',fund:'default',number:2,amount:37500,at},
+ ]}];
+ const requests=[];
+ const server=createServer(async(req,res)=>{
+  try{
+   if(req.url==='/'){
+    res.setHeader('content-type','text/html; charset=utf-8');
+    return res.end('<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><link rel="stylesheet" href="/ideal.css"><main id="ideal-app"></main><script>window.idealConfig={url:"/sample"}</script><script src="/ideal.js"></script></html>');
+   }
+   if(req.url==='/sample'){
+    requests.push(req.method);
+    res.setHeader('content-type','application/json');
+    if(req.method!=='GET'){res.statusCode=405;return res.end('{}');}
+    return res.end(JSON.stringify(fixture));
+   }
+   const types={'/ideal.css':'text/css','/font.woff2':'font/woff2','/ideal.js':'application/javascript'};
+   if(!Object.hasOwn(types,req.url)){res.statusCode=404;return res.end();}
+   res.setHeader('content-type',types[req.url]);
+   res.end(await readFile(resolve(assets,req.url.slice(1))));
+  }catch{res.statusCode=500;res.end();}
+ });
+ server.listen(0,'127.0.0.1');
+ let browser;
+ try{
+  await once(server,'listening');
+  browser=await chromium.launch({executablePath:process.env.CHROMIUM_EXECUTABLE||undefined,headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
+  const page=await browser.newPage({viewport:{width:390,height:844},isMobile:true,hasTouch:true,acceptDownloads:true});
+  page.setDefaultTimeout(5000);
+  await page.goto('http://127.0.0.1:'+server.address().port);
+  assert.ok(await page.evaluate(async()=>{await document.fonts.load('14px IdealFa','آپارتانو');return [...document.fonts].some(f=>f.family==='IdealFa'&&f.status==='loaded')}));
+  await page.getByRole('button',{name:/منوی امکانات/}).click();
+  await page.getByRole('navigation',{name:'منوی آپارتانو'}).getByRole('button',{name:'واحدها',exact:true}).click();
+  await page.getByRole('button',{name:'کارت حساب واحد',exact:true}).click();
+  await page.locator('select[data-unit-statement]').selectOption('u');
+  await page.getByRole('button',{name:'پیش‌نمایش چاپ کارت حساب'}).click();
+  assert.ok(await page.locator('[data-unit-statement-print]').getByText('هزینه نگهداری آسانسور',{exact:true}).isVisible());
+  const pending=page.waitForEvent('download');
+  await page.getByRole('button',{name:'دانلود PDF کارت حساب'}).click();
+  const pdf=await pending;
+  assert.match(pdf.suggestedFilename(),/^apartano-unit-statement-.*\.pdf$/);
+  const bytes=await readFile(await pdf.path());
+  assert.match(bytes.toString('latin1'),/^%PDF-1\.4/);
+  assert.ok(bytes.includes(Buffer.from('/MediaBox [0 0 595.28 841.89]')));
+  assert.ok(bytes.length>10000,'Expected real Chromium-rendered JPEG in download');
+  assert.deepEqual(requests,['GET']);
+  if(process.argv[2])await pdf.saveAs(process.argv[2]);
+  console.log('Chromium mobile viewport: Persian webfont and A4 unit statement download verified.');
+ }finally{try{await browser?.close()}finally{server.close()}}
+}
+run().catch(error=>{console.error(error);process.exitCode=1;});
