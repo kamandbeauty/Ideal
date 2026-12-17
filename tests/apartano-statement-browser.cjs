@@ -79,9 +79,34 @@ async function run(){
   assert.equal(await ledger.locator('details[data-ledger-receipt-id="other"]').isVisible(),false);
   await page.keyboard.press('Enter');
   assert.equal(await row.evaluate(node=>node.open),false,'the restored receipt summary is keyboard-operable');
+  await page.getByRole('button',{name:/منوی امکانات/}).click();
+  await page.getByRole('navigation',{name:'منوی آپارتانو'}).locator('[data-page="payment"]').tap();
+  const receipt=page.locator('form[data-unit-receipt]');
+  const unit=receipt.getByLabel('شماره واحد');
+  const search=receipt.getByRole('searchbox',{name:'جست‌وجوی واحد'});
+  await unit.selectOption('u');
+  await receipt.getByLabel('صندوق').selectOption('bank');
+  await receipt.getByLabel('مبلغ به تومان').fill('۳۷۵۰۰');
+  await receipt.getByLabel('روش دریافت').selectOption('bank');
+  await receipt.evaluate(form=>{
+   if(!form.checkValidity())throw new Error('The receipt must already be valid before testing Enter.');
+   form.dataset.testSubmitCount='0';
+   form.addEventListener('submit',()=>{form.dataset.testSubmitCount=String(Number(form.dataset.testSubmitCount)+1);});
+  });
+  await search.fill('١٠٢');
+  await search.press('Enter');
+  assert.equal(await unit.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await unit.inputValue(),'u');
+  assert.equal(await receipt.getAttribute('data-test-submit-count'),'0');
+  assert.equal(await receipt.getByLabel('مبلغ به تومان').inputValue(),'۳۷۵۰۰');
+  await search.fill('ناموجود');
+  await search.press('Enter');
+  assert.equal(await search.evaluate(el=>document.activeElement===el),true);
+  assert.equal(await unit.inputValue(),'');
+  assert.equal(await receipt.getAttribute('data-test-submit-count'),'0');
   assert.deepEqual(requests,['GET']);
   if(process.argv[2])await pdf.saveAs(process.argv[2]);
-  console.log('Chromium mobile viewport: Persian PDF download and four-filter ledger return verified.');
+  console.log('Chromium mobile viewport: Persian PDF, ledger return and no accidental receipt submit verified.');
  }finally{try{await browser?.close()}finally{server.close()}}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
