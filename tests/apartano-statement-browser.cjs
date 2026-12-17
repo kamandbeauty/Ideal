@@ -16,9 +16,9 @@ async function run(){
   {type:'advance_deposit',id:'deposit',unit:'u',role:'resident',method:'bank',fund:'bank',number:2,amount:37500,at},
   {type:'advance_deposit',id:'other',unit:'u2',role:'resident',method:'cash',fund:'default',number:3,amount:17500,at},
  ]}];
- const requests=[],receiptWrites=[];
+ const requests=[],writes=[];
  const attachment=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0yQAAAAASUVORK5CYII=','base64');
- let rejectReceipt;
+ let rejectReceipt,confirmExpense;
  const server=createServer(async(req,res)=>{
   try{
    if(req.url==='/'){
@@ -32,13 +32,14 @@ async function run(){
      const chunks=[];
      for await(const chunk of req)chunks.push(chunk);
      const entry=JSON.parse(Buffer.concat(chunks).toString('utf8'));
-     receiptWrites.push(entry);
-     if(receiptWrites.length===1){
+     writes.push(entry);
+     if(writes.length===1){
       await new Promise(resolve=>{rejectReceipt=resolve;res.once('close',resolve);});
       res.statusCode=400;
       return res.end(JSON.stringify({message:'ثبت دریافت نمونه رد شد.'}));
      }
-     fixture[0].events.push({...entry,at,has_image:true,image:undefined,number:4});
+     if(entry.type==='expense')await new Promise(resolve=>{confirmExpense=resolve;res.once('close',resolve);});
+     fixture[0].events.push({...entry,at,has_image:!!entry.image,image:undefined,number:4});
      return res.end(JSON.stringify({saved:true}));
     }
     if(req.method!=='GET'){res.statusCode=405;return res.end('{}');}
@@ -152,7 +153,7 @@ async function run(){
   while(!rejectReceipt&&Date.now()<deadline)await new Promise(resolve=>setTimeout(resolve,10));
   assert.equal(typeof rejectReceipt,'function');
   assert.equal(attempted.length,1);
-  assert.equal(receiptWrites[0].image,attachment.toString('base64'));
+  assert.equal(writes[0].image,attachment.toString('base64'));
   rejectReceipt();
   await failed;
   await status.getByText('ثبت دریافت نمونه رد شد.').waitFor();
@@ -163,11 +164,47 @@ async function run(){
   await page.getByRole('alert').getByText('ثبت شد',{exact:true}).waitFor();
   assert.equal(attempted.length,2,'Only the two explicit submissions may send a request');
   assert.deepEqual(requests,['GET','POST','POST','GET']);
-  assert.equal(receiptWrites[1].image,receiptWrites[0].image);
-  assert.equal(receiptWrites[1].amount,37500);
-  assert.equal(receiptWrites[1].unit,'u');
+  assert.equal(writes[1].image,writes[0].image);
+  assert.equal(writes[1].amount,37500);
+  assert.equal(writes[1].unit,'u');
+  await page.getByRole('button',{name:/منوی امکانات/}).click();
+  await page.getByRole('navigation',{name:'منوی آپارتانو'}).locator('[data-page="expense"]').tap();
+  const expense=page.locator('form[data-expense]');
+  await expense.getByLabel('عنوان',{exact:true}).fill('سرویس نمونه آسانسور');
+  await expense.getByLabel('مبلغ به تومان').fill('۸۹۰۰۰');
+  await expense.getByLabel('صندوق').selectOption('bank');
+  const expenseAttachment=expense.locator('input[type=file]');
+  await expenseAttachment.setInputFiles({name:'sample-expense.png',mimeType:'image/png',buffer:attachment});
+  const expenseSubmit=expense.getByRole('button',{name:'ثبت هزینه',exact:true});
+  const expenseStatus=page.locator('#expense-submit-status');
+  await page.context().setOffline(true);
+  await expenseSubmit.tap();
+  await expenseStatus.getByText(/اینترنت قطع است/).waitFor();
+  assert.equal(attempted.length,2);
+  assert.equal(await expense.getByLabel('عنوان',{exact:true}).inputValue(),'سرویس نمونه آسانسور');
+  assert.equal(await expense.getByLabel('مبلغ به تومان').inputValue(),'۸۹۰۰۰');
+  assert.equal(await expenseAttachment.evaluate(el=>el.files[0]?.name),'sample-expense.png');
+  await page.context().setOffline(false);
+  assert.equal(attempted.length,2);
+  await expenseSubmit.tap();
+  await expenseStatus.getByText(/در حال ثبت هزینه/).waitFor();
+  assert.equal(await expenseSubmit.isDisabled(),true);
+  await expense.getByLabel('مبلغ به تومان').press('Enter');
+  assert.equal(await page.getByRole('alert').getByText('ثبت شد',{exact:true}).count(),0);
+  const expenseDeadline=Date.now()+5000;
+  while(!confirmExpense&&Date.now()<expenseDeadline)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(typeof confirmExpense,'function');
+  assert.equal(attempted.length,3);
+  assert.equal(writes[2].type,'expense');
+  assert.equal(writes[2].amount,89000);
+  assert.equal(writes[2].fund,'bank');
+  assert.equal(writes[2].image,attachment.toString('base64'));
+  confirmExpense();
+  await page.getByRole('alert').getByText('ثبت شد',{exact:true}).waitFor();
+  await page.locator('[data-cash-ledger]').getByText(/هزینه · سرویس نمونه آسانسور/).waitFor();
+  assert.deepEqual(requests,['GET','POST','POST','GET','POST','GET']);
   if(process.argv[2])await pdf.saveAs(process.argv[2]);
-  console.log('Chromium mobile viewport: Persian PDF, ledger return and receipt draft preservation through offline, slow response, rejection and manual retry verified.');
+  console.log('Chromium mobile viewport: Persian PDF, ledger return and preservation of receipt and expense drafts through offline and slow submissions verified.');
  }finally{try{await browser?.close()}finally{server.close()}}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
