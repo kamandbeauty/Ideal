@@ -1687,6 +1687,28 @@ function renderBuildingPicker(){
   back+(guest?publicNavigation(true):'')+'</section><p role="alert"></p>';
  root.querySelector('#ideal-building-picker-title').focus();
 }
+// Reuse the same context checks after a refresh and after a confirmed save.
+function adoptWorkspace(workspace,building,wasManager,registered=false,created=false){
+ if(!Array.isArray(workspace))throw Error('پاسخ بازخوانی معتبر نیست.');
+ buildings=workspace;
+ index=buildings.findIndex(b=>b.id===building);
+ if(index>=0&&(wasManager===canManage()||created))return true;
+ page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+ if(index<0&&buildings.length)renderBuildingPicker();
+ else{render();focusWorkspaceHeading();}
+ const detail=index>=0?'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.':
+  buildings.length?'دسترسی به ساختمان قبلی دیگر برقرار نیست. ساختمان مجاز را انتخاب کنید.':'هیچ ساختمان مجازی در دسترس نیست.';
+ error(Error((registered?'ثبت شد. ':'')+detail));
+ return false;
+}
+function showWorkspaceSignIn(err,registered=false){
+ if(![401,403].includes(err?.httpStatus))return false;
+ buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;otpDetails=null;signup=false;
+ if(config.requestCode)landing();
+ else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
+ error(Error((registered?'ثبت شد. ':'')+'دسترسی به حساب تأیید نشد. دوباره وارد شوید.'));
+ return true;
+}
 function renderEntry(){
  render();
  if(page==='receipts')root.querySelector('[role=alert]').textContent='برای بررسی نتیجه، رسید ثبت‌شده را در فهرست پرداخت‌ها ببینید.';
@@ -2030,8 +2052,16 @@ async function save(e){
   {
    const {saved,workspace}=await saveWorkspaceEntry(e);
    invite=saved.invite||'';
-   try{buildings=workspace??await api();index=Math.max(0,buildings.findIndex(x=>x.id===(e.type==='building_create'?saved.id:b?.id)))}
-   catch{root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');return}
+   const wasManager=canManage();
+   try{
+    const updated=workspace??await api();
+    const created=e.type==='building_create';
+    const target=created?saved.id:e.type==='import'&&!b?updated[0]?.id:b?.id;
+    if(!adoptWorkspace(updated,target,wasManager,true,created))return;
+   }catch(err){
+    if(!showWorkspaceSignIn(err,true))root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');
+    return;
+   }
   }
   page=(e.type==='advance_deposit'&&e.method?'ledger':null)||({charge_settings_save:'charge_settings',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
   if(e.type==='budget_save'){
@@ -2350,22 +2380,9 @@ root.addEventListener('click',ev=>{
   const wasManager=canManage();
   return (async()=>{
    try{
-    buildings=await api();
-    index=buildings.findIndex(b=>b.id===building);
-    if(index<0||wasManager!==canManage()){
-     page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
-     if(index<0&&buildings.length)renderBuildingPicker();
-     else{render();focusWorkspaceHeading();}
-     error(Error(index<0?'دسترسی به ساختمان قبلی دیگر برقرار نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
-     return;
-    }
-    render(target);
+    if(adoptWorkspace(await api(),building,wasManager))render(target);
    }catch(err){
-    if(![401,403].includes(err?.httpStatus)){error(err);return;}
-    buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;otpDetails=null;signup=false;
-    if(config.requestCode)landing();
-    else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
-    error(Error('دسترسی به حساب تأیید نشد. دوباره وارد شوید.'));
+    if(!showWorkspaceSignIn(err))error(err);
    }finally{busy=false;}
   })();
  }

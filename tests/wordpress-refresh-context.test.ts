@@ -54,3 +54,48 @@ it('does not stay in a revoked building or keep manager UI after read-only refre
  expect(api).toHaveBeenCalledTimes(7);
  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
 });
+
+it.each(['revoked','role','expired','no-buildings'] as const)('leaves stale views after the confirmed receipt changes workspace (%s)',async mode=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const make=(id:string,name:string)=>({
+  id,name,canManage:true,units:[{id:id+'-1',number:'۱'}],floors:[],events:[],
+ });
+ const first=make('a','ساختمان قدیمی');
+ const second=make('b','ساختمان دوم');
+ let saved=false;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   saved=true;
+   return {ok:true,status:200,json:async()=>({saved:true})};
+  }
+  if(saved&&mode==='expired')return {ok:false,status:401,json:async()=>({message:'session expired'})};
+  return {ok:true,status:200,json:async()=>!saved?[first,second]:
+   mode==='revoked'?[second]:mode==='role'?[{...first,canManage:false},second]:[]};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true,requestCode:'/test-login'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:first.name}));
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'a-1'}});
+ fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'pos'}});
+ fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۲۰٬۰۰۰'}});
+ fireEvent.submit(document.querySelector('[data-unit-receipt]')!);
+ expect(await screen.findByText(/^ثبت شد\./)).toBeTruthy();
+ expect(screen.queryByRole('heading',{name:'گردش صندوق'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'ثبت دریافت',exact:true})).toBeNull();
+ if(mode==='revoked'){
+  const selection=screen.getByRole('button',{name:second.name});
+  expect(screen.queryByText(first.name)).toBeNull();
+  fireEvent.click(selection);
+  expect(await screen.findByText(second.name,{exact:true})).toBeTruthy();
+ }else if(mode==='role'){
+  expect(screen.getByText(first.name,{exact:true})).toBeTruthy();
+ }else if(mode==='expired'){
+  expect(screen.getByLabelText('شماره موبایل')).toBeTruthy();
+  expect(screen.queryByText(first.name)).toBeNull();
+ }
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
+ expect(JSON.parse(String(api.mock.calls[1][1].body))).toMatchObject({type:'advance_deposit',building:'a',unit:'a-1',method:'pos',amount:20000});
+});
