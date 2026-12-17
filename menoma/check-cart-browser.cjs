@@ -32,12 +32,14 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
 <input type="hidden" name="quoted_total" disabled data-srm-quote><div class="srm-food-group">${foods}</div>${checkout}</form></section></html>`;
 (async () => {
   const orders = [], coupons = [];
+  let finishCoupon;
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && url.pathname === '/coupon') {
       let body = '';
       for await (const chunk of req) body += chunk;
       coupons.push(Object.fromEntries(new URLSearchParams(body)));
+      await new Promise(resolve => { finishCoupon = resolve; res.once("close", resolve); });
       return res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({success:true,data:{discount:9000}}));
     }
     if (req.method === 'POST' && url.pathname === '/order') {
@@ -128,9 +130,20 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.equal(await qty.inputValue(),'2');
     assert.equal(orders.length,0,'Enter on quantity must not submit an already valid order');
     const coupon = form.locator('[name=coupon]');
+    const checkoutStatus = page.locator('[data-srm-checkout-status]');
     await coupon.fill('test10');
+    assert.equal(await submit.isDisabled(),true);
+    assert.match(await checkoutStatus.innerText(),/کد تخفیف را اعمال کنید یا پاک کنید/);
     await coupon.press('Enter');
+    await checkoutStatus.getByText(/در حال بررسی کد تخفیف/).waitFor();
+    assert.equal(await submit.isDisabled(),true);
+    const deadline = Date.now()+4000;
+    while (!finishCoupon && Date.now()<deadline) await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(typeof finishCoupon,'function');
+    finishCoupon();
     await page.getByText('کد تخفیف اعمال شد.').waitFor();
+    assert.equal(await submit.isEnabled(),true);
+    assert.equal(await checkoutStatus.innerText(),'');
     assert.equal(coupons.length,1);
     assert.equal(coupons[0].coupon,'TEST10');
     assert.equal(coupons[0].subtotal,'90000');

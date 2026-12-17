@@ -30,10 +30,14 @@
     checkoutStatus.setAttribute('data-srm-checkout-status','');
     submit.after(checkoutStatus);
     const isOffline = () => navigator.onLine === false;
-    const showCheckoutConnection = () => {
-      if (!submitting) checkoutStatus.textContent = isOffline()
+    const showCheckoutStatus = () => {
+      if (submitting) return;
+      const message = isOffline()
         ? 'اینترنت قطع است. سبد حفظ شده؛ بعد از وصل اینترنت، خودتان ثبت سفارش را بزنید.'
-        : restoredAfterSubmit ? 'اگر شمارهٔ سفارش را در صفحهٔ رسید دیدید، سفارش ثبت شده است. این صفحه سفارش را دوباره نمی‌فرستد.' : '';
+        : restoredAfterSubmit ? 'اگر شمارهٔ سفارش را در صفحهٔ رسید دیدید، سفارش ثبت شده است. این صفحه سفارش را دوباره نمی‌فرستد.'
+        : previewing ? 'در حال بررسی کد تخفیف؛ لطفاً منتظر نتیجه بمانید.'
+        : !cartError.textContent && subtotal > 0 && couponKey() && !validCoupon() ? 'برای ثبت سفارش، کد تخفیف را اعمال کنید یا پاک کنید.' : '';
+      if (checkoutStatus.textContent !== message) checkoutStatus.textContent = message;
     };
     const coupon = get('[name="coupon"]'), apply = get('[data-srm-apply]'), discountQuote = get('[data-srm-discount-quote]');
     const couponStatus = get('[data-srm-coupon-status]'), consent = get('[name="club_consent"]'), phone = get('[name="club_phone"]');
@@ -155,6 +159,7 @@
       if (cartError.textContent !== message) cartError.textContent = message;
       submit.disabled = submitting || previewing || invalidQuantity || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
       quote.value = String(total);
+      showCheckoutStatus();
       return units;
     }
     items.forEach(item => {
@@ -192,7 +197,7 @@
     get('[data-srm-review]').addEventListener('click', reviewCart);
     form.addEventListener('submit', event => {
       if (submitting) { event.preventDefault(); return; }
-      if (isOffline()) { event.preventDefault(); showCheckoutConnection(); return; }
+      if (isOffline()) { event.preventDefault(); showCheckoutStatus(); return; }
       const units = render();
       if (!units || units > 100 || previewing || (couponKey() && !validCoupon()) || !form.checkValidity()) { event.preventDefault(); return; }
       submitting = true;
@@ -204,12 +209,12 @@
       submit.disabled = true;
     });
     window.addEventListener('offline', () => {
-      showCheckoutConnection();
+      showCheckoutStatus();
       if (cancelPreview(couponOffline)) render();
     });
-    window.addEventListener('online', showCheckoutConnection);
-    window.addEventListener('pageshow', () => { restoredAfterSubmit ||= submitting; submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); showCheckoutConnection(); render(); });
-    showCheckoutConnection();
+    window.addEventListener('online', showCheckoutStatus);
+    window.addEventListener('pageshow', () => { restoredAfterSubmit ||= submitting; submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); showCheckoutStatus(); render(); });
+    showCheckoutStatus();
     render();
   }
   document.querySelectorAll('.srm-cart-form').forEach(mount);
