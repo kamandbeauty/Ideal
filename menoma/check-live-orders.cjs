@@ -84,7 +84,9 @@ async function check() {
     assert.match(list.textContent,/سفارش 3/);
     const visibleOrders = () => [...list.children].filter(row=>!row.hidden).map(row=>row.textContent);
     assert.deepEqual(visibleOrders(),['سفارش 3','سفارش 1']);
+    const stableRow = list.firstElementChild;
     await repeat();
+    assert.equal(list.firstElementChild,stableRow,'An identical server snapshot must not replace the rendered rows');
     assert.equal(status.textContent,'سفارش‌ها به‌روز هستند.');
     assert.equal(finishTimer,null,'Successful requests clear the timer');
     w.fetch = (url, init) => new Promise((resolve,reject) => {
@@ -106,6 +108,7 @@ async function check() {
     await repeat();
     assert.equal(status.textContent,'۱ سفارش جدید');
     assert.match(list.textContent,/سفارش 4/);
+    assert.notEqual(list.firstElementChild,stableRow,'Changed response must still render normally');
     assert.deepEqual(visibleOrders(),['سفارش 3','سفارش 1'],'Polling preserves the status selection');
     const hint = d.querySelector('[data-srm-filter-hint]');
     assert.match(hint.textContent,/۲ سفارش جدید خارج از فیلتر/);

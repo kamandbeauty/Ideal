@@ -74,7 +74,7 @@ function srm_order_lookup_panel($uid,$rid,$raw) {
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
     srm_order_lookup_form($rid);
-    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.6',true);
+    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.7',true);
     echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1,true)).'">همهٔ سفارش‌های باز</a></p>';
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
         echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1)).'">آرشیو سفارش‌های قدیمی</a></p>';

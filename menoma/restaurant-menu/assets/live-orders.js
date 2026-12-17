@@ -58,7 +58,7 @@
       try { const Audio = window.AudioContext || window.webkitAudioContext; audio = audio || new Audio(); await audio.resume(); enabled = true; sound.textContent = 'خاموش کردن هشدار صوتی'; beep(); }
       catch (_) { status.textContent = 'هشدار صوتی در این مرورگر در دسترس نیست.'; }
     });
-    let editing = false, editRevision = 0;
+    let editing = false, editRevision = 0, lastHtml = null;
     list.addEventListener('change', () => { editing = true; editRevision++; });
     async function refresh(force = false) {
       if (busy || stopped || (!force && document.hidden)) return;
@@ -81,8 +81,13 @@
         // when requested, and only once replacement data is ready to display.
         const discardConfirmedDraft = force && editRevision === requestedRevision;
         if ((!editing || discardConfirmedDraft) && !list.contains(document.activeElement)) {
+          // Replace on changed content, or to explicitly reset a confirmed
+          // draft. Otherwise preserve the current elements and their UI state.
+          if (editing || result.data.html !== lastHtml) {
+            list.innerHTML = result.data.html;
+            lastHtml = result.data.html;
+          }
           editing = false;
-          list.innerHTML = result.data.html;
           const available = new Set(result.data.ids.map(String));
           hiddenNew.forEach(id => { if (!available.has(id)) hiddenNew.delete(id); });
           if (filter?.value) pending.forEach(id => hiddenNew.add(String(id)));
