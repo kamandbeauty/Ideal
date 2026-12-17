@@ -1071,7 +1071,8 @@ it('requires explicit building choice for multiple member-only buildings and res
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click(await screen.findByRole('button',{name:first.name}));
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
-  await screen.findByText('اعلان واحد قبلی');
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  expect(screen.getByText('اعلان واحد قبلی')).toBeTruthy();
   workspace=[{...first,units:[{id:'new',number:'2',area:70,roles:['resident']}],notifications:[]},second];
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
   await screen.findByText(/نقش شما در این ساختمان تغییر کرده/);
