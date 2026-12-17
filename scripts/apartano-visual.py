@@ -1,7 +1,12 @@
 """Capture the WordPress client with offline guest data in four viewports."""
 from pathlib import Path
+import gzip
 import json
 import re
+import mimetypes
+import threading
+import time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import shutil
 import zipfile
 import xml.etree.ElementTree as ET
@@ -51,7 +56,9 @@ def statement_acceptance(browser, width, height):
         'id': 'acceptance', 'name': 'ساختمان آزمون', 'canManage': True,
         'floors': [{'id': 'f1', 'name': 'اول'}, {'id': 'f2', 'name': 'دوم'}],
         'units': [{'id': 'empty', 'number': '12', 'block': 'A', 'floor': 'f1', 'area': 70},
-                  {'id': 'active', 'number': '12', 'block': 'B', 'floor': 'f2', 'area': 70}],
+                  {'id': 'active', 'number': '12', 'block': 'B', 'floor': 'f2', 'area': 70},
+                  {'id': 'advance-only', 'number': '13', 'block': 'C', 'floor': 'f2', 'area': 70},
+                  {'id': 'mixed', 'number': '14', 'block': 'C', 'floor': 'f2', 'area': 70}],
         'tenancy_periods': [{'id': 'old', 'unit': 'active', 'role': 'resident',
                              'start': '2025-01-01', 'end': '2026-01-01'},
                             {'id': 'new', 'unit': 'active', 'role': 'resident', 'start': '2026-01-02'}],
@@ -63,7 +70,20 @@ def statement_acceptance(browser, width, height):
             {'id': 'received', 'type': 'payment', 'target': 'opening', 'unit': 'active', 'role': 'resident',
              'tenancy': 'new', 'number': 3, 'amount': 30000, 'method': 'cash', 'at': '2026-03-22T08:00:00Z'},
             {'id': 'later', 'type': 'invoice', 'unit': 'active', 'role': 'resident', 'tenancy': 'new',
-             'number': 4, 'title': 'خارج از بازه', 'amount': 10000, 'at': '2026-03-23T08:00:00Z'}]
+             'number': 4, 'title': 'خارج از بازه', 'amount': 10000, 'at': '2026-03-23T08:00:00Z'},
+            {'id': 'credit1', 'type': 'advance_deposit', 'unit': 'advance-only', 'role': 'owner',
+             'number': 5, 'title': 'پیش دریافت مستقل', 'method': 'cash', 'amount': 100000, 'at': '2026-03-21T08:00:00Z'},
+            {'id': 'credit2', 'type': 'advance_deposit', 'unit': 'advance-only', 'role': 'owner',
+             'number': 6, 'title': 'ذخیره واحد', 'method': 'pos', 'amount': 25000, 'at': '2026-03-22T08:00:00Z'},
+            {'id': 'credit-reverse', 'type': 'financial_reverse', 'unit': 'advance-only', 'role': 'owner',
+             'number': 7, 'source_type': 'advance_deposit', 'reverses': 'credit2', 'cash_delta': -25000,
+             'amount': 25000, 'at': '2026-03-23T08:00:00Z'},
+            {'id': 'mixed-bill', 'type': 'invoice', 'unit': 'mixed', 'role': 'resident',
+             'number': 8, 'title': 'شارژ و اعتبار', 'amount': 120000, 'at': '2026-03-21T08:00:00Z'},
+            {'id': 'mixed-credit', 'type': 'advance_deposit', 'unit': 'mixed', 'role': 'resident',
+             'number': 9, 'amount': 90000, 'method': 'cash', 'at': '2026-03-21T08:00:00Z'},
+            {'id': 'mixed-apply', 'type': 'advance_apply', 'unit': 'mixed', 'role': 'resident',
+             'number': 10, 'target': 'mixed-bill', 'amount': 40000, 'at': '2026-03-22T08:00:00Z'}]
     }
     page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR',
                             timezone_id='Asia/Tehran', accept_downloads=True)
@@ -153,6 +173,57 @@ def statement_acceptance(browser, width, height):
     picker.select_option('empty')
     assert page.locator('.ideal-statement-ledger').count() == 0
     assert 'شارژ پذیرش' not in page.locator('#ideal-app').inner_text()
+    picker.select_option('advance-only')
+    owner = page.get_by_role('region', name='حساب مالک')
+    advance = owner.locator('[data-statement-kind=advance]')
+    assert advance.locator('tr[data-posted]').count() == 3
+    assert owner.locator('[data-statement-kind=invoice]').count() == 0
+    for selector in ['[data-period-start]', '[data-period-end]']:
+        field = page.locator(selector)
+        field.fill('۱۴۰۵/۰۱/۰۲')
+        field.press('Escape')
+    page.locator('[data-page=statement_filter]').press('Enter')
+    assert advance.locator('tr[data-posted]:visible').count() == 1
+    assert '۱۲۵٬۰۰۰' in advance.inner_text()
+    capture(page, 'statement-advance', width)
+    owner.locator('[data-page=statement_print]').click()
+    printed = page.evaluate('window.printedRows')
+    assert printed[0][-1] == '۱۰۰٬۰۰۰' and printed[1][3:] == ['۲۵٬۰۰۰', '۱۲۵٬۰۰۰']
+    assert printed[-1][-1] == '۱۲۵٬۰۰۰'
+    for extension in ['xlsx', 'pdf']:
+        page.evaluate('window.pdfLines = []')
+        with page.expect_download() as info:
+            owner.locator('[data-page=statement_'+extension+']').click()
+        target = output / f'{width}-statement-advance.{extension}'
+        info.value.save_as(target)
+        if extension == 'xlsx':
+            with zipfile.ZipFile(target) as book:
+                assert book.testzip() is None
+                sheet = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+                cells = {c.attrib['r']: c for c in sheet.findall('.//s:c', ns)}
+                for ref, amount in [('E4',100000), ('C5',0), ('D5',25000), ('E5',125000), ('E6',125000)]:
+                    assert cells[ref].attrib['t'] == 'n' and int(cells[ref].find('s:v', ns).text) == amount
+                assert 'اعتبار پیش‌پرداخت' in book.read('xl/workbook.xml').decode()
+        else:
+            pdf = target.read_bytes()
+            assert pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')
+            lines = ' '.join(page.evaluate('window.pdfLines'))
+            assert '۱۰۰٬۰۰۰' in lines and '۱۲۵٬۰۰۰' in lines and '۲۵٬۰۰۰' in lines
+            assert 'برگشت' not in lines and 'شارژ پذیرش' not in lines
+    page.locator('[data-page=statement_reset]').click()
+    picker.select_option('mixed')
+    mixed = page.get_by_role('region', name='حساب ساکن')
+    assert mixed.locator('.ideal-statement-ledger').count() == 2
+    with page.expect_download() as info:
+        mixed.locator('[data-page=statement_xlsx]').click()
+    target = output / f'{width}-statement-mixed.xlsx'
+    info.value.save_as(target)
+    with zipfile.ZipFile(target) as book:
+        assert book.testzip() is None
+        for num, row, amount in [(1,7,80000),(2,7,50000)]:
+            sheet = ET.fromstring(book.read(f'xl/worksheets/sheet{num}.xml'))
+            cell = sheet.find(f'.//s:c[@r="E{row}"]/s:v', ns)
+            assert int(cell.text) == amount
     page.close()
     print(f'{width}: keyboard, date visibility, print, XLSX and PDF records match')
 
@@ -320,6 +391,74 @@ def expense_connectivity_acceptance(browser, width, height):
     print(f'{width}: offline expense form preserved; exactly one manual write after reconnection')
 
 
+
+def slow_connection_acceptance(browser):
+    """Use real HTTP, compressed static assets and Chrome network throttling.
+    This is not a measurement of the production WordPress host or cache."""
+    requests = []
+
+    class Handler(BaseHTTPRequestHandler):
+        def log_message(self, *args):
+            pass
+
+        def do_GET(self):
+            path = self.path.split('?')[0].lstrip('/')
+            if not path:
+                body, content_type = shell.encode(), 'text/html; charset=utf-8'
+            else:
+                asset = (assets / path).resolve()
+                if asset.parent != assets or not asset.is_file():
+                    self.send_error(404)
+                    return
+                body = asset.read_bytes()
+                content_type = mimetypes.guess_type(asset.name)[0] or 'application/octet-stream'
+            compressed = not path or path.endswith(('.js', '.css', '.svg'))
+            if compressed:
+                body = gzip.compress(body)
+            requests.append((path, len(body)))
+            self.send_response(200)
+            self.send_header('Content-Type', content_type)
+            self.send_header('Content-Length', str(len(body)))
+            if compressed:
+                self.send_header('Content-Encoding', 'gzip')
+            self.end_headers()
+            self.wfile.write(body)
+
+    server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    context = browser.new_context(viewport={'width':390,'height':844}, locale='fa-IR', timezone_id='Asia/Tehran')
+    # An explicit browser data-saver preference makes the artwork test stable
+    # even if Chrome estimates its effective network type differently.
+    context.add_init_script("Object.defineProperty(navigator,'connection',{value:{saveData:true,effectiveType:'2g'}})")
+    page = context.new_page()
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    cdp = context.new_cdp_session(page)
+    cdp.send('Network.enable')
+    cdp.send('Network.emulateNetworkConditions', {'offline':False,'latency':600,
+             'downloadThroughput':50000,'uploadThroughput':20000,'connectionType':'cellular2g'})
+    begin = time.monotonic()
+    try:
+        page.goto(f'http://127.0.0.1:{server.server_port}/?ideal_app=1', wait_until='domcontentloaded', timeout=45000)
+        page.get_by_role('button', name='ورود مهمان').first.click(timeout=45000)
+        page.locator('[data-page=building_open]').first.click(timeout=45000)
+        page.locator('.ideal-emerald-dashboard').wait_for(timeout=45000)
+        assert page.locator('#ideal-app').get_attribute('data-ideal-lite') is not None
+        assert page.locator('.ideal-fund-card').is_visible()
+        assert 'url(' not in page.locator('.ideal-emerald-welcome').evaluate('(el)=>getComputedStyle(el).backgroundImage')
+        assert 'url(' not in page.locator('.ideal-fund-card').evaluate('(el)=>getComputedStyle(el).backgroundImage')
+        assert not any(path in ('emerald-building.webp','emerald-safe.webp') for path, _ in requests)
+        capture(page, 'dashboard-slow-data-saver', 390)
+        report = {'profile':'400 kbps download / 600 ms latency, data saver',
+                  'elapsedSeconds':round(time.monotonic()-begin,2),
+                  'responses':requests, 'bytes':sum(size for _,size in requests)}
+        (output / 'slow-connection.json').write_text(json.dumps(report, indent=2))
+        print('Slow connection:',json.dumps(report))
+    finally:
+        context.close()
+        server.shutdown()
+        server.server_close()
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -386,6 +525,7 @@ with sync_playwright() as runtime:
         role_acceptance(browser, width, height)
         scoped_role_acceptance(browser, width, height)
         expense_connectivity_acceptance(browser, width, height)
+    slow_connection_acceptance(browser)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))
 if issues:

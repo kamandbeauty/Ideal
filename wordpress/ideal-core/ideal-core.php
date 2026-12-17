@@ -233,8 +233,19 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 	global $wpdb;
 	[$buildings, $events] = ideal_tables();
 	$items                = array();
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and role membership from the plugin-owned table before constructing the authorized workspace.
-	foreach ( $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) ) as $row ) {
+	// Load only the requested building on scoped reads; authorization is still
+	// evaluated against the current snapshot below before exposing its data.
+	if ( '' !== $view_building ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current membership from the plugin-owned table, not a cached authorization decision.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i WHERE id=%s', $buildings, $view_building ) );
+	} else {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current membership from the plugin-owned table for the building selector.
+		$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i', $buildings ) );
+	}
+	if ( $wpdb->last_error ) {
+		return ideal_fail( 'خواندن ساختمان‌ها ناموفق بود', 500 );
+	}
+	foreach ( $rows as $row ) {
 		if ( '' !== $view_building && $row->id !== $view_building ) {
 			continue;
 		}

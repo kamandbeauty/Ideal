@@ -1257,3 +1257,148 @@ it('records independent receipts by unit and method without allocating any charg
   expect(writes).toHaveLength(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('exports independent advance credits and consumption reversals within each account period',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const stamp=(day:number)=>'2026-03-'+day+'T08:00:00Z';
+ const entry=(id:string,type:string,amount:number,day:number,extra:Record<string,unknown>={})=>({id,type,amount,at:stamp(day),unit:'u',role:'owner',number:day,...extra});
+ const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1'},{id:'v',number:'2'}],events:[
+  entry('deposit','advance_deposit',100000,21,{method:'cash',title:'پیش‌دریافت مستقل'}),
+  entry('deposit2','advance_deposit',25000,22,{method:'pos',title:'بابت ذخیره'}),
+  entry('reverse','financial_reverse',25000,23,{reverses:'deposit2',source_type:'advance_deposit',cash_delta:-25000}),
+  entry('resident','advance_deposit',77000,22,{role:'resident'}),
+  entry('other','advance_deposit',88000,22,{unit:'v'})
+ ]};
+ let workspace=[building];
+ const api=vi.fn(async()=>({ok:true,json:async()=>workspace}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'کارت حساب واحد'}))[0]);
+  fireEvent.change(document.querySelector('[data-statement-unit]')!,{target:{value:'u'}});
+  const owner=screen.getByRole('region',{name:'حساب مالک'});
+  const ledger=owner.querySelector('[data-statement-kind=advance]')!;
+  expect(owner.querySelector('[data-statement-kind=invoice]')).toBeNull();
+  const rows=Array.from(ledger.querySelectorAll('tr[data-delta]'));
+  expect(rows.map(r=>r.lastElementChild?.textContent)).toEqual(['۱۰۰٬۰۰۰','۱۲۵٬۰۰۰','۱۰۰٬۰۰۰']);
+  expect(rows[1].querySelector('[data-label="بستانکار"]')?.textContent).toBe('۲۵٬۰۰۰');
+  expect(rows[2].querySelector('[data-label="بدهکار"]')?.textContent).toBe('۲۵٬۰۰۰');
+  expect(owner.textContent).not.toContain('۷۷٬۰۰۰');
+  expect(owner.textContent).not.toContain('۸۸٬۰۰۰');
+  for(const field of document.querySelectorAll('[data-period-start],[data-period-end]'))fireEvent.change(field,{target:{value:'۱۴۰۵/۰۱/۰۲'}});
+  fireEvent.click(screen.getByRole('button',{name:'اعمال بازه'}));
+  expect(ledger.querySelectorAll('tr[data-posted]:not([hidden])')).toHaveLength(1);
+  expect(ledger.previousElementSibling?.textContent).toContain('۱۰۰٬۰۰۰');
+  expect(ledger.previousElementSibling?.textContent).toContain('۱۲۵٬۰۰۰');
+  let paper='';
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{paper=document.querySelector('.ideal-statement-paper')?.textContent||''});
+  fireEvent.click(owner.querySelector('[data-page=statement_print]')!);
+  print.mockRestore();
+  expect(paper).toContain('گردش اعتبار پیش‌پرداخت');
+  expect(paper).toContain('۱۲۵٬۰۰۰');
+  expect(paper).not.toContain('برگشت');
+  expect(paper).not.toContain('۷۷٬۰۰۰');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('keeps debt and advance credit distinct and correctly indexed across workspace changes',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-03-21T08:00:00Z';
+ const events=[
+  {id:'invoice',type:'invoice',unit:'u',role:'resident',title:'شارژ',amount:120000,number:1,at},
+  {id:'deposit',type:'advance_deposit',unit:'u',role:'resident',amount:90000,number:2,at},
+  {id:'apply',type:'advance_apply',unit:'u',role:'resident',target:'invoice',amount:40000,number:3,at},
+  {id:'reverse',type:'financial_reverse',unit:'u',role:'resident',target:'invoice',source_type:'advance_apply',reverses:'apply',amount:40000,number:4,at},
+  {id:'pay',type:'payment',unit:'u',role:'resident',target:'invoice',amount:30000,number:5,at}
+ ];
+ const b=(id:string,name:string,rows:typeof events)=>({id,name,canManage:true,units:[{id:'u',number:'1'}],events:rows});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[b('a','ساختمان الف',events),b('b','ساختمان ب',[{...events[0],amount:50000}])]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف'}));
+  const open=async()=>{
+   fireEvent.click((await screen.findAllByRole('button',{name:'کارت حساب واحد'}))[0]);
+   fireEvent.change(document.querySelector('[data-statement-unit]')!,{target:{value:'u'}});
+   return screen.getByRole('region',{name:'حساب ساکن'});
+  };
+  const a=await open();
+  const values=(table:Element|null)=>Array.from(table!.querySelectorAll('tr[data-delta]')).map(r=>r.lastElementChild?.textContent);
+  expect(values(a.querySelector('[data-statement-kind=invoice]'))).toEqual(['۱۲۰٬۰۰۰','۸۰٬۰۰۰','۱۲۰٬۰۰۰','۹۰٬۰۰۰']);
+  expect(values(a.querySelector('[data-statement-kind=advance]'))).toEqual(['۹۰٬۰۰۰','۵۰٬۰۰۰','۹۰٬۰۰۰']);
+  let tables:string[][]=[];
+  const print=vi.spyOn(window,'print').mockImplementation(()=>{tables=Array.from(document.querySelectorAll('.ideal-statement-paper table'),table=>Array.from(table.querySelectorAll('tbody tr'),row=>row.lastElementChild?.textContent||''))});
+  fireEvent.click(a.querySelector('[data-page=statement_print]')!);
+  print.mockRestore();
+  expect(tables.map(rows=>rows.at(-1))).toEqual(['۹۰٬۰۰۰','۹۰٬۰۰۰']);
+  fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
+  fireEvent.click(screen.getByRole('button',{name:'ساختمان ب'}));
+  const other=await open();
+  expect(values(other.querySelector('[data-statement-kind=invoice]'))).toEqual(['۵۰٬۰۰۰']);
+  expect(other.querySelector('[data-statement-kind=advance]')).toBeNull();
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('keeps financial history lookups bounded for a large building while preserving the totals',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-03-21T08:00:00Z';
+ let typeReads=0;
+ const units=Array.from({length:100},(_,i)=>({id:'u'+i,number:String(i+1),area:70}));
+ const events=units.flatMap((u,i)=>[
+  {id:'i'+i,type:'invoice',unit:u.id,role:'resident',title:'شارژ '+i,amount:120000,number:3*i+1,at},
+  {id:'p'+i,type:'payment',unit:u.id,role:'resident',target:'i'+i,amount:30000,number:3*i+2,method:'cash',at},
+  {id:'a'+i,type:'invoice_adjust',unit:u.id,role:'resident',target:'i'+i,kind:'discount',amount:10000,number:3*i+3,at}
+ ]).map(event=>new Proxy(event,{get(target,key,receiver){if(key==='type')typeReads++;return Reflect.get(target,key,receiver)}}));
+ const api=vi.fn(async()=>({ok:true,json:async()=>[{id:'large',name:'ساختمان بزرگ',canManage:true,units,events}]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('button',{name:'مشاهده کارت حساب'});
+  typeReads=0;
+  fireEvent.click(document.querySelector('[data-page=cash_documents]')!);
+  expect(document.querySelectorAll('tr[data-ledger-id]')).toHaveLength(100);
+  expect(document.querySelector('[data-ledger-count]')?.textContent).toContain('۱۰۰');
+  expect(document.querySelector('tr[data-ledger-id]')?.textContent).toContain('مانده ۸۰٬۰۰۰');
+  // A structural budget, not a fragile wall-clock threshold. Repeated full
+  // scans for each document formerly exceeded hundreds of thousands of reads.
+  console.info('Large-building ledger type reads:',typeReads,'for',events.length,'events');
+  expect(typeReads).toBeLessThan(events.length*30);
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('uses data-saving artwork mode without interrupting the manager workflow',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const connection=Object.assign(new EventTarget(),{saveData:true,effectiveType:'4g'});
+ const original=Object.getOwnPropertyDescriptor(navigator,'connection');
+ Object.defineProperty(navigator,'connection',{configurable:true,value:connection});
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[{id:'b',name:'ساختمان',canManage:true,units:[],events:[]}]}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('button',{name:'مشاهده کارت حساب'});
+  expect(document.querySelector('#ideal-app')?.hasAttribute('data-ideal-lite')).toBe(true);
+  fireEvent.click(document.querySelector('[data-page=expense]')!);
+  fireEvent.change(screen.getByLabelText('عنوان'),{target:{value:'سرویس آسانسور'}});
+  connection.saveData=false;connection.dispatchEvent(new Event('change'));
+  expect(document.querySelector('#ideal-app')?.hasAttribute('data-ideal-lite')).toBe(false);
+  expect((screen.getByLabelText('عنوان') as HTMLInputElement).value).toBe('سرویس آسانسور');
+  connection.effectiveType='2g';connection.dispatchEvent(new Event('change'));
+  expect(document.querySelector('#ideal-app')?.hasAttribute('data-ideal-lite')).toBe(true);
+  expect((screen.getByLabelText('عنوان') as HTMLInputElement).value).toBe('سرویس آسانسور');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{
+  if(original)Object.defineProperty(navigator,'connection',original);
+  else Reflect.deleteProperty(navigator,'connection');
+  vi.unstubAllGlobals();
+ }
+});

@@ -687,3 +687,12 @@
 #ideal-app [data-form-status=loading]:not(:empty)::before{content:"";display:inline-block;width:.85em;height:.85em;margin-inline-end:.5em;vertical-align:middle;border:2px solid #a8cabb;border-block-start-color:#006c40;border-radius:50%;animation:ideal-form-progress .9s linear infinite}
 @keyframes ideal-form-progress{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){#ideal-app [data-form-status=loading]:not(:empty)::before{animation:none}}
+
+/* The data-saving mode retains all information and controls without fetching
+   the optional building and safe illustrations. */
+.ideal-shell #ideal-app[data-ideal-lite] .ideal-emerald-welcome {
+ padding-inline-end:16px;background:#e5f5ed;
+}
+.ideal-shell #ideal-app[data-ideal-lite] button.ideal-fund-card {
+ padding-inline-end:18px;background:linear-gradient(125deg,#007447,#003f2e);
+}

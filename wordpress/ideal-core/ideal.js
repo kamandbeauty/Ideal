@@ -2,6 +2,13 @@
 'use strict';
 const root=document.querySelector('#ideal-app');
 if(!root)return;
+// Decorative dashboard artwork is optional on a metered or very slow link.
+const connection=navigator.connection;
+function updateLiteMode(){
+ root.toggleAttribute('data-ideal-lite',Boolean(connection&&(connection.saveData||['slow-2g','2g','3g'].includes(connection.effectiveType))));
+}
+updateLiteMode();
+connection?.addEventListener?.('change',updateLiteMode);
 const config=window.idealConfig||{};
 const inviteToken=location.hash.startsWith('#invite=')?location.hash.slice(8):'';
 let otpDetails=null;
@@ -220,22 +227,43 @@ async function api(body){
  return data;
 }
 const current=()=>buildings[index];
-const payments=id=>current().events.filter(e=>e.type==='payment'&&e.target===id);
+// A workspace response replaces its event array on refresh or after a write.
+// Index once per snapshot (never across buildings or role-specific responses).
+const eventIndexes=new WeakMap();
+function eventIndex(events){
+ const cached=eventIndexes.get(events);
+ if(cached&&cached.length===events.length)return cached;
+ const byType=new Map(),reversals=new Map();
+ for(const event of events){
+  if(event.target!==undefined){
+   if(!byType.has(event.type))byType.set(event.type,new Map());
+   const targets=byType.get(event.type);
+   if(!targets.has(event.target))targets.set(event.target,[]);
+   targets.get(event.target).push(event);
+  }
+  if(event.type==='financial_reverse'&&!reversals.has(event.reverses))reversals.set(event.reverses,event);
+ }
+ const result={length:events.length,byType,reversals};
+ eventIndexes.set(events,result);
+ return result;
+}
+const targetEvents=(type,id)=>eventIndex(current().events).byType.get(type)?.get(id)||[];
+const payments=id=>targetEvents('payment',id);
 const total=rows=>rows.reduce((s,e)=>s+e.amount,0);
-const reversalOf=id=>current().events.find(e=>e.type==='financial_reverse'&&e.reverses===id);
+const reversalOf=id=>eventIndex(current().events).reversals.get(id);
 const activePayments=id=>payments(id).filter(e=>!reversalOf(e.id));
-const invoiceAdjustments=id=>current().events.filter(e=>e.type==='invoice_adjust'&&e.target===id);
+const invoiceAdjustments=id=>targetEvents('invoice_adjust',id);
 const invoiceGross=e=>e.amount+invoiceAdjustments(e.id).filter(a=>!reversalOf(a.id)).reduce((sum,a)=>sum+(a.kind==='late_fee'?a.amount:-a.amount),0);
-const appliedAdvance=id=>total(current().events.filter(e=>e.type==='advance_apply'&&e.target===id&&!reversalOf(e.id)));
+const appliedAdvance=id=>total(targetEvents('advance_apply',id).filter(e=>!reversalOf(e.id)));
 const left=e=>Math.max(0,invoiceGross(e)-total(activePayments(e.id))-appliedAdvance(e.id));
 const advanceBalance=(b,unitId,role,tenancy='')=>b.events.filter(e=>e.unit===unitId&&e.role===role&&(e.tenancy||'')===tenancy).reduce((sum,e)=>sum+(e.type==='advance_deposit'?e.amount:e.type==='advance_apply'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_deposit'?-e.amount:e.type==='financial_reverse'&&e.source_type==='advance_apply'?e.amount:0),0);
 const adjustmentLabels={discount:'تخفیف',late_fee:'جریمه دیرکرد',correction:'اصلاح کاهشی'};
 function adjustmentBreakdown(e){
- const b=current(),adjustments=invoiceAdjustments(e.id),credit=appliedAdvance(e.id);
- const plan=b.events.filter(x=>x.type==='installment_save'&&x.target===e.id).at(-1);
+ const adjustments=invoiceAdjustments(e.id),credit=appliedAdvance(e.id);
+ const plan=targetEvents('installment_save',e.id).at(-1);
  let html=adjustments.map(a=>'<p>'+esc(adjustmentLabels[a.kind])+' · '+money(a.amount)+' · '+esc(a.reason)+(reversalOf(a.id)?' · برگشت خورده':'')+'</p>').join('');
  if(credit)html+='<p>مصرف پیش‌پرداخت: '+money(credit)+'</p>';
- html+=b.events.filter(x=>x.type==='financial_reverse'&&x.target===e.id).map(x=>'<p>سند برگشت · '+money(x.amount)+' · '+esc(x.reason)+'</p>').join('');
+ html+=targetEvents('financial_reverse',e.id).map(x=>'<p>سند برگشت · '+money(x.amount)+' · '+esc(x.reason)+'</p>').join('');
  if(plan){
   let remaining=Math.max(0,total(activePayments(e.id))+credit-plan.opening_paid);
   const stale=left(e)!==Math.max(0,plan.opening_due-remaining);
@@ -721,7 +749,10 @@ function printReport(b,period=''){
  return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+
  (period?'<p>دوره به وقت تهران: <bdi>'+periodLabel(period)+'</bdi></p>':'')+(period?financePeriodSheets(b,period):exportSheets(b)).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><tbody>'+sheet.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(typeof v==='number'?fmt(v):v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
+const fundIndexes=new WeakMap();
 function fundState(b){
+ const cached=fundIndexes.get(b.events);
+ if(cached&&cached.length===b.events.length)return cached.funds;
  const funds=new Map([['default',{id:'default',title:'صندوق اصلی',kind:'cash',opening:0,balance:0}]]);
  for(const e of b.events){
   if(e.type==='fund_create')funds.set(e.id,{id:e.id,title:e.title,kind:e.kind,opening:e.amount,balance:e.amount});
@@ -729,6 +760,7 @@ function fundState(b){
   if(e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)){const f=funds.get(e.fund);if(f)f.balance+=e.cash_delta;}
   if(e.type==='fund_transfer'){const from=funds.get(e.from),to=funds.get(e.to);if(from&&to){from.balance-=e.amount;to.balance+=e.amount;}}
  }
+ fundIndexes.set(b.events,{length:b.events.length,funds});
  return funds;
 }
 const fundOptions=b=>Array.from(fundState(b).values(),f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('');
@@ -762,15 +794,15 @@ const financeCategories={utilities:'آب، برق و گاز',maintenance:'تعم
 const categoryOptions=()=>Object.entries(financeCategories).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('');
 let financeMonth=tehranIsoDate().slice(0,7),financeAnnual=false;
 function ledgerView(b,invoices,cash,documentsOnly=false){
- const funds=fundState(b);
+ const funds=fundState(b),invoiceIndex=new Map(invoices.map(invoice=>[invoice.id,invoice]));
  const entries=b.events.filter(e=>documentsOnly?(['payment','expense'].includes(e.type)||isDirectUnitReceipt(e)):['payment','expense','fund_create','fund_transfer','purchase_doc','sale_doc','advance_deposit'].includes(e.type)||
   e.type==='financial_reverse'&&Number.isFinite(e.cash_delta)).reverse();
  const month=e=>isoToJalali(financeEventDay(e)).slice(0,7);
  const months=[...new Set(entries.map(month).filter(Boolean))].sort().reverse();
- const details=e=>{const when='<p>'+date(e.at)+'</p>';if(e.type==='fund_create')return row('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);if(e.type==='fund_transfer')return row('انتقال · '+money(e.amount),'<p>'+esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+'</p>'+when);const detail='<p>'+esc(fundName(b,e.fund))+'</p>';if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');if(e.type==='advance_deposit')return row((isDirectUnitReceipt(e)?'دریافت مستقل':'پیش‌پرداخت')+' · '+unit(e.unit)+' · '+money(e.amount),detail+when+'<p>'+directReceiptDescription(e)+(reversalOf(e.id)?' · برگشت‌خورده':'')+'</p>'+(e.has_image&&canManage()?button('attachment_view','تصویر دریافت',e.id):''));if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));const invoice=invoices.find(i=>i.id===e.target);return row('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));};
+ const details=e=>{const when='<p>'+date(e.at)+'</p>';if(e.type==='fund_create')return row('مانده اولیه · '+esc(e.title)+' · '+money(e.amount),when);if(e.type==='fund_transfer')return row('انتقال · '+money(e.amount),'<p>'+esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+'</p>'+when);const detail='<p>'+esc(fundName(b,e.fund))+'</p>';if(e.type==='financial_reverse')return row('سند معکوس · '+money(e.cash_delta),detail+when+'<p>'+esc(e.reason)+'</p>');if(e.type==='advance_deposit')return row((isDirectUnitReceipt(e)?'دریافت مستقل':'پیش‌پرداخت')+' · '+unit(e.unit)+' · '+money(e.amount),detail+when+'<p>'+directReceiptDescription(e)+(reversalOf(e.id)?' · برگشت‌خورده':'')+'</p>'+(e.has_image&&canManage()?button('attachment_view','تصویر دریافت',e.id):''));if(['purchase_doc','sale_doc'].includes(e.type))return row((e.type==='purchase_doc'?'خرید':'فروش')+' · '+esc(e.title)+' · '+money(e.amount),detail+when);if(e.type==='expense')return row('هزینه · '+esc(e.title)+' · '+money(e.amount),detail+when+(e.has_image&&canManage()?button('attachment_view','تصویر هزینه',e.id):''));const invoice=invoiceIndex.get(e.target);return row('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));};
  const rows=entries.map(e=>{
   const sources=e.type==='fund_transfer'?[e.from,e.to]:[e.type==='fund_create'?e.id:e.fund||'default'];
-  const invoice=invoices.find(i=>i.id===e.target);
+  const invoice=invoiceIndex.get(e.target);
   const label=invoice?unit(invoice.unit)+' · '+esc(invoice.title):esc(e.title||'');
   return '<tr data-ledger-id="'+esc(e.id)+'" data-ledger-day="'+esc(financeEventDay(e))+'" data-ledger-method="'+esc(e.method||'')+'" data-ledger-type="'+esc(e.type)+'" data-ledger-month="'+esc(month(e))+'" data-ledger-funds="'+esc(sources.join(' '))+'"><td>'+
    (financeEventDay(e)?jalaliDisplay(financeEventDay(e)):'—')+'</td><td>'+
@@ -1440,9 +1472,44 @@ function statementLedger(events,bills){
    '<td data-label="بستانکار">'+(amount<0?fmt(-amount):'—')+'</td>'+
    '<td data-label="مانده">'+fmt(balance)+'</td></tr>');
  }
- return '<p data-period-balance aria-live="polite" hidden></p><table class="ideal-statement-ledger"><caption>گردش صورتحساب‌ها · تومان</caption>'+
-  '<thead><tr><th scope="col">شرح و تاریخ</th><th scope="col">بدهکار</th><th scope="col">بستانکار</th><th scope="col">مانده</th></tr></thead>'+
+ return statementTable(rows,'invoice');
+}
+function statementTable(rows,kind){
+ const advance=kind==='advance';
+ return '<p data-period-balance aria-live="polite" hidden></p><table class="ideal-statement-ledger" data-statement-kind="'+kind+'"><caption>'+
+  (advance?'گردش اعتبار پیش‌پرداخت · تومان':'گردش صورتحساب‌ها · تومان')+'</caption>'+
+  '<thead><tr><th scope="col">شرح و تاریخ</th><th scope="col">بدهکار</th><th scope="col">بستانکار</th><th scope="col">'+(advance?'مانده اعتبار':'مانده')+'</th></tr></thead>'+
   '<tbody>'+rows.join('')+'</tbody></table>';
+}
+// Credit is an independent ledger: deposits increase credit; consumption
+// decreases it. Reversals undo the original posting without changing invoice debt.
+function advanceStatementLedger(history){
+ const postings=new Map(),rows=[];
+ let balance=0;
+ for(const event of history){
+  let amount,label;
+  if(event.type==='advance_deposit'){
+   amount=event.amount;
+   label=isDirectUnitReceipt(event)?'دریافت مستقل · '+unitReceiptMethods[event.method]:'واریز پیش‌پرداخت';
+   if(event.title)label+=' · بابت: '+event.title;
+   if(event.reference)label+=' · رهگیری '+event.reference;
+  }else if(event.type==='advance_apply'){
+   amount=-event.amount;
+   label='مصرف پیش‌پرداخت';
+  }else if(event.type==='financial_reverse'&&postings.has(event.reverses)){
+   const original=postings.get(event.reverses);
+   amount=-original.amount;
+   label='برگشت '+original.label;
+  }else continue;
+  postings.set(event.id,{amount,label});
+  balance+=amount;
+  const number=event.number?' · سند '+fmt(event.number):'';
+  rows.push('<tr data-posted="'+esc(financeEventDay(event))+'" data-delta="'+amount+'"><td>'+esc(label)+number+'<small>'+date(event.at)+'</small></td>'+
+   '<td data-label="بدهکار">'+(amount<0?fmt(-amount):'—')+'</td>'+
+   '<td data-label="بستانکار">'+(amount>0?fmt(amount):'—')+'</td>'+
+   '<td data-label="مانده اعتبار">'+fmt(balance)+'</td></tr>');
+ }
+ return rows.length?statementTable(rows,'advance'):'';
 }
 function filterStatement(reset){
  const start=root.querySelector('[data-period-start]'),end=root.querySelector('[data-period-end]');
@@ -1478,7 +1545,8 @@ function filterStatement(reset){
   const summary=table.previousElementSibling;
   summary.dataset.opening=String(opening);
   summary.hidden=!from&&!to;
-  summary.textContent='مانده ابتدای بازه '+money(opening)+' · '+fmt(count)+' سند · مانده پایان بازه '+money(balance);
+  const label=table.dataset.statementKind==='advance'?'مانده اعتبار':'مانده';
+  summary.textContent=label+' ابتدای بازه '+money(opening)+' · '+fmt(count)+' سند · '+label+' پایان بازه '+money(balance);
  }
  return true;
 }
@@ -1492,15 +1560,21 @@ async function exportStatement(block,format){
  const to=root.querySelector('[data-period-end]').value||'امروز';
  const title=(guest?'نمونه آزمایشی · ':'')+current().name+' · '+unitLabel+' · '+role;
  const subtitle=period+' · از '+from+' تا '+to+' · تومان'+(guest?' · نمونه آزمایشی، فاقد اعتبار مالی':'');
- const headers=['شرح سند','تاریخ','بدهکار','بستانکار','مانده'];
- let balance=Number(block.querySelector('[data-period-balance]')?.dataset.opening||0);
- const rows=[['مانده ابتدای بازه','','','',balance]];
- for(const tr of block.querySelectorAll('tr[data-posted]:not([hidden])')){
-  const amount=Number(tr.dataset.delta);
-  balance+=amount;
-  rows.push([tr.cells[0].firstChild.textContent,tr.querySelector('small').textContent,Math.max(amount,0),Math.max(-amount,0),balance]);
- }
- rows.push(['مانده پایان بازه','','','',balance]);
+ const tables=Array.from(block.querySelectorAll('.ideal-statement-ledger'),table=>{
+  const advance=table.dataset.statementKind==='advance';
+  const label=advance?'مانده اعتبار':'مانده';
+  const headers=['شرح سند','تاریخ','بدهکار','بستانکار',label];
+  let balance=Number(table.previousElementSibling?.dataset.opening||0);
+  const rows=[[label+' ابتدای بازه','','','',balance]];
+  for(const tr of table.querySelectorAll('tr[data-posted]:not([hidden])')){
+   const amount=Number(tr.dataset.delta);
+   balance+=amount;
+   rows.push([tr.cells[0].firstChild.textContent,tr.querySelector('small').textContent,Math.max(advance?-amount:amount,0),Math.max(advance?amount:-amount,0),balance]);
+  }
+  rows.push([label+' پایان بازه','','','',balance]);
+  return {name:advance?'اعتبار پیش‌پرداخت':'کارت حساب',heading:table.caption.textContent,headers,rows};
+ });
+ if(!tables.length)return;
  const asText=v=>typeof v==='number'?fmt(v):String(v);
  const status=root.querySelector('[data-period-error]');
  busy=true;
@@ -1508,9 +1582,9 @@ async function exportStatement(block,format){
   if(format==='statement_print'){
    const article=document.createElement('article');
    article.className='ideal-print ideal-statement-paper';
-   article.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p><table><thead><tr>'+
-    headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+
-    rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(asText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+   article.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p>'+tables.map(({heading,headers,rows})=>
+    '<h3>'+esc(heading)+'</h3><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+
+    rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(asText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('');
    root.append(article);
    try{window.print();}finally{article.remove();}
    return;
@@ -1518,10 +1592,10 @@ async function exportStatement(block,format){
   let blob,extension;
   if(format==='statement_xlsx'){
    extension='xlsx';
-   blob=new Blob([idealXlsx([{name:'کارت حساب',rows:[[title],[subtitle],headers,...rows]}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
+   blob=new Blob([idealXlsx(tables.map(({name,headers,rows})=>({name,rows:[[title],[subtitle],headers,...rows]})))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }else{
    extension='pdf';
-   const lines=[{heading:true,text:title},{text:subtitle},...rows.map(row=>({text:row.map((v,i)=>headers[i]+': '+asText(v)).join(' | ')}))];
+   const lines=[{heading:true,text:title},{text:subtitle},...tables.flatMap(({heading,headers,rows})=>[{heading:true,text:heading},...rows.map(row=>({text:row.map((v,i)=>headers[i]+': '+asText(v)).join(' | ')}))])];
    const pages=await idealPdfPages(lines,{thermal:false,qr:'',sample:guest});
    blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'});
   }
@@ -1590,15 +1664,14 @@ function unitStatement(b,target){
    const sum=fn=>bills.reduce((amount,bill)=>amount+fn(bill),0);
    const stats=[['جمع صورتحساب‌ها پس از اصلاح',sum(invoiceGross)],['دریافت قطعی',sum(e=>total(activePayments(e.id)))],
     ['پیش‌پرداخت مصرف‌شده',sum(e=>appliedAdvance(e.id))],['مانده بدهی',sum(left)],['اعتبار پیش‌پرداخت',advanceBalance(b,target,role,period)]];
-   const advances=history.filter(e=>['advance_deposit','advance_apply'].includes(e.type)).map(e=>
-    '<p>'+date(e.at)+' · '+(e.type==='advance_deposit'?'واریز پیش‌پرداخت':'مصرف پیش‌پرداخت')+' · '+money(e.amount)+directReceiptDescription(e)+(reversalOf(e.id)?' · برگشت‌خورده':'')+'</p>').join('');
+   const advances=advanceStatementLedger(history);
    const pending=(b.payment_receipts||[]).filter(r=>r.status==='pending'&&bills.some(e=>e.id===r.target)).map(r=>
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
    const due=sum(left);
    const state=due>0?'بدهکار':bills.length?'تسویه شده':'بدون صورتحساب';
    return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(statementPeriodLabel(b,period))+'</h4><p class="ideal-account-state">'+state+'</p><dl>'+
     stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
-    pending+advances+(bills.length?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+bills.reverse().map(card).join('')+'</div>';
+    pending+(bills.length||advances?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+advances+bills.reverse().map(card).join('')+'</div>';
   }).join('');
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · نام فعلی: '+esc(name):'')+'</h3>'+
    selector+(blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';

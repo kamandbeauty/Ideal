@@ -42,13 +42,15 @@ function as_manager_qa( $i ) {
  *
  * @param mixed $method HTTP method.
  * @param mixed $body   Request payload.
+ * @param array $query  Optional query parameters.
  * @return WP_REST_Response Result of the fixture operation.
  */
-function rest_qa( $method, $body = null ) {
+function rest_qa( $method, $body = null, $query = array() ) {
 	$req = new WP_REST_Request( $method, '/ideal/v1/workspace' );
 	$req->set_header( 'X-Ideal-App', '1' );
 	$req->set_header( 'Origin', rtrim( home_url( '/' ), '/' ) );
 	$req->set_header( 'Content-Type', 'application/json' );
+	$req->set_query_params( $query );
 	if ( null !== $body ) {
 		$req->set_body( wp_json_encode( $body ) );
 	}
@@ -84,6 +86,37 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	as_manager_qa( 2 );
 	check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
 	echo 'Receipt REST preview preserves image bytes and building access.', PHP_EOL;
+	// The candidate must honor the exact building key while retaining role
+	// authorization on the upgraded and independently restored database.
+	$scope = array(
+		'view_building' => $fixture['building'],
+		'view_role'     => 'manager',
+	);
+	as_manager_qa( 1 );
+	$scoped = rest_qa( 'GET', null, $scope );
+	$data   = $scoped->get_data();
+	check_qa( 200 === $scoped->get_status() && 1 === count( $data ) && $fixture['building'] === $data[0]['id'] && true === $data[0]['canManage'] && 5 === count( $data[0]['units'] ), 'scoped manager receives exactly the authorized building' );
+	as_manager_qa( 2 );
+	check_qa( 403 === rest_qa( 'GET', null, $scope )->get_status(), 'foreign manager cannot read the selected building' );
+	as_manager_qa( 3 );
+	check_qa( 403 === rest_qa( 'GET', null, $scope )->get_status(), 'owner cannot select manager view' );
+	$scope['view_role'] = 'owner';
+
+	$scoped = rest_qa( 'GET', null, $scope );
+	$data   = $scoped->get_data();
+	check_qa( 200 === $scoped->get_status() && 1 === count( $data ) && $fixture['building'] === $data[0]['id'] && false === $data[0]['canManage'] && 1 === count( $data[0]['units'] ), 'scoped owner receives only the assigned unit' );
+	$owner_invoices = array_filter( $data[0]['events'], static fn( $event ) => 'invoice' === $event['type'] );
+	check_qa( ! empty( $owner_invoices ) && array( 'owner' ) === array_values( array_unique( array_column( $owner_invoices, 'role' ) ) ), 'owner sees only owner invoices in scoped view' );
+	as_manager_qa( 4 );
+	$scope['view_role'] = 'resident';
+	check_qa( 403 === rest_qa( 'GET', null, $scope )->get_status(), 'revoked resident cannot read a scoped workspace' );
+	as_manager_qa( 1 );
+	$scope = array(
+		'view_building' => wp_generate_uuid4(),
+		'view_role'     => 'manager',
+	);
+	check_qa( 403 === rest_qa( 'GET', null, $scope )->get_status(), 'unknown building does not expose a workspace' );
+	echo 'Scoped reads preserve manager/owner isolation, revoked access and missing-building denial.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
