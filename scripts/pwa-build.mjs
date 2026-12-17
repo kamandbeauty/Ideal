@@ -15,13 +15,21 @@ const staticPaths = [
   '/images/building-illustration.jpg',
   ...names.map(name => '/assets/' + name),
 ];
+// Optional illustrations must not compete with the first usable screen on a
+// slow connection. They remain public and cached only when actually requested.
+const precachePaths = staticPaths.filter(path =>
+  path !== '/images/building-illustration.jpg' &&
+  !/^\/assets\/emerald-(building|safe)-[^/]+\.webp$/.test(path)
+);
 const digest = createHash('sha256');
+digest.update(JSON.stringify(precachePaths));
 for (const path of staticPaths) digest.update(await readFile(new URL(path.slice(1), root)));
 const version = digest.digest('hex').slice(0, 16);
 const worker = `const CACHE = 'apartment-yar-static-${version}';
 const STATIC = new Set(${JSON.stringify(staticPaths)});
+const PRECACHE = ${JSON.stringify(precachePaths)};
 self.addEventListener('install', event => {
-  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll([...STATIC])));
+  event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(PRECACHE)));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(key => key.startsWith('apartment-yar-static-') && key !== CACHE).map(key => caches.delete(key)))).then(() => self.clients.claim()));
@@ -70,4 +78,4 @@ for (const route of ['resident']) {
   await mkdir(new URL(route + '/', root), {recursive: true});
   await writeFile(new URL(route + '/index.html', root), index);
 }
-console.log('PWA prepared: ' + staticPaths.length + ' public assets, version ' + version);
+console.log('PWA prepared: ' + precachePaths.length + ' essential public assets, ' + (staticPaths.length-precachePaths.length) + ' optional public assets on demand, version ' + version);
