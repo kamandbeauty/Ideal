@@ -9,7 +9,7 @@ async function check() {
    <label hidden data-srm-order-filter-label>وضعیت <select data-srm-order-filter><option value="">همه</option><option value="new">تازه</option><option value="ready">آماده</option></select></label>
    <p hidden data-srm-filter-empty></p>
    <p role="status" data-srm-live-status></p><div data-srm-orders>
-     <article data-srm-order-state="new"><select><option value="new">تازه</option><option value="ready">آماده</option></select></article>
+     <article data-srm-order-id="1" data-srm-order-state="new"><select><option value="new">تازه</option><option value="ready">آماده</option></select></article>
    </div></div>`, {runScripts:'outside-only',pretendToBeVisual:true});
   const w = dom.window, d = w.document;
   try {
@@ -20,7 +20,7 @@ async function check() {
     w.confirm = () => confirm;
     w.fetch = async () => ({status:200, ok:true, json:async () => {
       fetches++;
-      return {success:true,data:{ids,html:ids.map(id=>'<article data-srm-order-state="'+(id%2?'new':'ready')+'">سفارش '+id+'</article>').join('')}};
+      return {success:true,data:{ids,html:ids.map(id=>'<article data-srm-order-id="'+id+'" data-srm-order-state="'+(id%2?'new':'ready')+'">سفارش '+id+'</article>').join('')}};
     }});
     w.eval(fs.readFileSync(path.join(__dirname,'restaurant-menu','assets','live-orders.js'),'utf8'));
     const list = d.querySelector('[data-srm-orders]'), status = d.querySelector('[role=status]');
@@ -84,9 +84,14 @@ async function check() {
     assert.equal(status.textContent,'۱ سفارش جدید');
     assert.match(list.textContent,/سفارش 4/);
     assert.deepEqual(visibleOrders(),['سفارش 3','سفارش 1'],'Polling preserves the status selection');
+    const hint = d.querySelector('[data-srm-filter-hint]');
+    assert.match(hint.textContent,/۲ سفارش جدید خارج از فیلتر/);
+    await repeat();
+    assert.match(hint.textContent,/۲ سفارش جدید خارج از فیلتر/,'The hint should survive another poll until the manager sees the orders');
     filter.value = '';
     filter.dispatchEvent(new w.Event('change',{bubbles:true}));
     assert.deepEqual(visibleOrders(),['سفارش 4','سفارش 3','سفارش 2','سفارش 1']);
+    assert.equal(hint.textContent,'');
   } finally { w.close(); }
 }
 

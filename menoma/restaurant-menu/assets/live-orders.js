@@ -6,14 +6,25 @@
     const sound = root.querySelector('[data-srm-sound]');
     const filter = root.querySelector('[data-srm-order-filter]');
     const empty = root.querySelector('[data-srm-filter-empty]');
+    const filteredHint = document.createElement('p');
+    filteredHint.setAttribute('role','status');
+    filteredHint.setAttribute('data-srm-filter-hint','');
+    status.after(filteredHint);
+    const hiddenNew = new Set();
+    const fmt = new Intl.NumberFormat('fa-IR');
     const applyFilter = () => {
       if (!filter || !empty) return;
       let shown = 0;
       for (const order of list.querySelectorAll('[data-srm-order-state]')) {
         order.hidden = Boolean(filter.value) && order.dataset.srmOrderState !== filter.value;
-        if (!order.hidden) shown++;
+        if (!order.hidden) {
+          shown++;
+          hiddenNew.delete(order.dataset.srmOrderId);
+        }
       }
       empty.hidden = !filter.value || shown > 0;
+      const hint = hiddenNew.size ? `${fmt.format(hiddenNew.size)} سفارش جدید خارج از فیلتر فعلی است. برای دیدن، «همهٔ سفارش‌ها» را انتخاب کنید.` : '';
+      if (filteredHint.textContent !== hint) filteredHint.textContent = hint;
     };
     if (filter) {
       filter.closest('[data-srm-order-filter-label]').hidden = false;
@@ -22,7 +33,6 @@
     }
     let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
     let audio = null, enabled = false, busy = false, stopped = false;
-    const fmt = new Intl.NumberFormat('fa-IR');
     const announce = text => { if (status.textContent !== text) status.textContent = text; };
     const beep = () => {
       if (!enabled || !audio || audio.state !== 'running') return;
@@ -52,14 +62,17 @@
         const fresh = result.data.ids.filter(id => !known.has(id));
         known = new Set(result.data.ids);
         if (fresh.length) beep();
-        const pending = result.data.ids.filter(id => !shown.has(id)).length;
+        const pending = result.data.ids.filter(id => !shown.has(id));
         if (!editing && !list.contains(document.activeElement)) {
           list.innerHTML = result.data.html;
+          const available = new Set(result.data.ids.map(String));
+          hiddenNew.forEach(id => { if (!available.has(id)) hiddenNew.delete(id); });
+          if (filter?.value) pending.forEach(id => hiddenNew.add(String(id)));
           applyFilter();
           shown = new Set(known);
-          announce(pending ? `${fmt.format(pending)} سفارش جدید` : 'سفارش‌ها به‌روز هستند.');
+          announce(pending.length ? `${fmt.format(pending.length)} سفارش جدید` : 'سفارش‌ها به‌روز هستند.');
         } else {
-          announce(pending ? `${fmt.format(pending)} سفارش جدید در انتظار نمایش است؛ تغییرات فرم شما دست‌نخورده است.` :
+          announce(pending.length ? `${fmt.format(pending.length)} سفارش جدید در انتظار نمایش است؛ تغییرات فرم شما دست‌نخورده است.` :
             'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
         }
       } catch (_) {

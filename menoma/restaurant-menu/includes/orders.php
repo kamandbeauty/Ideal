@@ -25,7 +25,7 @@ function srm_order_list($uid,$rid) {
         if (!srm_owns_item($uid,$rid,$order->ID,'srm_order')) { continue; }
         $ids[]=(int)$order->ID;
         $state=get_post_meta($order->ID,'_srm_order_state',true)?:'new';
-        echo '<article data-srm-order-state="'.esc_attr($state).'" style="border-bottom:1px solid #ddd;padding:12px 0"><strong>سفارش #'.esc_html($order->ID).'</strong><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).'</p>'; srm_order_box($order);
+        echo '<article data-srm-order-id="'.esc_attr($order->ID).'" data-srm-order-state="'.esc_attr($state).'" style="border-bottom:1px solid #ddd;padding:12px 0"><strong>سفارش #'.esc_html($order->ID).'</strong><p>'.esc_html(get_the_date('Y/m/d H:i',$order)).'</p>'; srm_order_box($order);
         srm_order_status_form($rid,$order->ID); echo '</article>';
     }
     if (!$ids) { echo '<p>هنوز سفارشی ثبت نشده است.</p>'; }
@@ -74,7 +74,7 @@ function srm_order_lookup_panel($uid,$rid,$raw) {
 function srm_live_panel($uid,$rid) {
     $list=srm_order_list($uid,$rid);
     srm_order_lookup_form($rid);
-    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.3',true);
+    wp_enqueue_script('srm-live',plugins_url('assets/live-orders.js',dirname(__DIR__).'/restaurant-menu.php'),array(),'0.11.4',true);
     echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1,true)).'">همهٔ سفارش‌های باز</a></p>';
     if (count($list['ids']) === 50 && count(srm_order_archive_query($rid,1,1)) > 0) {
         echo '<p><a href="'.esc_url(srm_order_archive_url($rid,1)).'">آرشیو سفارش‌های قدیمی</a></p>';
