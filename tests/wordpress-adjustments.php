@@ -163,6 +163,7 @@ $plan['rows'][1]['amount'] = 250;
 $plan['rows'][1]['on']     = '2027-01-01';
 verify( is_wp_error( $append( $plan ) ), 'duplicate date rejected' );
 verify( 600 === ideal_finance_report( $history, gmdate( 'Y-m' ) )['income'], 'cash receipts include advance once' );
+
 $direct = array(
 	'id'        => 'direct',
 	'type'      => 'advance_deposit',
@@ -174,15 +175,17 @@ $direct = array(
 	'reference' => '',
 	'title'     => '<b>بابت شارژ آذرماه</b>',
 );
+
 $received = $append( $direct );
 verify( ! is_wp_error( $received ) && 'بابت شارژ آذرماه' === $received['title'] && 100 === $received['amount'] && ! isset( $received['target'] ), 'direct receipt optional sanitized description, no invoice allocation' );
 verify( 700 === ideal_fund_state( $history )['default']['balance'], 'direct receipt increases cash once' );
 verify( 200 === ideal_advance_balance( $history, 'a', 'resident' ), 'direct receipt increases the matching account credit' );
 verify( 450 === ideal_invoice_balance( $history, $i )['due'], 'direct receipt never automatically settles invoice' );
 verify( is_wp_error( $append( $direct ) ), 'duplicate request ID even with blank reference' );
-$direct['id']        = 'another';
-$direct['title']     = '';
-$direct['method']    = 'pos';
+$direct['id']     = 'another';
+$direct['title']  = '';
+$direct['method'] = 'pos';
+
 $without_description = ideal_adjustment_entry( $direct, $b, $history, 1 );
 verify( ! is_wp_error( $without_description ) && ! isset( $without_description['title'] ), 'empty description remains optional' );
 $direct['title'] = str_repeat( 'x', 641 );
