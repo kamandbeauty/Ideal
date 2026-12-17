@@ -55,16 +55,41 @@
     let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
     let audio = null, enabled = false, busy = false, stopped = false;
     const announce = text => { if (status.textContent !== text) status.textContent = text; };
+    const soundStatus = document.createElement('p');
+    soundStatus.setAttribute('role','status');
+    soundStatus.setAttribute('data-srm-sound-status','');
+    sound.after(soundStatus);
+    const setSoundEnabled = value => {
+      enabled = value;
+      sound.textContent = enabled ? 'خاموش کردن هشدار صوتی' : 'فعال کردن هشدار صوتی';
+    };
+    const soundFailed = () => {
+      setSoundEnabled(false);
+      soundStatus.textContent = 'پخش هشدار صوتی ممکن نشد. برای تلاش دوباره، هشدار صوتی را فعال کنید.';
+    };
     const beep = () => {
-      if (!enabled || !audio || audio.state !== 'running') return;
+      if (!audio || audio.state !== 'running') throw new Error('audio not running');
       const oscillator = audio.createOscillator(), gain = audio.createGain();
       oscillator.frequency.value = 660; gain.gain.value = 0.1;
-      oscillator.connect(gain); gain.connect(audio.destination); oscillator.start(); oscillator.stop(audio.currentTime + 0.25);
+      oscillator.connect(gain); gain.connect(audio.destination);
+      oscillator.onended = () => { oscillator.disconnect(); gain.disconnect(); };
+      oscillator.start(); oscillator.stop(audio.currentTime + 0.25);
     };
     sound.addEventListener('click', async () => {
-      if (enabled) { enabled = false; sound.textContent = 'فعال کردن هشدار صوتی'; return; }
-      try { const Audio = window.AudioContext || window.webkitAudioContext; audio = audio || new Audio(); await audio.resume(); enabled = true; sound.textContent = 'خاموش کردن هشدار صوتی'; beep(); }
-      catch (_) { status.textContent = 'هشدار صوتی در این مرورگر در دسترس نیست.'; }
+      soundStatus.textContent = '';
+      if (enabled) { setSoundEnabled(false); return; }
+      sound.disabled = true;
+      try {
+        const Audio = window.AudioContext || window.webkitAudioContext;
+        if (!audio || audio.state === 'closed') audio = new Audio();
+        await audio.resume();
+        beep();
+        setSoundEnabled(true);
+      } catch (_) {
+        soundFailed();
+      } finally {
+        sound.disabled = false;
+      }
     });
     let editing = false, editRevision = 0, lastHtml = null;
     list.addEventListener('change', () => { editing = true; editRevision++; });
@@ -89,7 +114,9 @@
         if (!result.success || !Array.isArray(result.data.ids) || typeof result.data.html !== 'string') throw new Error('response');
         const fresh = result.data.ids.filter(id => !known.has(id));
         known = new Set(result.data.ids);
-        if (fresh.length) beep();
+        if (fresh.length && enabled) {
+          try { beep(); } catch (_) { soundFailed(); }
+        }
         const pending = result.data.ids.filter(id => !shown.has(id));
         // A confirmed refresh only authorizes discarding the draft as it was
         // when requested, and only once replacement data is ready to display.

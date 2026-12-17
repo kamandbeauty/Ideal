@@ -26,7 +26,7 @@ async function check() {
       return {success:true,data:{ids,html:ids.map(id=>'<article data-srm-order-id="'+id+'" data-srm-order-state="'+(id%2?'new':'ready')+'">سفارش '+id+'</article>').join('')}};
     }});
     w.eval(fs.readFileSync(path.join(__dirname,'restaurant-menu','assets','live-orders.js'),'utf8'));
-    const list = d.querySelector('[data-srm-orders]'), status = d.querySelector('[role=status]');
+    const list = d.querySelector('[data-srm-orders]'), status = d.querySelector('[data-srm-live-status]');
     const refresh = d.querySelector('[data-srm-refresh]'), edit = list.querySelector('select');
     const showAll = d.querySelector('[data-srm-show-all]');
     assert.equal(showAll.hidden,true);
@@ -156,6 +156,35 @@ async function check() {
     assert.match(status.textContent,/۱ سفارش جدید/);
     assert.match(list.firstElementChild.textContent,/سفارش 5/);
     assert.equal(synced.dateTime,'2026-12-17T02:43:00.000Z');
+    let audioFailures = false, sounds = 0;
+    w.AudioContext = class {
+      state = 'running';
+      currentTime = 0;
+      async resume() {}
+      createOscillator() {
+        if (audioFailures) throw new Error('sound service no longer works');
+        return {frequency:{},connect(){},start(){sounds++;},stop(){},disconnect(){}};
+      }
+      createGain() { return {gain:{},connect(){},disconnect(){}}; }
+    };
+    const sound = d.querySelector('[data-srm-sound]');
+    const soundStatus = d.querySelector('[data-srm-sound-status]');
+    sound.click();
+    await tick();
+    assert.equal(sounds,1);
+    assert.equal(sound.textContent,'خاموش کردن هشدار صوتی');
+    audioFailures = true;
+    ids = [6,5,4,3,2,1];
+    await repeat();
+    assert.match(list.firstElementChild.textContent,/سفارش 6/,'Failed audio should not prevent rendering the new order');
+    assert.match(status.textContent,/۱ سفارش جدید/);
+    assert.match(soundStatus.textContent,/پخش هشدار صوتی ممکن نشد/);
+    assert.equal(sound.textContent,'فعال کردن هشدار صوتی');
+    audioFailures = false;
+    sound.click();
+    await tick();
+    assert.equal(sounds,2);
+    assert.equal(soundStatus.textContent,'');
   } finally { w.close(); }
 }
 
