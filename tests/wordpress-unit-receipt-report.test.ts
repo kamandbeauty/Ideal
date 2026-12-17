@@ -382,3 +382,42 @@ it('searches the account card by localized unit number, block and floor without 
  expect(ids()).toEqual(['','a','b','c']);
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
 });
+
+it('filters unit statements by inclusive Tehran days without changing linked receipt balances',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const invoice=(id:string,title:string,at:string)=>({id,title,at,number:1,type:'invoice',role:'resident',amount:100000,unit:'u'});
+ const building={
+  id:'b',name:'ساختمان نمونه',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'},{id:'v',number:'۲۰۳'}],
+  events:[
+   invoice('old','شارژ روز قبل','2026-12-15T20:29:59Z'),
+   invoice('inside','شارژ نیمه‌شب تهران','2026-12-15T20:30:00Z'),
+   invoice('next','شارژ روز بعد','2026-12-16T20:30:00Z'),
+   {id:'pay',number:4,type:'payment',target:'inside',amount:20000,fund:'default',method:'cash',at:'2026-12-17T06:00:00Z'},
+  ],
+ };
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
+ const form=()=>document.querySelector('[data-unit-statement-dates]')!;
+ const start=()=>screen.getByLabelText('از تاریخ شمسی');
+ const end=()=>screen.getByLabelText('تا تاریخ شمسی');
+ fireEvent.input(start(),{target:{value:'۱۴۰۵/۰۹/۲۵'}});
+ fireEvent.input(end(),{target:{value:'۱۴۰۵/۰۹/۲۵'}});
+ fireEvent.submit(form());
+ expect(screen.getByText('شارژ نیمه‌شب تهران · ماندهٔ صورتحساب: ۸۰٬۰۰۰ تومان')).toBeTruthy();
+ expect(screen.queryByText(/شارژ روز قبل|شارژ روز بعد/)).toBeNull();
+ expect(screen.getByText(/نه مانده در پایان بازه/)).toBeTruthy();
+ fireEvent.input(start(),{target:{value:'۱۴۰۵/۰۹/۲۶'}});
+ fireEvent.submit(form());
+ expect(screen.getByText('تاریخ شروع نباید پس از تاریخ پایان باشد.')).toBeTruthy();
+ expect(screen.getByText(/شارژ نیمه‌شب تهران/)).toBeTruthy();
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'v'}});
+ expect((start() as HTMLInputElement).value).toBe('');
+ expect((end() as HTMLInputElement).value).toBe('');
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
+});

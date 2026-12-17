@@ -338,7 +338,7 @@ function unitStatementPaymentHistory(entries,reversed,funds){
  });
  return '<h4>ریز دریافت‌های این صورتحساب</h4><ul>'+rows.join('')+'</ul>';
 }
-function unitStatementView(b,invoices,target,period){
+function unitStatementView(b,invoices,target,period,range){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
  const selected=b.units.find(u=>u.id===target);
  const header=button('units','بازگشت به واحدها')+
@@ -354,8 +354,19 @@ function unitStatementView(b,invoices,target,period){
  const uncategorized=[...unitInvoices,...unitCredits].some(e=>!periodIds.has(e.tenancy));
  const scope=period==='unassigned'&&uncategorized||period.startsWith('period:')&&periodIds.has(period.slice(7))?period:'';
  const matches=e=>!scope||(scope==='unassigned'?!periodIds.has(e.tenancy):e.tenancy===scope.slice(7));
- const scoped=unitInvoices.filter(matches).reverse();
- const creditEvents=unitCredits.filter(matches).reverse();
+ const [from,to]=range;
+ const inRange=e=>{
+  if(!from&&!to)return true;
+  const day=financeEventDay(e);
+  return Boolean(day)&&(!from||day>=from)&&(!to||day<=to);
+ };
+ const scoped=unitInvoices.filter(e=>matches(e)&&inRange(e)).reverse();
+ const creditEvents=unitCredits.filter(e=>matches(e)&&inRange(e)).reverse();
+ const dateControl='<form data-unit-statement-dates data-from="'+esc(from)+'" data-to="'+esc(to)+'">'+
+  '<label>از تاریخ شمسی<input name="from" type="date" value="'+esc(from)+'"></label>'+
+  '<label>تا تاریخ شمسی<input name="to" type="date" value="'+esc(to)+'"></label>'+
+  '<button type="submit">اعمال بازه</button></form>';
+ const rangeNote=from||to?'<p>بازه بر اساس تاریخ سند است. ریز دریافت و ماندهٔ صورتحساب بر اساس همهٔ ثبت‌های آن نمایش داده می‌شود، نه مانده در پایان بازه.</p>':'';
  const options=[['','همهٔ دوره‌ها'],...periods.map(p=>['period:'+p.id,(p.role==='owner'?'مالک':'ساکن')+' · '+tenancyLabel(b,p.id)]),
   ...(uncategorized?[['unassigned','بدون دورهٔ ثبت‌شده']]:[])];
  const periodControl=periods.length?'<label>دورهٔ مالکیت یا سکونت<select data-unit-account-period>'+
@@ -389,7 +400,7 @@ function unitStatementView(b,invoices,target,period){
     '<p>در محدودهٔ انتخابی صورتحسابی برای این حساب نیست.</p>')+
     unitStatementCreditHistory(b,creditEvents.filter(e=>hasRole(e,role)),reversed,funds)+'</section>';
  };
- return header+periodControl+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
+ return header+periodControl+dateControl+rangeNote+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
   group('owner','حساب مالک')+group('resident','حساب ساکن');
 }
 function tenancyView(b){
@@ -1727,7 +1738,7 @@ function renderEntry(){
  render();
  if(page==='receipts')root.querySelector('[role=alert]').textContent='برای بررسی نتیجه، رسید ثبت‌شده را در فهرست پرداخت‌ها ببینید.';
 }
-function render(target='',statementPeriod=''){
+function render(target='',statementPeriod='',statementRange=['','']){
  pendingLedgerWrite=null;
  chargeDraft=null;
  requestId=crypto.randomUUID();
@@ -1838,7 +1849,7 @@ function render(target='',statementPeriod=''){
    if(canManage())html+=button('unit_statement','کارت حساب واحد');
    html+='<section class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join(''):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_save','ویرایش واحد',u.id)+button('unit_statement','دیدن کارت حساب',u.id)+(receiptUnitIds.has(u.id)?button('ledger','دریافت‌های این واحد',u.id):''):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
   }
-  else if(page==='unit_statement'&&canManage())html+=unitStatementView(b,invoices,target,statementPeriod);
+  else if(page==='unit_statement'&&canManage())html+=unitStatementView(b,invoices,target,statementPeriod,statementRange);
   else if(page==='finance'&&canManage())html+=financeView(b);
   else if(page==='recurring'&&canManage())html+=recurringView(b);
   else if(page==='recurring_save'&&canManage())html+=recurringForm(b);
@@ -2159,6 +2170,14 @@ root.addEventListener('submit',async ev=>{
  let data;
  const ignoresLegacy=ev.target.matches('[data-charge-preview]')&&ev.submitter?.matches('[data-rental-persian],[data-rental-transition]');
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)),ignoresLegacy?'legacy_rental_day':null);}catch(err){error(err);return;}
+ if(ev.target.matches('[data-unit-statement-dates]')){
+  if(page!=='unit_statement'||!canManage())return;
+  const from=data.from||'',to=data.to||'';
+  if(from&&to&&from>to){error(Error('تاریخ شروع نباید پس از تاریخ پایان باشد.'));return;}
+  render(root.querySelector('[data-unit-statement]')?.value||'',root.querySelector('[data-unit-account-period]')?.value||'',[from,to]);
+  root.querySelector('[data-unit-statement-dates] button[type=submit]')?.focus();
+  return;
+ }
  if(ev.target.matches('[data-legacy-report-period]')){
   if(!guest&&page==='finance'&&financeCalendar==='legacy'){
    financeMonth=data.legacy_anchor.slice(0,7);
@@ -2295,7 +2314,8 @@ root.addEventListener('change',ev=>{
  const el=ev.target;
  if(page==='unit_statement'&&canManage()&&el.matches('[data-unit-statement]')){render(el.value);root.querySelector('[data-unit-statement]')?.focus();return;}
  if(page==='unit_statement'&&canManage()&&el.matches('[data-unit-account-period]')){
-  render(root.querySelector('[data-unit-statement]')?.value||'',el.value);
+  const dates=root.querySelector('[data-unit-statement-dates]');
+  render(root.querySelector('[data-unit-statement]')?.value||'',el.value,[dates?.dataset.from||'',dates?.dataset.to||'']);
   root.querySelector('[data-unit-account-period]')?.focus();
   return;
  }
