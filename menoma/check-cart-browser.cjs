@@ -32,7 +32,7 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
 <input type="hidden" name="quoted_total" disabled data-srm-quote><div class="srm-food-group">${foods}</div>${checkout}</form></section></html>`;
 (async () => {
   const orders = [], coupons = [];
-  let finishCoupon;
+  let finishCoupon,finishOrder;
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
     if (req.method === 'POST' && url.pathname === '/coupon') {
@@ -46,6 +46,7 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
       let body = '';
       for await (const chunk of req) body += chunk;
       orders.push(Object.fromEntries(new URLSearchParams(body)));
+      await new Promise(resolve => { finishOrder = resolve; res.once('close', resolve); });
       res.writeHead(303, {Location: '/receipt'}).end();
       return;
     }
@@ -164,7 +165,27 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     await context.setOffline(false);
     await page.waitForFunction(() => navigator.onLine && !document.querySelector('[data-srm-checkout-status]').textContent);
     assert.equal(orders.length,0);
-    await Promise.all([page.waitForURL(base+'/receipt'),submit.tap()]);
+    let duringCheckout;
+    await page.exposeFunction('observeSampleCheckout',data=>{duringCheckout=data;});
+    await form.evaluate(el=>{
+      el.addEventListener('submit',event=>{
+        if(event.defaultPrevented)return;
+        const disabled=el.querySelector('[data-srm-submit]').disabled;
+        const message=el.querySelector('[data-srm-checkout-status]').textContent;
+        const duplicateBlocked=!el.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));
+        void window.observeSampleCheckout({disabled,message,duplicateBlocked});
+      },{once:true});
+    });
+    const tapDone=submit.tap().catch(error=>error);
+    const orderDeadline=Date.now()+4500;
+    while((!finishOrder||!duringCheckout)&&Date.now()<orderDeadline)await new Promise(resolve=>setTimeout(resolve,10));
+    assert.equal(typeof finishOrder,'function');
+    assert.deepEqual(duringCheckout,{disabled:true,message:'در حال ارسال سفارش…',duplicateBlocked:true});
+    assert.equal(orders.length,1);
+    const responseNavigation=page.waitForURL(base+'/receipt');
+    finishOrder();
+    const [tapResult]=await Promise.all([tapDone,responseNavigation]);
+    if(tapResult instanceof Error)throw tapResult;
     assert.match(await page.getByRole('status').innerText(),/۲۷/);
     assert.deepEqual(orders.map(order=>[order.restaurant,order.customer,order.table,order['qty[1]'],order['qty[2]'],order.quoted_total]),
       [['123','کاربر آزمایشی','۱۲','2',undefined,'90000']]);
