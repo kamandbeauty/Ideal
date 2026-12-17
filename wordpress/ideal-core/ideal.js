@@ -823,23 +823,30 @@ async function idealPdfPages(lines,{thermal=false,qr='',sample=false}={}){
  }
  await finish();return pages;
 }
+let unitPdfBusy=false;
 async function downloadPdf(target){
- if(busy||staffOnly())return;
+ if(busy||unitPdfBusy||staffOnly())return;
  const b=current(),article=root.querySelector('article.ideal-print');
  if(!b||!article)return error(Error('ابتدا پیش‌نمایش سند را باز کنید.'));
+ const isUnitStatement=page==='unit_statement_print';
+ const unitSelection=isUnitStatement?article.dataset:null;
+ const selectedUnit=unitSelection&&b.units.find(u=>String(u.id)===unitSelection.target);
+ if(isUnitStatement&&(!canManage()||!article.hasAttribute('data-unit-statement-print')||!selectedUnit||target))return;
  const period=page==='finance_print'?selectedFinancePeriod():'';
  if(period&&!canManage())return;
  const invoice=target?b.events.find(e=>e.id===target&&e.type==='invoice'):null;
  if(target&&!invoice)return error(Error('صورتحساب مجاز یافت نشد.'));
- busy=true;
+ if(isUnitStatement)unitPdfBusy=true;else busy=true;
+ const validView=()=>!isUnitStatement||(page==='unit_statement_print'&&root.contains(article)&&current()===b&&canManage());
  const status=root.querySelector('[role=alert]');if(status)status.textContent='در حال ساخت فایل PDF…';
  try{
   let lines;
   if(invoice){
    lines=Array.from(article.querySelectorAll('header strong,h2,h3,h4,p,tr,.ideal-signatures>div')).map(el=>({heading:/^H[2-4]$/.test(el.tagName),text:el.tagName==='TR'?Array.from(el.cells,c=>c.textContent.trim()).join(' · '):el.textContent.trim()})).filter(el=>el.text);
   }else{
-   lines=[{heading:true,text:'گزارش مالی '+b.name+(period?' | بازهٔ گزارش '+financePeriodLabel(period)+' به وقت تهران':'')},{text:date(Date.now())}];
-   for(const sheet of (period?financePeriodSheets(b,period):exportSheets(b))){
+   lines=[{heading:true,text:isUnitStatement?'کارت حساب واحد':'گزارش مالی '+b.name+(period?' | بازهٔ گزارش '+financePeriodLabel(period)+' به وقت تهران':'')},{text:date(Date.now())}];
+   const sheets=isUnitStatement?unitStatementSheets(b,selectedUnit,unitSelection.period,[unitSelection.from,unitSelection.to]):period?financePeriodSheets(b,period):exportSheets(b);
+   for(const sheet of sheets){
     lines.push({heading:true,text:sheet.name});
     const [headers,...rows]=sheet.rows;
     if(!rows.length)lines.push({text:'رکوردی ثبت نشده است.'});
@@ -848,10 +855,11 @@ async function downloadPdf(target){
   }
   if(lines.length>10000)throw Error('گزارش بیش از حد بزرگ است.');
   const pages=await idealPdfPages(lines,{thermal:page==='print_thermal',qr:invoice?'APARTANO:'+invoice.id:'',sample:guest});
+  if(!validView())return;
   const blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=document.createElement('a');
-  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):period?'finance-'+reportFileDate(period):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):isUnitStatement?'unit-statement-'+reportFileDate(''):period?'finance-'+reportFileDate(period):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
   if(status)status.textContent='فایل PDF آماده شد.';
- }catch(err){error(err)}finally{busy=false;}
+ }catch(err){if(validView())error(err)}finally{if(isUnitStatement)unitPdfBusy=false;else busy=false;}
 }
 function printReport(b,period=''){
  return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+
@@ -1904,7 +1912,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
   else if(page==='unit_statement'&&canManage())html+=unitStatementView(b,invoices,target,statementPeriod,statementRange);
   else if(page==='unit_statement_print'&&canManage()){
    const selected=b.units.find(u=>u.id===target);
-   if(selected)html+=printUnitStatement(b,selected,statementPeriod,statementRange)+button('paper','چاپ یا ذخیره PDF کارت حساب')+button('unit_statement_back','بازگشت به کارت حساب');
+   if(selected)html+=printUnitStatement(b,selected,statementPeriod,statementRange)+button('download_pdf','دانلود PDF کارت حساب')+button('paper','چاپ یا ذخیره PDF کارت حساب')+button('unit_statement_back','بازگشت به کارت حساب');
   }
   else if(page==='finance'&&canManage())html+=financeView(b);
   else if(page==='recurring'&&canManage())html+=recurringView(b);

@@ -438,7 +438,33 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  expect(print).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'چاپ یا ذخیره PDF کارت حساب'}));
  expect(print).toHaveBeenCalledTimes(1);
+ const rendered:string[]=[];
+ vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+  scale:()=>{},fillRect:()=>{},measureText:(value:string)=>({width:value.length*5}),
+  fillText:(value:string)=>rendered.push(value),
+ } as unknown as CanvasRenderingContext2D);
+ const jpeg={arrayBuffer:async()=>Uint8Array.of(255,216,255,217).buffer} as Blob;
+ const canvas=vi.spyOn(HTMLCanvasElement.prototype,'toBlob').mockImplementation(done=>done(jpeg));
+ fireEvent.click(screen.getByRole('button',{name:'دانلود PDF کارت حساب'}));
+ await vi.waitFor(()=>expect(download).toHaveBeenCalledTimes(2));
+ const pdf=download.mock.calls[1][0];
+ expect(pdf.type).toBe('application/pdf');
+ expect((await readBlob(pdf)).toString('latin1')).toMatch(/^%PDF-1\.4/);
+ const labels=rendered.join(' ');
+ expect(labels).toContain('کارت حساب واحد');
+ expect(labels).toContain('شارژ نیمه‌شب تهران');
+ expect(labels).toContain('ماندهٔ جاری: ۸۰٬۰۰۰');
+ expect(labels).toContain('مبلغ: ۲۰٬۰۰۰');
+ expect(labels).not.toMatch(/شارژ روز قبل|شارژ روز بعد/);
+ let finish:BlobCallback|undefined;
+ canvas.mockImplementation(done=>{ finish=done; });
+ fireEvent.click(screen.getByRole('button',{name:'دانلود PDF کارت حساب'}));
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به کارت حساب'}));
+ expect(finish).toBeDefined();
+ canvas.mockImplementation(done=>done(jpeg));
+ finish!(jpeg);
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(download).toHaveBeenCalledTimes(2);
  expect((start() as HTMLInputElement).value).toBe('۱۴۰۵/۰۹/۲۵');
  expect((end() as HTMLInputElement).value).toBe('۱۴۰۵/۰۹/۲۵');
  fireEvent.input(start(),{target:{value:'۱۴۰۵/۰۹/۲۶'}});
