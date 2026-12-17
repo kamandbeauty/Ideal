@@ -142,6 +142,33 @@ async function checkCouponCancellation() {
   assert.equal(timers.size, 0);
 }
 checkCouponCancellation().then(() => {
+  const w = dom.window, form = query('.srm-cart-form'), coupon = query('[name="coupon"]');
+  const status = query('[data-srm-checkout-status]');
+  let online = false;
+  Object.defineProperty(w.navigator,'onLine',{configurable:true,get:()=>online});
+  const submitEvent = () => new w.Event('submit',{bubbles:true,cancelable:true});
+  const request = submitEvent();
+  form.dispatchEvent(request);
+  assert.equal(request.defaultPrevented,true);
+  assert.equal(firstQty.value,'2');
+  assert.equal(coupon.value,'UNANSWERED');
+  assert.equal(query('[data-srm-discount-quote]').value,'3000');
+  assert.match(status.textContent,/اینترنت قطع است/);
+  let submissions = 0;
+  form.addEventListener('submit',()=>submissions++);
+  online = true;
+  w.dispatchEvent(new w.Event('online'));
+  assert.equal(submissions,0,'Reconnection must not submit an order');
+  assert.equal(status.textContent,'');
+  const manual = submitEvent();
+  form.dispatchEvent(manual);
+  assert.equal(manual.defaultPrevented,false);
+  assert.match(status.textContent,/در حال ارسال سفارش/);
+  const duplicate = submitEvent();
+  form.dispatchEvent(duplicate);
+  assert.equal(duplicate.defaultPrevented,true);
+  w.dispatchEvent(new w.Event('pageshow'));
+  assert.equal(query('[data-srm-submit]').disabled,false);
   console.log('Cart focus, quantity validation and coupon cancellation and timeout recovery passed.');
 }).catch(error => {
   console.error(error);
