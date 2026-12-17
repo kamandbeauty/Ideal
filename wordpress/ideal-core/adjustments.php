@@ -158,6 +158,15 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 			}
 		}
 
+		$description = $p['title'] ?? '';
+		if ( ! is_string( $description ) || strlen( $description ) > 640 ) {
+			return ideal_fail( 'توضیحات دریافت نامعتبر است.' );
+		}
+		$description = sanitize_text_field( $description );
+		if ( $has_method && '' !== $description ) {
+			$base['title'] = $description;
+		}
+
 		$tenancy = ideal_tenancy_id( $building, $unit, $role );
 		if ( ! $tenancy && ideal_tenancy_managed( $building, $unit, $role ) ) {
 			return ideal_fail( 'حساب دوره فعال ندارد.', 409 );

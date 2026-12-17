@@ -135,4 +135,23 @@ $plan['rows'][1]['amount'] = 250;
 $plan['rows'][1]['on']     = '2027-01-01';
 verify( is_wp_error( $append( $plan ) ), 'duplicate date rejected' );
 verify( ideal_finance_report( $history, gmdate( 'Y-m' ) )['income'] === 600, 'cash receipts include advance once' );
+$direct = array(
+	'id'        => 'direct-description',
+	'type'      => 'advance_deposit',
+	'unit'      => 'a',
+	'role'      => 'resident',
+	'fund'      => 'default',
+	'amount'    => 100,
+	'method'    => 'cash',
+	'reference' => '',
+	'title'     => '<b>بابت شارژ آذرماه</b>',
+);
+$with_description = ideal_adjustment_entry( $direct, $b, $history, 1 );
+verify( ! is_wp_error( $with_description ) && $with_description['title'] === 'بابت شارژ آذرماه'
+	&& $with_description['amount'] === 100 && ! isset( $with_description['target'] ), 'direct receipt optional sanitized description, no invoice allocation' );
+$direct['title'] = '';
+$without_description = ideal_adjustment_entry( $direct, $b, $history, 1 );
+verify( ! is_wp_error( $without_description ) && ! isset( $without_description['title'] ), 'empty description remains optional' );
+$direct['title'] = str_repeat( 'x', 641 );
+verify( is_wp_error( ideal_adjustment_entry( $direct, $b, $history, 1 ) ), 'description length limit' );
 echo "Adjustment contract tests passed.\n";

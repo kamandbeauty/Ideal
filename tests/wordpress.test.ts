@@ -807,3 +807,61 @@ it('saves a buildings charge formula in settings, then opens group issuance with
   ]);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('searches and unambiguously selects the receiving unit with optional description for a standalone manual receipt',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
+ const building={id:'a',name:'ساختمان دریافت',canManage:true,units:[
+  {id:'one',number:'012',block:'A',area:70,people:[]},
+  {id:'two',number:'012',block:'B',area:75,people:[]},
+  {id:'three',number:'25',block:'B',area:80,people:[]}
+ ],events:[] as any[]};
+ const writes:any[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const data=JSON.parse(String(options.body));writes.push(data);
+   building.events.push({...data,number:writes.length,at:'2026-12-17T08:00:00Z'});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByText('ساختمان دریافت');
+  fireEvent.click(document.querySelector('[data-page=payment]')!);
+  const form=document.querySelector<HTMLFormElement>('[data-unit-receipt]')!;
+  expect(form).toBeTruthy();
+  const search=screen.getByLabelText('جست‌وجوی واحد') as HTMLInputElement;
+  const unit=screen.getByLabelText('شماره واحد') as HTMLSelectElement;
+  const description=screen.getByLabelText('توضیحات (اختیاری)') as HTMLInputElement;
+  expect(description.required).toBe(false);
+  fireEvent.input(search,{target:{value:'۰۱۲ B'}});
+  expect([...unit.options].map(o=>o.value)).toEqual(['','two']);
+  fireEvent.change(unit,{target:{value:'two'}});
+  fireEvent.input(search,{target:{value:'ناموجود'}});
+  expect(unit.value).toBe('');
+  expect(screen.getByText('واحدی با این جست‌وجو پیدا نشد.')).toBeTruthy();
+  fireEvent.input(search,{target:{value:'٠١٢ B'}});
+  fireEvent.change(unit,{target:{value:'two'}});
+  fireEvent.change(description,{target:{value:'بابت شارژ آذرماه'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'cash'}});
+  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۳۰۰۰۰'}});
+  fireEvent.submit(form);
+  await screen.findByText('ثبت شد');
+  expect(writes[0]).toMatchObject({type:'advance_deposit',building:'a',unit:'two',amount:30000,title:'بابت شارژ آذرماه',method:'cash',role:'resident'});
+  expect(writes[0].target).toBeUndefined();
+  expect(document.body.textContent).toContain('بابت شارژ آذرماه');
+  fireEvent.click(screen.getByRole('button',{name:'ثبت دریافت از واحد'}));
+  const next=document.querySelector<HTMLFormElement>('[data-unit-receipt]')!;
+  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'one'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'pos'}});
+  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value:'10000'}});
+  fireEvent.submit(next);
+  await screen.findByText('ثبت شد');
+  expect(writes[1]).toMatchObject({unit:'one',amount:10000,method:'pos'});
+  expect(writes[1].title).toBeUndefined();
+  expect(writes).toHaveLength(2);
+ }finally{vi.unstubAllGlobals()}
+});

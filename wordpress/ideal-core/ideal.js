@@ -325,7 +325,7 @@ function unitStatementCreditHistory(b,entries,reversed,funds){
   const method=e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method)?' · '+unitReceiptMethods[e.method]:'';
   const fund=e.fund?' · '+esc(funds.get(e.fund)?.title||'صندوق نامشخص'):'';
   return '<li>'+action+' · '+money(e.amount)+(reversed.has(e.id)?' · برگشت‌خورده':'')+method+fund+
-   ' · '+esc(tenancyLabel(b,e.tenancy))+(e.at?' · '+date(e.at):'')+'</li>';
+   ' · '+esc(tenancyLabel(b,e.tenancy))+(e.at?' · '+date(e.at):'')+(e.title?' · '+esc(e.title):'')+'</li>';
  });
  return '<h4>سوابق پیش‌پرداخت</h4><ul>'+rows.join('')+'</ul>';
 }
@@ -1269,11 +1269,12 @@ function downloadLedger(b,ledger){
 }
 function unitReceiptForm(b){
  if(!b.units.length)return '<p>برای ثبت دریافت ابتدا یک واحد اضافه کنید.</p>'+button('units','واحدهای ساختمان');
- return '<form data-unit-receipt><label>شماره واحد<select name="unit" required><option value="">انتخاب واحد</option>'+
+ return '<form data-unit-receipt><label>جست‌وجوی واحد<input type="search" data-direct-receipt-search autocomplete="off" placeholder="شماره، بلوک یا طبقه" aria-describedby="direct-receipt-search-status"></label><p id="direct-receipt-search-status" role="status"></p><label>شماره واحد<select name="unit" required><option value="">انتخاب واحد</option>'+
  b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+
  '<label>صندوق<select name="fund" required>'+fundOptions(b)+'</select></label>'+
  '<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>'+
  '<label>روش دریافت<select name="method" required><option value="">انتخاب روش</option>'+Object.entries(unitReceiptMethods).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select></label>'+
+ '<label>توضیحات (اختیاری)<input name="title" maxlength="160" placeholder="مثلاً بابت شارژ آذرماه"></label>'+ 
  '<label>کد رهگیری (اختیاری)<input name="reference" maxlength="100" autocomplete="off"></label>'+
  '<label>تصویر رسید (اختیاری؛ حداکثر ۲ مگابایت)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>'+
  '<label>حساب واحد<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>'+
@@ -1282,6 +1283,7 @@ function unitReceiptForm(b){
 function unitReceiptDetails(e){
  const method=unitReceiptMethods[e.method];
  return (Object.hasOwn(unitReceiptMethods,e.method)?'<p>روش: '+method+'</p>':'')+
+ (e.title?'<p>توضیحات: '+esc(e.title)+'</p>':'')+
  (e.reference?'<p>کد رهگیری: <bdi>'+esc(e.reference)+'</bdi></p>':'')+
  (e.has_image&&canManage()?button('attachment_view','تصویر رسید',e.id):'');
 }
@@ -2065,8 +2067,8 @@ async function saveWorkspaceEntry(entry){
    if(err.httpStatus===409)throw err;
    throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
   }
-  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference']}[entry.type];
-  const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===entry[key].trim():(document[key]??'')===(entry[key]??''))
+  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference','title']}[entry.type];
+  const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===(entry[key]??'').trim():(document[key]??'')===(entry[key]??''))
    &&(!['expense','advance_deposit'].includes(entry.type)||!!document.has_image===!!entry.image);
   if(!matches)throw Error('سند قبلی با همین شناسه ثبت شده، اما با اطلاعات فعلی فرق دارد. قبل از ثبت سند جدید، دفتر مالی را بررسی کنید.');
   pendingLedgerWrite=null;
@@ -2098,7 +2100,7 @@ async function save(e){
     e.amount=Number(digits(e.amount));
     if(!Number.isSafeInteger(e.amount)||e.amount<(['fund_create','budget_save'].includes(e.type)?0:1)||e.amount>1e12)throw Error('مبلغ نامعتبر است');
    }
-   if(e.title!==undefined&&!e.title.trim()&&!['fund_transfer','check_create'].includes(e.type))throw Error('عنوان را وارد کنید');
+   if(e.title!==undefined&&!e.title.trim()&&!['fund_transfer','check_create','advance_deposit'].includes(e.type))throw Error('عنوان را وارد کنید');
    if(['payment','collected_payment'].includes(e.type)){
     if(e.amount>left(b.events.find(x=>x.id===e.target)))throw Error('مبلغ بیشتر از مانده است');
     e.reference=e.method==='bank'?digits(e.reference.trim()):'';
@@ -2148,6 +2150,7 @@ async function save(e){
    delete e.installments;
   }
   if(e.type==='advance_deposit'){
+   if(e.title!==undefined){e.title=e.title.trim();if(!e.title)delete e.title;}
    e.reference=digits((e.reference||'').trim());
    if('method' in e&&(!Object.hasOwn(unitReceiptMethods,e.method)||!b.units.some(u=>u.id===e.unit)))throw Error('شماره واحد و روش دریافت را انتخاب کنید.');
   }
@@ -2197,6 +2200,18 @@ const unitSearchOptions=new WeakMap();
 const normalizeUnitSearch=value=>digits(value).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
 root.addEventListener('input',ev=>{
  const el=ev.target;
+ if(page==='payment'&&canManage()&&el.matches('[data-direct-receipt-search]')){
+  const select=el.form.elements.unit,result=el.form.querySelector('#direct-receipt-search-status');
+  if(!unitSearchOptions.has(select))unitSearchOptions.set(select,Array.from(select.options));
+  const terms=normalizeUnitSearch(el.value).split(/\s+/).filter(Boolean);
+  const selected=select.value;
+  const visible=unitSearchOptions.get(select).filter(option=>!option.value||terms.every(term=>normalizeUnitSearch(option.textContent).includes(term)));
+  select.replaceChildren(...visible);
+  select.value=visible.some(option=>option.value===selected)?selected:'';
+  const count=visible.length-1;
+  result.textContent=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  return;
+ }
  if(page==='unit_statement'&&canManage()&&el.matches('[data-unit-statement-search]')){
   const select=root.querySelector('[data-unit-statement]');
   const result=root.querySelector('[data-unit-statement-search-result]');
