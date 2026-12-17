@@ -58,6 +58,20 @@ const changeQuantity = (value) => {
 };
 const cartError = query('[data-srm-error]');
 firstQty.setAttribute('aria-describedby','existing-hint');
+changeQuantity('21');
+assert.equal(query('[data-srm-empty]').hidden, true, 'An invalid cart is not presented as empty');
+assert.equal(query('[data-srm-bar]').hidden, false, 'The review shortcut stays available');
+assert.equal(query('[data-srm-clear]').hidden, false, 'Reset stays available even if no valid quantities remain');
+assert.equal(query('[data-srm-submit]').disabled, true, 'An invalid cart cannot be sent');
+activate(query('[data-srm-review]'));
+assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
+activate(query('[data-srm-clear]'));
+assert.equal(doc.activeElement, query('[data-srm-summary-heading]'));
+assert.equal(firstQty.value,'0');
+assert.equal(firstQty.getAttribute('aria-describedby'), 'existing-hint');
+assert.equal(cartError.textContent, '');
+assert.equal(query('[data-srm-empty]').hidden, false);
+assert.equal(query('[data-srm-bar]').hidden, true);
 plus[1].click();
 for (const value of ['21','1.5','-1','1e1']) {
   changeQuantity(value);

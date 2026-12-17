@@ -130,9 +130,10 @@
       apply.disabled = previewing || !couponKey() || invalidQuantity || !units || units > 100;
       set('[data-srm-count]', units); set('[data-srm-total]', total);
       set('[data-srm-bar-count]', units); set('[data-srm-bar-total]', total - discount);
-      get('[data-srm-empty]').hidden = units !== 0;
-      get('[data-srm-clear]').hidden = units === 0;
-      get('[data-srm-bar]').hidden = units === 0;
+      const empty = units === 0 && !invalidQuantity;
+      get('[data-srm-empty]').hidden = !empty;
+      get('[data-srm-clear]').hidden = empty;
+      get('[data-srm-bar]').hidden = empty;
       const message = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
       if (cartError.textContent !== message) cartError.textContent = message;
       submit.disabled = submitting || previewing || invalidQuantity || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
