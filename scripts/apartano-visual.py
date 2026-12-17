@@ -157,6 +157,56 @@ def statement_acceptance(browser, width, height):
     print(f'{width}: keyboard, date visibility, print, XLSX and PDF records match')
 
 
+def role_acceptance(browser, width, height):
+    """Select an authorized role and verify that a revoked choice never opens."""
+    manager = {'id': 'manager', 'name': 'ساختمان مدیر', 'canManage': True, 'units': [], 'events': []}
+    resident = {'id': 'resident', 'name': 'ساختمان ساکن', 'canManage': False,
+                'units': [{'id': 'u1', 'number': '1', 'area': 70, 'roles': ['resident']}], 'events': []}
+    guard = {'id': 'guard', 'name': 'ساختمان نگهبان', 'canManage': False,
+             'units': [], 'events': [], 'staff': {'roles': ['guard'], 'bookings': []}}
+    workspace = [manager, resident, guard]
+    requests = []
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+
+    def route_workspace(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:false,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test':
+            requests.append(route.request.method)
+            assert route.request.method == 'GET'
+            return route.fulfill(json=workspace)
+        return local_only(route)
+
+    page.route('**/*', route_workspace)
+    page.goto('http://localhost/?ideal_app=1')
+    chooser = page.locator('[data-building-role]')
+    chooser.wait_for()
+    capture(page, 'role-picker', width)
+    assert chooser.evaluate('(el)=>el.offsetHeight>=44')
+    chooser.select_option('resident')
+    assert chooser.evaluate('(el)=>el===document.activeElement')
+    assert page.get_by_role('button', name=manager['name']).count() == 0
+    capture(page, 'role-filtered', width)
+    page.get_by_role('button', name=resident['name']).click()
+    page.locator('.ideal-building-context').wait_for()
+    assert page.locator('.ideal-access-tag').inner_text() == 'ساکن'
+    assert page.locator('[data-page=payment]').count() == 0
+    page.get_by_role('button', name='انتخاب نقش').click()
+    chooser.wait_for()
+    chooser.select_option('manager')
+    workspace.remove(manager)
+    page.get_by_role('button', name=manager['name']).click()
+    page.get_by_text('نقش انتخاب‌شده یا دسترسی به این ساختمان تغییر کرده است. دوباره انتخاب کنید.').wait_for()
+    assert page.locator('.ideal-building-context').count() == 0
+    assert 'manager' not in chooser.locator('option').evaluate_all('(options)=>options.map(o=>o.value)')
+    assert requests == ['GET'] * 4
+    capture(page, 'role-revoked', width)
+    page.close()
+    print(f'{width}: authorized role selection, revoked choice and fresh GET-only access passed')
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -201,6 +251,7 @@ with sync_playwright() as runtime:
         page.close()
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
         statement_acceptance(browser, width, height)
+        role_acceptance(browser, width, height)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))
 if issues:

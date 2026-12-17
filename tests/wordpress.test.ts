@@ -1012,3 +1012,70 @@ it('keeps demo profile entirely offline and clears private account context after
   expect(config.profile).toBeUndefined();
  }finally{vi.unstubAllGlobals()}
 });
+
+it('selects only authorized role buildings and revalidates the choice before opening a fresh workspace',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:false,requestCode:'/otp'});
+ const manager={id:'a',name:'ساختمان مدیر',canManage:true,units:[],events:[]};
+ const resident={id:'b',name:'ساختمان ساکن',canManage:false,units:[{id:'u',number:'1',area:70,roles:['resident']}],events:[]};
+ const owner={id:'c',name:'ساختمان مالک',canManage:false,units:[{id:'v',number:'2',area:80,roles:['owner']}],events:[]};
+ const guard={id:'d',name:'ساختمان نگهبان',canManage:false,units:[],events:[],staff:{roles:['guard'],bookings:[]}};
+ let workspace:any[]=[manager,resident,owner,guard];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>({ok:true,json:async()=>workspace}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  const filter=()=>screen.getByLabelText<HTMLSelectElement>('نقش موردنظر');
+  await screen.findByLabelText('نقش موردنظر');
+  expect(Array.from(filter().options).map(o=>o.value)).toEqual(['','manager','owner','resident','guard']);
+  fireEvent.change(filter(),{target:{value:'resident'}});
+  expect(document.activeElement).toBe(filter());
+  expect(screen.queryByRole('button',{name:manager.name})).toBeNull();
+  expect(screen.queryByRole('button',{name:owner.name})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:resident.name}));
+  await screen.findByRole('heading',{name:'خانه'});
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:'انتخاب نقش'}));
+  await screen.findByLabelText('نقش موردنظر');
+  fireEvent.change(filter(),{target:{value:'manager'}});
+  // The manager authority is revoked after the chooser is rendered.
+  workspace=[{...manager,canManage:false,units:[{id:'u2',number:'3',area:70,roles:['owner']}]},resident,owner,guard];
+  fireEvent.click(screen.getByRole('button',{name:manager.name}));
+  await screen.findByText(/نقش انتخاب‌شده یا دسترسی به این ساختمان تغییر کرده/);
+  expect(screen.queryByRole('heading',{name:'خانه'})).toBeNull();
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  expect(Array.from(filter().options).map(o=>o.value)).not.toContain('manager');
+  fireEvent.change(filter(),{target:{value:'guard'}});
+  expect(screen.queryByRole('button',{name:resident.name})).toBeNull();
+  fireEvent.click(screen.getByRole('button',{name:guard.name}));
+  await screen.findByText('رزروهای تأییدشده');
+  expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
+  expect(document.querySelector('.ideal-access-tag')?.textContent).toBe('نگهبان');
+  expect(api.mock.calls.every(([,options])=>options.method==='GET')).toBe(true);
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('requires explicit building choice for multiple member-only buildings and resets same-label unit access after refresh',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:false,requestCode:'/otp'});
+ const at='2026-12-17T08:00:00Z';
+ const first={id:'a',name:'ساختمان اول',canManage:false,units:[{id:'old',number:'1',area:70,roles:['resident']}],events:[],
+  notifications:[{id:'old-alert',title:'اعلان واحد قبلی',at,read:false,page:'home'}]};
+ const second={...first,id:'b',name:'ساختمان دوم',notifications:[]};
+ let workspace:any[]=[first,second];
+ const api=vi.fn(async()=>({ok:true,json:async()=>workspace}));
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:first.name}));
+  fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
+  await screen.findByText('اعلان واحد قبلی');
+  workspace=[{...first,units:[{id:'new',number:'2',area:70,roles:['resident']}],notifications:[]},second];
+  fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
+  await screen.findByText(/نقش شما در این ساختمان تغییر کرده/);
+  expect(screen.queryByText('اعلان واحد قبلی')).toBeNull();
+  expect(screen.getByRole('heading',{name:'خانه'})).toBeTruthy();
+ }finally{vi.unstubAllGlobals()}
+});

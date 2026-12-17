@@ -268,6 +268,27 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         "accepting a new invitation cannot activate others")
                 print("Pending invitation expiry, revocation before acceptance, independent signup isolation and token reissue passed.")
 
+                # The same signed-in account may manage one building and be a
+                # resident of another. Switching the navigation context must
+                # never turn the resident assignment into manager authority.
+                own_building = uid()
+                own_floor = uid()
+                request("workspace", {"type": "building_create", "id": own_building,
+                                      "title": "QA own building"}, fresh_token)
+                request("workspace", {"type": "floor_save", "building": own_building, "id": own_floor,
+                                      "title": "QA own floor"}, fresh_token)
+                mixed = {b["id"]: b for b in workspace(fresh_token)}
+                require(set(mixed) == {building, own_building}
+                        and mixed[own_building].get("canManage") is True
+                        and not mixed[building].get("canManage")
+                        and mixed[building]["units"][0]["roles"] == ["resident"],
+                        "one identity has distinct authorized roles in distinct buildings")
+                request("workspace", {"type": "floor_save", "building": building, "id": uid(),
+                                      "title": "Unauthorized floor"}, fresh_token, expected=403)
+                require({b["id"]: b for b in workspace(fresh_token)} == mixed,
+                        "resident role cannot borrow manager authority from own building")
+                print("Mixed manager and resident account retains building-specific authority.")
+
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
                 request("verify_code", {"phone": expired, "code": expired_code, **signup}, expected=401)

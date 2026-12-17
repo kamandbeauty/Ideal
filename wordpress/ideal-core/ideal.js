@@ -141,6 +141,7 @@ function normalizeDateFields(form,data){
 const names={unit_statement:'کارت حساب واحد',receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',cash_documents:'دریافت و پرداخت',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',recurring:'برنامه‌های ماهانه',recurring_save:'برنامه جدید',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
 const publicGuestRequested=Boolean(config.siteHome)&&!inviteToken&&new URLSearchParams(location.search).get('mode')==='guest';
 let buildings=[],guest=publicGuestRequested,index=0,page='home',busy=false,requestId;
+let buildingRoleFilter='',rolePickerFlow=false;
 function sample(){
  const now=new Date(),atNow=now.toISOString(),today=tehranIsoDate(now),month=today.slice(0,7);
  const [year,number]=month.split('-').map(Number);
@@ -1667,15 +1668,22 @@ function focusWorkspaceHeading(){
  const heading=root.querySelector(':scope > h2');
  if(heading){heading.tabIndex=-1;heading.focus();}
 }
+const buildingRoleLabels={manager:'مدیر ساختمان',owner:'مالک',resident:'ساکن',...staffLabels,member:'عضو ساختمان'};
+function buildingRoleKeys(b){
+ if(managesBuilding(b))return ['manager'];
+ const roles=new Set([...(b.units||[]).flatMap(u=>u.roles||[]),...(b.staff?.roles||[])]);
+ const keys=Object.keys(buildingRoleLabels).filter(key=>key!=='manager'&&key!=='member'&&roles.has(key));
+ return keys.length?keys:['member'];
+}
+const availableBuildingRoles=()=>Object.keys(buildingRoleLabels).filter(role=>buildings.some(b=>buildingRoleKeys(b).includes(role)));
 function buildingAccessLabel(b){
- if(guest)return 'مدیر مهمان';
- if(managesBuilding(b))return 'مدیر ساختمان';
- const roles=new Set(b.units.flatMap(u=>u.roles||[]));
- const labels=[];
- if(roles.has('owner'))labels.push('مالک');
- if(roles.has('resident'))labels.push('ساکن');
- if(b.staff?.roles?.length)labels.push('کارکنان');
- return labels.join(' و ')||'عضو ساختمان';
+ return guest?'مدیر مهمان':buildingRoleKeys(b).map(key=>buildingRoleLabels[key]).join(' و ');
+}
+function buildingAccessFingerprint(b){
+ if(managesBuilding(b))return 'manager';
+ const units=(b.units||[]).map(u=>[String(u.id),[...(u.roles||[])].sort()]).sort((a,b)=>a[0].localeCompare(b[0]));
+ const periods=(b.tenancy_periods||[]).map(p=>[p.id,p.unit,p.role,p.start,p.end||'']).sort((a,b)=>String(a[0]).localeCompare(String(b[0])));
+ return JSON.stringify([buildingRoleKeys(b),units,periods]);
 }
 function unitDirectoryFilters(b){
  const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
@@ -1705,14 +1713,40 @@ function filterUnitDirectory(){
  });
  directory.querySelector('[data-directory-count]').textContent=count?fmt(count)+' واحد':'واحدی با این مشخصات پیدا نشد.';
 }
-function renderBuildingPicker(){
+function renderBuildingPicker(focusFilter=false){
  const back=current()?button('building_picker_back','بازگشت به داشبورد'):guest?
   button('switch','خروج از مهمان'):config.signout?button('signout','خروج از حساب'):'';
+ const roles=availableBuildingRoles();
+ if(!roles.includes(buildingRoleFilter))buildingRoleFilter='';
+ const choices=buildings.filter(b=>!buildingRoleFilter||buildingRoleKeys(b).includes(buildingRoleFilter));
+ const filter=!guest&&(roles.length>1||rolePickerFlow)?'<label class="ideal-role-filter">نقش موردنظر<select data-building-role aria-describedby="ideal-role-hint"><option value="">همهٔ نقش‌های مجاز</option>'+
+  roles.map(role=>'<option value="'+role+'"'+(buildingRoleFilter===role?' selected':'')+'>'+buildingRoleLabels[role]+'</option>').join('')+
+  '</select></label><p class="ideal-muted" id="ideal-role-hint">برای ورود، ساختمانِ دارای نقش موردنظر را انتخاب کنید. اگر در یک ساختمان چند نقش دارید، همهٔ دسترسی‌های مجاز همان ساختمان نمایش داده می‌شوند.</p>':'';
  root.innerHTML='<section class="ideal-login ideal-building-picker" aria-labelledby="ideal-building-picker-title">'+
-  '<h1 id="ideal-building-picker-title" tabindex="-1">کدام ساختمان را می‌خواهید ببینید؟</h1>'+
-  '<div class="ideal-building-choices">'+buildings.map(b=>'<div class="ideal-building-choice">'+button('building_open',esc(b.name),b.id)+'<small>'+buildingAccessLabel(b)+' · '+fmt(b.units.length)+' واحد در دسترس</small></div>').join('')+'</div>'+
+  '<h1 id="ideal-building-picker-title" tabindex="-1">کدام ساختمان را می‌خواهید ببینید؟</h1>'+filter+
+  '<div class="ideal-building-choices">'+(choices.map(b=>'<div class="ideal-building-choice">'+button('building_open',b.name,b.id)+'<small>'+buildingAccessLabel(b)+' · '+fmt(b.units.length)+' واحد در دسترس</small></div>').join('')||'<p>ساختمان مجازی برای انتخاب وجود ندارد.</p>')+'</div>'+
   accountButton()+back+(guest?publicNavigation(true):'')+'</section><p role="alert"></p>';
- root.querySelector('#ideal-building-picker-title').focus();
+ ((focusFilter?root.querySelector('[data-building-role]'):null)||root.querySelector('#ideal-building-picker-title'))?.focus();
+}
+async function openRolePicker(){
+ if(guest||!config.url)return;
+ clearWorkspaceContext();rolePickerFlow=true;
+ busy=true;root.innerHTML='<section class="ideal-login" aria-busy="true"><p>در حال بررسی نقش‌ها و ساختمان‌های مجاز…</p></section>';
+ try{buildings=await api();renderBuildingPicker();}
+ catch(err){if(!workspaceAccessLost(err)){root.innerHTML='<section class="ideal-login">'+button('role_picker','تلاش مجدد')+(config.signout?button('signout','خروج از حساب'):'')+'</section><p role="alert"></p>';error(err);}}
+ finally{busy=false;}
+}
+async function openRoleBuilding(id,role){
+ busy=true;clearWorkspaceContext();rolePickerFlow=true;buildingRoleFilter=role;
+ root.innerHTML='<section class="ideal-login" aria-busy="true"><p>در حال بررسی دسترسی ساختمان…</p></section>';
+ try{
+  buildings=await api();
+  const selected=buildings.findIndex(b=>String(b.id)===id&&(!role||buildingRoleKeys(b).includes(role)));
+  if(selected<0){renderBuildingPicker();error(Error('نقش انتخاب‌شده یا دسترسی به این ساختمان تغییر کرده است. دوباره انتخاب کنید.'));return;}
+  index=selected;buildingRoleFilter='';rolePickerFlow=false;renderEntry();focusWorkspaceHeading();
+ }catch(err){
+  if(!workspaceAccessLost(err)){root.innerHTML='<section class="ideal-login">'+button('role_picker','بازخوانی نقش‌ها')+(config.signout?button('signout','خروج از حساب'):'')+'</section><p role="alert"></p>';error(err);}
+ }finally{busy=false;}
 }
 function renderEntry(){
  render();
@@ -1743,7 +1777,8 @@ function render(target=''){
   const invoices=b.events.filter(e=>e.type==='invoice');
   const cash=Array.from(fundState(b).values()).reduce((sum,f)=>sum+f.balance,0);
   html+='<div class="ideal-building-context"><strong>'+esc(b.name)+'</strong><span class="ideal-access-tag">'+buildingAccessLabel(b)+'</span>'+
-   (buildings.length>1?button('building_picker','تعویض ساختمان'):'')+'</div>';
+   (buildings.length>1?button('building_picker','تعویض ساختمان'):'')+
+   (!guest&&availableBuildingRoles().length>1?button('role_picker','انتخاب نقش'):'')+'</div>';
   html+=groupedNav(b)+'<h2>'+(names[page]||(({membership:'مدیریت دسترسی واحد',manager:'تعیین مدیر ساختمان',units_bulk:'ورود گروهی واحدها',fund_create:'ایجاد صندوق',fund_transfer:'انتقال بین صندوق‌ها',check_create:'ثبت چک',rental_asset:'تعریف فضای اجاره',rental_request:'درخواست اجاره',meter_create:'تعریف کنتور',meter_read:'قرائت کنتور',meter_replace:'تعویض کنتور',meter_bill:'صدور قبض',budget_save:'تعیین بودجه',purchase_doc:'فاکتور خرید',sale_doc:'فاکتور فروش',space_save:'تنظیم مشاعات',space_book:'درخواست رزرو',message_thread:'گفتگوی خصوصی',debt_reminder:'یادآوری بدهی',print_profile_save:'تنظیمات سربرگ',report_print:'چاپ گزارش',finance_print:'چاپ گزارش دوره',print_thermal:'چاپ حرارتی',receipt_submit:'اعلام پرداخت',receipt_approve:'بررسی رسید',staff_membership:'مدیریت نقش کارکنان',repair_assign:'تعیین تعمیرکار',invoice_adjust:'اصلاح صورتحساب',installment_save:'اقساط',advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت',financial_reverse:'ثبت سند معکوس',fund_reconcile:'تطبیق موجودی',tenancy_change:'تغییر دوره'})[page]||'پیش‌نمایش چاپ'))+'</h2>';
   if(['print','print_thermal'].includes(page)){
    const invoice=invoices.find(i=>i.id===target);
@@ -1971,7 +2006,7 @@ async function authRequest(url,body){
 }
 function error(e){const alert=root.querySelector('[role=alert]');if(alert){alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
 function clearWorkspaceContext(){
- buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+ buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;
 }
 function workspaceAccessLost(err){
  if(guest||![401,403].includes(err?.httpStatus))return false;
@@ -1984,9 +2019,9 @@ function workspaceAccessLost(err){
 }
 function adoptWorkspace(data,buildingId){
  const previous=current();
- const before=previous?.id===buildingId?buildingAccessLabel(previous):null;
+ const before=previous?.id===buildingId?buildingAccessFingerprint(previous):null;
  buildings=data;index=buildings.findIndex(b=>b.id===buildingId);
- if(index>=0&&(!before||before===buildingAccessLabel(current())))return true;
+ if(index>=0&&(!before||before===buildingAccessFingerprint(current())))return true;
  page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
  if(index<0&&buildings.length)renderBuildingPicker();
  else {render();focusWorkspaceHeading();}
@@ -2001,7 +2036,7 @@ async function load(){
  try{
   buildings=guest?sample():await api();
   page=!guest&&new URLSearchParams(location.search).has('payment_result')?'receipts':'home';
-  const ask=buildings.length>1&&(guest||config.manager!==false||buildings.some(b=>b.canManage===true));
+  const ask=buildings.length>1;
   index=ask?-1:0;
   if(ask)renderBuildingPicker();else renderEntry();
  }
@@ -2315,6 +2350,11 @@ async function exportLedger(format){
 }
 root.addEventListener('change',ev=>{
  const el=ev.target;
+ if(el.matches('[data-building-role]')){
+  if(busy||guest)return;
+  buildingRoleFilter=availableBuildingRoles().includes(el.value)?el.value:'';
+  rolePickerFlow=true;renderBuildingPicker(true);return;
+ }
  if(el.matches('[data-directory-block],[data-directory-floor]'))return filterUnitDirectory();
  if(el.matches('[data-statement-block],[data-statement-floor]'))return searchStatementUnits();
  if(el.matches('[data-statement-tenancy]')){
@@ -2425,9 +2465,11 @@ root.addEventListener('click',ev=>{
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
  if(next==='switch'){leftGuest=guest;guest=!guest;clearWorkspaceContext();otpDetails=null;signup=false;return load()}
- if(next==='building_picker'){if(buildings.length>1)renderBuildingPicker();return;}
- if(next==='building_picker_back'){page='home';render();focusWorkspaceHeading();return;}
+ if(next==='role_picker')return openRolePicker();
+ if(next==='building_picker'){buildingRoleFilter='';rolePickerFlow=false;if(buildings.length>1)renderBuildingPicker();return;}
+ if(next==='building_picker_back'){buildingRoleFilter='';rolePickerFlow=false;page='home';render();focusWorkspaceHeading();return;}
  if(next==='building_open'){
+  if(!guest&&(rolePickerFlow||buildingRoleFilter))return openRoleBuilding(target,buildingRoleFilter);
   const selected=buildings.findIndex(b=>String(b.id)===target);
   if(selected<0)return;
   if(index>=0)page='home';

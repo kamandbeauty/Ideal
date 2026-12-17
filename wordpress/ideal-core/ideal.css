@@ -673,3 +673,8 @@
 #ideal-app .ideal-account-profile .ideal-profile-primary {background:#006c40;color:#fff;min-height:44px;width:100%;font-weight:750}
 #ideal-app .ideal-account-profile #ideal-profile-status:not(:empty) {padding:10px 12px;border-radius:10px;background:#f4f7f9;color:#10221f}
 #ideal-app .ideal-account-profile .ideal-guest-notice {margin:0}
+
+/* Role-aware selection uses the same building cards and accessible native select. */
+#ideal-app .ideal-role-filter {display:grid;gap:6px;margin-block:12px;text-align:start;font-weight:650;color:#003f2e}
+#ideal-app .ideal-role-filter select {min-height:44px;width:100%;margin:0}
+#ideal-app #ideal-role-hint {text-align:start;font-size:13px;line-height:1.75;margin-block:0 12px}
