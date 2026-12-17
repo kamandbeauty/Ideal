@@ -192,6 +192,82 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 require(workspace(member_token) == [], "revocation removes visibility from an existing session")
                 print("Invitation issuance, wrong phone, acceptance, replay, reuse and revocation passed.")
 
+                # An invite may expire or be revoked after a valid code has
+                # already been delivered. Neither operation may provision an
+                # account, restore a revoked role or issue a session cookie.
+                invite_expired = "09000001006"
+                invite_revoked = "09000001007"
+                invite_rotated = "09000001008"
+
+                def issue_invite(phone, role="resident"):
+                    result = mutate(token, "membership", building, member=phone, unit=unit, role=role, grant=True)
+                    link = result.get("invite", "").split("#invite=")[-1]
+                    require(link.startswith(f"{building}.{unit}.{role}."), "new pending invitation is scoped")
+                    return link
+
+                def no_delivery(phone, link):
+                    captured.write_text("")
+                    request("request_code", {"phone": phone, "invite": link})
+                    require(not captured.read_text(), "invalid invitation for an unregistered phone delivers no OTP")
+
+                def no_account(phone):
+                    cli(f"if (false !== get_option('ideal_account_{phone}')) exit(1);")
+
+                def reject_invite(phone, link, code):
+                    _, cookies = request("verify_code", {"phone": phone, "invite": link, "code": code,
+                                                         "name": "Rejected invitation"}, expected=403)
+                    require(not cookies, "rejected invitation does not set a session cookie")
+                    no_account(phone)
+                    request("verify_code", {"phone": phone, "invite": link, "code": code}, expected=401)
+
+                expired_link = issue_invite(invite_expired, "owner")
+                expiry_code = send(invite_expired, invite=expired_link)
+                # Change only the selected invitation timestamp in the isolated
+                # fixture, not the OTP timeout or membership assignment.
+                cli(f"global $wpdb; [$table]=ideal_tables(); "
+                    f"$s=json_decode($wpdb->get_var($wpdb->prepare('SELECT snapshot FROM %i WHERE id=%s',$table,'{building}')),true); "
+                    f"if (empty($s['invites']['app:{invite_expired}']['{unit}']['owner'])) exit(1); "
+                    f"$s['invites']['app:{invite_expired}']['{unit}']['owner']['expires']=time()-1; "
+                    f"if (1 !== $wpdb->update($table,array('snapshot'=>wp_json_encode($s)),array('id'=>'{building}'))) exit(1);")
+                reject_invite(invite_expired, expired_link, expiry_code)
+                allow_resend(invite_expired)
+                no_delivery(invite_expired, expired_link)
+                # Registering separately must not turn a pending/expired
+                # invitation into an accepted membership.
+                allow_resend(invite_expired)
+                separate_signup = {"signup": True, "name": "QA independent account"}
+                separate_token = verify(invite_expired, send(invite_expired, **separate_signup), **separate_signup)
+                require(workspace(separate_token) == [], "expired pending owner grant is not activated by ordinary signup")
+
+                revoked_link = issue_invite(invite_revoked)
+                revoked_code = send(invite_revoked, invite=revoked_link)
+                mutate(token, "membership", building, member=invite_revoked, unit=unit, role="resident", grant=False)
+                reject_invite(invite_revoked, revoked_link, revoked_code)
+                allow_resend(invite_revoked)
+                no_delivery(invite_revoked, revoked_link)
+                allow_resend(invite_revoked)
+                revoked_token = verify(invite_revoked, send(invite_revoked, **separate_signup), **separate_signup)
+                require(workspace(revoked_token) == [], "revoked pending grant is not restored by ordinary signup")
+
+                previous_link = issue_invite(invite_rotated)
+                previous_code = send(invite_rotated, invite=previous_link)
+                fresh_link = issue_invite(invite_rotated)
+                require(previous_link != fresh_link, "reissuing invitation rotates its token")
+                reject_invite(invite_rotated, previous_link, previous_code)
+                allow_resend(invite_rotated)
+                no_delivery(invite_rotated, previous_link)
+                allow_resend(invite_rotated)
+                fresh_code = send(invite_rotated, invite=fresh_link)
+                fresh_token = verify(invite_rotated, fresh_code, invite=fresh_link, name="QA reissued resident")
+                fresh_workspace = workspace(fresh_token)
+                require(len(fresh_workspace) == 1 and fresh_workspace[0]["id"] == building
+                        and not fresh_workspace[0].get("canManage") and
+                        [u["id"] for u in fresh_workspace[0]["units"]] == [unit],
+                        "only the newly issued invitation activates its scoped role")
+                require(workspace(separate_token) == [] and workspace(revoked_token) == [],
+                        "accepting a new invitation cannot activate others")
+                print("Pending invitation expiry, revocation before acceptance, independent signup isolation and token reissue passed.")
+
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
                 request("verify_code", {"phone": expired, "code": expired_code, **signup}, expected=401)
