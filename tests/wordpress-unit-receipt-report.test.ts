@@ -396,6 +396,10 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
    {id:'pay',number:4,type:'payment',target:'inside',amount:20000,fund:'default',method:'cash',at:'2026-12-17T06:00:00Z'},
   ],
  };
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/unit-statement');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
  const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>[building]}));
  vi.stubGlobal('idealConfig',{url:'/test'});
  vi.stubGlobal('fetch',api);
@@ -412,6 +416,18 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  expect(screen.getByText('شارژ نیمه‌شب تهران · ماندهٔ صورتحساب: ۸۰٬۰۰۰ تومان')).toBeTruthy();
  expect(screen.queryByText(/شارژ روز قبل|شارژ روز بعد/)).toBeNull();
  expect(screen.getByText(/نه مانده در پایان بازه/)).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'اکسل کارت حساب'}));
+ expect(download).toHaveBeenCalledTimes(1);
+ const sheets=zipEntries(await readBlob(download.mock.calls[0][0]));
+ const scope=sheets.get('xl/worksheets/sheet1.xml')!;
+ const invoices=sheets.get('xl/worksheets/sheet2.xml')!;
+ const receipts=sheets.get('xl/worksheets/sheet3.xml')!;
+ expect(scope).toContain('ساختمان نمونه');
+ expect(scope).toContain('۱۴۰۵/۰۹/۲۵');
+ expect(invoices).toContain('شارژ نیمه‌شب تهران');
+ expect(invoices).toContain('<c r="J2" t="n"><v>80000</v>');
+ expect(invoices).not.toMatch(/شارژ روز قبل|شارژ روز بعد/);
+ expect(receipts).toContain('<c r="H2" t="n"><v>20000</v>');
  fireEvent.input(start(),{target:{value:'۱۴۰۵/۰۹/۲۶'}});
  fireEvent.submit(form());
  expect(screen.getByText('تاریخ شروع نباید پس از تاریخ پایان باشد.')).toBeTruthy();

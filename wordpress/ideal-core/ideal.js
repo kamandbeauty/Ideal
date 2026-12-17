@@ -338,14 +338,7 @@ function unitStatementPaymentHistory(entries,reversed,funds){
  });
  return '<h4>ریز دریافت‌های این صورتحساب</h4><ul>'+rows.join('')+'</ul>';
 }
-function unitStatementView(b,invoices,target,period,range){
- if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
- const selected=b.units.find(u=>u.id===target);
- const header=button('units','بازگشت به واحدها')+
-  '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off"></label>'+
-  '<p role="status" data-unit-statement-search-result></p><label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
-  b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label>';
- if(!selected)return header+'<p>یک واحد از همین ساختمان انتخاب کنید.</p>';
+function unitStatementData(b,invoices,selected,period,range){
  const unitInvoices=invoices.filter(e=>e.unit===selected.id);
  const creditTypes=new Set(['advance_deposit','advance_apply']);
  const unitCredits=b.events.filter(e=>e.unit===selected.id&&(creditTypes.has(e.type)||e.type==='financial_reverse'&&creditTypes.has(e.source_type)));
@@ -362,15 +355,8 @@ function unitStatementView(b,invoices,target,period,range){
  };
  const scoped=unitInvoices.filter(e=>matches(e)&&inRange(e)).reverse();
  const creditEvents=unitCredits.filter(e=>matches(e)&&inRange(e)).reverse();
- const dateControl='<form data-unit-statement-dates data-from="'+esc(from)+'" data-to="'+esc(to)+'">'+
-  '<label>از تاریخ شمسی<input name="from" type="date" value="'+esc(from)+'"></label>'+
-  '<label>تا تاریخ شمسی<input name="to" type="date" value="'+esc(to)+'"></label>'+
-  '<button type="submit">اعمال بازه</button></form>';
- const rangeNote=from||to?'<p>بازه بر اساس تاریخ سند است. ریز دریافت و ماندهٔ صورتحساب بر اساس همهٔ ثبت‌های آن نمایش داده می‌شود، نه مانده در پایان بازه.</p>':'';
  const options=[['','همهٔ دوره‌ها'],...periods.map(p=>['period:'+p.id,(p.role==='owner'?'مالک':'ساکن')+' · '+tenancyLabel(b,p.id)]),
   ...(uncategorized?[['unassigned','بدون دورهٔ ثبت‌شده']]:[])];
- const periodControl=periods.length?'<label>دورهٔ مالکیت یا سکونت<select data-unit-account-period>'+
-  options.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===scope?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'';
  const invoiceIds=new Set(scoped.map(e=>e.id));
  const linkedPayments=new Map(b.events.filter(e=>e.type==='payment'&&invoiceIds.has(e.target)).map(e=>[e.id,e]));
  const reversed=new Set(),byInvoice=new Map();
@@ -389,6 +375,25 @@ function unitStatementView(b,invoices,target,period,range){
  }
  for(const rows of byInvoice.values())rows.reverse();
  const funds=linkedPayments.size||creditEvents.some(e=>e.fund)?fundState(b):new Map();
+ return {scope,options,periods,scoped,creditEvents,byInvoice,reversed,funds};
+}
+function unitStatementView(b,invoices,target,period,range){
+ if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
+ const selected=b.units.find(u=>u.id===target);
+ const header=button('units','بازگشت به واحدها')+
+  '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off"></label>'+
+  '<p role="status" data-unit-statement-search-result></p><label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
+  b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label>';
+ if(!selected)return header+'<p>یک واحد از همین ساختمان انتخاب کنید.</p>';
+ const {scope,options,periods,scoped,creditEvents,byInvoice,reversed,funds}=unitStatementData(b,invoices,selected,period,range);
+ const [from,to]=range;
+ const dateControl='<form data-unit-statement-dates data-from="'+esc(from)+'" data-to="'+esc(to)+'">'+
+  '<label>از تاریخ شمسی<input name="from" type="date" value="'+esc(from)+'"></label>'+
+  '<label>تا تاریخ شمسی<input name="to" type="date" value="'+esc(to)+'"></label>'+
+  '<button type="submit">اعمال بازه</button></form>';
+ const rangeNote=from||to?'<p>بازه بر اساس تاریخ سند است. ریز دریافت و ماندهٔ صورتحساب بر اساس همهٔ ثبت‌های آن نمایش داده می‌شود، نه مانده در پایان بازه.</p>':'';
+ const periodControl=periods.length?'<label>دورهٔ مالکیت یا سکونت<select data-unit-account-period>'+
+  options.map(([key,label])=>'<option value="'+esc(key)+'"'+(key===scope?' selected':'')+'>'+esc(label)+'</option>').join('')+'</select></label>':'';
  const hasRole=(e,role)=>e.role===role||(role==='resident'&&!e.role);
  const group=(role,label)=>{
   const rows=scoped.filter(e=>hasRole(e,role));
@@ -400,8 +405,37 @@ function unitStatementView(b,invoices,target,period,range){
     '<p>در محدودهٔ انتخابی صورتحسابی برای این حساب نیست.</p>')+
     unitStatementCreditHistory(b,creditEvents.filter(e=>hasRole(e,role)),reversed,funds)+'</section>';
  };
- return header+periodControl+dateControl+rangeNote+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
+ return header+periodControl+dateControl+button('export_unit_statement_xlsx','اکسل کارت حساب')+rangeNote+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
   group('owner','حساب مالک')+group('resident','حساب ساکن');
+}
+function downloadUnitStatement(b){
+ if(!b||page!=='unit_statement'||!canManage())return;
+ const selected=b.units.find(u=>u.id===root.querySelector('[data-unit-statement]')?.value);
+ if(!selected)return;
+ const period=root.querySelector('[data-unit-account-period]')?.value||'';
+ const dates=root.querySelector('[data-unit-statement-dates]');
+ const from=dates?.dataset.from||'',to=dates?.dataset.to||'';
+ const {scope,options,scoped,creditEvents,byInvoice,reversed,funds}=unitStatementData(b,b.events.filter(e=>e.type==='invoice'),selected,period,[from,to]);
+ const role=e=>e.role==='owner'?'مالک':!e.role||e.role==='resident'?'ساکن':'';
+ const docDate=e=>jalaliDisplay(financeEventDay(e));
+ const fundLabel=id=>funds.get(id)?.title||'صندوق نامشخص';
+ const methodLabel=e=>Object.hasOwn(unitReceiptMethods,e.method)?unitReceiptMethods[e.method]:'';
+ const status=e=>reversed.has(e.id)?'برگشت‌خورده':e.type==='financial_reverse'?'سند برگشت':'ثبت‌شده';
+ const creditLabels={advance_deposit:'دریافت پیش‌پرداخت',advance_apply:'مصرف پیش‌پرداخت'};
+ const invoiceRows=scoped.filter(role);
+ saveWorkbook([
+  {name:'محدودهٔ کارت حساب',rows:[['عنوان','مقدار'],['ساختمان',b.name],['واحد',unitLocation(selected,b.floors?.find(f=>f.id===selected.floor)?.name)],
+   ['دوره',options.find(([key])=>key===scope)?.[1]||'همهٔ دوره‌ها'],['از تاریخ',from?jalaliDisplay(from):'بدون محدودیت'],
+   ['تا تاریخ',to?jalaliDisplay(to):'بدون محدودیت'],['یادداشت','مبالغ به تومان‌اند. ماندهٔ صورتحساب جاری است؛ ریز دریافت همان صورتحساب ممکن است بیرون از بازه باشد.'],
+   ...(guest?[['اعتبار','نمونهٔ آزمایشی، فاقد اعتبار مالی']]:[])]},
+  {name:'صورتحساب‌ها',rows:[['حساب','شماره سند','عنوان','تاریخ شمسی','دوره','مبلغ اولیه','پس از اصلاح','دریافت معتبر','پیش‌پرداخت مصرف‌شده','ماندهٔ جاری'],
+   ...invoiceRows.map(e=>[role(e),e.number||'',e.title,docDate(e),tenancyLabel(b,e.tenancy),e.amount,invoiceGross(e),total(activePayments(e.id)),appliedAdvance(e.id),left(e)])]},
+  {name:'ریز دریافت صورتحساب',rows:[['حساب','شماره صورتحساب','شماره سند','تاریخ شمسی','نوع','روش','صندوق','مبلغ','وضعیت'],
+   ...invoiceRows.flatMap(invoice=>(byInvoice.get(invoice.id)||[]).map(e=>[role(invoice),invoice.number||'',e.number||'',docDate(e),e.type==='financial_reverse'?'برگشت دریافت':'دریافت صورتحساب',methodLabel(e),fundLabel(e.fund||'default'),e.amount,status(e)]))]},
+  {name:'سوابق پیش‌پرداخت',rows:[['حساب','شماره سند','تاریخ شمسی','نوع','دوره','روش','صندوق','مبلغ','وضعیت'],
+   ...creditEvents.filter(role).map(e=>[role(e),e.number||'',docDate(e),e.type==='financial_reverse'?'برگشت '+creditLabels[e.source_type]:creditLabels[e.type],
+    tenancyLabel(b,e.tenancy),methodLabel(e),e.fund?fundLabel(e.fund):'',e.amount,status(e)])]},
+ ],'apartano-'+(guest?'sample-':'')+'unit-statement-'+reportFileDate('')+'.xlsx');
 }
 function tenancyView(b){
  const periods=b.tenancy_periods||[];
@@ -2413,6 +2447,7 @@ root.addEventListener('click',ev=>{
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
+ if(next==='export_unit_statement_xlsx'){try{downloadUnitStatement(current());}catch(err){error(err)}return;}
  if(next==='export_ledger_xlsx'){try{downloadLedger(current(),btn.closest('[data-cash-ledger]'));}catch(err){error(err)}return;}
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
