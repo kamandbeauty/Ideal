@@ -97,6 +97,24 @@
     const announceOffline = () => {
       if (!stopped) announce('اینترنت قطع است. سفارش‌های فعلی باقی می‌مانند و پس از اتصال دوباره بررسی می‌شوند.');
     };
+    const refreshButton = root.querySelector('[data-srm-refresh]');
+    const reload = document.createElement('button');
+    reload.type = 'button';
+    reload.hidden = true;
+    reload.textContent = 'باز کردن دوبارهٔ پنل';
+    reload.setAttribute('data-srm-reload-panel','');
+    syncLine.after(reload);
+    reload.addEventListener('click', () => {
+      if (!stopped || (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟'))) return;
+      window.location.reload();
+    });
+    function stopForAccess(){
+      stopped = true;
+      reload.hidden = false;
+      if (document.activeElement === refreshButton) reload.focus();
+      refreshButton.disabled = true;
+      announce('دسترسی به سفارش‌ها تأیید نشد. پنل را دوباره باز کنید.');
+    }
     async function refresh(force = false) {
       if (busy || stopped || (!force && document.hidden)) return;
       if (offline()) { announceOffline(); return; }
@@ -107,7 +125,13 @@
       try {
         const body = new URLSearchParams({action:'srm_live_orders', restaurant:root.dataset.restaurant, nonce:root.dataset.nonce});
         const response = await fetch(root.dataset.url, {method:'POST', credentials:'same-origin', cache:'no-store', body, signal:controller.signal});
-        if (response.status === 403 || response.status === 401) { stopped = true; status.textContent = 'نشست پایان یافته؛ صفحه را دوباره باز کنید.'; return; }
+        // WordPress admin-ajax returns HTTP 400 with body '0' if the
+        // authenticated action is not registered for the current session.
+        if (response.status === 403 || response.status === 401 ||
+            (response.status === 400 && (await response.text()).trim() === '0')) {
+          stopForAccess();
+          return;
+        }
         if (!response.ok) throw new Error('request');
         const result = await response.json();
         if (offline()) { announceOffline(); return; }
@@ -153,7 +177,7 @@
         busy = false;
       }
     }
-    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
+    refreshButton.addEventListener('click', () => { if (busy || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
     window.addEventListener('offline', announceOffline);
     window.addEventListener('online', () => refresh());
     if (offline()) announceOffline();

@@ -185,6 +185,22 @@ async function check() {
     await tick();
     assert.equal(sounds,2);
     assert.equal(soundStatus.textContent,'');
+    const reload = d.querySelector('[data-srm-reload-panel]');
+    assert.equal(reload.hidden,true);
+    let expiredRequests = 0;
+    w.fetch = async () => ({status:400,ok:false,text:async()=>{expiredRequests++;return expiredRequests===1?'general error':'0';}});
+    await repeat();
+    assert.equal(reload.hidden,true,'An ordinary bad request still allows retry');
+    refresh.focus();
+    await repeat();
+    assert.equal(reload.hidden,false);
+    assert.equal(d.activeElement,reload);
+    assert.equal(refresh.disabled,true);
+    assert.match(status.textContent,/دسترسی به سفارش‌ها تأیید نشد/);
+    await repeat();
+    w.dispatchEvent(new w.Event('online'));
+    await tick();
+    assert.equal(expiredRequests,2,'A stopped session does not resume automatically on reconnect');
   } finally { w.close(); }
 }
 
