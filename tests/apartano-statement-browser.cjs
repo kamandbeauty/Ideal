@@ -10,9 +10,11 @@ const {chromium}=require('playwright-core');
 async function run(){
  const assets=resolve(__dirname,'../wordpress/ideal-core');
  const at='2026-12-16T08:00:00Z';
- const fixture=[{id:'sample',name:'ساختمان سرو',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'}],events:[
+ const fixture=[{id:'sample',name:'ساختمان سرو',canManage:true,floors:[],units:[{id:'u',number:'۱۰۲'},{id:'u2',number:'۲۰۲'}],events:[
+  {type:'fund_create',id:'bank',title:'صندوق بانک نمونه',kind:'bank',amount:0,at},
   {type:'invoice',id:'bill',unit:'u',role:'resident',title:'هزینه نگهداری آسانسور',number:1,amount:90000,at},
-  {type:'advance_deposit',id:'deposit',unit:'u',role:'resident',method:'bank',fund:'default',number:2,amount:37500,at},
+  {type:'advance_deposit',id:'deposit',unit:'u',role:'resident',method:'bank',fund:'bank',number:2,amount:37500,at},
+  {type:'advance_deposit',id:'other',unit:'u2',role:'resident',method:'cash',fund:'default',number:3,amount:17500,at},
  ]}];
  const requests=[];
  const server=createServer(async(req,res)=>{
@@ -56,9 +58,30 @@ async function run(){
   assert.match(bytes.toString('latin1'),/^%PDF-1\.4/);
   assert.ok(bytes.includes(Buffer.from('/MediaBox [0 0 595.28 841.89]')));
   assert.ok(bytes.length>10000,'Expected real Chromium-rendered JPEG in download');
+  await page.getByRole('button',{name:'بازگشت به کارت حساب'}).click();
+  assert.equal(await page.getByRole('button',{name:'بازگشت به گردش صندوق'}).count(),0);
+  await page.getByRole('button',{name:/منوی امکانات/}).click();
+  const ledgerNav=page.getByRole('navigation',{name:'منوی آپارتانو'}).getByRole('button',{name:'گردش صندوق',exact:true});
+  await ledgerNav.tap();
+  const ledger=page.locator('[data-cash-ledger]');
+  const fields={'fund-filter':'bank','filter':'bank','unit-filter':'u','month-filter':'1405/09'};
+  for(const [name,value] of Object.entries(fields))await ledger.locator('[data-ledger-'+name+']').selectOption(value);
+  const row=ledger.locator('details[data-ledger-receipt-id="deposit"]');
+  const summary=row.locator('summary');
+  await summary.tap();
+  await row.getByRole('button',{name:'کارت حساب این واحد'}).tap();
+  assert.equal(await page.locator('select[data-unit-statement]').inputValue(),'u');
+  assert.equal(await page.evaluate(()=>document.activeElement?.textContent),'کارت حساب واحد');
+  await page.getByRole('button',{name:'بازگشت به گردش صندوق'}).tap();
+  for(const [name,value] of Object.entries(fields))assert.equal(await ledger.locator('[data-ledger-'+name+']').inputValue(),value);
+  assert.equal(await row.evaluate(node=>node.open),true);
+  assert.equal(await summary.evaluate(node=>node===document.activeElement),true);
+  assert.equal(await ledger.locator('details[data-ledger-receipt-id="other"]').isVisible(),false);
+  await page.keyboard.press('Enter');
+  assert.equal(await row.evaluate(node=>node.open),false,'the restored receipt summary is keyboard-operable');
   assert.deepEqual(requests,['GET']);
   if(process.argv[2])await pdf.saveAs(process.argv[2]);
-  console.log('Chromium mobile viewport: Persian webfont and A4 unit statement download verified.');
+  console.log('Chromium mobile viewport: Persian PDF download and four-filter ledger return verified.');
  }finally{try{await browser?.close()}finally{server.close()}}
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});
