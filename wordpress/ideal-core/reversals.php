@@ -105,6 +105,9 @@ function ideal_reversal_entry( $p, $building, $history, $actor ) {
 			}
 		}
 		$entry['reference'] = $reference;
+		if ( 'expense' === $type && isset( $source['payout_kind'] ) ) {
+			$entry += array_intersect_key( $source, array_flip( array( 'payout_kind', 'unit', 'role', 'tenancy', 'party' ) ) );
+		}
 		if ( in_array( $type, array( 'expense', 'purchase_doc' ), true ) ) {
 			$entry['category'] = $source['category'] ?? 'other';
 		}

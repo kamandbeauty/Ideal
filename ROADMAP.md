@@ -236,6 +236,13 @@ Branch `feat/apartano-wordpress-parity-20261214` starts from `7f03b3c`; newer lo
 - Online unit charge checkout is deferred to version two: disabled in app configuration and payment-start API (`06fa041`). Existing callback handling, manual receipts and SMS top-ups preserved.
 - No legacy sample records need to be imported. Preserve live data, existing financial history and backups. Full migration, PHP/JS tests, live WordPress permissions testing and release approval remain open.
 
+### مرحلهٔ ۰۷ — ثبت مستقل پرداخت به اهالی
+
+- ثبت پرداخت دستی که قبلاً واقعاً انجام شده (بازپرداخت هزینه به مالک/ساکن یا سایر پرداخت‌های هزینه‌ای) با جست‌وجوی واحد، نقش، دریافت‌کننده، نوع و دسته، صندوق، مبلغ صحیح تومان، تاریخ شمسی، شناسه یکتای سند، شرح و پیوست خصوصی اختیاری. تأیید صریح پرداخت لازم است؛ هیچ انتقال بانکی انجام نمی‌شود.
+- رویداد سازگار با expense با نشان payout_kind، حساب و دوره ثبت می‌شود تا مانده صندوق و گزارش هزینه دقیقاً یک‌بار تغییر کنند؛ بدهی صورتحساب و اعتبار پیش‌پرداخت تغییر نمی‌کنند. استرداد پیش‌پرداخت، تسویه اعتبار یا مطالبات دیگر در این مسیر مجاز نیست. موجودی ناکافی، تاریخ آینده، تغییر دوره، واحد خارج از ساختمان، مجوز نامعتبر و شناسه تکراری رد می‌شوند. ثبت و پیوست در تراکنش قفل‌شده قبلی؛ سند معکوس با حفظ واحد، نقش، دوره و شناسه سند اولیه.
+- دریافت و پرداخت، فیلتر و خروجی، کارت حساب و گردش جداگانه خالص پرداخت/برگشت، نمایش فقط حساب مجاز برای عضو؛ حفظ فرم در قطع شبکه و تطبیق سند پس از پاسخ ازدست‌رفته. حالت مهمان بدون ثبت.
+- آزمون محلی ۴۰ تست رابط و syntax جاوااسکریپت/Python موفق؛ CI برای کنترل واقعی وردپرس، نقش‌ها و پیوست، مانده صندوق، سند معکوس، ارتقا/بازیابی، کیفیت PHP و مرورگر در انتظار است. انتشار انجام نشده.
+
 ### Group charge checkpoint · 2026-12-14
 
 - R17/R30/C1: added all eight integer-toman calculation methods, explicit occupancy count, optional vacancy exemption, server-calculated preview with editable per-unit amounts, final total, and owner/resident selection for the batch. Zero amounts skip invoice creation. Rates and vacancy policy persist per building upon issuance; issued invoices retain calculation snapshots.

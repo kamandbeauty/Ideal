@@ -356,6 +356,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		$visible = array();
 		foreach ( $history as $entry ) {
 			if ( in_array( $entry['type'] ?? '', array( 'announcement', 'rule' ), true ) || isset( $invoices[ $entry['id'] ] ) || ( in_array( $entry['type'] ?? '', array( 'payment', 'invoice_adjust', 'advance_apply', 'installment_save', 'financial_reverse' ), true ) && isset( $invoices[ $entry['target'] ?? '' ] ) )
+				|| ( isset( $entry['payout_kind'] ) && in_array( $entry['type'], array( 'expense', 'financial_reverse' ), true ) && ideal_tenancy_owns( $snapshot, $entry, $user, $roles ) )
 				|| ( ( ( $entry['type'] ?? '' ) === 'advance_deposit' || ( ( $entry['type'] ?? '' ) === 'financial_reverse' && 'advance_deposit' === $entry['source_type'] ) ) && ideal_tenancy_owns( $snapshot, $entry, $user, $roles ) )
 				|| ( ( $entry['type'] ?? '' ) === 'repair' && isset( $own_repairs[ $entry['id'] ] ) )
 				|| ( ( $entry['type'] ?? '' ) === 'done' && isset( $own_repairs[ $entry['target'] ?? '' ] ) ) ) {
@@ -1125,6 +1126,8 @@ function ideal_workspace( $request ) {
 				$entry = $prepared['entry'];
 			} elseif ( ( $p['type'] ?? '' ) === 'fund_reconcile' ) {
 				$entry = ideal_reconciliation_entry( $p, $history, $actor );
+			} elseif ( ( $p['type'] ?? '' ) === 'unit_payout' ) {
+				$entry = ideal_unit_payout_entry( $p, $building, $history, $actor );
 			} elseif ( ( $p['type'] ?? '' ) === 'financial_reverse' ) {
 				$entry = ideal_reversal_entry( $p, $building, $history, $actor );
 			} elseif ( in_array( $p['type'] ?? '', array( 'invoice_adjust', 'installment_save', 'advance_deposit', 'advance_apply' ), true ) ) {
@@ -1234,7 +1237,7 @@ function ideal_workspace( $request ) {
 				return $entry;
 			}
 			if ( isset( $p['image'] ) ) {
-				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit', 'expense', 'purchase_doc', 'advance_deposit' ), true )
+				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit', 'expense', 'purchase_doc', 'advance_deposit', 'unit_payout' ), true )
 					|| ( 'advance_deposit' === $p['type'] && ! isset( $entry['method'] ) ) ) {
 					return ideal_fail( 'این عملیات پیوست نمی‌پذیرد.' );
 				}

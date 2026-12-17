@@ -125,7 +125,7 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 		'at'     => gmdate( 'c' ),
 		'actor'  => $actor,
 	);
-	$amount = $p['amount'] ?? null;
+	$amount    = $p['amount'] ?? null;
 	if ( in_array( $type, array( 'fund_create', 'fund_transfer', 'check_create' ), true )
 		&& ( ! is_int( $amount ) || $amount < ( 'fund_create' === $type ? 0 : 1 ) || $amount > 1000000000000 ) ) {
 		return ideal_fail( 'مبلغ نامعتبر است.' );
@@ -234,4 +234,91 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 	}
 	$entry['check_id'] = $id;
 	return $entry;
+}
+
+/**
+ * Record an already completed manual payment to a current unit account.
+ *
+ * This is an expense, not a charge settlement or advance-credit refund.
+ * Validation runs within the locked building transaction.
+ *
+ * @param array $p Operation payload.
+ * @param array $building Locked building snapshot.
+ * @param array $history Ordered ledger.
+ * @param mixed $actor Authenticated actor.
+ * @return mixed Ledger entry or WP_Error.
+ */
+function ideal_unit_payout_entry( $p, $building, $history, $actor ) {
+	$unit      = $p['unit'] ?? null;
+	$role      = $p['role'] ?? null;
+	$tenancy   = $p['tenancy'] ?? null;
+	$fund      = $p['fund'] ?? null;
+	$amount    = $p['amount'] ?? null;
+	$kind      = $p['payout_kind'] ?? null;
+	$method    = $p['method'] ?? null;
+	$on        = $p['on'] ?? null;
+	$party     = $p['party'] ?? null;
+	$title     = $p['title'] ?? null;
+	$reference = $p['reference'] ?? null;
+	$category  = $p['category'] ?? null;
+	if ( true !== ( $p['confirmed'] ?? false ) || ! is_string( $unit ) || ! in_array( $unit, array_column( $building['units'], 'id' ), true )
+		|| ! in_array( $role, array( 'owner', 'resident' ), true ) || ! is_string( $tenancy ) || ! is_string( $fund )
+		|| ! is_int( $amount ) || $amount < 1 || $amount > 1000000000000
+		|| ! in_array( $kind, array( 'reimbursement', 'other' ), true ) || ! in_array( $method, array( 'cash', 'bank' ), true )
+		|| ! in_array( $category, ideal_finance_categories(), true )
+		|| ! is_string( $party ) || strlen( $party ) > 640 || ! is_string( $title ) || strlen( $title ) > 640
+		|| ! is_string( $reference ) || strlen( $reference ) > 400 || ! ideal_check_date( $on ) ) {
+		return ideal_fail( 'اطلاعات پرداخت مستقل نامعتبر است.' );
+	}
+	$current = ideal_tenancy_current( $building, $unit, $role );
+	$today   = ( new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) ) )->format( 'Y-m-d' );
+	if ( ( $current['id'] ?? '' ) !== $tenancy || ( ! $current && ideal_tenancy_managed( $building, $unit, $role ) )
+		|| $on > $today || ( $current && $on < $current['start'] ) ) {
+		return ideal_fail( 'تاریخ یا دوره حساب تغییر کرده یا معتبر نیست؛ اطلاعات ساختمان را بازخوانی کنید.', 409 );
+	}
+	$party     = sanitize_text_field( $party );
+	$title     = sanitize_text_field( $title );
+	$digits    = array_combine( preg_split( '//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY ), str_split( '01234567890123456789' ) );
+	$reference = strtr( sanitize_text_field( $reference ), $digits );
+	if ( '' === $party || '' === $title || '' === $reference || str_starts_with( $reference, 'AQ-' ) || str_starts_with( $reference, 'CHECK-' ) ) {
+		return ideal_fail( 'نام دریافت‌کننده، شرح و شناسه یکتای سند دستی لازم است.' );
+	}
+	foreach ( $history as $event ) {
+		if ( $event['id'] === $p['id'] || strtr( (string) ( $event['reference'] ?? '' ), $digits ) === $reference ) {
+			return ideal_fail( 'شناسه پرداخت تکراری است.', 409 );
+		}
+	}
+	$funds = ideal_fund_state( $history );
+	if ( is_wp_error( $funds ) ) {
+		return $funds;
+	}
+	if ( ! isset( $funds[ $fund ] ) || $funds[ $fund ]['balance'] < $amount ) {
+		return ideal_fail( 'موجودی صندوق انتخابی برای پرداخت کافی نیست.', 409 );
+	}
+	$entry = ideal_entry(
+		array(
+			'id'       => $p['id'],
+			'type'     => 'expense',
+			'amount'   => $amount,
+			'fund'     => $fund,
+			'title'    => $title,
+			'category' => $category,
+		),
+		$building,
+		$history,
+		$actor
+	);
+	if ( is_wp_error( $entry ) ) {
+		return $entry;
+	}
+	return $entry + array(
+		'payout_kind' => $kind,
+		'unit'        => $unit,
+		'role'        => $role,
+		'tenancy'     => $tenancy,
+		'party'       => $party,
+		'method'      => $method,
+		'reference'   => $reference,
+		'on'          => $on,
+	);
 }

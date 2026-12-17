@@ -697,6 +697,65 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                     cli("global $wpdb; $wpdb->query('DROP TRIGGER IF EXISTS apartano_batch_qa_fail');")
                 print("Batch receipts: preview, stale confirmation, normalized duplicates, scope, idempotent retry, exact fund total and real rollback passed.")
 
+                # Record a completed, independent disbursement, not a charge payment.
+                payout = {"type": "unit_payout", "id": uid(), "building": building, "view_role": "manager",
+                          "unit": unit, "role": "resident", "tenancy": "", "fund": "default",
+                          "amount": 10000, "payout_kind": "reimbursement", "category": "maintenance",
+                          "method": "bank", "on": datetime.now(ZoneInfo("Asia/Tehran")).date().isoformat(),
+                          "party": "QA resident", "title": "QA reimbursement", "reference": "QA-PAYOUT-۰۰۱",
+                          "confirmed": True, "image": png}
+                before_payout = role_workspace(token, building, "manager")["events"]
+                request("workspace", {**payout, "view_role": "resident"}, fresh_token, expected=403)
+                request("workspace", {**payout, "view_role": "accountant"}, fresh_token, expected=403)
+                request("workspace", {**payout, "unit": own_unit}, token, expected=400)
+                request("workspace", {**payout, "tenancy": uid()}, token, expected=409)
+                request("workspace", {**payout, "on": tomorrow}, token, expected=409)
+                request("workspace", {**payout, "confirmed": False}, token, expected=400)
+                request("workspace", {**payout, "amount": max(cash_after, 0) + 1}, token, expected=409)
+                require(role_workspace(token, building, "manager")["events"] == before_payout,
+                        "unauthorized, invalid, stale and insufficient fund payouts never write")
+                require(cash_after >= payout["amount"], "payout fixture has sufficient funds")
+                request("workspace", payout, token)
+                request("workspace", payout, token, expected=409)
+                request("workspace", {**payout, "id": uid(), "reference": "QA-PAYOUT-001"}, token, expected=409)
+                paid = role_workspace(token, building, "manager")["events"]
+                doc = next(e for e in paid if e["id"] == payout["id"])
+                require(len(paid) == len(before_payout) + 1 and paid[:-1] == before_payout and doc["type"] == "expense"
+                        and doc["payout_kind"] == "reimbursement" and doc["unit"] == unit and doc["role"] == "resident"
+                        and doc["reference"] == "QA-PAYOUT-001" and doc["has_image"] and "target" not in doc,
+                        "payout posts once as a scoped expense without altering invoices")
+                fund_paid = next(f for f in role_workspace(fresh_token, building, "accountant")["staff"]["finance"]["funds"]
+                                 if f["id"] == "default")["balance"]
+                require(fund_paid == cash_after - payout["amount"], "fund decreases exactly once")
+                require(any(e["id"] == payout["id"] for e in role_workspace(fresh_token, building, "resident")["events"])
+                        and not any(e["id"] == payout["id"] for e in role_workspace(fresh_token, own_building, "resident")["events"]),
+                        "payout is confined to its own building and resident account")
+                image_read = {"type": "attachment_read", "id": uid(), "building": building,
+                              "view_role": "manager", "target": payout["id"]}
+                require(request("workspace", image_read, token)[0]["mime"] == "image/webp", "private payout attachment")
+                request("workspace", {**image_read, "view_role": "resident"}, fresh_token, expected=404)
+                owner_payout = {**payout, "id": uid(), "role": "owner", "amount": 1000, "reference": "QA-OWNER-PAYOUT"}
+                request("workspace", owner_payout, token)
+                require(not any(e["id"] == owner_payout["id"] for e in role_workspace(fresh_token, building, "resident")["events"]),
+                        "resident cannot see payout to owner of same unit")
+                mutate(token, "financial_reverse", building, target=owner_payout["id"],
+                       reason="QA owner payment returned", reference="QA-OWNER-PAYOUT-REVERSE")
+                reversed_id = uid()
+                mutate(token, "financial_reverse", building, id=reversed_id, target=payout["id"],
+                       reason="QA payout returned", reference="QA-PAYOUT-REVERSE")
+                request("workspace", {"type": "financial_reverse", "id": uid(), "building": building,
+                                     "target": payout["id"], "reason": "repeat", "reference": "QA-PAYOUT-REVERSE-2"}, token, expected=409)
+                after_reverse = role_workspace(token, building, "manager")["events"]
+                rr = next(e for e in after_reverse if e["id"] == reversed_id)
+                require(rr["cash_delta"] == payout["amount"] and rr["unit"] == unit and rr["role"] == "resident"
+                        and rr["payout_kind"] == "reimbursement" and rr["reverses"] == payout["id"],
+                        "reverse preserves scope and compensates the original payout")
+                require(next(f for f in role_workspace(fresh_token, building, "accountant")["staff"]["finance"]["funds"]
+                             if f["id"] == "default")["balance"] == cash_after,
+                        "reversal restores fund exactly")
+                print("Independent payout: confirmed expense, scope, stale tenancy, exact fund balance, duplicates and reversal passed.")
+
+
 
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")

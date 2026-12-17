@@ -1538,3 +1538,55 @@ it('previews a guest Excel receipt locally and never saves it to the server',asy
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('records an independent payout without losing the form offline and reconciles a lost response',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-03-21T08:00:00Z';
+ const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'12',block:'A'},{id:'v',number:'12',block:'B'}],
+  events:[{id:'f',type:'fund_create',title:'بانک',kind:'bank',amount:90000,at},{id:'i',type:'invoice',unit:'u',role:'resident',title:'شارژ',amount:100000,number:2,at}] as any[]};
+ const posts:any[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='GET')return {ok:true,json:async()=>[building]};
+  const data=JSON.parse(String(options.body));posts.push(data);
+  building.events.push({...data,type:'expense',number:3,at});
+  throw new TypeError('Failed to fetch');
+ });
+ vi.stubGlobal('fetch',api);
+ let online=true;
+ const original=Object.getOwnPropertyDescriptor(navigator,'onLine');
+ Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'پرداخت به اهالی'}))[0]);
+  const form=document.querySelector<HTMLFormElement>('[data-unit-payout]')!;
+  const change=(name:string,value:string)=>fireEvent.change(form.elements.namedItem(name) as HTMLElement,{target:{value}});
+  fireEvent.input(screen.getByLabelText('جست‌وجوی واحد'),{target:{value:'12 A'}});
+  expect(Array.from((form.elements.namedItem('unit') as HTMLSelectElement).options).map(o=>o.value)).toEqual(['','u']);
+  change('unit','u');change('fund','f');change('party','ساکن نمونه');change('amount','۲۰٬۰۰۰');
+  change('title','بابت تعمیر آسانسور');change('reference','QA-۱۲');change('method','bank');
+  change('category','maintenance');fireEvent.click(form.elements.namedItem('confirmed') as HTMLElement);
+  expect(form.querySelector('[data-payout-balance]')?.textContent).toContain('۷۰٬۰۰۰');
+  const submit=screen.getByRole('button',{name:'ثبت پرداخت به اهالی'});
+  online=false;fireEvent.click(submit);
+  await screen.findByText(/اینترنت قطع است/);
+  expect(posts).toHaveLength(0);
+  expect((form.elements.namedItem('title') as HTMLInputElement).value).toBe('بابت تعمیر آسانسور');
+  online=true;fireEvent.click(submit);
+  await screen.findByText('ثبت شد');
+  expect(posts).toHaveLength(1);
+  expect(posts[0]).toMatchObject({type:'unit_payout',unit:'u',role:'resident',tenancy:'',fund:'f',amount:20000,reference:'QA-12',confirmed:true});
+  expect(document.querySelector('[data-ledger-id]')?.textContent).toContain('ساکن نمونه');
+  fireEvent.change(document.querySelector('[data-ledger-filter=type]')!,{target:{value:'unit_payout'}});
+  expect(document.querySelectorAll('[data-ledger-id]')).toHaveLength(1);
+  fireEvent.click((await screen.findAllByRole('button',{name:'کارت حساب واحد'}))[0]);
+  fireEvent.change(document.querySelector('[data-statement-unit]')!,{target:{value:'u'}});
+  const account=screen.getByRole('region',{name:'حساب ساکن'});
+  expect(account.querySelector('[data-statement-kind=invoice] tr[data-delta]')?.lastElementChild?.textContent).toBe('۱۰۰٬۰۰۰');
+  expect(account.querySelector('[data-statement-kind=payout] tr[data-delta]')?.lastElementChild?.textContent).toBe('۲۰٬۰۰۰');
+ }finally{
+  if(original)Object.defineProperty(navigator,'onLine',original);else Reflect.deleteProperty(navigator,'onLine');
+  vi.unstubAllGlobals();
+ }
+});
