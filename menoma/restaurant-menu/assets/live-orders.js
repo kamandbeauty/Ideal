@@ -98,6 +98,10 @@
       if (!stopped) announce('اینترنت قطع است. سفارش‌های فعلی باقی می‌مانند و پس از اتصال دوباره بررسی می‌شوند.');
     };
     const refreshButton = root.querySelector('[data-srm-refresh]');
+    const announceLoading = () => {
+      refreshButton.setAttribute('aria-disabled','true');
+      announce('در حال دریافت سفارش‌ها…');
+    };
     const reload = document.createElement('button');
     reload.type = 'button';
     reload.hidden = true;
@@ -122,6 +126,7 @@
       const controller = new AbortController();
       const request = {controller, interrupted:false, resume:false};
       inFlight = request;
+      if (force) announceLoading();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const body = new URLSearchParams({action:'srm_live_orders', restaurant:root.dataset.restaurant, nonce:root.dataset.nonce});
@@ -180,11 +185,18 @@
       } finally {
         clearTimeout(timeout);
         inFlight = null;
+        refreshButton.removeAttribute('aria-disabled');
         // A reconnect is a normal background read, not approval to lose a draft.
         if (request.resume) void refresh();
       }
     }
-    refreshButton.addEventListener('click', () => { if (inFlight || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
+    refreshButton.addEventListener('click', () => {
+      if (stopped) return;
+      if (offline()) { announceOffline(); return; }
+      if (inFlight) { announceLoading(); return; }
+      if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return;
+      void refresh(true);
+    });
     window.addEventListener('offline', () => {
       if (inFlight) {
         inFlight.interrupted = true;

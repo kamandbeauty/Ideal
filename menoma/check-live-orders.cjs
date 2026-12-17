@@ -65,6 +65,7 @@ async function check() {
     refresh.click();
     await tick();
     assert.match(status.textContent,/تغییرات فرم حفظ شد/);
+    assert.equal(refresh.hasAttribute('aria-disabled'),false,'A failed request enables a retry');
     assert.equal(list.querySelector('select'),edit);
     assert.equal(edit.value,'ready');
     w.fetch = healthy;
@@ -74,11 +75,18 @@ async function check() {
     let completeRequest;
     w.fetch = (...args) => new Promise(resolve => { completeRequest = () => resolve(healthy(...args)); });
     refresh.click();
+    assert.match(status.textContent,/در حال دریافت سفارش‌ها/);
+    assert.equal(refresh.getAttribute('aria-disabled'),'true');
+    assert.equal(d.activeElement,refresh,'Showing progress must not remove keyboard focus');
+    const completeOriginal = completeRequest;
+    refresh.click();
+    assert.equal(completeRequest,completeOriginal,'Repeated activation does not start a second request');
     edit.value = 'new';
     edit.dispatchEvent(new w.Event('change',{bubbles:true}));
     completeRequest();
     await tick();
     assert.equal(fetches,5);
+    assert.equal(refresh.hasAttribute('aria-disabled'),false,'The button is available after the request finishes');
     assert.equal(list.querySelector('select'),edit,'Manual refresh may not discard an edit made while waiting');
     assert.equal(edit.value,'new');
     w.fetch = healthy;
@@ -164,6 +172,9 @@ async function check() {
       return new Promise(resolve => { returnOldResponse = resolve; });
     };
     const interruptedRead = repeat();
+    refresh.click();
+    assert.match(status.textContent,/در حال دریافت سفارش‌ها/,'A click during a background read shows that it is already running');
+    assert.equal(reconnectReads,1);
     online = false;
     w.dispatchEvent(new w.Event('offline'));
     assert.equal(oldSignal.aborted,true,'Offline must cancel the in-progress read');
@@ -177,6 +188,7 @@ async function check() {
     await interruptedRead;
     await tick();
     assert.equal(reconnectReads,2,'Retry exactly once when the connection resumes');
+    assert.equal(refresh.hasAttribute('aria-disabled'),false);
     assert.equal(list.firstElementChild,visibleBeforeReconnect);
     assert.equal(d.querySelector('[data-srm-reload-panel]').hidden,true,'A late access error must not close a healthy panel');
     assert.match(status.textContent,/به‌روز هستند/);
