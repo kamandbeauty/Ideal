@@ -125,7 +125,7 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 		'at'     => gmdate( 'c' ),
 		'actor'  => $actor,
 	);
-	$amount    = $p['amount'] ?? null;
+	$amount = $p['amount'] ?? null;
 	if ( in_array( $type, array( 'fund_create', 'fund_transfer', 'check_create' ), true )
 		&& ( ! is_int( $amount ) || $amount < ( 'fund_create' === $type ? 0 : 1 ) || $amount > 1000000000000 ) ) {
 		return ideal_fail( 'مبلغ نامعتبر است.' );

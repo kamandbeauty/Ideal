@@ -377,7 +377,7 @@ function unitPayoutForm(b){
  '<label>تاریخ پرداخت<input type="date" name="on" value="'+tehranIsoDate()+'" required></label>'+
  '<label>شناسه یکتای سند یا رهگیری<input name="reference" required maxlength="100"></label><label>شرح پرداخت<input name="title" required maxlength="160" placeholder="مثلاً بابت خرید قطعه آسانسور"></label>'+imageInput(false)+
  '<p>این ثبت فقط وجه پرداخت‌شده را از صندوق کم می‌کند و بدهی شارژ یا اعتبار پیش‌پرداخت واحد را تغییر نمی‌دهد. انتقال بانکی انجام نمی‌شود.</p>'+
- '<label><input type="checkbox" name="confirmed" value="yes" required> پرداخت وجه خارج از برنامه انجام شده و اطلاعات را تأیید می‌کنم.</label><button>ثبت پرداخت به اهالی</button></form>';
+ '<label class="ideal-payout-confirm"><input type="checkbox" name="confirmed" value="yes" required> پرداخت وجه خارج از برنامه انجام شده و اطلاعات را تأیید می‌کنم.</label><button>ثبت پرداخت به اهالی</button></form>';
 }
 function updatePayoutBalance(form){
  if(!form?.matches('[data-unit-payout]'))return;

@@ -718,3 +718,7 @@
  #ideal-app .ideal-batch-table td[data-label]::before {content:attr(data-label);display:block;font-size:12px;color:#425c53}
  #ideal-app .ideal-batch-table :is(td:first-child,td:nth-child(2),td:last-child){grid-column:1/-1}
 }
+
+/* Full-size confirmation target for an already completed financial payout. */
+#ideal-app .ideal-payout-confirm {display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+#ideal-app .ideal-payout-confirm input[type=checkbox] {width:44px;height:44px;min-width:44px;min-height:44px;flex:none;margin:0}

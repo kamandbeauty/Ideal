@@ -20,7 +20,7 @@ function ideal_workspace_payload( $p ) {
 	}
 	$arrays   = array( 'rows', 'rates', 'days', 'lines', 'items' );
 	$numbers  = array( 'amount', 'actual', 'area', 'occupants', 'parking', 'storage', 'reading', 'rate', 'fee', 'capacity', 'limit', 'guests', 'choice' );
-	$booleans = array( 'grant', 'active', 'sms' );
+	$booleans = array( 'grant', 'active', 'sms', 'confirmed' );
 	$count    = 0;
 	$walk     = static function ( $v, $depth = 0 ) use ( &$walk, &$count ) {
 		if ( ++$count > 12000 || $depth > 5 ) {
