@@ -358,12 +358,19 @@ it('searches the account card by localized unit number, block and floor without 
   floors:[{id:'one',name:'طبقه اول'},{id:'two',name:'طبقه دوم'}],
   units:[{id:'a',number:'۱۰۲',block:'یک',floor:'one'},{id:'b',number:'0102',block:'دو',floor:'two'},{id:'c',number:'۲۰۳',block:'دو',floor:'two'}],
  };
+ const extraUnits=Array.from({length:597},(_,i)=>({id:'extra-'+i,number:String(5000+i),block:'سه',floor:'floor-'+(i%98)}));
+ building.units.push(...extraUnits);
+ building.floors.push(...Array.from({length:98},(_,i)=>({id:'floor-'+i,name:'طبقه '+i})));
+ const findUnit=vi.spyOn(building.units,'find'), findFloor=vi.spyOn(building.floors,'find');
  const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>[building]}));
  vi.stubGlobal('idealConfig',{url:'/test'});
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+ findUnit.mockClear();findFloor.mockClear();
  fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ expect(findUnit.mock.calls.length).toBeLessThanOrEqual(1);
+ expect(findFloor).not.toHaveBeenCalled();
  const search=()=>screen.getByRole('searchbox',{name:'جست‌وجوی واحد، بلوک یا طبقه'});
  const select=()=>screen.getByLabelText('شماره واحد') as HTMLSelectElement;
  const ids=()=>Array.from(select().options).map(option=>option.value);
@@ -375,11 +382,15 @@ it('searches the account card by localized unit number, block and floor without 
  fireEvent.input(search(),{target:{value:'اول يك'}});
  expect(ids()).toEqual(['','a','b']);
  expect(select().value).toBe('b');
+ const replace=vi.spyOn(select(),'replaceChildren');
+ fireEvent.input(search(),{target:{value:'اول یک'}});
+ expect(replace).not.toHaveBeenCalled();
  fireEvent.input(search(),{target:{value:'ناموجود'}});
  expect(ids()).toEqual(['','b']);
  expect(screen.getByText('واحدی با این جست‌وجو پیدا نشد.')).toBeTruthy();
  fireEvent.input(search(),{target:{value:''}});
- expect(ids()).toEqual(['','a','b','c']);
+ expect(ids()).toEqual(['','a','b','c',...extraUnits.map(u=>u.id)]);
+ findUnit.mockRestore();findFloor.mockRestore();
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
 });
 

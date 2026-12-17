@@ -382,10 +382,11 @@ function unitStatementData(b,invoices,selected,period,range){
 function unitStatementView(b,invoices,target,period,range){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
  const selected=b.units.find(u=>u.id===target);
+ const floors=new Map((b.floors||[]).map(f=>[f.id,f.name]));
  const header=button('units','بازگشت به واحدها')+
-  '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off"></label>'+
-  '<p role="status" data-unit-statement-search-result></p><label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
-  b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label>';
+  '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off" aria-describedby="unit-statement-search-status"></label>'+
+  '<p id="unit-statement-search-status" role="status" data-unit-statement-search-result></p><label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
+  b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+esc(unitLocation(u,u.floor&&floors.get(u.floor)))+'</option>').join('')+'</select></label>';
  if(!selected)return header+'<p>یک واحد از همین ساختمان انتخاب کنید.</p>';
  const {scope,options,periods,scoped,creditEvents,byInvoice,reversed,funds}=unitStatementData(b,invoices,selected,period,range);
  const [from,to]=range;
@@ -2233,19 +2234,27 @@ root.addEventListener('input',ev=>{
   const select=root.querySelector('[data-unit-statement]');
   const result=root.querySelector('[data-unit-statement-search-result]');
   if(!select||!result)return;
-  if(!unitSearchOptions.has(select))unitSearchOptions.set(select,Array.from(select.options));
+  let state=unitSearchOptions.get(select);
+  if(!state){
+   const initial=Array.from(select.options);
+   state={all:initial.map(option=>({option,label:normalizeUnitSearch(option.textContent)})),visible:initial};
+   unitSearchOptions.set(select,state);
+  }
   const terms=normalizeUnitSearch(el.value).split(/\s+/).filter(Boolean);
   const selected=select.value;
   let count=0;
-  const visible=unitSearchOptions.get(select).filter(option=>{
+  const visible=state.all.filter(({option,label})=>{
    if(!option.value)return true;
-   const label=normalizeUnitSearch(option.textContent);
    if(terms.every(term=>label.includes(term))){count++;return true;}
    return option.value===selected;
-  });
-  select.replaceChildren(...visible);
-  select.value=selected;
-  result.textContent=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  }).map(({option})=>option);
+  if(visible.length!==state.visible.length||visible.some((option,i)=>option!==state.visible[i])){
+   select.replaceChildren(...visible);
+   select.value=selected;
+   state.visible=visible;
+  }
+  const message=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  if(result.textContent!==message)result.textContent=message;
   return;
  }
  el.removeAttribute?.('aria-invalid');
