@@ -25,6 +25,8 @@ async function check() {
     w.eval(fs.readFileSync(path.join(__dirname,'restaurant-menu','assets','live-orders.js'),'utf8'));
     const list = d.querySelector('[data-srm-orders]'), status = d.querySelector('[role=status]');
     const refresh = d.querySelector('[data-srm-refresh]'), edit = list.querySelector('select');
+    const showAll = d.querySelector('[data-srm-show-all]');
+    assert.equal(showAll.hidden,true);
     const tick = () => new Promise(resolve => setImmediate(resolve));
     edit.focus();
     await repeat();
@@ -109,8 +111,16 @@ async function check() {
     assert.match(hint.textContent,/۲ سفارش جدید خارج از فیلتر/);
     await repeat();
     assert.match(hint.textContent,/۲ سفارش جدید خارج از فیلتر/,'The hint should survive another poll until the manager sees the orders');
-    filter.value = '';
-    filter.dispatchEvent(new w.Event('change',{bubbles:true}));
+    assert.equal(showAll.hidden,false);
+    const readsBeforeShowing = fetches;
+    const renderedOrders = [...list.children];
+    showAll.focus();
+    showAll.click();
+    assert.equal(filter.value,'');
+    assert.equal(d.activeElement,filter,'Focus returns to the filter when the shortcut disappears');
+    assert.equal(showAll.hidden,true);
+    assert.equal(fetches,readsBeforeShowing,'Showing all orders should not request or submit anything');
+    assert.deepEqual([...list.children],renderedOrders,'The same rendered rows stay in place');
     assert.deepEqual(visibleOrders(),['سفارش 4','سفارش 3','سفارش 2','سفارش 1']);
     assert.equal(hint.textContent,'');
   } finally { w.close(); }

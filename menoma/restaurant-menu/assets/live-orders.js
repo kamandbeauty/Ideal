@@ -9,7 +9,12 @@
     const filteredHint = document.createElement('p');
     filteredHint.setAttribute('role','status');
     filteredHint.setAttribute('data-srm-filter-hint','');
-    status.after(filteredHint);
+    const showAll = document.createElement('button');
+    showAll.type = 'button';
+    showAll.hidden = true;
+    showAll.setAttribute('data-srm-show-all','');
+    showAll.textContent = 'نمایش همهٔ سفارش‌ها';
+    status.after(filteredHint, showAll);
     const hiddenNew = new Set();
     const fmt = new Intl.NumberFormat('fa-IR');
     const applyFilter = () => {
@@ -23,12 +28,20 @@
         }
       }
       empty.hidden = !filter.value || shown > 0;
-      const hint = hiddenNew.size ? `${fmt.format(hiddenNew.size)} سفارش جدید خارج از فیلتر فعلی است. برای دیدن، «همهٔ سفارش‌ها» را انتخاب کنید.` : '';
+      const hint = hiddenNew.size ? `${fmt.format(hiddenNew.size)} سفارش جدید خارج از فیلتر فعلی است.` : '';
       if (filteredHint.textContent !== hint) filteredHint.textContent = hint;
+      if (!hiddenNew.size && document.activeElement === showAll) filter.focus();
+      showAll.hidden = !hiddenNew.size;
     };
     if (filter) {
       filter.closest('[data-srm-order-filter-label]').hidden = false;
       filter.addEventListener('change', applyFilter);
+      showAll.addEventListener('click', () => {
+        if (showAll.hidden) return;
+        filter.value = '';
+        filter.focus();
+        applyFilter();
+      });
       applyFilter();
     }
     let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
