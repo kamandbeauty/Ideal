@@ -53,7 +53,7 @@
       applyFilter();
     }
     let known = new Set(JSON.parse(root.dataset.ids)), shown = new Set(known);
-    let audio = null, enabled = false, busy = false, stopped = false;
+    let audio = null, enabled = false, inFlight = null, stopped = false;
     const announce = text => { if (status.textContent !== text) status.textContent = text; };
     const soundStatus = document.createElement('p');
     soundStatus.setAttribute('role','status');
@@ -116,24 +116,29 @@
       announce('دسترسی به سفارش‌ها تأیید نشد. پنل را دوباره باز کنید.');
     }
     async function refresh(force = false) {
-      if (busy || stopped || (!force && document.hidden)) return;
+      if (inFlight || stopped || (!force && document.hidden)) return;
       if (offline()) { announceOffline(); return; }
-      busy = true;
       const requestedRevision = editRevision;
       const controller = new AbortController();
+      const request = {controller, interrupted:false, resume:false};
+      inFlight = request;
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
         const body = new URLSearchParams({action:'srm_live_orders', restaurant:root.dataset.restaurant, nonce:root.dataset.nonce});
         const response = await fetch(root.dataset.url, {method:'POST', credentials:'same-origin', cache:'no-store', body, signal:controller.signal});
         // WordPress admin-ajax returns HTTP 400 with body '0' if the
         // authenticated action is not registered for the current session.
-        if (response.status === 403 || response.status === 401 ||
-            (response.status === 400 && (await response.text()).trim() === '0')) {
+        if (controller.signal.aborted) throw new Error('aborted');
+        const invalidSession = response.status === 403 || response.status === 401 ||
+            (response.status === 400 && (await response.text()).trim() === '0');
+        if (controller.signal.aborted) throw new Error('aborted');
+        if (invalidSession) {
           stopForAccess();
           return;
         }
         if (!response.ok) throw new Error('request');
         const result = await response.json();
+        if (controller.signal.aborted) throw new Error('aborted');
         if (offline()) { announceOffline(); return; }
         if (!result.success || !Array.isArray(result.data.ids) || typeof result.data.html !== 'string') throw new Error('response');
         const fresh = result.data.ids.filter(id => !known.has(id));
@@ -169,17 +174,32 @@
             'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
         }
       } catch (_) {
-        if (offline()) { announceOffline(); return; }
+        if (request.interrupted || offline()) { announceOffline(); return; }
         const failed = controller.signal.aborted ? 'پاسخ به‌موقع نرسید.' : 'دریافت سفارش‌ها ناموفق بود.';
         announce(editing ? failed+' تغییرات فرم حفظ شد؛ برای بازخوانی دوباره «به‌روزرسانی» را بزنید.' : failed+' دوباره تلاش می‌کنیم.');
       } finally {
         clearTimeout(timeout);
-        busy = false;
+        inFlight = null;
+        // A reconnect is a normal background read, not approval to lose a draft.
+        if (request.resume) void refresh();
       }
     }
-    refreshButton.addEventListener('click', () => { if (busy || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
-    window.addEventListener('offline', announceOffline);
-    window.addEventListener('online', () => refresh());
+    refreshButton.addEventListener('click', () => { if (inFlight || stopped) return; if (offline()) { announceOffline(); return; } if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
+    window.addEventListener('offline', () => {
+      if (inFlight) {
+        inFlight.interrupted = true;
+        inFlight.resume = false;
+        inFlight.controller.abort();
+      }
+      announceOffline();
+    });
+    window.addEventListener('online', () => {
+      if (inFlight?.interrupted) {
+        inFlight.resume = true;
+      } else {
+        void refresh();
+      }
+    });
     if (offline()) announceOffline();
     setInterval(() => refresh(), 12000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });

@@ -156,6 +156,31 @@ async function check() {
     assert.match(status.textContent,/۱ سفارش جدید/);
     assert.match(list.firstElementChild.textContent,/سفارش 5/);
     assert.equal(synced.dateTime,'2026-12-17T02:43:00.000Z');
+    let returnOldResponse, oldSignal, reconnectReads = 0;
+    const visibleBeforeReconnect = list.firstElementChild;
+    w.fetch = (_url, init) => {
+      if (++reconnectReads > 1) return healthy();
+      oldSignal = init.signal;
+      return new Promise(resolve => { returnOldResponse = resolve; });
+    };
+    const interruptedRead = repeat();
+    online = false;
+    w.dispatchEvent(new w.Event('offline'));
+    assert.equal(oldSignal.aborted,true,'Offline must cancel the in-progress read');
+    assert.equal(list.firstElementChild,visibleBeforeReconnect);
+    online = true;
+    w.dispatchEvent(new w.Event('online'));
+    w.dispatchEvent(new w.Event('online'));
+    assert.equal(reconnectReads,1,'Do not overlap the interrupted request');
+    // Simulate an obsolete response already queued by the transport.
+    returnOldResponse({status:403,ok:false});
+    await interruptedRead;
+    await tick();
+    assert.equal(reconnectReads,2,'Retry exactly once when the connection resumes');
+    assert.equal(list.firstElementChild,visibleBeforeReconnect);
+    assert.equal(d.querySelector('[data-srm-reload-panel]').hidden,true,'A late access error must not close a healthy panel');
+    assert.match(status.textContent,/به‌روز هستند/);
+    w.fetch = healthy;
     let audioFailures = false, sounds = 0;
     w.AudioContext = class {
       state = 'running';
