@@ -54,10 +54,13 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
   const base = `http://127.0.0.1:${server.address().port}`;
   let browser;
   try {
-    browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args:['--no-sandbox']});
+    browser = await chromium.launch({executablePath: process.env.CHROMIUM_EXECUTABLE || undefined, args:['--no-sandbox'], ignoreDefaultArgs:['--disable-back-forward-cache']});
     const context = await browser.newContext({viewport:{width:390,height:844}, isMobile:true, hasTouch:true});
     const page = await context.newPage();
     page.setDefaultTimeout(5000);
+    await page.addInitScript(() => {
+      window.addEventListener('pageshow', event => { window.menuMaRestoredFromCache = event.persisted; });
+    });
     await page.goto(base);
     const form = page.locator('.srm-cart-form'), qty = page.getByRole('spinbutton',{name:'تعداد سوپ',exact:true});
     const review = page.getByRole('button',{name:'مشاهده سبد'});
@@ -116,6 +119,22 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
       [['123','کاربر آزمایشی','۱۲','2',undefined,'90000']]);
     await page.reload();
     assert.equal(orders.length,1);
+    await page.goBack();
+    await page.waitForURL(base+'/');
+    await page.waitForFunction(() => typeof window.menuMaRestoredFromCache === 'boolean');
+    const restoredFromCache = await page.evaluate(() => window.menuMaRestoredFromCache);
+    if (restoredFromCache) {
+      assert.equal(await qty.inputValue(),'2');
+      assert.match(await page.locator('[data-srm-checkout-status]').innerText(),/شماره/);
+      assert.equal(await submit.isDisabled(),false);
+    }
+    assert.equal(await form.locator('[name=table]').inputValue(),'۱۲');
+    assert.equal(orders.length,1,'Back must not resubmit the order');
+    await page.goForward();
+    await page.waitForURL(base+'/receipt');
+    assert.match(await page.getByRole('status').innerText(),/۲۷/);
+    assert.equal(orders.length,1,'Forward must not resubmit the order');
+    console.log('Browser history: back and forward did not re-send checkout; BFCache restoration: '+restoredFromCache+'.');
     console.log('MenuMa Chromium mobile cart: native quantity validation, touch controls, offline recovery and one simulated checkout passed.');
   } finally {
     await browser?.close();
