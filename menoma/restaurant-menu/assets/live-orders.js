@@ -45,11 +45,12 @@
       try { const Audio = window.AudioContext || window.webkitAudioContext; audio = audio || new Audio(); await audio.resume(); enabled = true; sound.textContent = 'خاموش کردن هشدار صوتی'; beep(); }
       catch (_) { status.textContent = 'هشدار صوتی در این مرورگر در دسترس نیست.'; }
     });
-    let editing = false;
-    list.addEventListener('change', () => { editing = true; });
+    let editing = false, editRevision = 0;
+    list.addEventListener('change', () => { editing = true; editRevision++; });
     async function refresh(force = false) {
       if (busy || stopped || (!force && document.hidden)) return;
       busy = true;
+      const requestedRevision = editRevision;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(), 8000);
       try {
@@ -63,7 +64,11 @@
         known = new Set(result.data.ids);
         if (fresh.length) beep();
         const pending = result.data.ids.filter(id => !shown.has(id));
-        if (!editing && !list.contains(document.activeElement)) {
+        // A confirmed refresh only authorizes discarding the draft as it was
+        // when requested, and only once replacement data is ready to display.
+        const discardConfirmedDraft = force && editRevision === requestedRevision;
+        if ((!editing || discardConfirmedDraft) && !list.contains(document.activeElement)) {
+          editing = false;
           list.innerHTML = result.data.html;
           const available = new Set(result.data.ids.map(String));
           hiddenNew.forEach(id => { if (!available.has(id)) hiddenNew.delete(id); });
@@ -76,13 +81,14 @@
             'برای حفظ تغییرات فرم، نمایش سفارش‌ها موقتاً ثابت مانده است.');
         }
       } catch (_) {
-        announce(controller.signal.aborted ? 'پاسخ دیر رسید؛ دوباره تلاش می‌کنیم.' : 'ارتباط قطع است؛ تلاش مجدد انجام می‌شود.');
+        const failed = controller.signal.aborted ? 'پاسخ به‌موقع نرسید.' : 'دریافت سفارش‌ها ناموفق بود.';
+        announce(editing ? failed+' تغییرات فرم حفظ شد؛ برای بازخوانی دوباره «به‌روزرسانی» را بزنید.' : failed+' دوباره تلاش می‌کنیم.');
       } finally {
         clearTimeout(timeout);
         busy = false;
       }
     }
-    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; editing = false; refresh(true); });
+    root.querySelector('[data-srm-refresh]').addEventListener('click', () => { if (busy || stopped) return; if (editing && !window.confirm('تغییر وضعیت ذخیره‌نشده کنار گذاشته شود؟')) return; refresh(true); });
     setInterval(() => refresh(), 12000);
     document.addEventListener('visibilitychange', () => { if (!document.hidden) refresh(); });
   });

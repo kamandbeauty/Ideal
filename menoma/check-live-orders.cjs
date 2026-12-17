@@ -52,9 +52,31 @@ async function check() {
     await tick();
     assert.equal(fetches,3,'Declining refresh must keep the draft and avoid a request');
     confirm = true;
+    const healthy = w.fetch;
+    w.fetch = async () => { throw new Error('test network failure'); };
     refresh.click();
     await tick();
+    assert.match(status.textContent,/تغییرات فرم حفظ شد/);
+    assert.equal(list.querySelector('select'),edit);
+    assert.equal(edit.value,'ready');
+    w.fetch = healthy;
+    await repeat();
     assert.equal(fetches,4);
+    assert.equal(list.querySelector('select'),edit,'Automatic poll must not discard a draft after manual refresh fails');
+    let completeRequest;
+    w.fetch = (...args) => new Promise(resolve => { completeRequest = () => resolve(healthy(...args)); });
+    refresh.click();
+    edit.value = 'new';
+    edit.dispatchEvent(new w.Event('change',{bubbles:true}));
+    completeRequest();
+    await tick();
+    assert.equal(fetches,5);
+    assert.equal(list.querySelector('select'),edit,'Manual refresh may not discard an edit made while waiting');
+    assert.equal(edit.value,'new');
+    w.fetch = healthy;
+    refresh.click();
+    await tick();
+    assert.equal(fetches,6);
     assert.equal(status.textContent,'۲ سفارش جدید');
     assert.equal(list.querySelector('select'),null);
     assert.match(list.textContent,/سفارش 3/);
@@ -63,7 +85,6 @@ async function check() {
     await repeat();
     assert.equal(status.textContent,'سفارش‌ها به‌روز هستند.');
     assert.equal(finishTimer,null,'Successful requests clear the timer');
-    const healthy = w.fetch;
     w.fetch = (url, init) => new Promise((resolve,reject) => {
       init.signal.addEventListener('abort',() => {
         timedOut = true;
