@@ -90,6 +90,12 @@
         li.append(name, price, remove); lines.append(li);
       });
       items.forEach(item => { item.plus.disabled = !validQuantity(item.input) || clamp(item.input.value) >= 20 || units >= 100; });
+      if (previewing && (total !== subtotal || invalidQuantity || !units || units > 100)) {
+        const obsolete = previewing;
+        previewing = null;
+        obsolete.abort();
+        couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.';
+      }
       subtotal = total;
       if (applied && !validCoupon()) { applied = null; couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.'; }
       const discount = validCoupon() ? applied.discount : 0;

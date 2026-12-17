@@ -140,6 +140,22 @@ async function checkCouponCancellation() {
   assert.equal(submit.disabled, false);
   assert.equal(query('[data-srm-discount-quote]').value, '3000');
   assert.equal(timers.size, 0);
+  inputCode('UNANSWERED');
+  apply.click();
+  const oldBasket = calls.at(-1);
+  changeQuantity('3');
+  assert.equal(oldBasket.options.signal.aborted,true);
+  assert.equal(timers.size,0);
+  assert.equal(apply.disabled,false,'The changed cart can validate without waiting for a stale response');
+  assert.equal(submit.disabled,true,'The altered cart still needs a verified code');
+  await respond(oldBasket,7000);
+  assert.equal(query('[data-srm-discount-quote]').value,'0');
+  assert.match(status.textContent,/سبد تغییر کرد/);
+  changeQuantity('2');
+  apply.click();
+  await respond(calls.at(-1),3000);
+  assert.equal(submit.disabled,false);
+  assert.equal(query('[data-srm-discount-quote]').value,'3000');
 }
 checkCouponCancellation().then(() => {
   const w = dom.window, form = query('.srm-cart-form'), coupon = query('[name="coupon"]');
