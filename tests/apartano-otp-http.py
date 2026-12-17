@@ -4,6 +4,8 @@
 Only a disposable local WP installation is supported. Provider traffic is
 intercepted by the test-only MU plugin; no messages or credentials leave CI.
 """
+import base64
+from datetime import datetime, timedelta
 import hashlib
 import http.client
 from http.cookies import SimpleCookie
@@ -13,11 +15,14 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import struct
 import subprocess
 import sys
 import tempfile
 import time
 import uuid
+import zlib
+from zoneinfo import ZoneInfo
 
 wp = Path(sys.argv[1]).resolve()
 fixture = Path(__file__).with_name("apartano-wp-otp-provider.php")
@@ -288,6 +293,185 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 require({b["id"]: b for b in workspace(fresh_token)} == mixed,
                         "resident role cannot borrow manager authority from own building")
                 print("Mixed manager and resident account retains building-specific authority.")
+
+                # A co-manager can act only for the assigned building. The
+                # central administration route must remain unavailable to app users.
+                def central_manager_access(phone, grant, nonce=True, expected=200):
+                    body = json.dumps({"type": "manager_access", "building": building, "id": uid(),
+                                       "member": phone, "name": "QA additional manager", "grant": grant})
+                    cli("$admins=get_users(array('role'=>'administrator','fields'=>'ID','number'=>1)); "
+                        "if (!$admins) exit(1); wp_set_current_user((int)$admins[0]); "
+                        "$req=new WP_REST_Request('POST','/ideal/v1/workspace'); "
+                        "$req->set_header('Content-Type','application/json'); "
+                        + ("$req->set_header('X-WP-Nonce',wp_create_nonce('wp_rest')); " if nonce else "")
+                        + f"$req->set_body('{body}'); $res=rest_do_request($req); "
+                        + f"if ({expected} !== $res->get_status()) exit(1);")
+
+                request("workspace", {"type": "manager_access", "id": uid(), "building": building,
+                                      "member": invite_expired, "grant": True, "name": "Denied"}, token, expected=403)
+                central_manager_access(invite_expired, True, nonce=False, expected=403)
+                require(workspace(separate_token) == [], "a denied manager assignment changes no access")
+                central_manager_access(invite_expired, True)
+                co_workspace = workspace(separate_token)
+                require(len(co_workspace) == 1 and co_workspace[0]["id"] == building
+                        and co_workspace[0].get("canManage") is True
+                        and "additional_managers" not in co_workspace[0] and "app_manager" not in co_workspace[0],
+                        "central grant authorizes only the assigned building and hides central control data")
+                co_floor = uid()
+                mutate(separate_token, "floor_save", building, id=co_floor, title="QA additional manager floor")
+                require(any(f["id"] == co_floor for f in workspace(token)[0]["floors"]),
+                        "co-manager has actual management write access")
+                for denied in [
+                    {"type": "floor_save", "building": own_building, "title": "Foreign floor"},
+                    {"type": "manager_access", "building": building, "member": invite_revoked, "grant": True, "name": "Denied"},
+                    {"type": "manager", "building": building, "member": invite_revoked, "name": "Denied"},
+                ]:
+                    request("workspace", {"id": uid(), **denied}, separate_token, expected=403)
+                central_manager_access(invite_expired, False)
+                require(workspace(separate_token) == [], "central revocation removes co-manager access immediately")
+                request("workspace", {"type": "floor_save", "building": building, "id": uid(),
+                                      "title": "Revoked manager"}, separate_token, expected=403)
+                require(workspace(token)[0]["id"] == building and workspace(token)[0]["canManage"] is True,
+                        "revocation does not remove primary manager authority")
+                print("Central-only co-manager assignment, nonce, scoped writes, transfer denial and live revocation passed.")
+
+                # Exercise all three workforce roles using real app sessions and
+                # the same membership/OTP routes used by the app.
+                staff_phones = {"accountant": "09000001009", "guard": "09000001010", "technician": "09000001011"}
+                staff_tokens = {}
+                for role, phone in staff_phones.items():
+                    result = mutate(token, "membership", building, member=phone, unit=building,
+                                    role=role, grant=True)
+                    link = result.get("invite", "").split("#invite=")[-1]
+                    require(link.startswith(f"{building}.{building}.{role}."), "staff invitation scopes building and role")
+                    directory = workspace(token)[0]["staff"]["directory"]
+                    require(any(row["member"] == phone and row["role"] == role and not row["active"]
+                                for row in directory), "pending staff does not appear active")
+                    staff_tokens[role] = verify(phone, send(phone, invite=link), invite=link, name=f"QA {role}")
+                    staff = workspace(staff_tokens[role])
+                    require(len(staff) == 1 and staff[0]["id"] == building and not staff[0].get("canManage")
+                            and staff[0]["units"] == [] and staff[0]["staff"]["roles"] == [role]
+                            and "directory" not in staff[0]["staff"], "accepted staff receives only assigned role and building")
+                accountant_token = staff_tokens["accountant"]
+                guard_token = staff_tokens["guard"]
+                technician_token = staff_tokens["technician"]
+
+                # Synthetic 4x4 RGB PNG, generated without any external data.
+                def png_chunk(kind, data):
+                    return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xffffffff)
+
+                png = base64.b64encode(b"\x89PNG\r\n\x1a\n" +
+                                      png_chunk(b"IHDR", struct.pack(">IIBBBBB", 4, 4, 8, 2, 0, 0, 0)) +
+                                      png_chunk(b"IDAT", zlib.compress((b"\x00" + b"\x22\x88\x44" * 4) * 4)) +
+                                      png_chunk(b"IEND", b"")).decode()
+                invoice_id, payment_id, claim_id = uid(), uid(), uid()
+                mutate(token, "invoice", building, id=invoice_id, unit=unit, role="resident",
+                       title="QA staff invoice", amount=120000)
+                mutate(token, "payment", building, id=payment_id, target=invoice_id, amount=30000,
+                       method="bank", reference="QA-STAFF-PRIVATE-REFERENCE")
+                mutate(fresh_token, "receipt_submit", building, id=claim_id, target=invoice_id,
+                       amount=15000, reference="QA-STAFF-PRIVATE-CLAIM", image=png)
+                finance = workspace(accountant_token)[0]["staff"]["finance"]
+                financial_rows = {e["id"]: e for e in finance["events"]}
+                require(financial_rows[invoice_id]["amount"] == 120000
+                        and financial_rows[payment_id]["amount"] == 30000
+                        and "reference" not in financial_rows[payment_id] and "actor" not in financial_rows[payment_id]
+                        and claim_id not in financial_rows
+                        and next(f for f in finance["funds"] if f["id"] == "default")["balance"] == 30000,
+                        "accountant sees correct read-only financial amounts without private receipt reference")
+                for role, staff_token in staff_tokens.items():
+                    view = workspace(staff_token)[0]
+                    require("QA-STAFF-PRIVATE-REFERENCE" not in json.dumps(view)
+                            and "QA-STAFF-PRIVATE-CLAIM" not in json.dumps(view),
+                            "staff workspace omits private receipt references")
+                    require(not view.get("payment_receipts"), "staff cannot see personal receipt claims")
+                    if role != "accountant":
+                        require(not view["staff"]["finance"], "non-financial staff receives no finance projection")
+                    request("workspace", {"type": "payment", "id": uid(), "building": building,
+                                          "target": invoice_id, "amount": 1, "method": "cash"}, staff_token, expected=403)
+                    request("workspace", {"type": "attachment_read", "id": uid(), "building": building,
+                                          "target": claim_id}, staff_token, expected=(403, 404))
+                    request("workspace", {"type": "floor_save", "id": uid(), "building": own_building,
+                                          "title": "Foreign staff write"}, staff_token, expected=403)
+                print("Accountant read-only balances, manual receipt privacy and staff cross-building write denial passed.")
+
+                repair_id, hidden_repair = uid(), uid()
+                for repair, title in [(repair_id, "QA assigned repair"), (hidden_repair, "QA private unassigned repair")]:
+                    mutate(fresh_token, "repair", building, id=repair, unit=unit, title=title,
+                           body="Synthetic repair detail", image=png)
+                require(workspace(technician_token)[0]["staff"]["repairs"] == [], "unassigned repairs are hidden")
+                mutate(token, "repair_assign", building, target=repair_id, member=staff_phones["technician"])
+                repairs = workspace(technician_token)[0]["staff"]["repairs"]
+                require([row["id"] for row in repairs] == [repair_id] and repairs[0]["has_image"],
+                        "technician receives assigned repair only")
+                repair_image = request("workspace", {"type": "attachment_read", "id": uid(), "building": building,
+                                                     "target": repair_id}, technician_token)[0]
+                require(repair_image["mime"] == "image/webp" and base64.b64decode(repair_image["image"])[8:12] == b"WEBP",
+                        "assigned technician can see only authorized private WebP")
+                request("workspace", {"type": "attachment_read", "id": uid(), "building": building,
+                                      "target": hidden_repair}, technician_token, expected=404)
+                request("workspace", {"type": "staff_done", "id": uid(), "building": building,
+                                      "target": hidden_repair}, technician_token, expected=403)
+                request("workspace", {"type": "staff_done", "id": uid(), "building": building,
+                                      "target": repair_id}, guard_token, expected=403)
+                # Reassign to an already registered account, then prove the
+                # first technician's previously authenticated session loses access.
+                mutate(token, "membership", building, member=invite_revoked, unit=building, role="technician", grant=True)
+                mutate(token, "repair_assign", building, target=repair_id, member=invite_revoked)
+                require(workspace(technician_token)[0]["staff"]["repairs"] == []
+                        and workspace(revoked_token)[0]["staff"]["repairs"][0]["id"] == repair_id,
+                        "reassignment immediately changes visible tasks")
+                request("workspace", {"type": "attachment_read", "id": uid(), "building": building,
+                                      "target": repair_id}, technician_token, expected=404)
+                request("workspace", {"type": "staff_done", "id": uid(), "building": building,
+                                      "target": repair_id}, technician_token, expected=403)
+                mutate(revoked_token, "staff_done", building, target=repair_id)
+                request("workspace", {"type": "staff_done", "id": uid(), "building": building,
+                                      "target": repair_id}, revoked_token, expected=409)
+                require(workspace(revoked_token)[0]["staff"]["repairs"][0]["done"], "assigned repair completion persists once")
+                print("Technician assignment, private attachment, reassignment, denied completion and single completion passed.")
+
+                space_id, booking_id, pending_id = uid(), uid(), uid()
+                tomorrow = (datetime.now(ZoneInfo("Asia/Tehran")) + timedelta(days=1)).date().isoformat()
+                mutate(token, "space_save", building, id=space_id, title="QA common room", opens="08:00", closes="20:00",
+                       days=list(range(7)), fee=0, capacity=8, limit=3, active=True)
+                for booking, start, end in [(booking_id, "10:00", "11:00"), (pending_id, "12:00", "13:00")]:
+                    mutate(fresh_token, "space_book", building, id=booking, target=space_id, unit=unit,
+                           role="resident", on=tomorrow, start=start, end=end, guests=2)
+                mutate(token, "space_approve", building, target=booking_id)
+                guard_bookings = workspace(guard_token)[0]["staff"]["bookings"]
+                require([row["id"] for row in guard_bookings] == [booking_id]
+                        and "actor" not in guard_bookings[0] and "fee" not in guard_bookings[0],
+                        "guard sees only approved reservation and minimal arrival details")
+                request("workspace", {"type": "space_approve", "id": uid(), "building": building,
+                                      "target": pending_id}, guard_token, expected=403)
+                request("workspace", {"type": "guard_arrival", "id": uid(), "building": building,
+                                      "target": pending_id}, guard_token, expected=409)
+                request("workspace", {"type": "guard_arrival", "id": uid(), "building": building,
+                                      "target": booking_id}, guard_token, expected=409)
+                # Simulate the day of the approved booking by changing only
+                # this synthetic reservation's date in the disposable database.
+                cli(f"global $wpdb; [, $table]=ideal_tables(); "
+                    f"$entry=json_decode($wpdb->get_var($wpdb->prepare('SELECT payload FROM %i WHERE building=%s AND request_id=%s',"
+                    f"$table,'{building}','{booking_id}')),true); if (!$entry) exit(1); "
+                    "$entry['on']=(new DateTimeImmutable('now',new DateTimeZone('Asia/Tehran')))->format('Y-m-d'); "
+                    f"if (1 !== $wpdb->update($table,array('payload'=>wp_json_encode($entry)),"
+                    f"array('building'=>'{building}','request_id'=>'{booking_id}'))) exit(1);")
+                request("workspace", {"type": "guard_arrival", "id": uid(), "building": building,
+                                      "target": booking_id}, accountant_token, expected=403)
+                mutate(guard_token, "guard_arrival", building, target=booking_id)
+                request("workspace", {"type": "guard_arrival", "id": uid(), "building": building,
+                                      "target": booking_id}, guard_token, expected=409)
+                require(workspace(guard_token)[0]["staff"]["bookings"][0]["arrived"], "guard arrival persists once")
+                for role, phone in staff_phones.items():
+                    mutate(token, "membership", building, member=phone, unit=building, role=role, grant=False)
+                    require(workspace(staff_tokens[role]) == [], "revocation removes role visibility from existing staff session")
+                mutate(token, "membership", building, member=invite_revoked, unit=building, role="technician", grant=False)
+                require(workspace(revoked_token) == [], "reassigned technician's role can be revoked")
+                request("workspace", {"type": "guard_arrival", "id": uid(), "building": building,
+                                      "target": booking_id}, guard_token, expected=403)
+                require(workspace(token)[0]["canManage"] is True, "staff revocations leave manager authority intact")
+                print("Guard approved booking visibility, date gate, single arrival and live staff role revocations passed.")
 
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
