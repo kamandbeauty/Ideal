@@ -1324,7 +1324,7 @@ function cashLedgerView(b,invoices,cash){
   const invoice=invoices.find(i=>i.id===e.target);
   return entry('دریافت · '+money(e.amount),detail+receipt(e)+(invoice?card(invoice):''));
  }).join('');
- return summary+'<section data-cash-ledger>'+fundFilter+filters+unitFilter+monthFilter+(canManage()?button('export_ledger_xlsx','اکسل گردش نمایش‌داده‌شده'):'')+'<p data-ledger-empty role="status" hidden>تراکنشی مطابق این فیلترها نیست.</p><div data-ledger-rows>'+rows+'</div></section>';
+ return summary+'<section data-cash-ledger>'+fundFilter+filters+unitFilter+monthFilter+((fundFilter||filters||unitFilter||monthFilter)?'<button type="button" data-page="reset_ledger_filters" hidden>پاک کردن فیلترهای گردش صندوق</button>':'')+(canManage()?button('export_ledger_xlsx','اکسل گردش نمایش‌داده‌شده'):'')+'<p data-ledger-empty role="status" hidden>تراکنشی مطابق این فیلترها نیست.</p><div data-ledger-rows>'+rows+'</div></section>';
 }
 function form(b,invoices,target){
  const pay=['invoice_payment','collected_payment'].includes(page),due=invoices.filter(e=>left(e)>0);
@@ -2392,6 +2392,8 @@ function applyLedgerFilters(ledger){
  ledger.querySelector('[data-ledger-empty]').hidden=visible>0;
  const download=ledger.querySelector('[data-page="export_ledger_xlsx"]');
  if(download)download.disabled=visible===0;
+ const reset=ledger.querySelector('[data-page="reset_ledger_filters"]');
+ if(reset)reset.hidden=!Object.values(filters).some(Boolean);
 }
 root.addEventListener('change',ev=>{
  const el=ev.target;
@@ -2520,6 +2522,16 @@ root.addEventListener('click',ev=>{
  }
  if(['unit_statement_print','unit_statement_back'].includes(next))return;
  if(next==='export_unit_statement_xlsx'){try{downloadUnitStatement(current());}catch(err){error(err)}return;}
+ if(next==='reset_ledger_filters'){
+  const ledger=btn.closest('[data-cash-ledger]');
+  if(page!=='ledger'||!ledger||btn.hidden)return;
+  const controls=Object.values(ledgerFilterFields).map(name=>ledger.querySelector('[data-ledger-'+name+']')).filter(Boolean);
+  const focus=controls.find(control=>control.value);
+  for(const control of controls)control.value='';
+  applyLedgerFilters(ledger);
+  if(focus)focus.focus();else focusWorkspaceHeading();
+  return;
+ }
  if(next==='export_ledger_xlsx'){try{downloadLedger(current(),btn.closest('[data-cash-ledger]'));}catch(err){error(err)}return;}
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();
