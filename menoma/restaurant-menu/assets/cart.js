@@ -51,6 +51,14 @@
     function validCoupon() { return applied && applied.code === couponKey() && applied.subtotal === subtotal; }
     function syncClub() { phone.required = consent.checked; phone.disabled = !consent.checked; }
     consent.addEventListener('change', syncClub); syncClub();
+    const customer = get('[name="customer"]'), table = get('[name="table"]');
+    for (const [field, next] of [[customer, table], [table, submit]]) {
+      field?.addEventListener('keydown', event => {
+        if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault();
+        if (!event.repeat && field.validity.valid && next && !next.disabled) next.focus();
+      });
+    }
     phone.addEventListener('invalid', () => {
       const club = phone.closest('details');
       if (club) club.open = true;

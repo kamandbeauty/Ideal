@@ -113,6 +113,16 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),false);
     assert.match(await page.locator('[data-srm-total]').innerText(),/۹۰٬۰۰۰/);
     await form.getByLabel('نام شما').fill('کاربر آزمایشی');
+    await form.getByLabel('نام شما').press('Enter');
+    assert.equal(page.url(),base+'/','Enter in the name field should not navigate away');
+    assert.equal(orders.length,0,'Entering the name must not submit the order');
+    const table = form.locator('[name=table]');
+    assert.equal(await table.evaluate(el=>document.activeElement===el),true);
+    assert.equal(await table.inputValue(),'۱۲');
+    await table.press('Enter');
+    assert.equal(page.url(),base+'/','Enter in the table field should not submit');
+    assert.equal(orders.length,0);
+    assert.equal(await submit.evaluate(el=>document.activeElement===el),true);
     await qty.press('Enter');
     assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
     assert.equal(await qty.inputValue(),'2');
