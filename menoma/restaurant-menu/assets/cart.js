@@ -4,10 +4,26 @@
   const quantityError = 'تعداد هر غذا باید عددی صحیح بین ۰ و ۲۰ باشد.';
   const validQuantity = input => !input.validity.badInput && (input.value === '' || /^[0-9]{1,2}$/.test(input.value) && Number(input.value) <= 20);
   const clamp = value => Math.max(0, Math.min(20, Math.trunc(Number(value) || 0)));
-  function mount(form) {
+  function mount(form, formIndex) {
     const get = selector => form.querySelector(selector);
     const items = [...form.querySelectorAll('[data-srm-item]')].map(el => ({el, input: el.querySelector('[data-srm-qty]'), plus: el.querySelector('[data-srm-plus]'), minus: el.querySelector('[data-srm-minus]'), price: Number(el.dataset.price), title: el.dataset.title}));
     const lines = get('[data-srm-lines]'), submit = get('[data-srm-submit]'), quote = get('[data-srm-quote]');
+    const cartError = get('[data-srm-error]');
+    if (!cartError.id) {
+      let id = 'srm-quantity-error-' + formIndex, suffix = 0;
+      while (document.getElementById(id)) id = 'srm-quantity-error-' + formIndex + '-' + (++suffix);
+      cartError.id = id;
+    }
+    function describeQuantity(input, valid) {
+      const current = input.getAttribute('aria-describedby') || '';
+      const ids = current.trim().split(/\s+/).filter(id => id && id !== cartError.id);
+      if (!valid) ids.push(cartError.id);
+      const next = ids.join(' ');
+      if (next !== current) {
+        if (next) input.setAttribute('aria-describedby',next);
+        else input.removeAttribute('aria-describedby');
+      }
+    }
     let submitting = false, restoredAfterSubmit = false, applied = null, previewing = null;
     const checkoutStatus = document.createElement('p');
     checkoutStatus.setAttribute('role','status');
@@ -83,6 +99,7 @@
         item.input.setCustomValidity(valid ? '' : quantityError);
         if (valid) item.input.removeAttribute('aria-invalid');
         else item.input.setAttribute('aria-invalid','true');
+        describeQuantity(item.input, valid);
         const qty = valid ? clamp(item.input.value) : 0;
         units += qty; total += qty * item.price;
         item.minus.disabled = qty === 0;
@@ -116,7 +133,8 @@
       get('[data-srm-empty]').hidden = units !== 0;
       get('[data-srm-clear]').hidden = units === 0;
       get('[data-srm-bar]').hidden = units === 0;
-      get('[data-srm-error]').textContent = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
+      const message = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
+      if (cartError.textContent !== message) cartError.textContent = message;
       submit.disabled = submitting || previewing || invalidQuantity || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
       quote.value = String(total);
       return units;

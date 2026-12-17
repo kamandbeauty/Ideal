@@ -56,11 +56,16 @@ const changeQuantity = (value) => {
   firstQty.dispatchEvent(new dom.window.Event('input', {bubbles:true}));
   firstQty.dispatchEvent(new dom.window.Event('change', {bubbles:true}));
 };
+const cartError = query('[data-srm-error]');
+firstQty.setAttribute('aria-describedby','existing-hint');
 plus[1].click();
 for (const value of ['21','1.5','-1','1e1']) {
   changeQuantity(value);
   assert.equal(firstQty.value, value, 'Invalid entries must not be changed into another order');
   assert.equal(firstQty.getAttribute('aria-invalid'), 'true');
+  assert.equal(firstQty.getAttribute('aria-describedby'), 'existing-hint ' + cartError.id);
+  assert.equal(doc.getElementById(cartError.id), cartError);
+  assert.equal(all('[data-srm-qty]')[1].getAttribute('aria-describedby'), null);
   assert.equal(plus[0].disabled, true);
   assert.equal(minus[0].disabled, true);
   assert.equal(query('[data-srm-submit]').disabled, true);
@@ -68,6 +73,7 @@ for (const value of ['21','1.5','-1','1e1']) {
 }
 changeQuantity('2');
 assert.equal(firstQty.getAttribute('aria-invalid'), null);
+assert.equal(firstQty.getAttribute('aria-describedby'), 'existing-hint');
 assert.equal(query('[data-srm-submit]').disabled, false);
 assert.equal(query('[data-srm-quote]').value, '135000');
 const club = query('details');
