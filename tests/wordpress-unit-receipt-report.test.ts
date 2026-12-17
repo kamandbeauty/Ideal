@@ -349,3 +349,36 @@ it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month acros
  expect(shown().map(e=>e.textContent)).toEqual([expect.stringContaining('OTHER-BUILDING')]);
  expect(api).toHaveBeenCalledTimes(1);
 });
+
+it('searches the account card by localized unit number, block and floor without selecting a new unit',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={
+  id:'b',name:'ساختمان نمونه',canManage:true,events:[],
+  floors:[{id:'one',name:'طبقه اول'},{id:'two',name:'طبقه دوم'}],
+  units:[{id:'a',number:'۱۰۲',block:'یک',floor:'one'},{id:'b',number:'0102',block:'دو',floor:'two'},{id:'c',number:'۲۰۳',block:'دو',floor:'two'}],
+ };
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ const search=()=>screen.getByRole('searchbox',{name:'جست‌وجوی واحد، بلوک یا طبقه'});
+ const select=()=>screen.getByLabelText('شماره واحد') as HTMLSelectElement;
+ const ids=()=>Array.from(select().options).map(option=>option.value);
+ fireEvent.input(search(),{target:{value:'٠١٠٢ دوم'}});
+ expect(ids()).toEqual(['','b']);
+ expect(select().value).toBe('');
+ fireEvent.change(select(),{target:{value:'b'}});
+ expect(screen.getByRole('region',{name:'حساب مالک'})).toBeTruthy();
+ fireEvent.input(search(),{target:{value:'اول يك'}});
+ expect(ids()).toEqual(['','a','b']);
+ expect(select().value).toBe('b');
+ fireEvent.input(search(),{target:{value:'ناموجود'}});
+ expect(ids()).toEqual(['','b']);
+ expect(screen.getByText('واحدی با این جست‌وجو پیدا نشد.')).toBeTruthy();
+ fireEvent.input(search(),{target:{value:''}});
+ expect(ids()).toEqual(['','a','b','c']);
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
+});

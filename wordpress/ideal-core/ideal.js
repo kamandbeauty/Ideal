@@ -341,7 +341,9 @@ function unitStatementPaymentHistory(entries,reversed,funds){
 function unitStatementView(b,invoices,target,period){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
  const selected=b.units.find(u=>u.id===target);
- const header=button('units','بازگشت به واحدها')+'<label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
+ const header=button('units','بازگشت به واحدها')+
+  '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off"></label>'+
+  '<p role="status" data-unit-statement-search-result></p><label>شماره واحد<select data-unit-statement><option value="">انتخاب واحد</option>'+
   b.units.map(u=>'<option value="'+esc(u.id)+'"'+(selected===u?' selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label>';
  if(!selected)return header+'<p>یک واحد از همین ساختمان انتخاب کنید.</p>';
  const unitInvoices=invoices.filter(e=>e.unit===selected.id);
@@ -2097,8 +2099,29 @@ async function save(e){
  }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
+const unitSearchOptions=new WeakMap();
+const normalizeUnitSearch=value=>digits(value).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
 root.addEventListener('input',ev=>{
  const el=ev.target;
+ if(page==='unit_statement'&&canManage()&&el.matches('[data-unit-statement-search]')){
+  const select=root.querySelector('[data-unit-statement]');
+  const result=root.querySelector('[data-unit-statement-search-result]');
+  if(!select||!result)return;
+  if(!unitSearchOptions.has(select))unitSearchOptions.set(select,Array.from(select.options));
+  const terms=normalizeUnitSearch(el.value).split(/\s+/).filter(Boolean);
+  const selected=select.value;
+  let count=0;
+  const visible=unitSearchOptions.get(select).filter(option=>{
+   if(!option.value)return true;
+   const label=normalizeUnitSearch(option.textContent);
+   if(terms.every(term=>label.includes(term))){count++;return true;}
+   return option.value===selected;
+  });
+  select.replaceChildren(...visible);
+  select.value=selected;
+  result.textContent=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  return;
+ }
  el.removeAttribute?.('aria-invalid');
  if(el.id==='ideal-invoice-qr'&&!busy){root.querySelector('[data-invoice-qr-result]').textContent='';return;}
  if(el.getAttribute?.('aria-describedby')==='ideal-otp-status'){el.removeAttribute('aria-describedby');root.querySelector('#ideal-otp-status').textContent='';}
