@@ -476,3 +476,58 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  expect((end() as HTMLInputElement).value).toBe('');
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET']);
 });
+
+it('carries a newly recorded invoice-free bank receipt from the form into the ledger and only its unit statement',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<main id="ideal-app"></main>';
+ const at='2026-12-16T08:00:00Z';
+ const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'one',number:'۱۰۱'},{id:'two',number:'۲۰۲'}],canManage:true,events:[
+  {type:'fund_create',id:'bank',title:'حساب بانک ساختمان',kind:'bank',amount:0,at},
+  {type:'invoice',id:'invoice',unit:'one',role:'resident',title:'شارژ نمونه',number:1,amount:90000,at},
+ ] as Record<string,unknown>[]};
+ const writes:Record<string,unknown>[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   writes.push(body);
+   building.events.push({...body,at,number:2});
+   return {ok:true,status:200,json:async()=>({saved:true})};
+  }
+  return {ok:true,status:200,json:async()=>structuredClone([building])};
+ });
+ const download=vi.fn((_blob:Blob)=>'blob:https://example.invalid/new-receipt');
+ const BrowserUrl=URL;
+ vi.stubGlobal('URL',Object.assign(class extends BrowserUrl {},{createObjectURL:download,revokeObjectURL:vi.fn()}));
+ vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(()=>{});
+ vi.stubGlobal('idealConfig',{url:'/test'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت',exact:true}))[0]);
+ const form=document.querySelector('[data-unit-receipt]')!;
+ expect(form.querySelector('[name=target]')).toBeNull();
+ fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'one'}});
+ fireEvent.change(form.querySelector('[name=fund]')!,{target:{value:'bank'}});
+ fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'bank'}});
+ fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۳۷٬۵۰۰'}});
+ expect(form.checkValidity()).toBe(true);
+ fireEvent.submit(form);
+ await screen.findByRole('heading',{name:'گردش صندوق'});
+ expect(screen.getByText(/^دریافت از واحد · بانکی ·/)).toBeTruthy();
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'bank',method:'bank',amount:37500,reference:''});
+ expect(writes[0]).not.toHaveProperty('target');
+ fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ const choose=(value:string)=>fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value}});
+ choose('two');
+ expect(screen.queryByText(/دریافت پیش‌پرداخت · ۳۷٬۵۰۰/)).toBeNull();
+ choose('one');
+ expect(screen.getByText(/دریافت پیش‌پرداخت · ۳۷٬۵۰۰ تومان · بانکی · حساب بانک ساختمان/)).toBeTruthy();
+ expect(screen.getByText('شارژ نمونه · ماندهٔ صورتحساب: ۹۰٬۰۰۰ تومان')).toBeTruthy();
+ fireEvent.click(screen.getByRole('button',{name:'اکسل کارت حساب'}));
+ expect(download).toHaveBeenCalledTimes(1);
+ const sheets=zipEntries(await readBlob(download.mock.calls[0][0]));
+ expect(sheets.get('xl/worksheets/sheet4.xml')).toContain('<c r="H2" t="n"><v>37500</v>');
+ expect(sheets.get('xl/worksheets/sheet2.xml')).toContain('<c r="J2" t="n"><v>90000</v>');
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
+});
