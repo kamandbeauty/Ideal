@@ -264,7 +264,7 @@ const row=(heading,body,scope=null)=>'<details'+(scope?' data-ledger-fund="'+esc
  (scope.receipt?' data-ledger-receipt-method="'+esc(scope.receipt)+'" data-ledger-unit="'+esc(scope.unit)+'" data-ledger-month="'+esc(scope.month)+'"':''):'')+
  '><summary>'+heading+'</summary>'+body+'</details>';
 const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
-const canManage=()=>guest||config.manager!==false||current()?.canManage===true;
+const canManage=()=>guest||(current()?.canManage??(config.manager!==false))===true;
 const staffRoles=()=>current()?.staff?.roles||[];
 const staffOnly=()=>!canManage()&&staffRoles().length>0&&!current()?.units?.length;
 const staffLabels={accountant:'حسابدار',guard:'نگهبان',technician:'تعمیرکار'};
@@ -2347,7 +2347,27 @@ root.addEventListener('click',ev=>{
   if(guest){render(target);return;}
   busy=true;
   const building=current()?.id;
-  return api().then(data=>{buildings=data;index=Math.max(0,buildings.findIndex(b=>b.id===building));render(target);}).catch(error).finally(()=>{busy=false});
+  const wasManager=canManage();
+  return (async()=>{
+   try{
+    buildings=await api();
+    index=buildings.findIndex(b=>b.id===building);
+    if(index<0||wasManager!==canManage()){
+     page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+     if(index<0&&buildings.length)renderBuildingPicker();
+     else{render();focusWorkspaceHeading();}
+     error(Error(index<0?'دسترسی به ساختمان قبلی دیگر برقرار نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
+     return;
+    }
+    render(target);
+   }catch(err){
+    if(![401,403].includes(err?.httpStatus)){error(err);return;}
+    buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;otpDetails=null;signup=false;
+    if(config.requestCode)landing();
+    else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
+    error(Error('دسترسی به حساب تأیید نشد. دوباره وارد شوید.'));
+   }finally{busy=false;}
+  })();
  }
  if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
