@@ -1280,7 +1280,7 @@ function unitReceiptForm(b){
  '<label>کد رهگیری (اختیاری)<input name="reference" maxlength="100" autocomplete="off"></label>'+
  '<label>تصویر رسید (اختیاری؛ حداکثر ۲ مگابایت)<input type="file" name="image" accept="image/jpeg,image/png,image/webp"></label>'+
  '<label>حساب واحد<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>'+
- '<p>مبلغ به صندوق و اعتبار همین حساب اضافه می‌شود. هیچ صورتحسابی خودکار تسویه نمی‌شود.</p><button>ثبت دریافت</button></form>';
+ '<p>مبلغ به صندوق و اعتبار همین حساب اضافه می‌شود. هیچ صورتحسابی خودکار تسویه نمی‌شود.</p><button aria-describedby="unit-receipt-submit-status">ثبت دریافت</button></form><p id="unit-receipt-submit-status" role="status"></p>';
 }
 function unitReceiptDetails(e){
  const method=unitReceiptMethods[e.method];
@@ -2083,19 +2083,27 @@ async function saveWorkspaceEntry(entry){
   return {saved:{saved:true},workspace};
  }
 }
-async function save(e){
+async function save(e,sourceForm){
  if(busy)return;
  if(guest){
   page='home';render();
   root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
   return;
  }
+ const feedback=sourceForm?.nextElementSibling?.matches('#unit-receipt-submit-status')?sourceForm.nextElementSibling:null;
+ const alert=root.querySelector('[role=alert]');
+ if(feedback&&navigator.onLine===false){
+  if(alert)alert.textContent='';
+  feedback.textContent='اینترنت قطع است. درخواست تازه‌ای ارسال نشد؛ بعد از وصل اینترنت، دوباره «ثبت دریافت» را بزنید.';
+  return;
+ }
  busy=true;
- const activeForm=root.querySelector('form:focus-within')||root.querySelector('form');
+ const activeForm=sourceForm||root.querySelector('form:focus-within')||root.querySelector('form');
  const submitters=Array.from(activeForm?.querySelectorAll('button:not([type]),button[type=submit]')||[]).filter(btn=>!btn.disabled);
  activeForm?.setAttribute('aria-busy','true');
  submitters.forEach(btn=>{btn.disabled=true;});
- const status=root.querySelector('[role=alert]');if(status)status.textContent='در حال ثبت اطلاعات…';
+ if(alert)alert.textContent=feedback?'':'در حال ثبت اطلاعات…';
+ if(feedback)feedback.textContent='در حال ثبت دریافت…';
  try{
   const b=current();
   if(e.type!=='import'){
@@ -2201,7 +2209,7 @@ async function save(e){
    return;
   }
   root.querySelector('[role=alert]').textContent='ثبت شد';
- }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
+ }catch(err){if(feedback?.isConnected)feedback.textContent=err.message||'ثبت دریافت ناموفق بود.';else error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('keydown',ev=>{
@@ -2317,7 +2325,7 @@ root.addEventListener('submit',async ev=>{
  }
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
- if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'});
+ if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'},ev.target);
  if(page==='invoice_payment')return save({...data,type:'payment'});
  if(ev.target.matches('[data-charge-settings]')){
   try{

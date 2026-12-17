@@ -108,3 +108,46 @@ it.each(['confirmed','offline','wrong-method','wrong-unit','wrong-photo'] as con
  expect(writes).toHaveLength(mode==='offline'?2:1);
  if(mode==='offline')expect(writes[1].id).toBe(writes[0].id);
 });
+
+it('keeps receipt data and announces offline and slow submission beside its button',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'b',name:'ساختمان',floors:[],units:[{id:'one',number:'۱'}],canManage:true,events:[] as Record<string,unknown>[]};
+ let online=false;
+ const connection=vi.spyOn(window.navigator,'onLine','get').mockImplementation(()=>online);
+ let finish:((response:unknown)=>void)|undefined;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>options.method==='POST'
+  ? new Promise(resolve=>{finish=resolve;})
+  : {ok:true,json:async()=>structuredClone([building])});
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+  const form=document.querySelector('[data-unit-receipt]') as HTMLFormElement;
+  const submit=form.querySelector('button')!;
+  const amount=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
+  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'one'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'bank'}});
+  fireEvent.input(amount,{target:{value:'۵۰۰۰۰'}});
+  fireEvent.submit(form);
+  expect(form.nextElementSibling?.textContent).toMatch(/اینترنت قطع است/);
+  expect(amount.value).toBe('۵۰۰۰۰');
+  expect(api).toHaveBeenCalledTimes(1);
+  online=true;
+  window.dispatchEvent(new Event('online'));
+  expect(api).toHaveBeenCalledTimes(1);
+  fireEvent.submit(form);
+  expect(submit.disabled).toBe(true);
+  expect(form.getAttribute('aria-busy')).toBe('true');
+  expect(form.nextElementSibling?.textContent).toMatch(/در حال ثبت دریافت/);
+  fireEvent.submit(form);
+  await waitFor(()=>expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST']));
+  finish!({ok:false,status:400,json:async()=>({message:'ثبت دریافت رد شد.'})});
+  await screen.findByText('ثبت دریافت رد شد.');
+  expect(form.nextElementSibling?.textContent).toBe('ثبت دریافت رد شد.');
+  expect(amount.value).toBe('۵۰۰۰۰');
+  expect(form.getAttribute('aria-busy')).toBeNull();
+  expect(submit.disabled).toBe(false);
+ }finally{connection.mockRestore();}
+});
