@@ -26,6 +26,12 @@ it('opens and filters a large receipt unit list without rescanning floors or fet
   expect(floorFind).not.toHaveBeenCalled();
   fireEvent.input(search,{target:{value:'۰۱۲ B ١٧'}});
   expect([...select.options].map(o=>o.value)).toEqual(['','u117']);
+  search.focus();
+  expect(fireEvent.keyDown(search,{key:'Enter',isComposing:true})).toBe(true);
+  expect(document.activeElement).toBe(search);
+  expect(fireEvent.keyDown(search,{key:'Enter'})).toBe(false);
+  expect(document.activeElement).toBe(select);
+  expect(select.value).toBe('');
   const matched=select.options[1];
   expect(matched.textContent).toBe('واحد ۰۱۲ · بلوک B · طبقه 17');
   fireEvent.change(select,{target:{value:'u117'}});
@@ -36,8 +42,14 @@ it('opens and filters a large receipt unit list without rescanning floors or fet
   fireEvent.input(search,{target:{value:'۰۱۲ A ۱۷'}});
   expect(select.value).toBe('');
   expect([...select.options].map(o=>o.value)).toEqual(['','u17']);
+  search.focus();
+  fireEvent.input(search,{target:{value:'no matching unit'}});
+  expect(fireEvent.keyDown(search,{key:'Enter'})).toBe(false);
+  expect(document.activeElement).toBe(search);
+  expect(select.options.length).toBe(1);
   fireEvent.input(search,{target:{value:''}});
   expect(select.options.length).toBe(601);
+  expect(fireEvent.keyDown(select,{key:'Enter'})).toBe(true);
   expect(api).toHaveBeenCalledTimes(1);
  }finally{
   vi.restoreAllMocks();vi.unstubAllGlobals();document.body.replaceChildren();

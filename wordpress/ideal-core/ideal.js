@@ -2197,6 +2197,13 @@ async function save(e){
  }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
+root.addEventListener('keydown',ev=>{
+ const el=ev.target;
+ if(ev.key!=='Enter'||ev.isComposing||ev.keyCode===229||page!=='payment'||!canManage()||!el.matches('[data-direct-receipt-search]'))return;
+ ev.preventDefault();
+ const select=el.form?.elements.unit;
+ if(!ev.repeat&&select?.options.length>1)select.focus();
+});
 const unitSearchOptions=new WeakMap(), directReceiptSearchOptions=new WeakMap();
 const normalizeUnitSearch=value=>digits(value).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
 root.addEventListener('input',ev=>{
