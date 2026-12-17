@@ -27,7 +27,10 @@ function ideal_rental_period_bounds( $period ) {
 		return null;
 	}
 	$first = new DateTimeImmutable( $start, new DateTimeZone( 'UTC' ) );
-	return array( 'start' => $start, 'end' => $first->modify( 'last day of this month' )->format( 'Y-m-d' ) );
+	return array(
+		'start' => $start,
+		'end'   => $first->modify( 'last day of this month' )->format( 'Y-m-d' ),
+	);
 }
 
 /**
@@ -49,7 +52,10 @@ function ideal_rental_recorded_bounds( $event ) {
 		|| ( 0 !== strpos( $period, 'j-' ) && $snapshot['start'] !== $bounds['start'] ) ) {
 		return null;
 	}
-	return array( 'start' => $snapshot['start'], 'end' => $bounds['end'] );
+	return array(
+		'start' => $snapshot['start'],
+		'end'   => $bounds['end'],
+	);
 }
 
 /**
@@ -62,7 +68,7 @@ function ideal_rental_recorded_bounds( $event ) {
  */
 function ideal_rental_cycle_closed( $history, $role, $start ) {
 	foreach ( $history as $event ) {
-		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || $role !== ( $event['role'] ?? '' ) ) {
+		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || ( $event['role'] ?? '' ) !== $role ) {
 			continue;
 		}
 		$bounds = ideal_rental_recorded_bounds( $event );
@@ -91,7 +97,7 @@ function ideal_rental_persian_transition( $history, $role ) {
 	$closed_end = null;
 	$solar_used = false;
 	foreach ( $history as $event ) {
-		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || $role !== ( $event['role'] ?? '' ) ) {
+		if ( 'rental_cycle' !== ( $event['type'] ?? '' ) || ( $event['role'] ?? '' ) !== $role ) {
 			continue;
 		}
 		$period = $event['period'] ?? null;
@@ -404,11 +410,21 @@ function ideal_rental_quote( $building, $history, $period, $role, $allow_persian
 	}
 	$rows        = array_values( $rows );
 	$token_input = array( $period, $role, $rows );
-	$quote       = array( 'period' => $period, 'role' => $role, 'rows' => $rows );
+	$quote       = array(
+		'period' => $period,
+		'role'   => $role,
+		'rows'   => $rows,
+	);
 	if ( $persian ) {
 		// Bind the reviewed interval even if it happens to produce zero offsets.
-		$token_input[] = array( 'calendar' => 'persian', 'bounds' => $bounds );
-		$quote += array( 'bounds' => $bounds, 'preview_only' => true );
+		$token_input[] = array(
+			'calendar' => 'persian',
+			'bounds'   => $bounds,
+		);
+		$quote        += array(
+			'bounds'       => $bounds,
+			'preview_only' => true,
+		);
 	}
 	if ( null !== $transition ) {
 		$token_input[]       = $transition;

@@ -40,7 +40,11 @@ function ideal_charge_settings( $input ) {
 		}
 		$rates[ $key ] = $value;
 	}
-	return array( 'charge_method' => $method, 'rates' => $rates, 'vacancy' => $vacancy );
+	return array(
+		'charge_method' => $method,
+		'rates'         => $rates,
+		'vacancy'       => $vacancy,
+	);
 }
 
 /**
