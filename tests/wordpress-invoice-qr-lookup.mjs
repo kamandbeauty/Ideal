@@ -10,11 +10,14 @@ const foreign={id:'id-B',type:'invoice',title:'سند ساختمان دیگر',n
 const workspace=[{id:'a',events:[fine,{id:'other',type:'payment'}]},{id:'b',events:[foreign]}];
 let reads=0;
 const result={textContent:'',innerHTML:''};
+let progress=0,cleared=0;
 const format=x=>String(x);
 const field={value:'',focus(){this.focused=true},setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}};
 const buttonNode={disabled:false};
 const form={elements:{qr:field},querySelector:()=>buttonNode,setAttribute(k,v){this[k]=v},removeAttribute(k){delete this[k]}};
-Object.assign(state,{root:{querySelector:()=>result},api:async()=>{reads++;return workspace},esc:format,fmt:format,money:format,left:()=>0,button:(...x)=>x.join('|')});
+Object.assign(state,{root:{querySelector:()=>result},api:async()=>{reads++;return workspace},esc:format,fmt:format,money:format,left:()=>0,button:(...x)=>x.join('|'),
+ formProgress:(f,b,message)=>{assert.equal(f,form);assert.equal(b,buttonNode);assert.match(message,/در حال بررسی صورتحساب/);progress++;},
+ clearFormLoading:f=>{assert.equal(f,form);cleared++;},reportFormConnection:()=>false,workspaceAccessLost:()=>false});
 const {invoiceQrId,findAuthorizedQrInvoice,submitInvoiceQr}=runInNewContext(source.slice(start,end)+';({invoiceQrId,findAuthorizedQrInvoice,submitInvoiceQr})',state);
 assert.equal(invoiceQrId(' APARTANO:id-A\n'),'id-A');
 for(const invalid of ['https://example.test/?code=APARTANO:id-A','APARTANO:id/A','APARTANO:','APARTANO:x y','APARTANO:'+('x'.repeat(65))])assert.equal(invoiceQrId(invalid),'');
@@ -43,4 +46,6 @@ assert.equal(form['aria-busy'],undefined);
 state.guest=true;
 await submitInvoiceQr(form);
 assert.equal(reads,3);
+assert.equal(progress,3);
+assert.equal(cleared,3);
 console.log('Invoice QR parser, scoped authorized lookup, refresh and guest checks passed.');
