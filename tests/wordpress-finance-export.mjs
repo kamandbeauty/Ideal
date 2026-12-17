@@ -4,7 +4,8 @@ import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
 const calendar=source.slice(source.indexOf('const digits='),source.indexOf('function attachJalaliPicker'));
 const finance=source.slice(source.indexOf('const financeCategories='),source.indexOf('function recurringCycle'));
-const {make,report,sheets,label,bounds}=runInNewContext(calendar+source.slice(source.indexOf('function idealXlsx(sheets)'),source.indexOf('\nfunction exportSheets'))+finance+';({make:idealXlsx,report:financeReport,sheets:financePeriodSheets,label:historicalPeriodLabel,bounds:financeJalaliBounds})',{TextEncoder});
+const context={TextEncoder,guest:false};
+const {make,report,sheets,label,bounds}=runInNewContext(calendar+source.slice(source.indexOf('function idealXlsx(sheets)'),source.indexOf('\nfunction exportSheets'))+finance+';({make:idealXlsx,report:financeReport,sheets:financePeriodSheets,label:historicalPeriodLabel,bounds:financeJalaliBounds})',context);
 const b={name:'مجتمع',events:[
  {type:'expense',category:'maintenance',title:'ماه قبل',amount:93,at:'2026-12-31T20:29:59Z'},
  {type:'expense',category:'missing',title:'در دوره',amount:17,at:'2026-12-31T20:30:00Z'},
@@ -61,4 +62,13 @@ assert.deepEqual(Array.from(first[2].rows.slice(1),row=>[...row.slice(0,3)]),[
 ]);
 assert.doesNotMatch(Buffer.from(make(whole)).toString('utf8'),/12345|پیش از نوروز/);
 assert.match(Buffer.from(make(whole)).toString('utf8'),/اردیبهشت/);
+const notes=reportSheets=>Array.from(reportSheets[1].rows.filter(row=>row.length===1),row=>row[0]);
+assert.deepEqual(notes(first),[
+ 'خط تیره یعنی بودجه ثبت نشده است. در گزارش سالانه فقط بودجهٔ ماه‌های ثبت‌شده جمع می‌شود.',
+ 'بودجه‌های میلادی به این بازهٔ شمسی منتقل نشده‌اند. برای دیدن آن‌ها بازهٔ قبلی را انتخاب کنید.',
+]);
+assert.deepEqual(notes(out),[]);
+context.guest=true;
+assert.deepEqual(notes(sheets(solar,'j-1404-01')),notes(first).slice(0,1));
+assert.equal(sheets(solar,'j-1404-01')[0].rows.at(-1)[1],first[0].rows.at(-1)[1]);
 console.log('Gregorian and Persian financial export, reconciliation and XLSX tests passed.');
