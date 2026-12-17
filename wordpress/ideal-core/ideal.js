@@ -1344,9 +1344,9 @@ function form(b,invoices,target){
  ['repair','expense'].includes(page)?imageInput(false):'',
  pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option>'+(page==='invoice_payment'?'<option value="cash">نقدی</option>':'')+'</select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
  ];
- const expense=page==='expense';
- return '<form'+(expense?' data-expense':'')+'>'+fields.join('')+'<button'+(expense?' aria-describedby="expense-submit-status"':'')+'>'+names[page]+'</button></form>'+
-  (expense?'<p id="expense-submit-status" role="status"></p>':'');
+ const feedbackType=['expense','invoice'].includes(page)?page:'';
+ return '<form'+(feedbackType?' data-'+feedbackType:'')+'>'+fields.join('')+'<button'+(feedbackType?' aria-describedby="'+feedbackType+'-submit-status"':'')+'>'+names[page]+'</button></form>'+
+  (feedbackType?'<p id="'+feedbackType+'-submit-status" role="status"></p>':'');
 }
 function validateLedgerAmount(form,data){
  const status=form.querySelector('#ideal-ledger-amount-error');
@@ -2092,9 +2092,13 @@ async function save(e,sourceForm){
   root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
   return;
  }
- const expense=e.type==='expense';
- const feedback=sourceForm?.nextElementSibling?.matches(expense?'#expense-submit-status':'#unit-receipt-submit-status')?sourceForm.nextElementSibling:null;
- const operation=expense?'ثبت هزینه':'ثبت دریافت';
+ const statusConfig={
+  expense:['#expense-submit-status','ثبت هزینه'],
+  invoice:['#invoice-submit-status','صدور شارژ'],
+  advance_deposit:['#unit-receipt-submit-status','ثبت دریافت']
+ };
+ const [statusSelector,operation]=statusConfig[e.type]||['','ثبت اطلاعات'];
+ const feedback=statusSelector&&sourceForm?.nextElementSibling?.matches(statusSelector)?sourceForm.nextElementSibling:null;
  const alert=root.querySelector('[role=alert]');
  if(feedback&&navigator.onLine===false){
   if(alert)alert.textContent='';
@@ -2331,6 +2335,7 @@ root.addEventListener('submit',async ev=>{
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
  if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'},ev.target);
  if(ev.target.matches('[data-expense]'))return save({...data,type:'expense'},ev.target);
+ if(ev.target.matches('[data-invoice]'))return save({...data,type:'invoice'},ev.target);
  if(page==='invoice_payment')return save({...data,type:'payment'});
  if(ev.target.matches('[data-charge-settings]')){
   try{

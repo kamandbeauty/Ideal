@@ -152,10 +152,12 @@ it('keeps receipt data and announces offline and slow submission beside its butt
  }finally{connection.mockRestore();}
 });
 
-it('keeps the expense draft offline and only confirms after a successful manual save',async()=>{
+it.each(['expense','invoice'] as const)('keeps the %s draft offline and only confirms after a successful manual save',async type=>{
+ const expense=type==='expense';
+ const label=expense?'ثبت هزینه':'صدور شارژ';
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
- const building={id:'b',name:'ساختمان',floors:[],units:[],canManage:true,events:[] as Record<string,unknown>[]};
+ const building={id:'b',name:'ساختمان',floors:[],units:[{id:'one',number:'۱'}],canManage:true,events:[] as Record<string,unknown>[]};
  let online=false;
  const connection=vi.spyOn(window.navigator,'onLine','get').mockImplementation(()=>online);
  let confirm:((response:unknown)=>void)|undefined;
@@ -169,7 +171,12 @@ it('keeps the expense draft offline and only confirms after a successful manual 
  vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
-  fireEvent.click((await screen.findAllByRole('button',{name:'ثبت هزینه'}))[0]);
+  const menu=await screen.findByRole('button',{name:/منوی امکانات/});
+  fireEvent.click(menu);
+  const nav=screen.getByRole('navigation',{name:'منوی آپارتانو'});
+  const open=nav.querySelector<HTMLButtonElement>('[data-page="'+type+'"]');
+  expect(open).not.toBeNull();
+  fireEvent.click(open!);
   const title=screen.getByLabelText<HTMLInputElement>('عنوان');
   const amount=screen.getByLabelText<HTMLInputElement>('مبلغ به تومان');
   const form=title.form!;
@@ -189,15 +196,15 @@ it('keeps the expense draft offline and only confirms after a successful manual 
   expect(api).toHaveBeenCalledTimes(1);
   fireEvent.submit(form);
   fireEvent.submit(form);
-  expect(status?.textContent).toMatch(/در حال ثبت هزینه/);
+  expect(status?.textContent).toMatch('در حال '+label+'…');
   expect(submit.disabled).toBe(true);
   expect(screen.queryByText('ثبت شد',{exact:true})).toBeNull();
-  await waitFor(()=>expect(written).toMatchObject({amount:4500,type:'expense',title:'سرویس آسانسور'}));
+  await waitFor(()=>expect(written).toMatchObject({amount:4500,type,title:'سرویس آسانسور',...(expense?{}:{unit:'one',role:'resident'})}));
   expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST']);
-  building.events.push({...written,at:'2026-12-16T08:00:00Z'});
+  building.events.push({...written,number:1,at:'2026-12-16T08:00:00Z'});
   confirm!({ok:true,json:async()=>({saved:true})});
-  await screen.findByRole('heading',{name:'گردش صندوق'});
-  expect(screen.getByRole('alert').textContent).toBe('ثبت شد');
+  await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('ثبت شد'));
+  expect(form.isConnected).toBe(false);
   expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
  }finally{connection.mockRestore();}
 });
