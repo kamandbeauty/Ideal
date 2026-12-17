@@ -137,16 +137,36 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 		if ( ! in_array( $unit, array_column( $building['units'], 'id' ), true ) || ! in_array( $role, array( 'owner', 'resident' ), true ) || ! is_string( $fund ) || ! isset( $funds[ $fund ] ) || ! is_int( $amount ) || $amount < 1 || $amount > 1000000000000 ) {
 			return ideal_fail( 'اطلاعات پیش‌پرداخت نامعتبر است.' );
 		}
+		$has_method = array_key_exists( 'method', $p );
+		$method     = $p['method'] ?? '';
+		if ( $has_method && ( ! in_array( $method, array( 'bank', 'cash', 'pos' ), true ) || ! empty( $p['target'] ) ) ) {
+			return ideal_fail( 'روش دریافت نامعتبر است؛ این دریافت نباید به صورتحساب متصل باشد.' );
+		}
 		$reference = $p['reference'] ?? '';
-		if ( ! is_string( $reference ) || trim( $reference ) === '' ) {
-			return ideal_fail( 'شناسه یکتای دریافت لازم است.' );
+		if ( ! is_string( $reference ) || strlen( $reference ) > 400 ) {
+			return ideal_fail( 'کد رهگیری نامعتبر است.' );
 		}
 		$reference = strtr( sanitize_text_field( $reference ), array_combine( preg_split( '//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY ), str_split( '01234567890123456789' ) ) );
+		if ( ! $has_method && '' === $reference ) {
+			return ideal_fail( 'شناسه یکتای دریافت لازم است.' );
+		}
 		foreach ( $history as $e ) {
-			if ( ( $e['reference'] ?? '' ) === $reference ) {
+			if ( ( $e['id'] ?? '' ) === $p['id'] || ( '' !== $reference && ( $e['reference'] ?? '' ) === $reference ) ) {
 				return ideal_fail( 'شناسه دریافت تکراری است.', 409 );
 			}
 		}
+
+		if ( $has_method ) {
+			$description = $p['title'] ?? '';
+			if ( ! is_string( $description ) || strlen( $description ) > 640 ) {
+				return ideal_fail( 'توضیحات دریافت نامعتبر است.' );
+			}
+			$description = sanitize_text_field( $description );
+			if ( '' !== $description ) {
+				$base['title'] = $description;
+			}
+		}
+
 		$tenancy = ideal_tenancy_id( $building, $unit, $role );
 		if ( ! $tenancy && ideal_tenancy_managed( $building, $unit, $role ) ) {
 			return ideal_fail( 'حساب دوره فعال ندارد.', 409 );
@@ -158,7 +178,7 @@ function ideal_adjustment_entry( $p, $building, $history, $actor ) {
 			'fund'      => $fund,
 			'amount'    => $amount,
 			'reference' => $reference,
-		);
+		) + ( $has_method ? array( 'method' => $method ) : array() );
 	}
 	$invoice = array_column( $history, null, 'id' )[ $target ] ?? array();
 	if ( ( $invoice['type'] ?? '' ) !== 'invoice' ) {

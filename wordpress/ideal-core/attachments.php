@@ -136,13 +136,13 @@ function ideal_attachment_webp( $raw ) {
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_attachment_allowed( $source, $roles, $actor, $manager, $building = array() ) {
-	if ( ! in_array( $source['type'] ?? '', array( 'repair', 'receipt_submit', 'expense', 'purchase_doc' ), true ) || empty( $source['has_image'] ) ) {
+	if ( ! in_array( $source['type'] ?? '', array( 'repair', 'receipt_submit', 'expense', 'purchase_doc', 'advance_deposit' ), true ) || empty( $source['has_image'] ) ) {
 		return false;
 	}
 	if ( $manager ) {
 		return true;
 	}
-	if ( in_array( $source['type'], array( 'expense', 'purchase_doc' ), true ) ) {
+	if ( in_array( $source['type'], array( 'expense', 'purchase_doc', 'advance_deposit' ), true ) ) {
 		return false;
 	}
 	if ( ( $source['actor'] ?? null ) !== $actor ) {

@@ -1199,3 +1199,61 @@ it('searches open charge invoices by Persian unit number and block, and saves an
   expect(writes).toHaveLength(2);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('records independent receipts by unit and method without allocating any charge invoice',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:true});
+ const at='2026-12-17T08:00:00Z';
+ const a={id:'a',name:'ساختمان الف',canManage:true,units:[
+  {id:'u1',number:'12',block:'A',area:70,owner_name:'مالک اول'},
+  {id:'u2',number:'12',block:'B',area:75,owner_name:'مالک دوم'}
+ ],events:[{type:'invoice',id:'bill',unit:'u2',number:1,role:'resident',title:'شارژ ماهانه',amount:120000,at}] as any[]};
+ const b={id:'b',name:'ساختمان ب',canManage:true,units:[{id:'foreign',number:'12',block:'B',area:80}],events:[]};
+ const writes:any[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const entry=JSON.parse(String(options.body));writes.push(entry);
+   a.events.push({...entry,at,number:2+writes.length});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[a,b]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:a.name}));
+  fireEvent.click(screen.getAllByRole('button',{name:'ثبت دریافت از واحد'})[0]);
+  const search=screen.getByLabelText('جست‌وجوی واحد') as HTMLInputElement;
+  const unit=screen.getByLabelText('شماره واحد') as HTMLSelectElement;
+  const description=screen.getByLabelText('توضیحات (اختیاری)') as HTMLInputElement;
+  const reference=screen.getByLabelText('کد رهگیری (اختیاری)') as HTMLInputElement;
+  expect(description.required).toBe(false);
+  expect([...unit.options].map(o=>o.value)).toEqual(['','u1','u2']);
+  fireEvent.input(search,{target:{value:'۱۲ B'}});
+  expect([...unit.options].map(o=>o.value)).toEqual(['','u2']);
+  fireEvent.change(unit,{target:{value:'u2'}});
+  fireEvent.input(search,{target:{value:'ناموجود'}});
+  expect(unit.value).toBe('');
+  expect(screen.getByText('واحد مطابق جست‌وجو پیدا نشد.')).toBeTruthy();
+  fireEvent.input(search,{target:{value:'مالک دوم'}});
+  fireEvent.change(unit,{target:{value:'u2'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'pos'}});
+  expect(reference.required).toBe(false);
+  expect(reference.disabled).toBe(false);
+  fireEvent.change(description,{target:{value:'بابت پیش‌دریافت آذر'}});
+  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۲۵٬۰۰۰'}});
+  fireEvent.submit(unit.form!);
+  await screen.findByText('ثبت شد');
+  expect(writes[0]).toMatchObject({type:'advance_deposit',building:'a',unit:'u2',role:'resident',fund:'default',method:'pos',reference:'',title:'بابت پیش‌دریافت آذر',amount:25000});
+  expect(writes[0]).not.toHaveProperty('target');
+  expect(document.querySelector('[data-ledger-type="advance_deposit"]')?.textContent).toContain('بابت پیش‌دریافت آذر');
+  expect(a.events[0].amount).toBe(120000);
+  fireEvent.click(screen.getAllByRole('button',{name:'کارت حساب واحد'})[0]);
+  fireEvent.change(document.querySelector('[data-statement-unit]')!,{target:{value:'u2'}});
+  expect(document.body.textContent).toContain('بابت پیش‌دریافت آذر');
+  expect(document.body.textContent).toContain('۱۲۰٬۰۰۰');
+  expect(document.body.textContent).toContain('۲۵٬۰۰۰');
+  expect(writes).toHaveLength(1);
+ }finally{vi.unstubAllGlobals()}
+});

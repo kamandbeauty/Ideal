@@ -584,6 +584,45 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         "revoking owner does not alter accepted resident role")
                 print("Scoped staff, same-building manager/member isolation, invalid role and revoked view passed.")
 
+                # Independent manual receipts are advance credit, not an invoice payment.
+                before = role_workspace(token, building, "manager")
+                before_finance = role_workspace(fresh_token, building, "accountant")["staff"]["finance"]
+                balance = next(f for f in before_finance["funds"] if f["id"] == "default")["balance"]
+                direct_id = uid()
+                direct = {"type": "advance_deposit", "id": direct_id, "building": building, "view_role": "manager",
+                          "unit": unit, "role": "resident", "fund": "default", "amount": 25000,
+                          "method": "pos", "reference": "", "title": "<b>QA direct receipt</b>", "image": png}
+                request("workspace", direct, token)
+                request("workspace", direct, token, expected=409)
+                request("workspace", {**direct, "id": uid(), "view_role": "resident"}, fresh_token, expected=403)
+                request("workspace", {**direct, "id": uid(), "unit": own_unit}, token, expected=400)
+                request("workspace", {**direct, "id": uid(), "target": invoice_id}, token, expected=400)
+                request("workspace", {**direct, "id": uid(), "method": "invalid"}, token, expected=400)
+                read_image = {"type": "attachment_read", "id": uid(), "building": building,
+                              "view_role": "manager", "target": direct_id}
+                image = request("workspace", read_image, token)[0]
+                require(image["mime"] == "image/webp" and base64.b64decode(image["image"])[8:12] == b"WEBP",
+                        "manager can read private direct receipt image")
+                request("workspace", {**read_image, "view_role": "resident"}, fresh_token, expected=404)
+                request("workspace", {**read_image, "view_role": "accountant"}, fresh_token, expected=403)
+                request("workspace", read_image, fresh_token, expected=403)
+                after = role_workspace(token, building, "manager")
+                prior = {e["id"]: e for e in before["events"]}
+                entries = {e["id"]: e for e in after["events"]}
+                posted = entries[direct_id]
+                require(posted["type"] == "advance_deposit" and posted["amount"] == 25000
+                        and posted["title"] == "QA direct receipt" and posted["method"] == "pos"
+                        and posted["has_image"] and not posted.get("target")
+                        and entries[invoice_id] == prior[invoice_id] and entries[payment_id] == prior[payment_id]
+                        and len(after["events"]) == len(before["events"]) + 1,
+                        "one new credit event without modifying invoice or existing payment")
+                resident_entries = role_workspace(fresh_token, building, "resident")["events"]
+                require(any(e["id"] == direct_id for e in resident_entries), "resident sees their own credit")
+                finance = role_workspace(fresh_token, building, "accountant")["staff"]["finance"]
+                require(next(f for f in finance["funds"] if f["id"] == "default")["balance"] == balance + 25000,
+                        "exactly one receipt enters the selected building fund")
+                print("Independent receipt, accounting, duplicate ID, role scope and private image passed.")
+
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
                 request("verify_code", {"phone": expired, "code": expired_code, **signup}, expected=401)

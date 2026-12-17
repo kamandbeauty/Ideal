@@ -149,7 +149,7 @@ if ( function_exists( 'imagecreatetruecolor' ) && function_exists( 'imagewebp' )
 } else {
 	echo "GD WebP conversion skipped: extension missing.\n";
 }
-foreach ( array( 'expense', 'purchase_doc' ) as $kind ) {
+foreach ( array( 'expense', 'purchase_doc', 'advance_deposit' ) as $kind ) {
 	$evidence = array(
 		'type'      => $kind,
 		'id'        => 'proof',

@@ -301,6 +301,17 @@ with sync_playwright() as runtime:
         search.fill('۱')
         page.get_by_label('توضیحات (اختیاری)').fill('بابت شارژ ماهانه')
         capture(page, 'payment-search', width)
+        if not page.locator('[data-page=unit_receipt]').first.is_visible():
+            page.locator('[data-page=menu_toggle]').click()
+        page.locator('[data-page=unit_receipt]').first.click()
+        page.locator('[data-direct-unit-search]').fill('۱')
+        page.locator('[data-unit-receipt] select[name=unit]').select_option(index=1)
+        page.get_by_label('روش دریافت').select_option('pos')
+        page.get_by_label('مبلغ به تومان').fill('۲۵۰۰۰')
+        page.get_by_label('توضیحات (اختیاری)').fill('بابت شارژ ماهانه')
+        capture(page, 'direct-unit-receipt', width)
+        page.get_by_role('button', name='ثبت دریافت مستقل').click()
+        assert 'نمی‌توانید چیزی ذخیره کنید' in page.get_by_role('alert').inner_text()
         if not page.locator('[data-page=units]').first.is_visible():
             page.locator('[data-page=menu_toggle]').click()
         page.locator('[data-page=units]').first.click()

@@ -1184,7 +1184,8 @@ function ideal_workspace( $request ) {
 				return $entry;
 			}
 			if ( isset( $p['image'] ) ) {
-				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit', 'expense', 'purchase_doc' ), true ) ) {
+				if ( ! in_array( $p['type'], array( 'repair', 'receipt_submit', 'expense', 'purchase_doc', 'advance_deposit' ), true )
+					|| ( 'advance_deposit' === $p['type'] && ! isset( $entry['method'] ) ) ) {
 					return ideal_fail( 'این عملیات پیوست نمی‌پذیرد.' );
 				}
 				$webp = ideal_attachment_webp( $p['image'] );
