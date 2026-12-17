@@ -1102,7 +1102,7 @@ function form(b,invoices,target){
  ['repair','expense'].includes(page)?imageInput(false):'',
  pay?'<label>روش دریافت<select name="method"><option value="bank">بانکی</option>'+(page==='payment'?'<option value="cash">نقدی</option>':'')+'</select></label><label>کد رهگیری بانکی<input name="reference" maxlength="100" required></label>':''
  ];
- return '<form>'+fields.join('')+'<button>'+names[page]+'</button></form>';
+ return '<form'+(page==='expense'?' data-expense-form':'')+'>'+fields.join('')+(page==='expense'?'<p data-expense-connection-status role="status" aria-live="polite"></p>':'')+'<button>'+names[page]+'</button></form>';
 }
 function validateLedgerAmount(form,data){
  const status=form.querySelector('#ideal-ledger-amount-error');
@@ -2118,10 +2118,24 @@ async function load(){
 // A lost response is not proof of failure. Re-read the same building before
 // telling the manager to retry, without ever issuing a second POST here.
 let pendingLedgerWrite=null;
+const expenseConnectionMessage=uncertain=>uncertain
+ ?'ارتباط اینترنت قطع یا ناپایدار است. نتیجهٔ ثبت مشخص نیست؛ هنوز ثبت هزینه تأیید نشده است. اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.'
+ :'اینترنت قطع است. هزینه هنوز ثبت نشده است. اطلاعات فرم محفوظ است. پس از اتصال، لطفاً دوباره سعی کنید.';
+const expenseConnectionError=uncertain=>Object.assign(Error(expenseConnectionMessage(uncertain)),{expenseConnectionNotice:true});
+function showExpenseConnectionStatus(form,message){
+ const notice=form?.querySelector('[data-expense-connection-status]');
+ if(!notice)return false;
+ const alert=root.querySelector('[role=alert]');
+ if(alert)alert.textContent='';
+ notice.textContent=message;
+ if(message)notice.scrollIntoView?.({block:'nearest'});
+ return true;
+}
 async function saveWorkspaceEntry(entry){
  if(!['invoice','payment','expense','advance_deposit'].includes(entry.type))return {saved:await api(entry),workspace:null};
  const fingerprint=JSON.stringify(entry);
  const sameForm=pendingLedgerWrite?.id===entry.id;
+ if(entry.type==='expense'&&navigator.onLine===false)throw expenseConnectionError(sameForm);
  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
  try{
   const saved=await api(entry);
@@ -2131,8 +2145,13 @@ async function saveWorkspaceEntry(entry){
  catch(err){
   if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
   pendingLedgerWrite={id:entry.id,fingerprint};
+  if(entry.type==='expense'&&navigator.onLine===false)throw expenseConnectionError(true);
   let workspace;
-  try{workspace=await api();}catch{
+  try{workspace=await api();}catch(readError){
+   if(entry.type==='expense'){
+    if([401,403].includes(readError.httpStatus))throw readError;
+    if(err instanceof TypeError||readError instanceof TypeError||navigator.onLine===false)throw expenseConnectionError(true);
+   }
    throw Error('نتیجهٔ ثبت مشخص نیست. وقتی اینترنت وصل شد، از همین فرم دوباره تلاش کنید.');
   }
   const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.building):null;
@@ -2140,6 +2159,7 @@ async function saveWorkspaceEntry(entry){
   const document=building.events?.find(e=>e.id===entry.id);
   if(!document){
    if(err.httpStatus===409)throw err;
+   if(entry.type==='expense'&&(err instanceof TypeError||navigator.onLine===false))throw expenseConnectionError(true);
    throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
   }
   const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference','title']}[entry.type];
@@ -2158,7 +2178,8 @@ async function save(e){
   return;
  }
  busy=true;
- const activeForm=root.querySelector('form:focus-within')||root.querySelector('form');
+ const activeForm=e.type==='expense'?root.querySelector('[data-expense-form]'):root.querySelector('form:focus-within')||root.querySelector('form');
+ if(e.type==='expense')showExpenseConnectionStatus(activeForm,'');
  const submitters=Array.from(activeForm?.querySelectorAll('button:not([type]),button[type=submit]')||[]).filter(btn=>!btn.disabled);
  activeForm?.setAttribute('aria-busy','true');
  submitters.forEach(btn=>{btn.disabled=true;});
@@ -2262,7 +2283,10 @@ async function save(e){
    return;
   }
   root.querySelector('[role=alert]').textContent='ثبت شد';
- }catch(err){if(!workspaceAccessLost(err))error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
+ }catch(err){
+  if(e.type==='expense'&&err.expenseConnectionNotice&&showExpenseConnectionStatus(activeForm,err.message))return;
+  if(!workspaceAccessLost(err))error(err);
+ }finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
@@ -2299,6 +2323,10 @@ root.addEventListener('submit',async ev=>{
  if(busy)return;
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  if(ev.target.matches('[data-account-profile]'))return saveAccountProfile(ev.target);
+ if(!guest&&ev.target.matches('[data-expense-form]')&&navigator.onLine===false){
+  showExpenseConnectionStatus(ev.target,expenseConnectionMessage(pendingLedgerWrite?.id===requestId));
+  return;
+ }
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;

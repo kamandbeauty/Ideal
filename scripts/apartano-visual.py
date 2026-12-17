@@ -257,6 +257,64 @@ def scoped_role_acceptance(browser, width, height):
     print(f'{width}: same-building exclusive role views passed')
 
 
+def expense_connectivity_acceptance(browser, width, height):
+    """Use Chromium's offline mode; a disconnected click must not send a write."""
+    fixture = {'id': 'expense-test', 'name': 'ساختمان آزمون', 'canManage': True,
+               'floors': [], 'units': [], 'events': []}
+    attempts, writes = [], []
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    page.on('request', lambda request: attempts.append(request.url) if request.method == 'POST' else None)
+
+    def expense_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test':
+            if route.request.method == 'GET':
+                return route.fulfill(json=[fixture])
+            assert route.request.method == 'POST'
+            entry = route.request.post_data_json
+            writes.append(entry)
+            fixture['events'].append({**entry, 'at': '2026-12-17T08:00:00Z'})
+            return route.fulfill(json={'saved': True})
+        return local_only(route)
+
+    page.route('**/*', expense_route)
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=expense]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=expense]').first.click()
+    form = page.locator('[data-expense-form]')
+    title = form.get_by_label('عنوان', exact=True)
+    amount = form.get_by_label('مبلغ به تومان')
+    submit = form.get_by_role('button', name='ثبت هزینه')
+    title.fill('سرویس آسانسور')
+    amount.fill('۲۵۰٬۰۰۰')
+    page.context.set_offline(True)
+    page.wait_for_function('navigator.onLine === false')
+    submit.click()
+    notice = form.locator('[data-expense-connection-status]')
+    assert 'اینترنت قطع است. هزینه هنوز ثبت نشده است.' in notice.inner_text()
+    assert 'لطفاً دوباره سعی کنید' in notice.inner_text()
+    assert page.get_by_role('alert').inner_text() == ''
+    assert title.input_value() == 'سرویس آسانسور' and amount.input_value() == '۲۵۰٬۰۰۰'
+    assert submit.is_enabled() and not attempts and not writes
+    capture(page, 'expense-offline', width)
+    submit.click()
+    assert not attempts and not writes
+    page.context.set_offline(False)
+    page.wait_for_function('navigator.onLine === true')
+    assert not attempts and not writes and title.input_value() == 'سرویس آسانسور'
+    submit.click()
+    page.wait_for_function("document.querySelector('[role=alert]')?.textContent === 'ثبت شد'")
+    assert len(attempts) == len(writes) == len(fixture['events']) == 1
+    assert writes[0]['title'] == 'سرویس آسانسور' and writes[0]['amount'] == 250000
+    page.close()
+    print(f'{width}: offline expense form preserved; exactly one manual write after reconnection')
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -322,6 +380,7 @@ with sync_playwright() as runtime:
         statement_acceptance(browser, width, height)
         role_acceptance(browser, width, height)
         scoped_role_acceptance(browser, width, height)
+        expense_connectivity_acceptance(browser, width, height)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))
 if issues:

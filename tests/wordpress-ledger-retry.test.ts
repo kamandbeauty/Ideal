@@ -3,6 +3,7 @@ import {afterEach, expect, it, vi} from 'vitest';
 import {fireEvent, screen, waitFor} from '@testing-library/dom';
 
 afterEach(()=>{
+ vi.restoreAllMocks();
  vi.unstubAllGlobals();
  document.body.replaceChildren();
 });
@@ -35,7 +36,11 @@ it.each(['confirmed','offline','mismatch','invalid'] as const)('handles an expen
  fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۴۵۰۰'}});
  fireEvent.submit(form);
  if(mode==='offline'){
-  await screen.findByText(/نتیجهٔ ثبت مشخص نیست/);
+  const notice=await screen.findByText(/نتیجهٔ ثبت مشخص نیست/);
+  expect(notice.getAttribute('role')).toBe('status');
+  expect(screen.getByRole('alert').textContent).toBe('');
+  expect((screen.getByLabelText('عنوان') as HTMLInputElement).value).toBe('سرویس آسانسور');
+  expect((screen.getByLabelText('مبلغ به تومان') as HTMLInputElement).value).toBe('۴۵۰۰');
   expect(writes).toHaveLength(1);
   expect(document.querySelector('form')).toBe(form);
   fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۴۶۰۰'}});
@@ -55,4 +60,78 @@ it.each(['confirmed','offline','mismatch','invalid'] as const)('handles an expen
  expect(writes).toHaveLength(mode==='offline'?2:1);
  expect(building.events).toHaveLength(mode==='invalid'?0:1);
  if(mode==='offline')expect(writes[1].id).toBe(writes[0].id);
+});
+
+it.each(['before-click','during-request'] as const)('keeps expense input and waits for a manual retry when internet disconnects %s',async mode=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ let online=true,reads=0;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ const building={id:'b',name:'ساختمان',floors:[],units:[],canManage:true,events:[] as Record<string,unknown>[]};
+ const writes:Record<string,unknown>[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   writes.push(body);
+   if(mode==='during-request'&&writes.length===1){
+    online=false;
+    window.dispatchEvent(new Event('offline'));
+    throw new TypeError('network unavailable');
+   }
+   building.events.push({...body,at:'2026-12-17T08:00:00Z'});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  reads++;
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت هزینه'}))[0]);
+ const form=document.querySelector<HTMLFormElement>('[data-expense-form]')!;
+ const title=screen.getByLabelText<HTMLInputElement>('عنوان');
+ const amount=screen.getByLabelText<HTMLInputElement>('مبلغ به تومان');
+ const submit=form.querySelector<HTMLButtonElement>('button:not([type])')!;
+ fireEvent.input(title,{target:{value:'تعمیر پمپ آب'}});
+ fireEvent.input(amount,{target:{value:'۲۵۰٬۰۰۰'}});
+ if(mode==='before-click'){
+  online=false;
+  window.dispatchEvent(new Event('offline'));
+ }
+ fireEvent.click(submit);
+ const message=await screen.findByText(mode==='before-click'?/اینترنت قطع است. هزینه هنوز ثبت نشده است/:/ارتباط اینترنت قطع یا ناپایدار است.*هنوز ثبت هزینه تأیید نشده است/);
+ expect(message.getAttribute('role')).toBe('status');
+ expect(message.textContent).toContain('لطفاً دوباره سعی کنید');
+ expect(screen.getByRole('alert').textContent).toBe('');
+ expect(document.querySelector('[data-expense-form]')).toBe(form);
+ expect(title.value).toBe('تعمیر پمپ آب');
+ expect(amount.value).toBe('۲۵۰٬۰۰۰');
+ expect(submit.disabled).toBe(false);
+ expect(form.hasAttribute('aria-busy')).toBe(false);
+ expect(writes).toHaveLength(mode==='before-click'?0:1);
+ expect(reads).toBe(1);
+ expect(building.events).toHaveLength(0);
+ // Further clicks while offline must not send requests or clear the fields.
+ fireEvent.click(submit);
+ expect(writes).toHaveLength(mode==='before-click'?0:1);
+ expect(reads).toBe(1);
+ expect(title.value).toBe('تعمیر پمپ آب');
+ expect(amount.value).toBe('۲۵۰٬۰۰۰');
+ if(mode==='before-click'){
+  // No request was sent, so editing the draft is safe.
+  fireEvent.input(amount,{target:{value:'۲۶۰٬۰۰۰'}});
+ }
+ // Coming online does not trigger a write: only the manager's next click can do so.
+ online=true;
+ window.dispatchEvent(new Event('online'));
+ await new Promise(resolve=>setTimeout(resolve,0));
+ expect(writes).toHaveLength(mode==='before-click'?0:1);
+ expect(reads).toBe(1);
+ expect(document.querySelector('[data-expense-form]')).toBe(form);
+ fireEvent.click(submit);
+ await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('ثبت شد'));
+ expect(writes).toHaveLength(mode==='before-click'?1:2);
+ expect(building.events).toHaveLength(1);
+ expect(building.events[0]).toMatchObject({type:'expense',building:'b',title:'تعمیر پمپ آب',amount:mode==='before-click'?260000:250000});
+ if(mode==='during-request')expect(writes[1].id).toBe(writes[0].id);
 });

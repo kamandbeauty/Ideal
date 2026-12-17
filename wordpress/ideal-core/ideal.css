@@ -183,6 +183,8 @@
 }
 #ideal-app #ideal-ledger-amount-error:empty{margin:0}
 #ideal-app #ideal-ledger-amount-error:not(:empty){color:#922018;margin:-7px 0 12px}
+#ideal-app [data-expense-connection-status]:empty{margin:0}
+#ideal-app [data-expense-connection-status]:not(:empty){padding:12px;border:1px solid #d5e6df;border-radius:10px;background:#f0f7f3;color:#23483a;margin:8px 0 12px;line-height:1.75}
 
 /* Standalone login and mobile workspace hierarchy. */
 @media screen{
