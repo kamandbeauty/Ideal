@@ -8,7 +8,7 @@
     const get = selector => form.querySelector(selector);
     const items = [...form.querySelectorAll('[data-srm-item]')].map(el => ({el, input: el.querySelector('[data-srm-qty]'), plus: el.querySelector('[data-srm-plus]'), minus: el.querySelector('[data-srm-minus]'), price: Number(el.dataset.price), title: el.dataset.title}));
     const lines = get('[data-srm-lines]'), submit = get('[data-srm-submit]'), quote = get('[data-srm-quote]');
-    let submitting = false, applied = null, previewing = null;
+    let submitting = false, restoredAfterSubmit = false, applied = null, previewing = null;
     const checkoutStatus = document.createElement('p');
     checkoutStatus.setAttribute('role','status');
     checkoutStatus.setAttribute('data-srm-checkout-status','');
@@ -16,7 +16,8 @@
     const isOffline = () => navigator.onLine === false;
     const showCheckoutConnection = () => {
       if (!submitting) checkoutStatus.textContent = isOffline()
-        ? 'اینترنت قطع است. سبد حفظ شده؛ بعد از وصل اینترنت، خودتان ثبت سفارش را بزنید.' : '';
+        ? 'اینترنت قطع است. سبد حفظ شده؛ بعد از وصل اینترنت، خودتان ثبت سفارش را بزنید.'
+        : restoredAfterSubmit ? 'اگر شمارهٔ سفارش را در صفحهٔ رسید دیدید، سفارش ثبت شده است. این صفحه سفارش را دوباره نمی‌فرستد.' : '';
     };
     const coupon = get('[name="coupon"]'), apply = get('[data-srm-apply]'), discountQuote = get('[data-srm-discount-quote]');
     const couponStatus = get('[data-srm-coupon-status]'), consent = get('[name="club_consent"]'), phone = get('[name="club_phone"]');
@@ -153,6 +154,7 @@
       const units = render();
       if (!units || units > 100 || previewing || (couponKey() && !validCoupon()) || !form.checkValidity()) { event.preventDefault(); return; }
       submitting = true;
+      restoredAfterSubmit = false;
       checkoutStatus.textContent = 'در حال ارسال سفارش…';
       // Submit only selected items, avoiding PHP max_input_vars for long menus.
       items.forEach(item => { item.input.disabled = clamp(item.input.value) === 0; });
@@ -164,7 +166,7 @@
       if (cancelPreview(couponOffline)) render();
     });
     window.addEventListener('online', showCheckoutConnection);
-    window.addEventListener('pageshow', () => { submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); showCheckoutConnection(); render(); });
+    window.addEventListener('pageshow', () => { restoredAfterSubmit ||= submitting; submitting = false; items.forEach(item => { item.input.disabled = false; }); quote.disabled = true; discountQuote.disabled = true; syncClub(); showCheckoutConnection(); render(); });
     showCheckoutConnection();
     render();
   }

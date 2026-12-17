@@ -205,8 +205,20 @@ checkCouponCancellation().then(() => {
   const duplicate = submitEvent();
   form.dispatchEvent(duplicate);
   assert.equal(duplicate.defaultPrevented,true);
-  w.dispatchEvent(new w.Event('pageshow'));
+  const beforeBack = submissions;
+  w.dispatchEvent(new w.PageTransitionEvent('pageshow',{persisted:true}));
+  assert.equal(submissions,beforeBack,'Restoring a previous menu must not resend checkout');
+  assert.match(status.textContent,/اگر شمارهٔ سفارش را در صفحهٔ رسید دیدید/);
+  assert.equal(firstQty.value,'2');
+  assert.equal(query('[data-srm-quote]').disabled,true);
   assert.equal(query('[data-srm-submit]').disabled,false);
+  online = false;
+  w.dispatchEvent(new w.Event('offline'));
+  assert.match(status.textContent,/اینترنت قطع است/);
+  online = true;
+  w.dispatchEvent(new w.Event('online'));
+  assert.match(status.textContent,/این صفحه سفارش را دوباره نمی‌فرستد/);
+  assert.equal(submissions,beforeBack);
   console.log('Cart focus, quantity validation and coupon cancellation and timeout recovery passed.');
 }).catch(error => {
   console.error(error);
