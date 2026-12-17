@@ -31,9 +31,15 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
 <input type="hidden" name="restaurant" value="123"><input type="hidden" name="srm_nonce" value="sample">
 <input type="hidden" name="quoted_total" disabled data-srm-quote><div class="srm-food-group">${foods}</div>${checkout}</form></section></html>`;
 (async () => {
-  const orders = [];
+  const orders = [], coupons = [];
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
+    if (req.method === 'POST' && url.pathname === '/coupon') {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      coupons.push(Object.fromEntries(new URLSearchParams(body)));
+      return res.writeHead(200, {'Content-Type':'application/json'}).end(JSON.stringify({success:true,data:{discount:9000}}));
+    }
     if (req.method === 'POST' && url.pathname === '/order') {
       let body = '';
       for await (const chunk of req) body += chunk;
@@ -111,6 +117,21 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
     assert.equal(await qty.inputValue(),'2');
     assert.equal(orders.length,0,'Enter on quantity must not submit an already valid order');
+    const coupon = form.locator('[name=coupon]');
+    await coupon.fill('test10');
+    await coupon.press('Enter');
+    await page.getByText('کد تخفیف اعمال شد.').waitFor();
+    assert.equal(coupons.length,1);
+    assert.equal(coupons[0].coupon,'TEST10');
+    assert.equal(coupons[0].subtotal,'90000');
+    await coupon.press('Enter');
+    assert.equal(await coupon.inputValue(),'test10');
+    assert.equal(coupons.length,1,'An already applied code does not need another lookup');
+    assert.equal(orders.length,0,'Checking a coupon cannot send the completed order');
+    await coupon.fill('');
+    await coupon.press('Enter');
+    assert.equal(coupons.length,1);
+    assert.equal(orders.length,0);
     await context.setOffline(true);
     await page.waitForFunction(() => !navigator.onLine);
     await submit.tap();

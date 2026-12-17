@@ -60,6 +60,11 @@
       cancelPreview('');
       applied = null; couponStatus.textContent = ''; render();
     });
+    coupon.addEventListener('keydown', event => {
+      if (event.key !== 'Enter' || event.isComposing || event.keyCode === 229) return;
+      event.preventDefault();
+      if (!event.repeat && !submitting && !validCoupon()) apply.click();
+    });
     apply.addEventListener('click', async () => {
       if (previewing || !couponKey() || apply.disabled) return;
       if (isOffline()) { couponStatus.textContent = couponOffline; return; }
