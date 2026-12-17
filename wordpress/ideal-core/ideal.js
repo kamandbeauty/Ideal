@@ -1693,7 +1693,13 @@ function renderBuildingPicker(){
  root.querySelector('#ideal-building-picker-title').focus();
 }
 // Reuse the same context checks after a refresh and after a confirmed save.
-const workspaceRole=()=>JSON.stringify([canManage(),staffOnly(),[...new Set(staffRoles())].sort()]);
+const workspaceRole=()=>{
+ const manager=canManage();
+ // Managers can add units without changing their role; only member-scoped
+ // workspaces depend on the assigned unit IDs and owner/resident roles.
+ const membership=manager?[]:(current()?.units||[]).map(u=>JSON.stringify([u.id,[...new Set(u.roles||[])].sort()])).sort();
+ return JSON.stringify([manager,staffOnly(),[...new Set(staffRoles())].sort(),membership]);
+};
 function adoptWorkspace(workspace,building,priorRole,registered=false,created=false){
  if(!Array.isArray(workspace))throw Error('پاسخ بازخوانی معتبر نیست.');
  buildings=workspace;

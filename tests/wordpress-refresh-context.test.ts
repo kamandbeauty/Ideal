@@ -162,3 +162,32 @@ it('resets the workspace after resident access changes to guard-only access',asy
  expect(screen.getByRole('button',{name:'میانبر کارها'})).toBeTruthy();
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','GET','GET']);
 });
+
+it('compares member unit assignments without treating unit order as a role change',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const one={id:'one',number:'۱',roles:['owner','resident']};
+ const two={id:'two',number:'۲',roles:['owner']};
+ const template={
+  id:'a',name:'ساختمان نمونه',canManage:false,units:[one,two],floors:[],events:[],
+  notifications:[{id:'a',title:'اعلان نمونه',at:'2026-12-16T08:00:00Z',read:false,page:'home'}],
+ };
+ let data=template;
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>structuredClone([data])}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,requestCode:'/test-login'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:/مرکز اعلان‌ها/}));
+ const refreshName={name:'بازخوانی اعلان‌ها'};
+ const refresh=await screen.findByRole('button',refreshName);
+ data={...template,units:[two,{...one,roles:['resident','owner']}]};
+ fireEvent.click(refresh);
+ await vi.waitFor(()=>expect(screen.getByRole('button',refreshName)).not.toBe(refresh));
+ expect(screen.queryByText(/نقش شما در این ساختمان تغییر کرده/)).toBeNull();
+ data={...template,units:[{...one,roles:['resident']}],notifications:[]};
+ fireEvent.click(screen.getByRole('button',refreshName));
+ expect(await screen.findByText(/نقش شما در این ساختمان تغییر کرده/)).toBeTruthy();
+ expect(screen.queryByRole('button',refreshName)).toBeNull();
+ expect(screen.queryByText('اعلان نمونه')).toBeNull();
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','GET','GET','GET']);
+});
