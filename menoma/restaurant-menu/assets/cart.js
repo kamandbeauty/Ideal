@@ -123,8 +123,10 @@
       }
       subtotal = total;
       if (applied && !validCoupon()) { applied = null; couponStatus.textContent = 'سبد تغییر کرد؛ کد را دوباره اعمال کنید.'; }
+      const needsQuantityReview = invalidQuantity || units > 100;
       const discount = validCoupon() ? applied.discount : 0;
-      get('[data-srm-net]').hidden = !validCoupon();
+      get('[data-srm-summary-totals]').hidden = needsQuantityReview;
+      get('[data-srm-net]').hidden = needsQuantityReview || !validCoupon();
       set('[data-srm-discount]', discount); set('[data-srm-payable]', total - discount);
       discountQuote.value = String(discount);
       apply.disabled = previewing || !couponKey() || invalidQuantity || !units || units > 100;
@@ -134,7 +136,6 @@
       get('[data-srm-empty]').hidden = !empty;
       get('[data-srm-clear]').hidden = empty;
       get('[data-srm-bar]').hidden = empty;
-      const needsQuantityReview = invalidQuantity || units > 100;
       get('[data-srm-bar-summary]').hidden = needsQuantityReview;
       get('[data-srm-bar-warning]').hidden = !needsQuantityReview;
       const message = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';

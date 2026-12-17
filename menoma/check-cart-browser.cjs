@@ -15,8 +15,8 @@ const checkout = section('<div class="srm-checkout" data-srm-checkout>', '</form
   .replace(/<\?php echo esc_attr\(\$prefix\.'-checkout'\); \?>/g, 'sample-checkout')
   .replace(/<\?php echo esc_attr\(\$table\); \?>/g, '۱۲');
 assert.ok(!checkout.includes('<?php'), 'replace only known fixture values');
-const prices = [45000, 54000];
-const names = ['سوپ', 'سالاد'];
+const prices = [45000, 54000, 30000, 32000, 41000, 25000];
+const names = ['سوپ', 'سالاد', 'برنج', 'نان', 'خوراک', 'نوشیدنی'];
 const quantity = section('<div class="srm-quantity">', '<?php endif; ?>');
 const foods = names.map((name, i) => {
   const controls = quantity.replace(/<\?php echo esc_attr\('([^']+) '.*?\?>/g, (_, label) => label + ' ' + name)
@@ -62,6 +62,7 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     const form = page.locator('.srm-cart-form'), qty = page.getByRole('spinbutton',{name:'تعداد سوپ',exact:true});
     const review = page.getByRole('button',{name:'مشاهده سبد'});
     const submit = page.getByRole('button',{name:'ثبت سفارش'});
+    await page.getByRole('spinbutton',{name:'تعداد سالاد',exact:true}).fill('1');
     await qty.fill('1.5');
     assert.equal(await qty.getAttribute('aria-invalid'),'true');
     const invalidDescription = await qty.getAttribute('aria-describedby');
@@ -70,19 +71,33 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.match(await page.getByRole('alert').innerText(),/بین ۰ و ۲۰/);
     assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),true);
     assert.equal(await page.locator('[data-srm-bar-summary]').isVisible(),false);
+    assert.equal(await page.locator('[data-srm-summary-totals]').isVisible(),false);
     await review.tap();
     assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
     assert.equal(await submit.isDisabled(),true);
+    assert.match(await page.locator('[data-srm-lines]').innerText(),/سالاد × ۱/);
     assert.equal(orders.length,0);
     await page.getByRole('button',{name:'خالی کردن سبد'}).tap();
     assert.equal(await qty.inputValue(),'0');
     assert.equal(await qty.getAttribute('aria-invalid'),null);
     assert.equal(await review.isVisible(),false);
+    const quantities = page.getByRole('spinbutton');
+    for (let i=0; i<5; i++) await quantities.nth(i).fill('20');
+    assert.equal(await page.locator('[data-srm-summary-totals]').isVisible(),true);
+    await quantities.nth(5).fill('1');
+    assert.match(await page.getByRole('alert').innerText(),/حداکثر ۱۰۰/);
+    assert.equal(await page.locator('[data-srm-summary-totals]').isVisible(),false);
+    assert.equal(await submit.isDisabled(),true);
+    await quantities.nth(5).fill('0');
+    assert.equal(await page.locator('[data-srm-summary-totals]').isVisible(),true);
+    await review.tap();
+    await page.getByRole('button',{name:'خالی کردن سبد'}).tap();
     await page.getByRole('button',{name:'افزایش تعداد سوپ'}).tap();
     await page.getByRole('button',{name:'افزایش تعداد سوپ'}).tap();
     await review.tap();
     assert.match(await page.locator('[data-srm-lines]').innerText(),/سوپ × ۲/);
     assert.equal(await page.locator('[data-srm-bar-summary]').isVisible(),true);
+    assert.equal(await page.locator('[data-srm-summary-totals]').isVisible(),true);
     assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),false);
     assert.match(await page.locator('[data-srm-total]').innerText(),/۹۰٬۰۰۰/);
     await form.getByLabel('نام شما').fill('کاربر آزمایشی');

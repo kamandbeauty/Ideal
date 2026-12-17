@@ -9,10 +9,10 @@ assert.ok(heading, 'the real cart heading must be programmatically focusable');
 const rows = ['سوپ', 'سالاد', 'برنج'].map(title => `<article data-srm-item data-price="45000" data-title="${title}">
   <button type="button" data-srm-minus>−</button><input data-srm-qty type="number" min="0" max="20" step="1" value="0"><button type="button" data-srm-plus>+</button>
 </article>`).join('');
-const spans = ['discount','payable','count','total','error','coupon-status','empty','net']
+const spans = ['discount','payable','error','coupon-status','empty','net']
   .map(which=>`<span data-srm-${which}></span>`).join('');
 const dom = new JSDOM(`<form class="srm-cart-form">${rows}
-  <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
+  <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul><div data-srm-summary-totals><b data-srm-count></b><b data-srm-total></b></div>${spans}
   <input name="restaurant" value="123"><input name="srm_nonce" value="test"><input name="customer" value="آزمایشی"><input name="coupon"><details><summary>Club</summary><input name="club_consent" type="checkbox"><input name="club_phone"></details>
   <input data-srm-quote><input data-srm-discount-quote><button type="button" data-srm-apply></button>
   <button type="button" data-srm-clear></button><button data-srm-submit></button></section></div>
@@ -62,6 +62,7 @@ changeQuantity('21');
 assert.equal(query('[data-srm-empty]').hidden, true, 'An invalid cart is not presented as empty');
 assert.equal(query('[data-srm-bar]').hidden, false, 'The review shortcut stays available');
 assert.equal(query('[data-srm-bar-summary]').hidden, true);
+assert.equal(query('[data-srm-summary-totals]').hidden, true);
 assert.equal(query('[data-srm-bar-warning]').hidden, false);
 assert.equal(query('[data-srm-clear]').hidden, false, 'Reset stays available even if no valid quantities remain');
 assert.equal(query('[data-srm-submit]').disabled, true, 'An invalid cart cannot be sent');
@@ -86,9 +87,11 @@ for (const value of ['21','1.5','-1','1e1']) {
   assert.equal(minus[0].disabled, true);
   assert.equal(query('[data-srm-submit]').disabled, true);
   assert.match(query('[data-srm-error]').textContent, /بین ۰ و ۲۰/);
+  assert.equal(query('[data-srm-summary-totals]').hidden, true, 'Other valid lines must not be shown as the full total');
 }
 changeQuantity('2');
 assert.equal(query('[data-srm-bar-summary]').hidden, false);
+assert.equal(query('[data-srm-summary-totals]').hidden, false);
 assert.equal(query('[data-srm-bar-warning]').hidden, true);
 assert.equal(firstQty.getAttribute('aria-invalid'), null);
 assert.equal(firstQty.getAttribute('aria-describedby'), 'existing-hint');
