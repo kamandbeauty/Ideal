@@ -20,7 +20,7 @@ import time
 import uuid
 
 wp = Path(sys.argv[1]).resolve()
-fixture = Path(__file__).with_name("apartano-otp-provider.php")
+fixture = Path(__file__).with_name("apartano-wp-otp-provider.php")
 origin = "http://localhost"
 
 
