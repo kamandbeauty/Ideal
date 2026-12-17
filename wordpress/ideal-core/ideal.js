@@ -1269,8 +1269,9 @@ function downloadLedger(b,ledger){
 }
 function unitReceiptForm(b){
  if(!b.units.length)return '<p>برای ثبت دریافت ابتدا یک واحد اضافه کنید.</p>'+button('units','واحدهای ساختمان');
+ const floorNames=new Map((b.floors||[]).map(f=>[f.id,f.name]));
  return '<form data-unit-receipt><label>جست‌وجوی واحد<input type="search" data-direct-receipt-search autocomplete="off" placeholder="شماره، بلوک یا طبقه" aria-describedby="direct-receipt-search-status"></label><p id="direct-receipt-search-status" role="status"></p><label>شماره واحد<select name="unit" required><option value="">انتخاب واحد</option>'+
- b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+
+ b.units.map(u=>'<option value="'+esc(u.id)+'">'+esc(unitLocation(u,u.floor&&floorNames.get(u.floor)))+'</option>').join('')+'</select></label>'+
  '<label>صندوق<select name="fund" required>'+fundOptions(b)+'</select></label>'+
  '<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>'+
  '<label>روش دریافت<select name="method" required><option value="">انتخاب روش</option>'+Object.entries(unitReceiptMethods).map(([key,label])=>'<option value="'+key+'">'+label+'</option>').join('')+'</select></label>'+
@@ -2196,20 +2197,29 @@ async function save(e){
  }catch(err){error(err)}finally{busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
-const unitSearchOptions=new WeakMap();
+const unitSearchOptions=new WeakMap(), directReceiptSearchOptions=new WeakMap();
 const normalizeUnitSearch=value=>digits(value).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
 root.addEventListener('input',ev=>{
  const el=ev.target;
  if(page==='payment'&&canManage()&&el.matches('[data-direct-receipt-search]')){
   const select=el.form.elements.unit,result=el.form.querySelector('#direct-receipt-search-status');
-  if(!unitSearchOptions.has(select))unitSearchOptions.set(select,Array.from(select.options));
+  let state=directReceiptSearchOptions.get(select);
+  if(!state){
+   const initial=Array.from(select.options);
+   state={all:initial.map(option=>({option,label:normalizeUnitSearch(option.textContent)})),visible:initial};
+   directReceiptSearchOptions.set(select,state);
+  }
   const terms=normalizeUnitSearch(el.value).split(/\s+/).filter(Boolean);
-  const selected=select.value;
-  const visible=unitSearchOptions.get(select).filter(option=>!option.value||terms.every(term=>normalizeUnitSearch(option.textContent).includes(term)));
-  select.replaceChildren(...visible);
-  select.value=visible.some(option=>option.value===selected)?selected:'';
+  const visible=state.all.filter(({option,label})=>!option.value||terms.every(term=>label.includes(term))).map(({option})=>option);
+  if(visible.length!==state.visible.length||visible.some((option,i)=>option!==state.visible[i])){
+   const selected=select.value;
+   select.replaceChildren(...visible);
+   select.value=visible.some(option=>option.value===selected)?selected:'';
+   state.visible=visible;
+  }
   const count=visible.length-1;
-  result.textContent=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  const message=terms.length?(count?fmt(count)+' واحد پیدا شد.':'واحدی با این جست‌وجو پیدا نشد.'):'';
+  if(result.textContent!==message)result.textContent=message;
   return;
  }
  if(page==='unit_statement'&&canManage()&&el.matches('[data-unit-statement-search]')){
