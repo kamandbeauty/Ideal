@@ -1110,7 +1110,8 @@ it('requires a separate authorized view in a multi-role building and clears the 
   await screen.findByRole('heading',{name:'خانه'});
   expect(document.querySelector('.ideal-access-tag')?.textContent).toBe('مالک');
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
-  await screen.findByText('اعلان فقط مالک');
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  expect(screen.getByText('اعلان فقط مالک')).toBeTruthy();
   expect(screen.queryByText('اعلان فقط ساکن')).toBeNull();
   expect(screen.queryByRole('button',{name:'ثبت دریافت'})).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:'انتخاب نقش'}));
@@ -1127,7 +1128,8 @@ it('requires a separate authorized view in a multi-role building and clears the 
   fireEvent.click(screen.getByRole('button',{name:base.name}));
   await screen.findByRole('heading',{name:'خانه'});
   fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
-  await screen.findByText('اعلان فقط ساکن');
+  await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+  expect(screen.getByText('اعلان فقط ساکن')).toBeTruthy();
   expect(screen.queryByText('اعلان فقط مالک')).toBeNull();
   revoked=true;
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));

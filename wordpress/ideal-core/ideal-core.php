@@ -376,10 +376,10 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 			},
 			$snapshot['units']
 		) : array();
-		$periods  = ideal_tenancy_view( $snapshot, $user, false );
-		$receipts = ideal_gateway_receipts( $snapshot, substr( $user, 4 ) );
+		$periods     = ideal_tenancy_view( $snapshot, $user, false );
+		$receipts    = ideal_gateway_receipts( $snapshot, substr( $user, 4 ) );
 		if ( '' !== $view_role ) {
-			$periods = array_values(
+			$periods  = array_values(
 				array_filter(
 					$periods,
 					static function ( $period ) use ( $roles ) {
@@ -397,7 +397,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 			);
 		}
 		$staff_view = in_array( $view_role, array( 'accountant', 'guard', 'technician' ), true );
-		$items[]   = array(
+		$items[]    = array(
 			'id'               => $row->id,
 			'name'             => $snapshot['name'],
 			'view_roles'       => $view_roles,
@@ -408,8 +408,15 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 			'tenancy_periods'  => $periods,
 			'units'            => $units,
 			'events'           => $staff_view ? array() : $visible,
-			'rentals'          => $staff_view ? array( 'assets' => array(), 'requests' => array() ) : ideal_rental_view( $history, $roles, $user, $snapshot ),
-			'spaces'           => $staff_view ? array( 'spaces' => array(), 'bookings' => array(), 'busy' => array() ) : ideal_space_view( $history, $roles, $user, $snapshot ),
+			'rentals'          => $staff_view ? array(
+				'assets'   => array(),
+				'requests' => array(),
+			) : ideal_rental_view( $history, $roles, $user, $snapshot ),
+			'spaces'           => $staff_view ? array(
+				'spaces'   => array(),
+				'bookings' => array(),
+				'busy'     => array(),
+			) : ideal_space_view( $history, $roles, $user, $snapshot ),
 			'messages'         => $staff_view ? array() : ideal_message_view( $snapshot, $history, $user, false ),
 			'notifications'    => $staff_view ? array() : ideal_notice_view( $snapshot, $history, $user, false ),
 			'sms_consent'      => ! $staff_view && ideal_notice_sms_consent( $history, $user ),

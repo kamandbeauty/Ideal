@@ -227,7 +227,7 @@ def scoped_role_acceptance(browser, width, height):
                 assert query.get('view_building') == [base['id']]
                 selected.append(role)
             unit = dict(id='u', number='1', area=80, roles=[role] if role else base['view_roles'])
-            events = [dict(id=role, type='invoice', unit='u', role=role, amount=90000 if role=='owner' else 120000,
+            events = [dict(id=role, number=1, type='invoice', unit='u', role=role, amount=90000 if role=='owner' else 120000,
                            title='شارژ مالک' if role=='owner' else 'شارژ ساکن', at='2026-12-17T08:00:00Z')] if role else []
             return route.fulfill(json=[dict(base, view_role=role, units=[unit], events=events)])
         return local_only(route)
