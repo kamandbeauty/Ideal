@@ -444,6 +444,107 @@ def ledger_paging_acceptance(browser):
     print('Large financial ledger: 50 mounted rows, 60 filtered results exported in one XLSX.')
 
 
+
+def receipt_batch_acceptance(browser, width, height):
+    """Download the actual template, fill its cells, and import a compressed XLSX."""
+    fixture = {'id':'batch','name':'ساختمان آزمون دریافت','canManage':True,
+               'units':[{'id':'u','number':'12','block':'A'},{'id':'v','number':'12','block':'B'},{'id':'w','number':'13'}],
+               'events':[{'id':f'invoice{i}','type':'invoice','unit':unit,'role':role,
+                          'number':i+1,'title':f'شارژ آزمایشی {i+1}','amount':100000,
+                          'at':'2026-12-17T08:00:00Z'} for i,(unit,role) in enumerate([('u','resident'),('v','owner'),('w','resident')])]}
+    page = browser.new_page(viewport={'width':width,'height':height}, locale='fa-IR', timezone_id='Asia/Tehran', accept_downloads=True)
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    calls = []
+
+    def manager_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test':
+            if route.request.method == 'GET':
+                return route.fulfill(json=[fixture])
+            data = route.request.post_data_json
+            calls.append(data)
+            if data['type'] == 'receipt_batch_preview':
+                entries = {e['id']:e for e in fixture['events'] if e['type']=='invoice'}
+                units = {u['id']:u for u in fixture['units']}
+                rows = []
+                for row in data['rows']:
+                    e = entries[row['target']]
+                    u = units[e['unit']]
+                    rows.append({**row,'number':e['number'],'unit':u['number'],'block':u.get('block',''),
+                                 'floor':'','role':e['role'],'tenancy':'','invoice':e['title'],
+                                 'due_before':e['amount'],'due_after':e['amount']-row['amount']})
+                return route.fulfill(json={'rows':rows,'count':len(rows),'total':sum(r['amount'] for r in rows),
+                                           'token':'QA-preview','fund_name':'صندوق اصلی'})
+            assert data['type']=='receipt_batch_issue' and data['receipt_token']=='QA-preview'
+            fixture['events'].extend({**row,'id':data['id'] if i==0 else 'payment2','type':'payment',
+                                      'fund':data['fund'],'receipt_batch_id':data['id'],'number':4+i,
+                                      'at':'2026-12-17T08:00:00Z'} for i,row in enumerate(data['rows']))
+            return route.fulfill(json={'saved':True,'count':len(data['rows'])})
+        return local_only(route)
+
+    page.route('**/*', manager_route)
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=receipt_batch]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=receipt_batch]').first.click()
+    capture(page,'receipt-batch-import',width)
+    with page.expect_download() as info:
+        page.locator('[data-page=receipt_batch_template]').click()
+    template = output / f'{width}-receipt-template.xlsx'
+    info.value.save_as(template)
+    ns = {'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    prefix = '{'+ns['s']+'}'
+    filled = output / f'{width}-receipt-filled.xlsx'
+    with zipfile.ZipFile(template) as original, zipfile.ZipFile(filled,'w',compression=zipfile.ZIP_DEFLATED) as new:
+        assert original.testzip() is None
+        for part in original.namelist():
+            contents = original.read(part)
+            if part == 'xl/worksheets/sheet1.xml':
+                sheet = ET.fromstring(contents)
+                rows = sheet.findall('.//s:row',ns)
+                assert len(rows) == 4
+                for i, values in [(2,['۵۰٬۰۰۰','نقدی','۰۰۱','بابت شارژ']),
+                                  (3,['۳۵۰۰۰','بانکی','B-002','تعمیر'])]:
+                    for column,value in zip('BCDE',values):
+                        cell = sheet.find(f'.//s:c[@r="{column}{i}"]',ns)
+                        assert cell is not None
+                        cell.set('t','inlineStr')
+                        for child in list(cell):
+                            cell.remove(child)
+                        ET.SubElement(ET.SubElement(cell,prefix+'is'),prefix+'t').text=value
+                contents = ET.tostring(sheet,encoding='utf-8',xml_declaration=True)
+            new.writestr(part,contents)
+    page.locator('[name=receipt_file]').set_input_files(str(filled))
+    page.get_by_role('button',name='پیش‌نمایش دریافت‌ها').click()
+    confirm = page.get_by_role('button',name='تأیید و ثبت گروهی دریافت')
+    confirm.wait_for()
+    assert len(calls)==1 and len(calls[0]['rows'])==2 and len(fixture['events'])==3
+    assert calls[0]['rows'][0]['reference']=='001' and calls[0]['rows'][0]['amount']==50000
+    assert '۸۵٬۰۰۰' in page.locator('[data-receipt-batch-total]').inner_text()
+    assert page.locator('[data-receipt-batch-confirm] tbody tr').count()==2
+    capture(page,'receipt-batch-preview',width)
+    page.get_by_role('button',name='بازگشت و اصلاح').click()
+    assert page.locator('[name=receipt_file]').evaluate('(el)=>el.files.length')==1
+    page.get_by_role('button',name='پیش‌نمایش دریافت‌ها').click()
+    confirm.wait_for()
+    page.context.set_offline(True)
+    page.wait_for_function('navigator.onLine === false')
+    confirm.click()
+    assert 'اینترنت قطع است' in page.locator('[data-receipt-batch-confirm] [data-form-status]').inner_text()
+    assert len(calls)==2 and len(fixture['events'])==3
+    page.context.set_offline(False)
+    page.wait_for_function('navigator.onLine === true')
+    confirm.click()
+    page.wait_for_function("document.querySelector('[role=alert]')?.textContent === 'ثبت شد'")
+    assert [c['type'] for c in calls]==['receipt_batch_preview','receipt_batch_preview','receipt_batch_issue']
+    assert len(fixture['events'])==5
+    page.close()
+    print(f'{width}: filled compressed Excel imported, blank row skipped, preview and offline confirm verified.')
+
+
 def slow_connection_acceptance(browser):
     """Use real HTTP, compressed static assets and Chrome network throttling.
     This is not a measurement of the production WordPress host or cache."""
@@ -578,6 +679,8 @@ with sync_playwright() as runtime:
         scoped_role_acceptance(browser, width, height)
         expense_connectivity_acceptance(browser, width, height)
     ledger_paging_acceptance(browser)
+    for width, height in [(390,844),(1440,900)]:
+        receipt_batch_acceptance(browser,width,height)
     slow_connection_acceptance(browser)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))

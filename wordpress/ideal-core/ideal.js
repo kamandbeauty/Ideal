@@ -145,7 +145,7 @@ function normalizeDateFields(form,data){
  }
  return data;
 }
-const names={unit_receipt:'ثبت دریافت از واحد',unit_statement:'کارت حساب واحد',receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',cash_documents:'دریافت و پرداخت',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',recurring:'برنامه‌های ماهانه',recurring_save:'برنامه جدید',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
+const names={receipt_batch:'دریافت گروهی از Excel',unit_receipt:'ثبت دریافت از واحد',unit_statement:'کارت حساب واحد',receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',cash_documents:'دریافت و پرداخت',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',recurring:'برنامه‌های ماهانه',recurring_save:'برنامه جدید',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
 const publicGuestRequested=Boolean(config.siteHome)&&!inviteToken&&new URLSearchParams(location.search).get('mode')==='guest';
 let buildings=[],guest=publicGuestRequested,index=0,page='home',busy=false,requestId;
 let buildingRoleFilter='',rolePickerFlow=false,activeView=null,workspaceBuildingCount=0;
@@ -273,14 +273,14 @@ function adjustmentBreakdown(e){
 }
 const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return 'واحد '+esc(String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x))))+(u?.block?' · بلوک '+esc(u.block):'')+(u?.floor&&b.floors?.find(f=>f.id===u.floor)?' · '+esc(b.floors.find(f=>f.id===u.floor).name):'');};
 const unitSetupPages=new Set(['floor_save','unit_save','units_bulk','membership']);
-const financialEntryPages=new Set(['invoice','charge_batch','payment','expense','unit_receipt']);
+const financialEntryPages=new Set(['invoice','charge_batch','payment','expense','unit_receipt','receipt_batch']);
 const managerWriteDestinations={fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
 const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))&&canManage()&&readOnly();
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
  managerWriteAttributes(id)+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
-const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>'+(e.title?'<p>بابت: '+esc(e.title)+'</p>':'');
+const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی'+(e.reference?' · شناسه رسید '+esc(e.reference):''))+'</p><p>'+date(e.at)+'</p>'+(e.title?'<p>بابت: '+esc(e.title)+'</p>':'');
 const managesBuilding=b=>guest||b?.canManage===true||(b?.canManage!==false&&config.manager!==false);
 const canManage=()=>managesBuilding(current());
 const staffRoles=()=>current()?.staff?.roles||[];
@@ -815,7 +815,7 @@ function ledgerView(b,invoices,cash,documentsOnly=false){
  };
  pendingLedgerModel={records,filtered:records,renderRow,page:0};
  const rows=records.slice(0,ledgerPageSize).map(renderRow).join('');
- const actions=canManage()?'<div class="ideal-ledger-actions">'+button('payment','ثبت دریافت')+button('unit_receipt','ثبت دریافت از واحد')+
+ const actions=canManage()?'<div class="ideal-ledger-actions">'+button('payment','ثبت دریافت')+button('unit_receipt','ثبت دریافت از واحد')+button('receipt_batch','دریافت گروهی از Excel')+
   button('expense','ثبت هزینه')+button('payment_receipts','بررسی رسیدهای واریز')+button('unit_statement','کارت حساب واحد')+'</div>':'';
  return '<section class="ideal-ledger">'+(documentsOnly?'':'<p>مانده کل صندوق‌ها <strong>'+money(cash)+'</strong></p>')+actions+
   '<div class="ideal-ledger-filters"><label>صندوق<select data-ledger-filter="fund"><option value="">همه صندوق‌ها</option>'+
@@ -1291,7 +1291,7 @@ function parseUnitRows(text){
   return result;
  });
 }
-async function readUnitWorkbook(file){
+async function readUnitWorkbook(file,strictColumns=false){
  if(!file||file.size>2*1024*1024)throw Error('فایل حداکثر ۲ مگابایت باشد.');
  if(!/\.xlsx$/i.test(file.name))return await file.text();
  const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
@@ -1330,15 +1330,16 @@ async function readUnitWorkbook(file){
  if(!sheet)throw Error('برگه اول Excel پیدا نشد.');
  const strings=Array.from(files.get('xl/sharedStrings.xml')?.getElementsByTagNameNS('*','si')||[],e=>Array.from(e.getElementsByTagNameNS('*','t'),t=>t.textContent).join(''));
  const rows=Array.from(sheet.getElementsByTagNameNS('*','row'));
- if(rows.length>101)throw Error('حداکثر ۱۰۰ واحد در هر نوبت.');
+ if(rows.length>101)throw Error('حداکثر ۱۰۰ ردیف در هر نوبت.');
  return rows.map(row=>{
   const cells=[];
   for(const c of row.getElementsByTagNameNS('*','c')){
    const address=c.getAttribute('r')||'',col=/^([A-J])\d+$/.exec(address);
-   if(!col)continue;
+   if(!col&&!strictColumns)continue;
    if(c.getElementsByTagNameNS('*','f').length)throw Error('سلول فرمولی مجاز نیست؛ مقادیر را وارد کنید.');
    const t=c.getAttribute('t'),v=c.getElementsByTagNameNS('*','v')[0]?.textContent||'';
    let value=t==='s'?strings[Number(v)]||'':t==='inlineStr'?Array.from(c.getElementsByTagNameNS('*','t'),x=>x.textContent).join(''):v;
+   if(!col){if(value)throw Error('ستون خارج از قالب Excel مجاز نیست.');continue;}
    if(/[\t\r\n]/.test(value))throw Error('سلول چندخطی مجاز نیست.');
    cells[col[1].charCodeAt(0)-65]=value;
   }
@@ -1349,6 +1350,95 @@ function downloadUnitTemplate(){
  const data=idealXlsx([{name:'واحدها',rows:[unitHeaders,['1',100,3,'A',1,1,'','','','']]}]);
  const href=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
  const a=document.createElement('a');a.href=href;a.download='apartano-units.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+}
+// The same lightweight XLSX reader/writer is used for charge receipts.
+// Only the first five columns are inputs; the rest are reference labels.
+const receiptBatchHeaders=['شناسه صورتحساب','مبلغ دریافت (تومان)','روش (نقدی یا بانکی)','شناسه یکتای رسید','توضیحات (اختیاری)','واحد','حساب','عنوان صورتحساب','مانده (تومان)','دوره سکونت'];
+const receiptBatchDrafts=new WeakMap();
+const receiptBatchOpen=b=>b.events.filter(e=>e.type==='invoice'&&left(e)>0).slice().reverse();
+const receiptBatchDigits=value=>String(value).replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16));
+function parseReceiptBatchRows(raw){
+ const lines=String(raw).replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim());
+ if(lines[0]?.split('\t')[0].trim()===receiptBatchHeaders[0])lines.shift();
+ if(!lines.length||lines.length>100)throw Error('بین یک تا ۱۰۰ ردیف از قالب Excel وارد کنید.');
+ const result=[],targets=new Set(),references=new Set();
+ for(const [i,line] of lines.entries()){
+  const row=line.split('\t').map(v=>v.trim());
+  if(row.length<2||row.length>10)throw Error('ردیف '+fmt(i+1)+': ستون‌ها باید مطابق قالب Excel باشند.');
+  const [target,rawAmount='',rawMethod='',rawReference='',title='']=row;
+  if(!rawAmount&&!rawMethod&&!rawReference&&!title)continue;
+  const amount=Number(digits(rawAmount)),grouped=/^[0-9۰-۹٠-٩]{1,3}([,٬])[0-9۰-۹٠-٩]{3}(?:\1[0-9۰-۹٠-٩]{3})*$/;
+  const method=({'نقدی':'cash','بانکی':'bank',cash:'cash',bank:'bank'})[rawMethod.toLowerCase()];
+  const reference=receiptBatchDigits(rawReference);
+  if(!target||!(/^[0-9۰-۹٠-٩]+$/.test(rawAmount)||grouped.test(rawAmount))||!Number.isSafeInteger(amount)||amount<1||amount>1e12||
+     !['cash','bank'].includes(method)||!reference||reference.length>100||title.length>160)
+   throw Error('ردیف '+fmt(i+1)+': مبلغ، روش نقدی/بانکی و شناسه یکتای رسید را بررسی کنید.');
+  if(targets.has(target)||references.has(reference))throw Error('ردیف '+fmt(i+1)+': صورتحساب یا شناسه رسید تکراری است.');
+  targets.add(target);references.add(reference);result.push({target,amount,method,reference,title});
+ }
+ if(!result.length)throw Error('حداقل یک ردیف دریافت را کامل کنید.');
+ return result;
+}
+function receiptBatchForm(b){
+ const open=receiptBatchOpen(b);
+ if(!open.length)return '<p>صورتحساب باز برای دریافت گروهی وجود ندارد.</p>'+button('invoice','صدور شارژ');
+ const parts=Array.from({length:Math.ceil(open.length/100)},(_,i)=>'<option value="'+i+'">'+fmt(i*100+1)+' تا '+fmt(Math.min(open.length,(i+1)*100))+'</option>').join('');
+ return '<section class="ideal-receipt-batch"><form data-receipt-batch-import><p>قالب حاوی شناسهٔ صورتحساب‌های باز همین ساختمان است. فقط ستون‌های مبلغ، روش (نقدی یا بانکی)، شناسه یکتای رسید و توضیحات را تکمیل کنید. شناسه صورتحساب را تغییر ندهید. برای دریافت نقدی نیز شناسه رسید یکتا لازم است؛ ستون آن را در Excel از نوع متن قرار دهید. ردیف‌های تکمیل‌نشده ثبت نمی‌شوند.</p>'+
+ '<label>بخش صورتحساب‌های باز (هر بخش حداکثر ۱۰۰)<select data-receipt-template-range>'+parts+'</select></label>'+
+ button('receipt_batch_template','دانلود قالب Excel')+
+ '<label>صندوق دریافت<select name="fund" required>'+fundOptions(b)+'</select></label>'+
+ '<label>فایل Excel یا TSV (حداکثر ۲ مگابایت)<input type="file" name="receipt_file" accept=".xlsx,.tsv,.txt"></label>'+
+ '<label>یا ردیف‌های Excel را اینجا کپی کنید<textarea name="receipt_rows" rows="5" maxlength="200000" placeholder="شناسه صورتحساب    مبلغ    روش    شناسه رسید    توضیحات"></textarea></label>'+
+ '<p>فایل روی همین دستگاه خوانده می‌شود. پیش‌نمایش هیچ سندی ثبت نمی‌کند.</p><button>پیش‌نمایش دریافت‌ها</button></form><div data-receipt-batch-review></div></section>';
+}
+function downloadReceiptBatchTemplate(){
+ const b=current(),offset=Number(root.querySelector('[data-receipt-template-range]')?.value||0)*100;
+ const rows=receiptBatchOpen(b).slice(offset,offset+100).map(e=>{
+  const u=b.units.find(x=>x.id===e.unit),floor=b.floors?.find(f=>f.id===u?.floor);
+  return [e.id,'','','','',[u?.number,u?.block,floor?.name].filter(Boolean).join(' · '),e.role==='owner'?'مالک':'ساکن',e.title,left(e),tenancyLabel(b,e.tenancy||'')];
+ });
+ const href=URL.createObjectURL(new Blob([idealXlsx([{name:'دریافت شارژ',rows:[receiptBatchHeaders,...rows]}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ const a=document.createElement('a');a.href=href;a.download='apartano-receipts-'+(offset/100+1)+'.xlsx';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+}
+function guestReceiptBatchQuote(b,input){
+ const byId=new Map(receiptBatchOpen(b).map(e=>[e.id,e]));
+ const rows=input.rows.map((row,i)=>{
+  const e=byId.get(row.target),u=b.units.find(x=>x.id===e?.unit);
+  if(!e||!u||row.amount>left(e)||b.events.some(x=>x.reference===row.reference))throw Error('ردیف '+fmt(i+1)+': صورتحساب، مبلغ یا شناسه رسید نامعتبر است.');
+  return {...row,number:e.number,unit:u.number,block:u.block||'',floor:b.floors?.find(f=>f.id===u.floor)?.name||'',role:e.role,tenancy:e.tenancy||'',invoice:e.title,due_before:left(e),due_after:left(e)-row.amount};
+ });
+ return {rows,count:rows.length,total:total(rows),fund_name:fundName(b,input.fund),token:'guest-preview'};
+}
+function showReceiptBatchQuote(form,input,quote){
+ if(!Array.isArray(quote.rows)||quote.rows.length!==input.rows.length||!quote.token)throw Error('پیش‌نمایش معتبر نیست.');
+ const review=form.parentElement.querySelector('[data-receipt-batch-review]');
+ const labels=['واحد و حساب','صورتحساب','مانده قبل','دریافت','مانده بعد','روش و شناسه رسید','توضیحات'];
+ review.innerHTML='<form data-receipt-batch-confirm><p>صندوق: <strong>'+esc(quote.fund_name)+'</strong> · '+fmt(quote.count)+' دریافت</p><div class="ideal-batch-table"><table><caption>پیش‌نمایش دریافت‌ها (تومان)</caption><thead><tr>'+labels.map(label=>'<th scope="col">'+label+'</th>').join('')+'</tr></thead><tbody>'+
+ quote.rows.map(r=>'<tr>'+[
+  ['واحد و حساب',[r.unit,r.block,r.floor,r.role==='owner'?'مالک':'ساکن',tenancyLabel(current(),r.tenancy)].filter(Boolean).join(' · ')],
+  ['صورتحساب',fmt(r.number)+' · '+r.invoice],['مانده قبل',fmt(r.due_before)],['دریافت',fmt(r.amount)],['مانده بعد',fmt(r.due_after)],
+  ['روش و شناسه رسید',(r.method==='bank'?'بانکی':'نقدی')+' · '+r.reference],['توضیحات',r.title||'—']
+ ].map(([label,value])=>'<td data-label="'+label+'">'+esc(value)+'</td>').join('')+'</tr>').join('')+
+ '</tbody></table></div><p>جمع دریافت: <strong data-receipt-batch-total>'+money(quote.total)+'</strong></p>'+
+ '<p>تمام دریافت‌ها در یک عملیات ثبت می‌شوند. مبالغ و حساب‌ها را بررسی کنید.</p><button>تأیید و ثبت گروهی دریافت</button>'+button('receipt_batch_edit','بازگشت و اصلاح')+'</form>';
+ const confirm=review.querySelector('form');
+ receiptBatchDrafts.set(confirm,{building:current().id,fund:input.fund,rows:quote.rows.map(({target,amount,method,reference,title})=>({target,amount,method,reference,title})),receipt_token:quote.token});
+ form.hidden=true;form.querySelector('[data-form-status]')?.remove();confirm.querySelector('button')?.focus();
+}
+async function previewReceiptBatch(form,submitter){
+ if(busy||!canManage()||readOnly())return;
+ busy=true;form.setAttribute('aria-busy','true');if(submitter)submitter.disabled=true;
+ formProgress(form,submitter,'در حال بررسی ردیف‌ها و ماندهٔ صورتحساب‌ها…');
+ try{
+  const data=Object.fromEntries(new FormData(form));
+  const file=data.receipt_file;
+  if(file?.size&&String(data.receipt_rows).trim())throw Error('فقط یکی از روش‌های فایل یا کپی ردیف را انتخاب کنید.');
+  const raw=file?.size?await readUnitWorkbook(file,true):data.receipt_rows;
+  const input={fund:data.fund,rows:parseReceiptBatchRows(raw)};
+  const quote=guest?guestReceiptBatchQuote(current(),input):await api({...input,type:'receipt_batch_preview',building:current().id,id:requestId});
+  showReceiptBatchQuote(form,input,quote);
+ }catch(err){if(!workspaceAccessLost(err)&&!reportFormConnection(form,err,submitter,false))showFormStatus(form,err.message,'error',submitter);}
+ finally{clearFormLoading(form);form.removeAttribute('aria-busy');if(submitter)submitter.disabled=false;busy=false;}
 }
 function monthlyMembershipQuote(value){
  const normalized=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16));
@@ -1804,7 +1894,7 @@ function agendaView(building){
 const navGroups=[
  ['نمای کلی',['home','agenda','notifications']],
  ['ساختمان',['units','tenancies','staff','funds']],
- ['عملیات',['cash_documents','payment','unit_receipt','expense','payment_receipts','charge_batch','invoice','checks','advances','reversals','recurring','meters']],
+ ['عملیات',['cash_documents','payment','unit_receipt','receipt_batch','expense','payment_receipts','charge_batch','invoice','checks','advances','reversals','recurring','meters']],
  ['گزارشات',['unit_statement','list','ledger','debtors','reports','finance','receipts','settlements']],
  ['امکانات',['community','polls','repair','repairs','rentals','spaces','messages']]
 ];
@@ -1965,6 +2055,7 @@ function render(target=''){
   else if(page==='financial_reverse'&&canManage())html+=reversalForm(b,target);
   else if(['invoice_adjust','installment_save','advance_deposit','advance_apply'].includes(page)&&canManage())html+=adjustmentForm(b,page,target);
   else if(page==='unit_receipt')html+=canManage()?unitReceiptForm(b):'<p>دسترسی ندارید.</p>';
+  else if(page==='receipt_batch')html+=canManage()?receiptBatchForm(b):'<p>دسترسی ندارید.</p>';
   else if(page==='print_profile_save'&&canManage())html+=printProfileForm(b);
   else if(page==='staff'||(page==='home'&&staffOnly()))html+=staffView(b);
   else if(page==='staff_membership'&&canManage())html+=staffMembershipForm(b);
@@ -2277,6 +2368,7 @@ async function formSuccess(form,submitter,message='اطلاعات شما ثبت 
 async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
+ if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
  if(!['invoice','payment','expense','advance_deposit'].includes(entry.type))return {saved:await api(entry),workspace:null};
  const fingerprint=JSON.stringify(entry);
  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
@@ -2307,6 +2399,27 @@ async function saveWorkspaceEntry(entry){
   const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===(entry[key]??'').trim():(document[key]??'')===(entry[key]??''))
    &&(!['expense','advance_deposit'].includes(entry.type)||!!document.has_image===!!entry.image);
   if(!matches)throw Error('سند قبلی با همین شناسه ثبت شده، اما با اطلاعات فعلی فرق دارد. قبل از ثبت سند جدید، دفتر مالی را بررسی کنید.');
+  pendingLedgerWrite=null;
+  return {saved:{saved:true},workspace};
+ }
+}
+async function saveReceiptBatchEntry(entry){
+ const fingerprint=JSON.stringify(entry);
+ if(pendingLedgerWrite?.id===entry.id&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ بسته قبلی نامشخص است؛ ابتدا همان بسته را بررسی کنید.');
+ try{
+  const saved=await api(entry);pendingLedgerWrite=null;return {saved,workspace:null};
+ }catch(err){
+  if(err.httpStatus&&err.httpStatus<500){pendingLedgerWrite=null;throw err;}
+  pendingLedgerWrite={id:entry.id,fingerprint};
+  if(isOffline())throw formConnectionError(true);
+  let workspace;
+  try{workspace=await api();}catch(readError){
+   if([401,403].includes(readError.httpStatus))throw readError;
+   throw formConnectionError(true);
+  }
+  const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.building):null;
+  const posted=building?.events?.filter(e=>e.receipt_batch_id===entry.id)||[];
+  if(posted.length!==entry.rows.length||!entry.rows.every((row,i)=>posted[i]?.type==='payment'&&posted[i].fund===entry.fund&&Object.entries(row).every(([k,v])=>posted[i][k]===v)))throw formConnectionError(true);
   pendingLedgerWrite=null;
   return {saved:{saved:true},workspace};
  }
@@ -2413,7 +2526,10 @@ async function save(e,form=null,submitter=null){
 
  }catch(err){
   if(workspaceAccessLost(err))return;
-  if(!reportFormConnection(activeForm,err,submitter))error(err);
+  if(!reportFormConnection(activeForm,err,submitter)){
+   if(e.type==='receipt_batch_issue')showFormStatus(activeForm,err.message,'error',submitter);
+   else error(err);
+  }
  }finally{clearFormLoading(activeForm);busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
 // Once a write is acknowledged, retrying continuation may only read; never POST again.
@@ -2442,7 +2558,7 @@ async function continueSavedForm(form,submitter,completion){
  }
 }
 function finishSavedNavigation(e,invite){
- page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+ page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',receipt_batch_issue:'cash_documents',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
  if(e.type==='advance_deposit'&&e.method)page='cash_documents';
  if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
  render(['message_send','message_read'].includes(e.type)?e.target:'');
@@ -2503,6 +2619,12 @@ root.addEventListener('submit',async ev=>{
  showFormStatus(ev.target,'','connection',submitter);
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  if(ev.target.matches('[data-account-profile]'))return saveAccountProfile(ev.target);
+ if(ev.target.matches('[data-receipt-batch-import]'))return previewReceiptBatch(ev.target,submitter);
+ if(ev.target.matches('[data-receipt-batch-confirm]')){
+  const draft=receiptBatchDrafts.get(ev.target);
+  if(!draft||draft.building!==current()?.id||!canManage()||readOnly())return error(Error('پیش‌نمایش دریافت معتبر نیست.'));
+  return save({...draft,type:'receipt_batch_issue'},ev.target,submitter);
+ }
  let data;
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
@@ -2762,6 +2884,14 @@ root.addEventListener('click',ev=>{
  if(next==='attachment_view')return showPrivateImage(target);
  if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد دورهٔ '+periodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
+ if(next==='receipt_batch_template'&&page==='receipt_batch'&&canManage()){try{downloadReceiptBatchTemplate();}catch(err){error(err)}return;}
+ if(next==='receipt_batch_edit'&&page==='receipt_batch'&&canManage()){
+  const form=btn.form;
+  if(confirmedForms.has(form)||pendingLedgerWrite?.id===requestId){showFormStatus(form,'برای تعیین وضعیت ثبت قبلی، ابتدا از همین فرم دوباره تلاش کنید.','connection');return;}
+  const source=root.querySelector('[data-receipt-batch-import]');
+  root.querySelector('[data-receipt-batch-review]').replaceChildren();source.hidden=false;source.querySelector('textarea')?.focus();
+  return;
+ }
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
  if(page==='unit_statement'&&canManage()&&['statement_print','statement_xlsx','statement_pdf'].includes(next))return exportStatement(btn.closest('.ideal-account-period'),next);

@@ -26,6 +26,7 @@ require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/attachments.php';
 require_once __DIR__ . '/staff.php';
 require_once __DIR__ . '/adjustments.php';
+require_once __DIR__ . '/batch-receipts.php';
 require_once __DIR__ . '/reversals.php';
 require_once __DIR__ . '/tenancies.php';
 require_once __DIR__ . '/recurring.php';
@@ -358,7 +359,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 				|| ( ( ( $entry['type'] ?? '' ) === 'advance_deposit' || ( ( $entry['type'] ?? '' ) === 'financial_reverse' && 'advance_deposit' === $entry['source_type'] ) ) && ideal_tenancy_owns( $snapshot, $entry, $user, $roles ) )
 				|| ( ( $entry['type'] ?? '' ) === 'repair' && isset( $own_repairs[ $entry['id'] ] ) )
 				|| ( ( $entry['type'] ?? '' ) === 'done' && isset( $own_repairs[ $entry['target'] ?? '' ] ) ) ) {
-				unset( $entry['actor'], $entry['settlement_iban'] );
+				unset( $entry['actor'], $entry['settlement_iban'], $entry['receipt_batch_id'] );
 				$visible[] = $entry;
 			}
 		}
@@ -1022,6 +1023,47 @@ function ideal_workspace( $request ) {
 				return $history;
 			}
 			$actor = $admin ? $user : 'app:' . $user;
+			if ( in_array( $p['type'], array( 'receipt_batch_preview', 'receipt_batch_issue' ), true ) ) {
+				if ( ! $manager ) {
+					return ideal_fail( 'دسترسی ندارید', 403 );
+				}
+				$prepared = ideal_receipt_batch_prepare( $p, $building, $history, $actor );
+				if ( is_wp_error( $prepared ) ) {
+					return $prepared;
+				}
+				if ( ! empty( $prepared['replay'] ) ) {
+					return array(
+						'saved' => true,
+						'count' => $prepared['count'],
+						'total' => $prepared['total'],
+					);
+				}
+				if ( 'receipt_batch_preview' === $p['type'] ) {
+					return $prepared['quote'];
+				}
+				foreach ( $prepared['entries'] as $document ) {
+					// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Append each validated payment within the existing locked building transaction.
+					if ( ! $wpdb->insert(
+						$events,
+						array(
+							'building'   => $id,
+							'request_id' => $document['id'],
+							'payload'    => wp_json_encode( $document ),
+						)
+					) ) {
+						return ideal_fail( 'ثبت گروهی ناموفق بود؛ هیچ ردیفی ثبت نشد.', 409 );
+					}
+				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Commit all receipt rows together on the live transaction connection.
+				if ( false === $wpdb->query( 'COMMIT' ) ) {
+					return ideal_fail( 'ثبت گروهی تأیید نشد.', 500 );
+				}
+				return array(
+					'saved' => true,
+					'count' => $prepared['quote']['count'],
+					'total' => $prepared['quote']['total'],
+				);
+			}
 			if ( ( $p['type'] ?? '' ) === 'tenancy_change' ) {
 				$changed = ideal_tenancy_change( $p, $building, $history );
 				if ( is_wp_error( $changed ) ) {

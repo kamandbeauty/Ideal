@@ -1419,3 +1419,97 @@ it('uses data-saving artwork mode without interrupting the manager workflow',asy
   vi.unstubAllGlobals();
  }
 });
+
+it('previews imported Excel charge receipts, preserves rows, then confirms only once',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-12-16T08:00:00Z';
+ const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'12',block:'A'},{id:'v',number:'12',block:'B'}],
+   events:[{id:'invoice-a',type:'invoice',unit:'u',role:'resident',title:'آذر',amount:100000,number:1,at},
+           {id:'invoice-b',type:'invoice',unit:'v',role:'owner',title:'تعمیر',amount:70000,number:2,at}] as any[]};
+ const calls:any[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='GET')return {ok:true,json:async()=>[building]};
+  const data=JSON.parse(String(options.body));calls.push(data);
+  if(data.type==='receipt_batch_preview')return {ok:true,json:async()=>({
+   token:'preview-token',fund_name:'صندوق اصلی',count:2,total:85000,rows:data.rows.map((row:any,i:number)=>({...row,unit:'12',block:i?'B':'A',floor:'',role:i?'owner':'resident',number:i+1,invoice:i?'تعمیر':'آذر',tenancy:'',due_before:i?70000:100000,due_after:i?35000:50000}))
+  })};
+  if(data.type==='receipt_batch_issue'){
+   building.events.push(...data.rows.map((row:any,i:number)=>({...row,type:'payment',id:i?'second':data.id,receipt_batch_id:data.id,fund:data.fund,number:3+i,at})));
+   return {ok:true,json:async()=>({saved:true,count:2,total:85000})};
+  }
+  throw Error('unexpected operation');
+ });
+ vi.stubGlobal('fetch',api);
+ let online=true;
+ const original=Object.getOwnPropertyDescriptor(navigator,'onLine');
+ Object.defineProperty(navigator,'onLine',{configurable:true,get:()=>online});
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'دریافت گروهی از Excel'}))[0]);
+  const input=screen.getByLabelText(/ردیف‌های Excel را اینجا/);
+  const valid='invoice-a\t۵۰٬۰۰۰\tنقدی\t۰۰۱\tبابت آذر\ninvoice-b\t۳۵۰۰۰\tبانکی\tB-002\tتعمیر';
+  const preview=screen.getByRole('button',{name:'پیش‌نمایش دریافت‌ها'});
+  fireEvent.change(input,{target:{value:valid+'\ninvoice-a\t۱\tنقدی\tC-003'}});
+  fireEvent.click(preview);
+  await screen.findByText(/صورتحساب یا شناسه رسید تکراری/);
+  expect(calls).toHaveLength(0);
+  fireEvent.change(input,{target:{value:valid}});
+  fireEvent.click(preview);
+  const confirm=await screen.findByRole('button',{name:'تأیید و ثبت گروهی دریافت'});
+  expect(document.querySelector('[data-receipt-batch-total]')?.textContent).toContain('۸۵٬۰۰۰');
+  expect(document.querySelector('[data-receipt-batch-confirm]')?.textContent).toContain('مالک');
+  expect(calls).toHaveLength(1);
+  expect(calls[0].rows[0]).toMatchObject({amount:50000,method:'cash',reference:'001',title:'بابت آذر'});
+  expect(building.events).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button',{name:'بازگشت و اصلاح'}));
+  expect((input as HTMLTextAreaElement).value).toBe(valid);
+  fireEvent.click(preview);
+  const confirmed=await screen.findByRole('button',{name:'تأیید و ثبت گروهی دریافت'});
+  online=false;fireEvent.click(confirmed);
+  await screen.findByText(/اینترنت قطع است/);
+  expect(calls).toHaveLength(2);
+  expect(building.events).toHaveLength(2);
+  online=true;
+  fireEvent.click(confirmed);
+  await screen.findByText('ثبت شد');
+  expect(calls.map(c=>c.type)).toEqual(['receipt_batch_preview','receipt_batch_preview','receipt_batch_issue']);
+  expect(calls[2]).toMatchObject({building:'b',receipt_token:'preview-token',fund:'default',id:calls[0].id});
+  expect(building.events).toHaveLength(4);
+  expect(document.querySelector('[data-ledger-id]')?.textContent).toContain('B-002');
+ }finally{
+  if(original)Object.defineProperty(navigator,'onLine',original);else Reflect.deleteProperty(navigator,'onLine');
+  vi.unstubAllGlobals();
+ }
+});
+
+it('recovers a committed receipt batch after the network drops its response without a second write',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/test',manager:true});
+ const at='2026-12-16T08:00:00Z';
+ const building={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1'}],
+  events:[{id:'i',type:'invoice',unit:'u',role:'resident',title:'شارژ',amount:100000,number:1,at}] as any[]};
+ let posts=0;
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='GET')return {ok:true,json:async()=>[building]};
+  const data=JSON.parse(String(options.body));
+  if(data.type==='receipt_batch_preview')return {ok:true,json:async()=>({token:'t',fund_name:'صندوق اصلی',count:1,total:10000,
+   rows:[{...data.rows[0],unit:'1',number:1,role:'resident',invoice:'شارژ',due_before:100000,due_after:90000}]})};
+  posts++;
+  building.events.push({...data.rows[0],type:'payment',id:data.id,receipt_batch_id:data.id,fund:data.fund,number:2,at});
+  throw new TypeError('Failed to fetch');
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click((await screen.findAllByRole('button',{name:'دریافت گروهی از Excel'}))[0]);
+  fireEvent.change(screen.getByLabelText(/ردیف‌های Excel را اینجا/),{target:{value:'i\t10000\tbank\tQA123'}});
+  fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش دریافت‌ها'}));
+  fireEvent.click(await screen.findByRole('button',{name:'تأیید و ثبت گروهی دریافت'}));
+  await screen.findByText('ثبت شد');
+  expect(posts).toBe(1);
+  expect(building.events).toHaveLength(2);
+ }finally{vi.unstubAllGlobals()}
+});

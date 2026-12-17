@@ -702,3 +702,19 @@
 }
 #ideal-app .ideal-ledger-pagination[hidden] {display:none}
 #ideal-app .ideal-ledger-pagination button {min-height:44px;margin:0}
+
+#ideal-app .ideal-receipt-batch {min-width:0}
+#ideal-app .ideal-receipt-batch form[hidden] {display:none!important}
+#ideal-app .ideal-batch-table {min-width:0;max-width:100%;overflow-x:auto;border:1px solid #dcebe3;border-radius:12px}
+#ideal-app .ideal-batch-table table {width:100%;border-collapse:collapse;font-size:14px;text-align:start}
+#ideal-app .ideal-batch-table caption {padding:10px;text-align:start;font-weight:700}
+#ideal-app .ideal-batch-table :is(th,td) {padding:8px;border-bottom:1px solid #dcebe3;text-align:start;vertical-align:top;overflow-wrap:anywhere}
+#ideal-app .ideal-batch-table th {background:#e5f5ed}
+#ideal-app [data-form-status=error]:not(:empty){color:#a3212a;background:#fff0ef;border-color:#f5c3c3}
+@media(max-width:600px){
+ #ideal-app .ideal-batch-table thead {position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+ #ideal-app .ideal-batch-table tr {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px;padding:8px;border-bottom:1px solid #dcebe3}
+ #ideal-app .ideal-batch-table td {border:0;padding:5px}
+ #ideal-app .ideal-batch-table td[data-label]::before {content:attr(data-label);display:block;font-size:12px;color:#425c53}
+ #ideal-app .ideal-batch-table :is(td:first-child,td:nth-child(2),td:last-child){grid-column:1/-1}
+}

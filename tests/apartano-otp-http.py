@@ -623,6 +623,81 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         "exactly one receipt enters the selected building fund")
                 print("Independent receipt, accounting, duplicate ID, role scope and private image passed.")
 
+                # The batch uses the ordinary, invoice-linked payment pipeline.
+                batch_first, batch_second, foreign_invoice = uid(), uid(), uid()
+                mutate(token, "invoice", building, id=batch_first, unit=unit, role="resident",
+                       title="QA batch resident", amount=80000)
+                mutate(token, "invoice", building, id=batch_second, unit=unit, role="owner",
+                       title="QA batch owner", amount=50000)
+                mutate(fresh_token, "invoice", own_building, id=foreign_invoice, unit=own_unit,
+                       role="resident", title="QA foreign invoice", amount=100000)
+                batch = {"type": "receipt_batch_preview", "id": uid(), "building": building,
+                         "view_role": "manager", "fund": "default", "rows": [
+                             {"target": batch_first, "amount": 20000, "method": "cash", "reference": "QA-۰۰۱", "title": "<b>QA cash</b>"},
+                             {"target": batch_second, "amount": 25000, "method": "bank", "reference": "QA-BANK-002", "title": "QA bank"}]}
+                initial = role_workspace(token, building, "manager")["events"]
+                request("workspace", {**batch, "view_role": "resident"}, fresh_token, expected=403)
+                request("workspace", {**batch, "view_role": "accountant"}, fresh_token, expected=403)
+                request("workspace", batch, fresh_token, expected=403)
+                request("workspace", {**batch, "rows": [batch["rows"][0], {**batch["rows"][1], "target": foreign_invoice}]}, token, expected=400)
+                request("workspace", {**batch, "rows": [batch["rows"][0], {**batch["rows"][1], "reference": "QA-001"}]}, token, expected=409)
+                request("workspace", {**batch, "rows": [batch["rows"][0], {**batch["rows"][1], "target": batch_first}]}, token, expected=409)
+                request("workspace", {**batch, "rows": [batch["rows"][0], {**batch["rows"][1], "amount": 50001}]}, token, expected=409)
+                quote = request("workspace", batch, token)[0]
+                require(quote["count"] == 2 and quote["total"] == 45000
+                        and [r["due_after"] for r in quote["rows"]] == [60000, 25000]
+                        and quote["rows"][0]["reference"] == "QA-001" and quote["rows"][0]["title"] == "QA cash",
+                        "preview normalizes references and computes exact invoice balances")
+                require(role_workspace(token, building, "manager")["events"] == initial,
+                        "preview and invalid rows never create events")
+                mutate(token, "payment", building, target=batch_first, amount=1000, method="cash")
+                current_rows = role_workspace(token, building, "manager")["events"]
+                request("workspace", {**batch, "type": "receipt_batch_issue", "receipt_token": quote["token"]}, token, expected=409)
+                require(role_workspace(token, building, "manager")["events"] == current_rows,
+                        "stale confirmation does not create any rows")
+                quote = request("workspace", batch, token)[0]
+                require(quote["rows"][0]["due_before"] == 79000, "preview recomputes current due")
+                issue = {**batch, "type": "receipt_batch_issue", "receipt_token": quote["token"]}
+                cash_before = next(f for f in role_workspace(fresh_token, building, "accountant")["staff"]["finance"]["funds"]
+                                   if f["id"] == "default")["balance"]
+                saved = request("workspace", issue, token)[0]
+                require(saved["saved"] and saved["count"] == 2 and saved["total"] == 45000, "two payments committed together")
+                request("workspace", issue, token)  # idempotent replay after a lost response
+                request("workspace", {**issue, "rows": [{**batch["rows"][0], "amount": 21000}, batch["rows"][1]]}, token, expected=409)
+                request("workspace", {**batch, "id": uid()}, token, expected=409)
+                final_rows = role_workspace(token, building, "manager")["events"]
+                posted_batch = [e for e in final_rows if e.get("receipt_batch_id") == batch["id"]]
+                require(len(final_rows) == len(current_rows) + 2 and len(posted_batch) == 2
+                        and [e["target"] for e in posted_batch] == [batch_first, batch_second]
+                        and [e["reference"] for e in posted_batch] == ["QA-001", "QA-BANK-002"]
+                        and sum(e["amount"] for e in posted_batch) == 45000, "retries do not repeat the batch")
+                cash_after = next(f for f in role_workspace(fresh_token, building, "accountant")["staff"]["finance"]["funds"]
+                                  if f["id"] == "default")["balance"]
+                require(cash_after == cash_before + 45000, "fund increases by the confirmed total only")
+                resident_payments = role_workspace(fresh_token, building, "resident")["events"]
+                require(any(e.get("target") == batch_first and e.get("reference") == "QA-001" for e in resident_payments)
+                        and not any(e.get("target") == batch_second for e in resident_payments)
+                        and not any("receipt_batch_id" in e for e in resident_payments),
+                        "resident sees own receipt without other account or internal batch metadata")
+
+                # A temporary trigger on the disposable database makes the second INSERT fail.
+                # This proves real DB rollback rather than only prevalidation of invalid input.
+                failing = {**batch, "id": uid(), "rows": [
+                    {**batch["rows"][0], "amount": 1000, "reference": "QA-ROLLBACK-FIRST"},
+                    {**batch["rows"][1], "amount": 1000, "reference": "QA-BATCH-ROLLBACK"}]}
+                quote = request("workspace", failing, token)[0]
+                cli("""global $wpdb; [, $table]=ideal_tables();
+                    $sql="CREATE TRIGGER apartano_batch_qa_fail BEFORE INSERT ON `{$table}` FOR EACH ROW BEGIN IF NEW.payload LIKE '%QA-BATCH-ROLLBACK%' THEN SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'QA rollback'; END IF; END";
+                    if (false === $wpdb->query($sql)) exit(1);""")
+                try:
+                    request("workspace", {**failing, "type": "receipt_batch_issue", "receipt_token": quote["token"]}, token, expected=409)
+                    require(role_workspace(token, building, "manager")["events"] == final_rows,
+                            "failure on second INSERT rolls back the first INSERT")
+                finally:
+                    cli("global $wpdb; $wpdb->query('DROP TRIGGER IF EXISTS apartano_batch_qa_fail');")
+                print("Batch receipts: preview, stale confirmation, normalized duplicates, scope, idempotent retry, exact fund total and real rollback passed.")
+
+
                 expired_code = send(expired, **signup)
                 cli(f"$k='ideal_otp_{expired}'; $v=get_transient($k); if (!is_array($v)) exit(1); $v['expires']=time()-1; set_transient($k,$v,300);")
                 request("verify_code", {"phone": expired, "code": expired_code, **signup}, expected=401)
