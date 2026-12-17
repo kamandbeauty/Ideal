@@ -137,3 +137,28 @@ it('offers a retry for an unavailable workspace without treating network errors 
  expect(await screen.findByText(building.name,{exact:true})).toBeTruthy();
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','GET']);
 });
+
+it('resets the workspace after resident access changes to guard-only access',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const resident={
+  id:'a',name:'ساختمان نمونه',canManage:false,units:[{id:'one',number:'۱'}],floors:[],events:[],
+  notifications:[{id:'a',title:'اعلان ساکن',at:'2026-12-16T08:00:00Z',read:false,page:'home'}],
+ };
+ const guard={...resident,units:[],notifications:[],staff:{roles:['guard']}};
+ let data=resident;
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,status:200,json:async()=>structuredClone([data])}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,requestCode:'/test-login'});
+ vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ fireEvent.click(await screen.findByRole('button',{name:/مرکز اعلان‌ها/}));
+ expect(await screen.findByText('اعلان ساکن')).toBeTruthy();
+ const refresh=await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
+ data=guard;
+ fireEvent.click(refresh);
+ expect(await screen.findByText(/نقش شما در این ساختمان تغییر کرده/)).toBeTruthy();
+ expect(screen.queryByText('اعلان ساکن')).toBeNull();
+ expect(screen.queryByRole('button',{name:/مرکز اعلان‌ها/})).toBeNull();
+ expect(screen.getByRole('button',{name:'میانبر کارها'})).toBeTruthy();
+ expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','GET','GET']);
+});

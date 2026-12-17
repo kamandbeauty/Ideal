@@ -1693,11 +1693,12 @@ function renderBuildingPicker(){
  root.querySelector('#ideal-building-picker-title').focus();
 }
 // Reuse the same context checks after a refresh and after a confirmed save.
-function adoptWorkspace(workspace,building,wasManager,registered=false,created=false){
+const workspaceRole=()=>JSON.stringify([canManage(),staffOnly(),[...new Set(staffRoles())].sort()]);
+function adoptWorkspace(workspace,building,priorRole,registered=false,created=false){
  if(!Array.isArray(workspace))throw Error('پاسخ بازخوانی معتبر نیست.');
  buildings=workspace;
  index=buildings.findIndex(b=>b.id===building);
- if(index>=0&&(wasManager===canManage()||created))return true;
+ if(index>=0&&(priorRole===workspaceRole()||created))return true;
  page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
  if(index<0&&buildings.length)renderBuildingPicker();
  else{render();focusWorkspaceHeading();}
@@ -2062,12 +2063,12 @@ async function save(e){
   {
    const {saved,workspace}=await saveWorkspaceEntry(e);
    invite=saved.invite||'';
-   const wasManager=canManage();
+   const priorRole=workspaceRole();
    try{
     const updated=workspace??await api();
     const created=e.type==='building_create';
     const target=created?saved.id:e.type==='import'&&!b?updated[0]?.id:b?.id;
-    if(!adoptWorkspace(updated,target,wasManager,true,created))return;
+    if(!adoptWorkspace(updated,target,priorRole,true,created))return;
    }catch(err){
     if(!showWorkspaceSignIn(err,true))root.innerHTML='<p>ثبت شد. دریافت مجدد ناموفق بود.</p>'+button('retry','بازخوانی');
     return;
@@ -2387,10 +2388,10 @@ root.addEventListener('click',ev=>{
   if(guest){render(target);return;}
   busy=true;
   const building=current()?.id;
-  const wasManager=canManage();
+  const priorRole=workspaceRole();
   return (async()=>{
    try{
-    if(adoptWorkspace(await api(),building,wasManager))render(target);
+    if(adoptWorkspace(await api(),building,priorRole))render(target);
    }catch(err){
     if(!showWorkspaceSignIn(err))error(err);
    }finally{busy=false;}
