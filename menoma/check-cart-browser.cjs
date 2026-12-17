@@ -68,6 +68,8 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     assert.ok(invalidDescription);
     assert.equal(await page.locator('[data-srm-error]').getAttribute('id'),invalidDescription);
     assert.match(await page.getByRole('alert').innerText(),/بین ۰ و ۲۰/);
+    assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),true);
+    assert.equal(await page.locator('[data-srm-bar-summary]').isVisible(),false);
     await review.tap();
     assert.equal(await page.evaluate(() => document.activeElement?.textContent),'سبد سفارش');
     assert.equal(await submit.isDisabled(),true);
@@ -80,6 +82,8 @@ const menu = `<!doctype html><html lang="fa" dir="rtl"><meta charset="utf-8"><me
     await page.getByRole('button',{name:'افزایش تعداد سوپ'}).tap();
     await review.tap();
     assert.match(await page.locator('[data-srm-lines]').innerText(),/سوپ × ۲/);
+    assert.equal(await page.locator('[data-srm-bar-summary]').isVisible(),true);
+    assert.equal(await page.getByText('تعدادها را بررسی کنید',{exact:true}).isVisible(),false);
     assert.match(await page.locator('[data-srm-total]').innerText(),/۹۰٬۰۰۰/);
     await form.getByLabel('نام شما').fill('کاربر آزمایشی');
     await context.setOffline(true);

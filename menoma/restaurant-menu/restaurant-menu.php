@@ -143,7 +143,7 @@ function srm_menu_render($attrs, &$ordering=null){
             <small>عضویت برای سفارش لازم نیست. شماره با پیامک تأیید نمی‌شود.</small>
           </details>
         </div>
-        <div hidden class="srm-cart-bar" data-srm-bar><span><b data-srm-bar-count>۰</b> عدد · <b data-srm-bar-total>۰</b> تومان</span><button type="button" data-srm-review>مشاهده سبد</button></div>
+        <div hidden class="srm-cart-bar" data-srm-bar><span data-srm-bar-summary><b data-srm-bar-count>۰</b> عدد · <b data-srm-bar-total>۰</b> تومان</span><span hidden data-srm-bar-warning>تعدادها را بررسی کنید</span><button type="button" data-srm-review>مشاهده سبد</button></div>
       </form><?php else: ?></div><?php endif; ?>
     </section><?php return ob_get_clean();
 }

@@ -9,14 +9,14 @@ assert.ok(heading, 'the real cart heading must be programmatically focusable');
 const rows = ['سوپ', 'سالاد', 'برنج'].map(title => `<article data-srm-item data-price="45000" data-title="${title}">
   <button type="button" data-srm-minus>−</button><input data-srm-qty type="number" min="0" max="20" step="1" value="0"><button type="button" data-srm-plus>+</button>
 </article>`).join('');
-const spans = ['discount','payable','count','total','bar-count','bar-total','error','coupon-status','empty','net']
+const spans = ['discount','payable','count','total','error','coupon-status','empty','net']
   .map(which=>`<span data-srm-${which}></span>`).join('');
 const dom = new JSDOM(`<form class="srm-cart-form">${rows}
   <div data-srm-checkout>${heading}<section data-srm-summary><ul data-srm-lines></ul>${spans}
   <input name="restaurant" value="123"><input name="srm_nonce" value="test"><input name="customer" value="آزمایشی"><input name="coupon"><details><summary>Club</summary><input name="club_consent" type="checkbox"><input name="club_phone"></details>
   <input data-srm-quote><input data-srm-discount-quote><button type="button" data-srm-apply></button>
   <button type="button" data-srm-clear></button><button data-srm-submit></button></section></div>
-  <div data-srm-bar><button type="button" data-srm-review></button></div></form>`, {runScripts:'outside-only'});
+  <div data-srm-bar><span data-srm-bar-summary><b data-srm-bar-count></b><b data-srm-bar-total></b></span><span data-srm-bar-warning>تعدادها را بررسی کنید</span><button type="button" data-srm-review></button></div></form>`, {runScripts:'outside-only'});
 dom.window.eval(fs.readFileSync(path.join(root,'assets','cart.js'),'utf8'));
 const doc = dom.window.document;
 const query = sel => doc.querySelector(sel);
@@ -61,6 +61,8 @@ firstQty.setAttribute('aria-describedby','existing-hint');
 changeQuantity('21');
 assert.equal(query('[data-srm-empty]').hidden, true, 'An invalid cart is not presented as empty');
 assert.equal(query('[data-srm-bar]').hidden, false, 'The review shortcut stays available');
+assert.equal(query('[data-srm-bar-summary]').hidden, true);
+assert.equal(query('[data-srm-bar-warning]').hidden, false);
 assert.equal(query('[data-srm-clear]').hidden, false, 'Reset stays available even if no valid quantities remain');
 assert.equal(query('[data-srm-submit]').disabled, true, 'An invalid cart cannot be sent');
 activate(query('[data-srm-review]'));
@@ -86,6 +88,8 @@ for (const value of ['21','1.5','-1','1e1']) {
   assert.match(query('[data-srm-error]').textContent, /بین ۰ و ۲۰/);
 }
 changeQuantity('2');
+assert.equal(query('[data-srm-bar-summary]').hidden, false);
+assert.equal(query('[data-srm-bar-warning]').hidden, true);
 assert.equal(firstQty.getAttribute('aria-invalid'), null);
 assert.equal(firstQty.getAttribute('aria-describedby'), 'existing-hint');
 assert.equal(query('[data-srm-submit]').disabled, false);

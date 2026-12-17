@@ -134,6 +134,9 @@
       get('[data-srm-empty]').hidden = !empty;
       get('[data-srm-clear]').hidden = empty;
       get('[data-srm-bar]').hidden = empty;
+      const needsQuantityReview = invalidQuantity || units > 100;
+      get('[data-srm-bar-summary]').hidden = needsQuantityReview;
+      get('[data-srm-bar-warning]').hidden = !needsQuantityReview;
       const message = invalidQuantity ? quantityError : units > 100 ? 'حداکثر ۱۰۰ عدد غذا در هر سفارش مجاز است.' : '';
       if (cartError.textContent !== message) cartError.textContent = message;
       submit.disabled = submitting || previewing || invalidQuantity || units === 0 || units > 100 || (!!couponKey() && !validCoupon());
