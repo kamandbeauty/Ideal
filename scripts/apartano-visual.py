@@ -293,6 +293,14 @@ with sync_playwright() as runtime:
         page.locator('.ideal-ledger-actions [data-page=expense]').first.click()
         page.locator('form').first.wait_for()
         capture(page, 'expense-form', width)
+        if not page.locator('[data-page=payment]').first.is_visible():
+            page.locator('[data-page=menu_toggle]').click()
+        page.locator('[data-page=payment]').first.click()
+        search = page.locator('[data-payment-unit-search]')
+        search.wait_for()
+        search.fill('۱')
+        page.get_by_label('توضیحات (اختیاری)').fill('بابت شارژ ماهانه')
+        capture(page, 'payment-search', width)
         if not page.locator('[data-page=units]').first.is_visible():
             page.locator('[data-page=menu_toggle]').click()
         page.locator('[data-page=units]').first.click()

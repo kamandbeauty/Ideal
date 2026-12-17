@@ -368,7 +368,7 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 mutate(token, "invoice", building, id=invoice_id, unit=unit, role="resident",
                        title="QA staff invoice", amount=120000)
                 mutate(token, "payment", building, id=payment_id, target=invoice_id, amount=30000,
-                       method="bank", reference="QA-STAFF-PRIVATE-REFERENCE")
+                       method="bank", reference="QA-STAFF-PRIVATE-REFERENCE", title="QA receipt description")
                 mutate(fresh_token, "receipt_submit", building, id=claim_id, target=invoice_id,
                        amount=15000, reference="QA-STAFF-PRIVATE-CLAIM", image=png)
                 finance = workspace(accountant_token)[0]["staff"]["finance"]
@@ -503,7 +503,8 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 owner_events = {e["id"]: e for e in owner_view["events"]}
                 resident_events = {e["id"]: e for e in resident_view["events"]}
                 require(owner_invoice in owner_events and invoice_id not in owner_events and payment_id not in owner_events
-                        and invoice_id in resident_events and payment_id in resident_events and owner_invoice not in resident_events,
+                        and invoice_id in resident_events and payment_id in resident_events and owner_invoice not in resident_events
+                        and resident_events[payment_id]["title"] == "QA receipt description",
                         "same-building owner and resident invoices and receipts are distinct")
                 require(not owner_view["payment_receipts"] and resident_view["payment_receipts"][0]["id"] == claim_id
                         and not owner_view["staff"]["roles"] and not resident_view["staff"]["roles"],

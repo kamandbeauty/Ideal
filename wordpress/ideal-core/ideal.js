@@ -248,7 +248,7 @@ const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-des
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
  managerWriteAttributes(id)+'>'+esc(label)+'</button>';
 const row=(heading,body)=>'<details><summary>'+heading+'</summary>'+body+'</details>';
-const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>';
+const receipt=e=>'<p>رسید '+(reversalOf(e.id)?'برگشت‌خورده · ':'')+fmt(e.number)+' · '+money(e.amount)+' · '+(e.method==='bank'?'بانکی · رهگیری '+esc(e.reference):'نقدی')+'</p><p>'+date(e.at)+'</p>'+(e.title?'<p>بابت: '+esc(e.title)+'</p>':'');
 const managesBuilding=b=>guest||b?.canManage===true||(b?.canManage!==false&&config.manager!==false);
 const canManage=()=>managesBuilding(current());
 const staffRoles=()=>current()?.staff?.roles||[];
@@ -1043,6 +1043,23 @@ function checkForm(b,invoices){
  '<label>شماره چک<input name="reference" required maxlength="100"></label><label>بانک<input name="bank" required maxlength="100"></label><label>طرف حساب<input name="party" maxlength="160"></label><label>سررسید (شمسی)<input name="due" type="date" required></label>'+
  '<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت چک</button></form>';
 }
+function paymentInvoiceOptions(b,due,target,placeholder=false){
+ return (placeholder?'<option value="">انتخاب صورتحساب</option>':'')+due.map(e=>'<option value="'+esc(e.id)+'" '+(target===e.id?'selected':'')+'>'+unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · شماره '+fmt(e.number)+' · مانده '+money(left(e))+'</option>').join('');
+}
+function filterPaymentUnits(input){
+ const b=current(),form=input.form,select=form.elements.target,selected=select.value;
+ const terms=digits(input.value.trim()).toLowerCase().split(/\s+/).filter(Boolean);
+ const due=b.events.filter(e=>e.type==='invoice'&&left(e)>0).filter(e=>{
+  const u=b.units.find(x=>x.id===e.unit),floor=(b.floors||[]).find(f=>f.id===u?.floor);
+  const haystack=digits([u?.number,u?.block,floor?.name,u?.owner_name,u?.tenant_name,...(u?.people||[]).map(p=>p.name)].join(' ')).toLowerCase();
+  return terms.every(term=>haystack.includes(term));
+ });
+ select.innerHTML=paymentInvoiceOptions(b,due,selected,true);
+ select.value=due.some(e=>e.id===selected)?selected:'';
+ form.querySelector('[data-payment-search-status]').textContent=due.length?fmt(due.length)+' صورتحساب باز':'صورتحساب باز مطابق جست‌وجو پیدا نشد.';
+ const status=form.querySelector('#ideal-ledger-amount-error[data-invoice-balance-error]');
+ if(status){status.textContent='';status.removeAttribute('data-invoice-balance-error');form.elements.amount.removeAttribute('aria-invalid');form.elements.amount.removeAttribute('aria-describedby');}
+}
 function form(b,invoices,target){
  const pay=['payment','collected_payment'].includes(page),due=invoices.filter(e=>left(e)>0);
  if(pay&&!due.length)return '<p>فاکتور باز وجود ندارد.</p>'+button('invoice','صدور شارژ');
@@ -1050,7 +1067,8 @@ function form(b,invoices,target){
  const fields=[
  ['invoice','repair'].includes(page)?'<label>واحد<select name="unit">'+options+'</select></label>':'',
  page==='invoice'?'<label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>':'',
- pay?'<label>فاکتور<select name="target">'+due.map(e=>'<option value="'+esc(e.id)+'" '+(target===e.id?'selected':'')+'>'+unit(e.unit)+' · '+esc(e.title)+' · '+(e.role==='owner'?'مالک':'ساکن')+' · شماره '+fmt(e.number)+' · مانده '+money(left(e))+'</option>').join('')+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
+ pay?'<label>جست‌وجوی واحد<input type="search" data-payment-unit-search placeholder="شماره واحد، بلوک یا نام" autocomplete="off" aria-describedby="ideal-payment-search-status"></label><p id="ideal-payment-search-status" data-payment-search-status aria-live="polite">'+fmt(due.length)+' صورتحساب باز</p><label>فاکتور<select name="target" required>'+paymentInvoiceOptions(b,due,target)+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
+ page==='payment'?'<label>توضیحات (اختیاری)<input name="title" maxlength="160" placeholder="مثلاً بابت شارژ آذرماه"></label>':'',
  page==='expense'?'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label>':'',
  (pay||page==='expense')?'<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label>':'',
  page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>':'<label>توضیحات درخواست<textarea name="body" maxlength="3000" rows="4"></textarea></label>',
@@ -2096,8 +2114,8 @@ async function saveWorkspaceEntry(entry){
    if(err.httpStatus===409)throw err;
    throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
   }
-  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund'],expense:['title','fund','category']}[entry.type];
-  const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===entry[key].trim():(document[key]??'')===(entry[key]??''))
+  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category']}[entry.type];
+  const matches=document.type===entry.type&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===(entry[key]??'').trim():(document[key]??'')===(entry[key]??''))
    &&(entry.type!=='expense'||!!document.has_image===!!entry.image);
   if(!matches)throw Error('سند قبلی با همین شناسه ثبت شده، اما با اطلاعات فعلی فرق دارد. قبل از ثبت سند جدید، دفتر مالی را بررسی کنید.');
   pendingLedgerWrite=null;
@@ -2129,9 +2147,12 @@ async function save(e){
     e.amount=Number(digits(e.amount));
     if(!Number.isSafeInteger(e.amount)||e.amount<(['fund_create','budget_save'].includes(e.type)?0:1)||e.amount>1e12)throw Error('مبلغ نامعتبر است');
    }
-   if(e.title!==undefined&&!e.title.trim()&&!['fund_transfer','check_create'].includes(e.type))throw Error('عنوان را وارد کنید');
+   if(e.title!==undefined&&!e.title.trim()&&!['fund_transfer','check_create','payment'].includes(e.type))throw Error('عنوان را وارد کنید');
    if(['payment','collected_payment'].includes(e.type)){
-    if(e.amount>left(b.events.find(x=>x.id===e.target)))throw Error('مبلغ بیشتر از مانده است');
+    const invoice=b.events.find(x=>x.id===e.target&&x.type==='invoice');
+    if(!invoice||left(invoice)<=0)throw Error('صورتحساب باز را انتخاب کنید.');
+    if(e.type==='payment')e.title=(e.title||'').trim();
+    if(e.amount>left(invoice))throw Error('مبلغ بیشتر از مانده است');
     e.reference=e.method==='bank'?digits(e.reference.trim()):'';
     if(e.method==='bank'&&!e.reference)throw Error('رهگیری لازم است');
     if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
@@ -2209,6 +2230,7 @@ async function save(e){
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 root.addEventListener('input',ev=>{
+ if(ev.target.dataset?.paymentUnitSearch!==undefined)return filterPaymentUnits(ev.target);
  if(ev.target.dataset?.directoryQuery!==undefined)return filterUnitDirectory();
  if(ev.target.dataset?.unitSearch!==undefined)return searchStatementUnits(ev);
  const el=ev.target;

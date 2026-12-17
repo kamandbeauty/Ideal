@@ -1141,3 +1141,61 @@ it('requires a separate authorized view in a multi-role building and clears the 
   expect(scoped.every(q=>q.get('view_building')==='a')).toBe(true);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('searches open charge invoices by Persian unit number and block, and saves an optional receipt description only in the selected building',async()=>{
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ vi.stubGlobal('idealConfig',{url:'/workspace',manager:true});
+ const at='2026-12-17T08:00:00Z';
+ const invoice=(id:string,unit:string,number:number)=>({type:'invoice',id,unit,number,role:'resident',title:'شارژ ماهانه',amount:120000,at});
+ const a={id:'a',name:'ساختمان الف',canManage:true,units:[
+  {id:'u1',number:'12',block:'A',area:70,owner_name:'مالک اول'},
+  {id:'u2',number:'12',block:'B',area:70,owner_name:'مالک دوم'},
+  {id:'u3',number:'22',block:'B',area:80}
+ ],events:[invoice('i1','u1',1),invoice('i2','u2',2),invoice('i3','u3',3)] as any[]};
+ const b={id:'b',name:'ساختمان ب',canManage:true,units:[{id:'u4',number:'12',block:'B',area:75}],events:[invoice('foreign','u4',4)]};
+ const writes:any[]=[];
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const entry=JSON.parse(String(options.body));writes.push(entry);
+   a.events.push({...entry,number:4+writes.length,at});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[a,b]};
+ });
+ vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  fireEvent.click(await screen.findByRole('button',{name:a.name}));
+  fireEvent.click(screen.getAllByRole('button',{name:'ثبت دریافت',exact:true})[0]);
+  const search=screen.getByLabelText('جست‌وجوی واحد') as HTMLInputElement;
+  const target=screen.getByLabelText('فاکتور') as HTMLSelectElement;
+  const description=screen.getByLabelText('توضیحات (اختیاری)') as HTMLInputElement;
+  expect(description.required).toBe(false);
+  expect([...target.options].map(o=>o.value)).toEqual(['i1','i2','i3']);
+  fireEvent.input(search,{target:{value:'۱۲ B'}});
+  expect([...target.options].map(o=>o.value)).toEqual(['','i2']);
+  expect(target.value).toBe('');
+  fireEvent.input(search,{target:{value:'ناموجود'}});
+  expect([...target.options].map(o=>o.value)).toEqual(['']);
+  expect(screen.getByText('صورتحساب باز مطابق جست‌وجو پیدا نشد.')).toBeTruthy();
+  fireEvent.input(search,{target:{value:'مالک دوم'}});
+  fireEvent.change(target,{target:{value:'i2'}});
+  fireEvent.change(description,{target:{value:'بابت شارژ آذرماه'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'cash'}});
+  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۳۰٬۰۰۰'}});
+  fireEvent.submit(target.form!);
+  await screen.findByText('ثبت شد');
+  expect(writes[0]).toMatchObject({type:'payment',building:'a',target:'i2',amount:30000,title:'بابت شارژ آذرماه',reference:'',method:'cash'});
+  expect(document.body.textContent).toContain('بابت شارژ آذرماه');
+  fireEvent.click(screen.getAllByRole('button',{name:'ثبت دریافت',exact:true})[0]);
+  const again=screen.getByLabelText('توضیحات (اختیاری)') as HTMLInputElement;
+  fireEvent.change(screen.getByLabelText('فاکتور'),{target:{value:'i1'}});
+  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'cash'}});
+  fireEvent.change(screen.getByLabelText('مبلغ به تومان'),{target:{value:'10000'}});
+  fireEvent.submit(again.form!);
+  await screen.findByText('ثبت شد');
+  expect(writes[1]).toMatchObject({building:'a',target:'i1',title:'',amount:10000});
+  expect(writes).toHaveLength(2);
+ }finally{vi.unstubAllGlobals()}
+});
