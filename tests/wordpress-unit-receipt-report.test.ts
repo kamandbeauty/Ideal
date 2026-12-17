@@ -483,6 +483,7 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  const at='2026-12-16T08:00:00Z';
  const building={id:'b',name:'ساختمان نمونه',floors:[],units:[{id:'one',number:'۱۰۱'},{id:'two',number:'۲۰۲'}],canManage:true,events:[
   {type:'fund_create',id:'bank',title:'حساب بانک ساختمان',kind:'bank',amount:0,at},
+  {type:'expense',id:'expense',title:'هزینهٔ نمونه',fund:'default',amount:100,at},
   {type:'invoice',id:'invoice',unit:'one',role:'resident',title:'شارژ نمونه',number:1,amount:90000,at},
  ] as Record<string,unknown>[]};
  const writes:Record<string,unknown>[]=[];
@@ -516,6 +517,12 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  expect(writes).toHaveLength(1);
  expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'bank',method:'bank',amount:37500,reference:''});
  expect(writes[0]).not.toHaveProperty('target');
+ const ledgerFilterValues={'filter':'bank','fund-filter':'bank','unit-filter':'one','month-filter':'1405/09'};
+ const ledgerControl=(name:string)=>document.querySelector<HTMLSelectElement>('[data-ledger-'+name+']')!;
+ for(const [name,value] of Object.entries(ledgerFilterValues)){
+  fireEvent.change(ledgerControl(name),{target:{value}});
+  expect(ledgerControl(name).value).toBe(value);
+ }
  const receipt=screen.getByText(/^دریافت از واحد · بانکی ·/).closest('details')!;
  receipt.open=true;
  fireEvent.click(within(receipt).getByRole('button',{name:'کارت حساب این واحد'}));
@@ -532,5 +539,18 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  const sheets=zipEntries(await readBlob(download.mock.calls[0][0]));
  expect(sheets.get('xl/worksheets/sheet4.xml')).toContain('<c r="H2" t="n"><v>37500</v>');
  expect(sheets.get('xl/worksheets/sheet2.xml')).toContain('<c r="J2" t="n"><v>90000</v>');
+ fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش چاپ کارت حساب'}));
+ fireEvent.click(screen.getByRole('button',{name:'بازگشت به کارت حساب'}));
+ fireEvent.click(screen.getByRole('button',{name:'بازگشت به گردش صندوق'}));
+ expect(screen.getByRole('heading',{name:'گردش صندوق'})).toBeTruthy();
+ for(const [name,value] of Object.entries(ledgerFilterValues))expect(ledgerControl(name).value).toBe(value);
+ const restored=screen.getByText(/^دریافت از واحد · بانکی ·/).closest('details')!;
+ expect(restored.open).toBe(true);
+ expect(document.activeElement).toBe(restored.querySelector('summary'));
+ expect(screen.getByText(/هزینه · هزینهٔ نمونه/).closest('details')?.hidden).toBe(true);
+ fireEvent.click(within(restored).getByRole('button',{name:'کارت حساب این واحد'}));
+ fireEvent.click(screen.getAllByRole('button',{name:'واحدها',exact:true})[0]);
+ fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد'}));
+ expect(screen.queryByRole('button',{name:'بازگشت به گردش صندوق'})).toBeNull();
  expect(api.mock.calls.map(([,options])=>options.method)).toEqual(['GET','POST','GET']);
 });
