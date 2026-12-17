@@ -33,13 +33,21 @@ first = bind("image_first_symbol", ptr, ptr)
 get_type = bind("symbol_get_type", c.c_int, ptr)
 get_data = bind("symbol_get_data", c.c_char_p, ptr)
 
-size = int(sys.argv[1])
 expected = sys.argv[2]
-assert 0 < size <= 1024
-bitmap = Image.frombytes("L", (size, size), sys.stdin.buffer.read())
-content = io.BytesIO()
-bitmap.save(content, "PNG")
-image = Image.open(io.BytesIO(content.getvalue())).convert("L")
+raw_input = sys.stdin.buffer.read()
+if sys.argv[1] == "--png":
+    with Image.open(io.BytesIO(raw_input)) as png:
+        assert png.format == "PNG", "Browser download is not PNG"
+        assert png.width == png.height and 0 < png.width <= 1024
+        image = png.convert("L")
+    content = io.BytesIO(raw_input)
+else:
+    size = int(sys.argv[1])
+    assert 0 < size <= 1024
+    bitmap = Image.frombytes("L", (size, size), raw_input)
+    content = io.BytesIO()
+    bitmap.save(content, "PNG")
+    image = Image.open(io.BytesIO(content.getvalue())).convert("L")
 for variant in (image, image.resize((240, 240), Image.Resampling.BOX).transpose(Image.Transpose.ROTATE_90)):
     raw = c.create_string_buffer(variant.tobytes())
     scanner, handle = create_scanner(), create_image()
