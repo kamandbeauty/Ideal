@@ -145,7 +145,7 @@ function normalizeDateFields(form,data){
  }
  return data;
 }
-const names={unit_payout:'پرداخت به اهالی',receipt_batch:'دریافت گروهی از Excel',unit_receipt:'ثبت دریافت از واحد',unit_statement:'کارت حساب واحد',receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',cash_documents:'دریافت و پرداخت',funds:'صندوق‌ها',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',recurring:'برنامه‌های ماهانه',recurring_save:'برنامه جدید',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
+const names={unit_payout:'پرداخت به اهالی',receipt_batch:'دریافت گروهی از Excel',unit_receipt:'ثبت دریافت از واحد',unit_statement:'کارت حساب واحد',receipts:'پرداخت‌های آنلاین',payment_receipts:'رسیدهای واریز',polls:'نظرخواهی',community:'تابلو اعلانات و قوانین',building_create:'ساختمان جدید',floor_save:'طبقه',unit_save:'واحد',settlements:'تسویه ساختمان‌ها',settlement_account:'شبای مقصد',settlement:'ثبت واریز',collected_payment:'ثبت وصول به حساب اپ',home:'خانه',invoice:'صدور شارژ',charge_batch:'صدور گروهی شارژ',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',list:'صورتحساب‌ها',ledger:'گردش صندوق',cash_documents:'دریافت و پرداخت',funds:'صندوق‌ها',bank_compare:'تطبیق گردش بانک',checks:'مدیریت چک‌ها',rentals:'اجاره پارکینگ و انباری',meters:'کنتورها و قبوض',finance:'بودجه و اسناد مالی',recurring:'برنامه‌های ماهانه',recurring_save:'برنامه جدید',spaces:'رزرو مشاعات',messages:'پیام‌های خصوصی',notifications:'اعلان‌ها',reports:'گزارش و خروجی',staff:'پنل کارکنان',advances:'پیش‌پرداخت واحدها',reversals:'برگشت اسناد',tenancies:'دوره‌های مالکیت و سکونت',debtors:'گزارش بدهکاران',units:'واحدها',repairs:'تعمیرات'};
 const publicGuestRequested=Boolean(config.siteHome)&&!inviteToken&&new URLSearchParams(location.search).get('mode')==='guest';
 let buildings=[],guest=publicGuestRequested,index=0,page='home',busy=false,requestId;
 let buildingRoleFilter='',rolePickerFlow=false,activeView=null,workspaceBuildingCount=0;
@@ -798,6 +798,112 @@ function fundForm(b,type){
 function fundReconcileForm(b){
  return '<form><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>موجودی واقعی به تومان<input name="actual" inputmode="numeric" required></label><label>توضیح مغایرت<textarea name="reason" maxlength="500"></textarea></label><p>این گزارش موجودی ثبت‌شده را تغییر نمی‌دهد.</p><button>ثبت تطبیق حساب</button></form>';
 }
+// Read-only bank statement comparison. The pasted rows never leave this page.
+const bankFunds=b=>Array.from(fundState(b).values()).filter(f=>f.kind==='bank');
+const bankRef=value=>String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16));
+function parseBankStatement(raw,from,to,scale){
+ if(typeof raw!=='string'||raw.length>100000)throw Error('حداکثر ۱۰۰ هزار نویسه وارد کنید.');
+ if(![1,10].includes(scale))throw Error('واحد مبلغ نامعتبر است.');
+ const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/).map((line,i)=>({line,i:i+1})).filter(x=>x.line.trim());
+ if(lines.length<1||lines.length>500)throw Error('بین ۱ تا ۵۰۰ ردیف گردش بانک وارد کنید.');
+ return lines.map(({line,i})=>{
+  const columns=line.split('\t');
+  if(columns.length!==3)throw Error('ردیف '+fmt(i)+': سه ستون جداشده با Tab لازم است.');
+  let day;
+  try{day=jalaliToIso(columns[0]);}catch{throw Error('ردیف '+fmt(i)+': تاریخ شمسی نامعتبر است.');}
+  if(day<from||day>to)throw Error('ردیف '+fmt(i)+': تاریخ خارج از بازه است.');
+  const rawAmount=bankRef(columns[1]).replace(/−/g,'-');
+  if(!/^[+-]?(?:\d+|\d{1,3}(?:,\d{3})+|\d{1,3}(?:٬\d{3})+)$/.test(rawAmount))throw Error('ردیف '+fmt(i)+': مبلغ صحیح با علامت وارد کنید.');
+  const amount=Number(rawAmount.replace(/[,٬]/g,''))/scale;
+  if(!Number.isSafeInteger(amount)||amount===0||Math.abs(amount)>1e12)throw Error('ردیف '+fmt(i)+': مبلغ نامعتبر یا غیرصحیح به تومان است.');
+  const ref=bankRef(columns[2]);
+  if(ref.length>100)throw Error('ردیف '+fmt(i)+': رهگیری حداکثر ۱۰۰ نویسه است.');
+  return {line:i,day,amount,ref};
+ });
+}
+function bankLedgerRows(b,fund,from,to){
+ const rows=[];let excluded=0;
+ const labels={payment:'دریافت',expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش',advance_deposit:'دریافت مستقل / پیش‌پرداخت',financial_reverse:'سند معکوس',fund_transfer:'انتقال صندوق'};
+ for(const e of b.events){
+  let amount;
+  if(e.type==='fund_transfer'){
+   if(e.from===fund&&e.to!==fund)amount=-e.amount;
+   else if(e.to===fund&&e.from!==fund)amount=e.amount;
+   else continue;
+  }else if((e.fund||'default')!==fund||!Object.hasOwn(labels,e.type))continue;
+  else if(e.type==='financial_reverse')amount=e.cash_delta;
+  else amount=(['expense','purchase_doc'].includes(e.type)?-1:1)*e.amount;
+  const day=financeEventDay(e);
+  if(!isoToJalali(day)){excluded++;continue;}
+  if(day<from||day>to)continue;
+  if(!Number.isSafeInteger(amount)||!amount||Math.abs(amount)>1e12){excluded++;continue;}
+  rows.push({day,amount,ref:bankRef(e.reference),label:labels[e.type],number:e.number});
+ }
+ if(rows.length>1000)throw Error('گردش صندوق بیش از ۱۰۰۰ ردیف است؛ بازه را کوتاه‌تر کنید.');
+ return {rows,excluded};
+}
+function compareBankRows(statement,ledger){
+ const index=(rows,key)=>{const map=new Map();for(const row of rows){const k=key(row);if(!k)continue;if(!map.has(k))map.set(k,[]);map.get(k).push(row);}return map;};
+ const ref=r=>r.ref, movement=r=>JSON.stringify([r.day,r.amount]);
+ const stRef=index(statement,ref),lgRef=index(ledger,ref),stMovement=index(statement,movement),lgMovement=index(ledger,movement);
+ const same=(a,b)=>a.day===b.day&&a.amount===b.amount;
+ const paired=new Set();
+ const bank=statement.map(r=>{
+  const duplicates=r.ref&&((stRef.get(r.ref)||[]).length>1||(lgRef.get(r.ref)||[]).length>1);
+  const corresponding=r.ref?(lgRef.get(r.ref)||[]):[];
+  if(!duplicates&&corresponding.length===1&&same(r,corresponding[0])){
+   paired.add(corresponding[0]);return {...r,status:'matched'};
+  }
+  const review=duplicates||corresponding.length>0||(lgMovement.get(movement(r))||[]).length>0||!r.ref;
+  return {...r,status:review?'review':'bank_only'};
+ });
+ const books=ledger.map(r=>{
+  if(paired.has(r))return {...r,status:'matched'};
+  const review=!r.ref||(stRef.get(r.ref)||[]).length>0||(lgRef.get(r.ref)||[]).length>1||(stMovement.get(movement(r))||[]).length>0;
+  return {...r,status:review?'review':'ledger_only'};
+ });
+ const net=rows=>rows.reduce((sum,r)=>sum+r.amount,0);
+ return {bank,books,matched:paired.size,bankNet:net(statement),ledgerNet:net(ledger)};
+}
+const bankCompareStatuses={matched:'تطبیق دقیق',review:'نیازمند بررسی',bank_only:'فقط در گردش بانک',ledger_only:'فقط در دفتر صندوق'};
+function bankCompareForm(b){
+ const funds=bankFunds(b);
+ if(!funds.length)return '<p>ابتدا یک صندوق از نوع بانکی تعریف کنید.</p>'+button('funds','بازگشت به صندوق‌ها');
+ const today=tehranJalaliToday(),start=today.slice(0,8)+'01';
+ return '<form data-bank-compare><label>صندوق بانکی<select name="bank_fund" required>'+funds.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('')+'</select></label>'+
+  '<label>از تاریخ شمسی<input name="from" type="date" required value="'+esc(jalaliToIso(start))+'" placeholder="۱۴۰۵/۰۹/۰۱"></label><label>تا تاریخ شمسی<input name="to" type="date" required value="'+esc(jalaliToIso(today))+'" placeholder="۱۴۰۵/۰۹/۲۹"></label>'+
+  '<label>واحد مبالغ گردش بانک<select name="scale"><option value="1">تومان</option><option value="10">ریال</option></select></label>'+
+  '<label>گردش بانک (کپی سه ستون از Excel)<textarea name="statement" required rows="8" maxlength="100000" autocomplete="off" spellcheck="false" dir="ltr" aria-describedby="ideal-bank-compare-help"></textarea></label>'+
+  '<p id="ideal-bank-compare-help">بدون سرستون، هر ردیف: تاریخ شمسی، مبلغ علامت‌دار (واریز مثبت و برداشت منفی)، کد رهگیری. سه ستون با Tab جدا شوند؛ کد را در صورت نبودن خالی بگذارید. حداکثر ۵۰۰ ردیف. داده در همین صفحه می‌ماند و به سرور ارسال نمی‌شود.</p>'+
+  '<button>مقایسه گردش بانک</button><p role="status" data-bank-status></p></form><section data-bank-result aria-label="نتیجه مقایسه گردش بانک" aria-live="polite"></section>'+
+  '<p>نتیجه براساس اطلاعات دریافت‌شده هنگام ورود است. برای بررسی قطعی، گردش کامل همان بازه و دفتر به‌روز لازم است. هیچ سند یا مانده‌ای تغییر نمی‌کند.</p>'+button('funds','بازگشت به صندوق‌ها');
+}
+function submitBankCompare(form){
+ const output=root.querySelector('[data-bank-result]'),status=form.querySelector('[data-bank-status]');
+ if(!output||!status)return;
+ output.replaceChildren();status.textContent='';
+ if(page!=='bank_compare'||!current()||!canManage())return;
+ try{
+  const data=Object.fromEntries(new FormData(form)),fund=data.bank_fund;
+  if(!bankFunds(current()).some(f=>f.id===fund))throw Error('صندوق بانکی معتبر انتخاب کنید.');
+  const from=jalaliToIso(data.from),to=jalaliToIso(data.to);
+  if(from>to)throw Error('بازه تاریخ نامعتبر است.');
+  const statement=parseBankStatement(data.statement,from,to,Number(data.scale));
+  const {rows,excluded}=bankLedgerRows(current(),fund,from,to);
+  const report=compareBankRows(statement,rows);
+  const difference=report.bankNet-report.ledgerNet;
+  const summarize=(rows,status)=>rows.filter(r=>r.status===status).length;
+  const cards=(rows,isBank)=>rows.map(r=>'<details><summary>'+esc(bankCompareStatuses[r.status])+' · '+money(r.amount)+' · '+jalaliDisplay(r.day)+'</summary><p>'+
+   (isBank?'ردیف بانک '+fmt(r.line):esc(r.label)+(Number.isSafeInteger(r.number)?' · سند '+fmt(r.number):''))+'</p><p>رهگیری: <bdi>'+esc(r.ref||'ندارد')+'</bdi></p></details>').join('');
+  output.innerHTML='<div class="ideal-bank-summary"><p>خالص گردش بانک <strong>'+money(report.bankNet)+'</strong></p><p>خالص گردش دفتر <strong>'+money(report.ledgerNet)+'</strong></p><p>اختلاف خالص گردش <strong>'+money(difference)+'</strong></p>'+
+   '<p>تطبیق دقیق: '+fmt(report.matched)+' جفت</p><p>فقط بانک: '+fmt(summarize(report.bank,'bank_only'))+' · فقط دفتر: '+fmt(summarize(report.books,'ledger_only'))+'</p><p>نیازمند بررسی: '+fmt(summarize(report.bank,'review'))+' ردیف بانک و '+fmt(summarize(report.books,'review'))+' ردیف دفتر</p></div>'+
+   (excluded?'<p role="note">هشدار: '+fmt(excluded)+' حرکت صندوق با تاریخ یا مبلغ نامعتبر کنار گذاشته شد؛ نتیجه کامل نیست.</p>':'')+
+   '<h3>ردیف‌های گردش بانک</h3><section class="ideal-record-grid" aria-label="ردیف‌های گردش بانک">'+cards(report.bank,true)+'</section>'+
+   '<h3>ردیف‌های دفتر صندوق</h3><section class="ideal-record-grid" aria-label="ردیف‌های دفتر صندوق">'+(cards(report.books,false)||'<p>تراکنشی در این بازه ثبت نشده است.</p>')+'</section>';
+  status.textContent='مقایسه انجام شد؛ اطلاعات مالی تغییر نکرد.';
+ }catch(err){status.textContent=err.message||'مقایسه انجام نشد.';}
+}
+
 function fundView(b){
  const funds=Array.from(fundState(b).values());
  const balances=funds.map(f=>row(esc(f.title)+' · '+money(f.balance),
@@ -809,7 +915,7 @@ function fundView(b){
   row(esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+' · '+money(e.amount),
    '<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>')).join('');
  return '<div class="ideal-fund-overview"><span>مانده کل صندوق‌ها</span><strong>'+money(funds.reduce((sum,f)=>sum+f.balance,0))+'</strong></div>'+
-  button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+
+  button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+button('bank_compare','تطبیق گردش بانک')+
   '<section class="ideal-record-grid" aria-label="مانده صندوق‌ها">'+balances+'</section>'+
   '<h3 id="ideal-fund-reconciliation-title">سوابق تطبیق</h3><section class="ideal-record-grid" aria-labelledby="ideal-fund-reconciliation-title">'+
   (reconciliations||'<p>تطبیقی ثبت نشده است.</p>')+'</section>'+
@@ -2229,6 +2335,7 @@ function render(target=''){
   else if(page==='rental_request'||(page==='rental_asset'&&canManage()))html+=rentalForm(b,page);
   else if(page==='funds'&&canManage())html+=fundView(b);
   else if(page==='fund_reconcile'&&canManage())html+=fundReconcileForm(b);
+  else if(page==='bank_compare'&&canManage())html+=bankCompareForm(b);
   else if(['fund_create','fund_transfer'].includes(page)&&canManage())html+=fundForm(b,page);
   else if(page==='checks'&&canManage())html+=checkView(b);
   else if(page==='check_create'&&canManage())html+=checkForm(b,invoices);
@@ -2679,6 +2786,13 @@ async function resumeConfirmedForm(form,submitter){
  finally{busy=false;form.removeAttribute('aria-busy');if(button)button.disabled=false;}
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
+function clearBankComparison(ev){
+ if(!ev.target.form?.matches('[data-bank-compare]'))return;
+ root.querySelector('[data-bank-result]')?.replaceChildren();
+ const status=ev.target.form.querySelector('[data-bank-status]');if(status)status.textContent='';
+}
+root.addEventListener('change',clearBankComparison);
+root.addEventListener('input',clearBankComparison);
 root.addEventListener('input',ev=>{
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
@@ -2712,6 +2826,7 @@ root.addEventListener('input',ev=>{
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
  if(busy)return;
+ if(ev.target.matches('[data-bank-compare]'))return submitBankCompare(ev.target);
  const submitter=formSubmitter(ev.target,ev.submitter);
  if(offlineForm(ev.target,submitter))return;
  if(confirmedForms.has(ev.target))return resumeConfirmedForm(ev.target,submitter);
@@ -2934,7 +3049,7 @@ root.addEventListener('input',ev=>{
 root.addEventListener('click',ev=>{
  if(!busy&&isOffline()){
   const submit=ev.target.closest?.('button:not([type]),button[type=submit],input[type=submit]');
-  if(submit?.form&&offlineForm(submit.form,submit)){ev.preventDefault();return;}
+  if(submit?.form&&!submit.form.matches('[data-bank-compare]')&&offlineForm(submit.form,submit)){ev.preventDefault();return;}
  }
  const btn=ev.target.closest('[data-page]');
  if(!btn||busy)return;

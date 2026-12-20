@@ -730,3 +730,11 @@
 #ideal-app .ideal-check-reminder p,#ideal-app .ideal-check-reminder-settings p{margin:4px 0;color:#493b25}
 #ideal-app .ideal-check-reminder-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 #ideal-app .ideal-check-reminder-actions button,#ideal-app .ideal-check-reminder-settings button{min-height:44px;white-space:normal;max-width:100%}
+
+/* Local-only bank statement comparison follows the existing record cards. */
+#ideal-app .ideal-bank-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:8px;margin-block:12px;padding:12px;background:#e5f5ed;border:1px solid #b9daca;border-radius:14px;color:#003f2e}
+#ideal-app .ideal-bank-summary p{margin:0;min-width:0;overflow-wrap:anywhere}
+#ideal-app .ideal-bank-summary strong{display:block;font-variant-numeric:tabular-nums}
+#ideal-app [data-bank-status]:not(:empty){padding:10px;border:1px solid #b9daca;border-radius:10px;background:#f4f7f9;color:#10221f}
+#ideal-app [data-bank-result] :is(summary,p,bdi){overflow-wrap:anywhere}
+#ideal-app [data-bank-compare] textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:14px;resize:vertical}
