@@ -48,6 +48,10 @@ it('links occupancy counts to the same manager unit filter and Persian chart to 
   expect(visible()).toHaveLength(1);
   expect(visible()[0].textContent).toContain('تعیین نشده');
   choose('home');
+  for(const [span,count] of [['1',1],['3',3],['12',12],['all',1],['6',6]] as const){
+   fireEvent.change(document.querySelector('[data-chart-span]')!,{target:{value:span}});
+   expect(document.querySelectorAll('.ideal-emerald-months details')).toHaveLength(count);
+  }
   const month=document.querySelector('[data-page="dashboard_month"][data-target="1405/09"]')!;
   expect(month).toBeTruthy();
   (month.closest('details') as HTMLDetailsElement).open=true;
@@ -204,4 +208,25 @@ it('offers directory exports only to managers and keeps the selected count align
   expect(document.querySelector('[data-unit-directory-export]')).toBeNull();
   expect(screen.queryByRole('button',{name:'Excel فهرست واحدها'})).toBeNull();
  }finally{vi.unstubAllGlobals()}
+});
+
+it('validates all eight guest charge formulas, vacancy and grouped amounts',async()=>{
+ const {readFileSync}=await import('node:fs');
+ const {runInNewContext}=await import('node:vm');
+ const src=readFileSync('wordpress/ideal-core/ideal.js','utf8');
+ const assert=(await import('node:assert')).strict;
+ const code=src.slice(src.indexOf('const chargeMethods='),src.indexOf('function displayChargeQuote('));
+const {chargeKeys,chargeValue,guestChargeQuote}=runInNewContext(code+';({chargeKeys,chargeValue,guestChargeQuote})',{digits:(s:string)=>s.replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16)).replace(/[,٬]/g,'')});
+const b={units:[{id:'one',area:70,occupants:2},{id:'empty',area:80,occupants:0}]};
+const rates:Record<string,number>={fixed:500,people:100,area:10,product:3};
+const expected={fixed:500,people:200,area:700,people_area:900,fixed_people:700,fixed_area:1200,fixed_people_area:1400,people_times_area:420};
+for(const [method,total] of Object.entries(expected)){
+ const input={charge_method:method,vacancy:'exclude',rates:Object.fromEntries(chargeKeys[method].map((k:string)=>[k,rates[k]]))};
+ const quote=guestChargeQuote(b,input);
+ assert.equal(quote.rows[0].amount,total);assert.equal(quote.rows[1].amount,0);
+ assert.throws(()=>guestChargeQuote({units:[{area:20}]},input));
+}
+assert.equal(guestChargeQuote({units:[{}]},{rates:{fixed:12},vacancy:'include'}).rows[0].amount,12);
+for(const value of ['','1e3','1,2','1.2','-1','1,234٬000','1000000000001'])assert.ok(Number.isNaN(chargeValue(value)));
+assert.equal(chargeValue('۱۲٬۳۴۵'),12345);assert.equal(chargeValue('۰'),0);
 });

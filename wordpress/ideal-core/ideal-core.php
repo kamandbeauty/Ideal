@@ -115,7 +115,7 @@ add_action(
 			return;
 		}
 		wp_enqueue_style( 'ideal-core', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.9' );
-		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.9', true );
+		wp_enqueue_script( 'ideal-core', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.9-2', true );
 		wp_localize_script(
 			'ideal-core',
 			'idealConfig',
@@ -259,7 +259,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		$roles    = ideal_active_roles( $snapshot, $user );
 		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
 			$message_building = $snapshot;
-			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
+			unset( $snapshot['manager_history'], $snapshot['manager_revision'], $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			// Opaque, non-authentication namespace for personal browser-only preferences.
 			$snapshot['check_reminder_key'] = wp_hash( 'apartano-check-reminder:app:' . $user . ':' . $row->id );
 
@@ -980,12 +980,30 @@ function ideal_workspace( $request ) {
 				if ( ! $admin ) {
 					return ideal_fail( 'دسترسی ندارید', 403 );
 				}
-				$phone = ideal_phone( $p['member'] ?? null );
+				$phone    = ideal_phone( $p['member'] ?? null );
+				$previous = $building['app_manager'] ?? '';
+				if ( $previous && ( ( $p['expected_manager'] ?? null ) !== $previous
+					|| ( $p['manager_revision'] ?? '' ) !== ( $building['manager_revision'] ?? '' )
+					|| true !== ( $p['confirmed'] ?? false ) ) ) {
+					return ideal_fail( 'مدیر فعلی را دوباره بررسی و انتقال را تأیید کنید.', 409 );
+				}
+				if ( $previous && $previous === $phone ) {
+					return ideal_fail( 'این شماره مدیر اصلی است.' );
+				}
 				if ( ! $phone || ! ideal_account_create( $phone, $p['name'] ?? null ) ) {
 					return ideal_fail( 'شماره یا نام نامعتبر است' );
 				}
+				$building['manager_history'][] = array(
+					'previous' => $previous,
+					'next'     => $phone,
+					'at'       => gmdate( 'c' ),
+					'actor'    => get_current_user_id(),
+				);
+				$building['manager_history']  = array_slice( $building['manager_history'], -50 );
+				$building['manager_revision'] = wp_generate_uuid4();
+
 				$building['app_manager']         = $phone;
-				$building['additional_managers'] = array_values( array_diff( $building['additional_managers'] ?? array(), array( $phone ) ) );
+				$building['additional_managers'] = array_values( array_diff( $building['additional_managers'] ?? array(), array( $phone, $previous ) ) );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
@@ -1602,7 +1620,7 @@ add_action(
 			$config['payCharge']  = false; // Online charge collection is deferred to version two.
 		}
 		wp_enqueue_style( 'ideal-app-public', plugins_url( 'ideal.css', __FILE__ ), array(), '0.16.9' );
-		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.9', true );
+		wp_enqueue_script( 'ideal-app-public', plugins_url( 'ideal.js', __FILE__ ), array(), '0.16.9-2', true );
 		wp_add_inline_script( 'ideal-app-public', 'window.idealConfig=' . wp_json_encode( $config, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT ) . ';', 'before' );
 		status_header( 200 );
 		?><!doctype html><html lang="fa" dir="rtl"><head>

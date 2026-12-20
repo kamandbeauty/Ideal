@@ -25,8 +25,13 @@ it('keeps focus in the login flow across signup, validation, OTP and reset',asyn
  await user.keyboard('{Enter}');
  expect(document.activeElement).toBe(await screen.findByLabelText('کد ۶ رقمی بله'));
  expect(send).toHaveBeenCalledTimes(1);
+ await user.type(screen.getByLabelText('کد ۶ رقمی بله'),'123');
+ await user.click(screen.getByRole('button',{name:'ارسال مجدد کد به همین شماره'}));
+ expect(send).toHaveBeenCalledTimes(2);
+ expect(send.mock.calls[0]).toEqual(send.mock.calls[1]);
+ expect((screen.getByLabelText('کد ۶ رقمی بله') as HTMLInputElement).value).toBe('');
  await user.tab();await user.tab();
  await user.keyboard('{Enter}');
  expect(document.activeElement).toBe(screen.getByLabelText('شماره موبایل'));
- expect(send).toHaveBeenCalledTimes(1);
+ expect(send).toHaveBeenCalledTimes(2);
 });

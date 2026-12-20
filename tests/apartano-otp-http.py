@@ -296,8 +296,8 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
 
                 # A co-manager can act only for the assigned building. The
                 # central administration route must remain unavailable to app users.
-                def central_manager_access(phone, grant, nonce=True, expected=200):
-                    body = json.dumps({"type": "manager_access", "building": building, "id": uid(),
+                def central_manager_access(phone, grant, nonce=True, expected=200, transfer=None):
+                    body = json.dumps(transfer or {"type": "manager_access", "building": building, "id": uid(),
                                        "member": phone, "name": "QA additional manager", "grant": grant})
                     cli("$admins=get_users(array('role'=>'administrator','fields'=>'ID','number'=>1)); "
                         "if (!$admins) exit(1); wp_set_current_user((int)$admins[0]); "
@@ -795,6 +795,21 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 cli(f"update_option('_transient_timeout_{key}',time()-1);")
                 workspace(last, expected=401)
                 print("Existing login, session rotation, logout and server-side session expiry passed.")
+                transfer = {"type": "manager", "id": uid(), "building": building, "member": invite_expired,
+                            "name": "QA successor", "expected_manager": manager, "confirmed": True}
+                for invalid in [{"confirmed": False}, {"expected_manager": invite_expired}, {"manager_revision": "stale"}]:
+                    central_manager_access(None, None, transfer={**transfer, **invalid}, expected=409)
+                central_manager_access(None, None, transfer=transfer)
+                central_manager_access(None, None, transfer=transfer, expected=409)
+                allow_resend(manager)
+                old_session = verify(manager, send(manager))
+                require(not any(b["id"] == building and b.get("canManage") for b in workspace(old_session)),
+                        "former primary no longer manages the building")
+                allow_resend(invite_expired)
+                successor = verify(invite_expired, send(invite_expired))
+                moved = role_workspace(successor, building, "manager")
+                require(moved["canManage"] and "manager_history" not in moved and "manager_revision" not in moved,
+                        "successor gets management access without central audit records")
                 print("Apartano real WordPress HTTP OTP lifecycle passed; provider simulated.")
             finally:
                 server.terminate()

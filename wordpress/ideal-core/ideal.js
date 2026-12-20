@@ -22,7 +22,7 @@ function publicNavigation(showAccount){
 }
 function landing(){
  const fields=otpDetails
-  ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="ideal-login-primary">تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')
+  ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="ideal-login-primary">تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')+button('otp-repeat','ارسال مجدد کد به همین شماره')+'<p>فاصلهٔ درخواست‌ها یک دقیقه است. کد تا پنج دقیقه اعتبار دارد.</p>'
   : '<label>شماره موبایل<input name="phone" type="tel" inputmode="tel" autocomplete="tel" dir="ltr" placeholder="۰۹xxxxxxxxx" required></label>'+(inviteToken||signup?'<label>نام و نام خانوادگی<input name="name" autocomplete="name" required></label>':'')+'<button class="ideal-login-primary">دریافت کد در بله</button>';
  const login=config.requestCode?'<form id="ideal-otp" novalidate>'+fields+'</form>':'<a href="https://javiiid.ir/?ideal_app=1">ورود به آپارتانو</a>';
  const logo=config.loginLogo?'<img class="ideal-login-logo" src="'+esc(config.loginLogo)+'" width="360" height="120" alt="آپارتانو" fetchpriority="high">':'';
@@ -1554,10 +1554,19 @@ function chargeForm(b){
  Object.entries(rateLabels).map(([key,label])=>'<label data-charge-rate="'+key+'" '+(chargeKeys[selected]?.includes(key)?'':'hidden')+'>'+esc(label)+' (تومان)<input name="rate_'+key+'" inputmode="numeric" value="'+esc(previous.rates?.[key]??0)+'"></label>').join('')+
  '<label>دوره اعمال اجاره <select name="rental_period"><option value="">بدون تعدیل اجاره</option>'+periodOptions(defaultPeriod,b.events)+'</select></label><p>برای اعمال اجاره‌های تأییدشده و بستانکاری قبلی، ماه را انتخاب کنید. برای صدور بدون تعدیل اجاره خالی بگذارید.</p><p>برای محاسبه نفری، تعداد ساکنان را در ویرایش واحد مشخص کنید.</p><button>پیش‌نمایش شارژ</button></form>';
 }
+function chargeValue(raw,limit=1e12){
+ const value=String(raw??'').trim();
+ if(!/^[0-9۰-۹٠-٩]+$/.test(value)&&!/^[0-9۰-۹٠-٩]{1,3}([,٬])[0-9۰-۹٠-٩]{3}(?:\1[0-9۰-۹٠-٩]{3})*$/.test(value))return NaN;
+ const amount=Number(digits(value));
+ return Number.isSafeInteger(amount)&&amount<=limit?amount:NaN;
+}
 function guestChargeQuote(b,data){
  const quote={settings:{charge_method:data.charge_method,rates:data.rates,vacancy:data.vacancy},rows:b.units.map(u=>{
   const r=data.rates;
-  const calculated=data.vacancy==='exclude'&&u.occupants===0?0:(r.product??0)*u.occupants*u.area+(r.fixed??0)+(r.people??0)*u.occupants+(r.area??0)*u.area;
+  if((data.vacancy==='exclude'||'people' in r||'product' in r)&&(!Number.isInteger(u.occupants)||u.occupants<0||u.occupants>1000))throw Error('تعداد ساکنان همه واحدها را تکمیل کنید.');
+  if(('area' in r||'product' in r)&&(!Number.isInteger(u.area)||u.area<1||u.area>1e6))throw Error('متراژ واحد نامعتبر است.');
+  const people=u.occupants??0,area=u.area??0;
+  const calculated=data.vacancy==='exclude'&&people===0?0:(r.product??0)*people*area+(r.fixed??0)+(r.people??0)*people+(r.area??0)*area;
   if(!Number.isSafeInteger(calculated)||calculated<0||calculated>1e12)throw Error('مبلغ محاسبه‌شده نامعتبر است.');
   return {unit:u.id,amount:calculated,calculated};
  })};
@@ -1578,13 +1587,13 @@ function guestChargeQuote(b,data){
 function displayChargeQuote(form,quote){
  const offsets=new Map((quote.rental?.rows||[]).map(r=>[r.unit,r]));
  let sum=0;
- form.outerHTML='<form data-charge-confirm><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>'+quote.rows.map((item,i)=>{
+ form.outerHTML='<form data-charge-confirm><p>'+esc(chargeDraft.title)+' · '+esc(chargeMethods[chargeDraft.charge_method])+' · '+(chargeDraft.role==='owner'?'مالک':'ساکن')+'</p><p>مبلغ نهایی صفر، صورتحساب ندارد.</p><p>مبلغ پایه هر واحد قابل ویرایش است؛ تعدیلات اجاره قابل تغییر دستی نیستند.</p>'+quote.rows.map((item,i)=>{
   const r=offsets.get(item.unit)||{debit:0,credit:0,prior_credit:0};
   const delta=r.debit-r.credit-r.prior_credit;
   sum+=Math.max(0,item.amount+delta);
   return '<label>'+unit(item.unit)+' · مبلغ محاسبه‌شده '+money(item.calculated)+'<input name="charge_'+i+'" data-delta="'+delta+'" inputmode="numeric" required value="'+item.amount+'"></label>'+
   (quote.rental?'<p>بدهکار اجاره: '+money(r.debit)+' · بستانکار اجاره: '+money(r.credit)+' · اعتبار قبلی: '+money(r.prior_credit)+' · مبلغ نهایی: <span data-net="'+i+'">'+money(Math.max(0,item.amount+delta))+'</span> · انتقال اعتبار: <span data-carry="'+i+'">'+money(Math.max(0,-item.amount-delta))+'</span></p>':'');
- }).join('')+'<p>جمع نهایی: <strong data-charge-total>'+money(sum)+'</strong></p><button>تأیید صدور گروهی</button>'+button('charge_batch','بازگشت به تنظیمات')+'</form>';
+ }).join('')+'<p>جمع نهایی: <strong data-charge-total aria-live="polite">'+money(sum)+'</strong></p><button>تأیید صدور گروهی</button>'+button('charge_batch','بازگشت به تنظیمات')+'</form>';
 }
 // Excel paste / import shares one bounded validation path.
 const unitColumns=['number','area','occupants','block','parking','storage','owner_name','owner_phone','tenant_name','tenant_phone'];
@@ -1894,10 +1903,10 @@ function dashTile(label,value,link,sub='',icon=''){
  return '<button class="ideal-kpi" type="button" data-page="'+link+'">'+(icon?emeraldIcon(icon):'')+'<span>'+esc(label)+'</span><strong>'+esc(value)+'</strong>'+(sub?'<small>'+esc(sub)+'</small>':'')+'</button>';
 }
 // Use a single calculation for the Persian-month dashboard and its destination.
-function dashboardPersianMonths(events,now=new Date()){
+function dashboardPersianMonths(events,now=new Date(),span=6){
  const today=tehranIsoDate(now),[year,month]=isoToJalali(today).split('/').map(Number);
  const periods=new Map();
- for(let offset=5;offset>=0;offset--){
+ for(let offset=(span==='all'?0:span-1);offset>=0;offset--){
   const absolute=year*12+month-1-offset,y=Math.floor(absolute/12),m=absolute%12+1;
   const key=y+'/'+String(m).padStart(2,'0');
   periods.set(key,{key,label:jalaliMonths[m-1]+' '+fmt(y),income:0,expense:0,rows:[]});
@@ -1905,24 +1914,29 @@ function dashboardPersianMonths(events,now=new Date()){
  for(const e of events){
   const day=financeEventDay(e);
   if(!day||day>today)continue;
-  const period=periods.get(isoToJalali(day).slice(0,7)),movement=financeMovement(e);
+  const key=isoToJalali(day).slice(0,7),movement=financeMovement(e);
+  if(span==='all'&&movement&&!periods.has(key)){
+   const [y,m]=key.split('/').map(Number);
+   periods.set(key,{key,label:jalaliMonths[m-1]+' '+fmt(y),income:0,expense:0,rows:[]});
+  }
+  const period=periods.get(key);
   if(!period||!movement)continue;
   period.income+=movement.income;period.expense+=movement.expense;
   period.rows.push({day,title:e.title||movement.label,...movement});
  }
- return [...periods.values()];
+ return [...periods.values()].sort((a,b)=>a.key.localeCompare(b.key));
 }
-function dashChart(events){
- const months=dashboardPersianMonths(events);
+function dashChart(events,span=6){
+ const months=dashboardPersianMonths(events,new Date(),span);
  const max=Math.max(1,...months.flatMap(m=>[Math.abs(m.income),Math.abs(m.expense)]));
- return '<section class="ideal-dash-panel ideal-emerald-chart"><h3>وضعیت مالی ماهانه</h3><p class="ideal-muted">دریافت و هزینهٔ خالص</p><div class="ideal-emerald-months">'+
+ return '<section class="ideal-dash-panel ideal-emerald-chart"><h3>وضعیت مالی ماهانه</h3><label>بازه نمودار<select data-chart-span>'+[1,3,6,12,'all'].map(n=>'<option value="'+n+'" '+(n===span?'selected':'')+'>'+(n==='all'?'همه ماه‌های دارای گردش و ماه جاری':fmt(n)+' ماه')+'</option>').join('')+'</select></label><p class="ideal-muted">دریافت و هزینهٔ خالص</p><div class="ideal-emerald-months" style="overflow-x:auto;grid-template-columns:repeat('+months.length+',minmax(48px,1fr))">'+
  months.map(m=>{
-  return '<details><summary aria-label="'+esc(m.label)+'"><span class="ideal-column-pair" aria-hidden="true">'+['income','expense'].map(k=>'<i class="'+k+'" style="height:'+Math.max(3,Math.abs(m[k])*100/max).toFixed(2)+'%"></i>').join('')+'</span>'+esc(m.label.split(' ')[0])+'</summary><p>درآمد: '+money(m.income)+'<br>هزینه: '+money(m.expense)+'</p>'+button('dashboard_month','جزئیات همین ماه',m.key)+'</details>';
+  return '<details><summary aria-label="'+esc(m.label)+'"><span class="ideal-column-pair" aria-hidden="true">'+['income','expense'].map(k=>'<i class="'+k+'" style="height:'+Math.max(3,Math.abs(m[k])*100/max).toFixed(2)+'%"></i>').join('')+'</span>'+esc(span==='all'?m.label:m.label.split(' ')[0])+'</summary><p>درآمد: '+money(m.income)+'<br>هزینه: '+money(m.expense)+'</p>'+button('dashboard_month','جزئیات همین ماه',m.key)+'</details>';
  }).join('')+'</div>'+button('finance','جزئیات بودجه و اسناد مالی')+'</section>';
 }
 function dashboardMonthView(b,target){
- const m=dashboardPersianMonths(b.events).find(m=>m.key===target);
- if(!m)return '<p>ماه موردنظر در شش ماه اخیر نیست.</p>'+button('home','بازگشت به داشبورد');
+ const m=dashboardPersianMonths(b.events,new Date(),12).find(m=>m.key===target)||dashboardPersianMonths(b.events,new Date(),'all').find(m=>m.key===target);
+ if(!m)return '<p>گردش این ماه در دسترس نیست.</p>'+button('home','بازگشت به داشبورد');
  return '<section class="ideal-dash-panel"><h3>'+esc(m.label)+'</h3><p>گردش خالص تا امروز به وقت تهران؛ انتقال داخلی و ماندهٔ اولیه در این گزارش نیستند.</p><dl class="ideal-finance-metrics" aria-label="خلاصه ماه شمسی">'+[['درآمد',m.income],['هزینه',m.expense],['خالص',m.income-m.expense]].map(([label,amount])=>'<div><dt>'+label+'</dt><dd>'+money(amount)+'</dd></div>').join('')+'</dl><section class="ideal-record-grid" aria-label="اسناد ماه شمسی">'+(m.rows.slice().reverse().map(e=>row(esc(e.title)+' · '+jalaliDisplay(e.day),'<p>'+esc(e.label)+' · دریافتی '+money(e.income)+' · پرداختی '+money(e.expense)+'</p>')).join('')||'<p>تراکنشی در این ماه ثبت نشده است.</p>')+'</section></section>'+button('home','بازگشت به داشبورد');
 }
 
@@ -2655,7 +2669,7 @@ function render(target=''){
   else if(page==='settlement_account'&&central())html+='<form><label>شماره شبا<input name="iban" required value="'+esc(b.settlement_iban||'')+'"></label><button>ثبت شبا</button></form>';
   else if(page==='settlement'&&central())html+='<form><input name="target" type="hidden" value="'+esc(target)+'"><label>کد رهگیری واریز انجام‌شده<input required name="reference" maxlength="100"></label><button>ثبت واریز</button></form>';
   else if(page==='manager_access'&&central())html+='<form>'+accountFields()+'<label>عملیات<select name="grant"><option value="yes">افزودن مدیر</option><option value="no">لغو دسترسی</option></select></label><button>ذخیره دسترسی مدیر</button></form>';
-  else if(page==='manager' &&config.central)html+='<form>'+accountFields()+'<button>تعیین مدیر</button></form>';
+  else if(page==='manager'&&central())html+='<form><p>'+esc(b.name)+' · مدیر فعلی '+esc(b.app_manager||'تعیین نشده')+'</p>'+accountFields()+'<button>'+(b.app_manager?'انتقال مدیریت':'تعیین مدیر')+'</button></form>'+ (b.manager_history||[]).slice().reverse().map(h=>'<p>'+esc(jalaliDisplay(h.at.slice(0,10)))+' · از '+esc(h.previous||'بدون مدیر')+' به '+esc(h.next)+'</p>').join('');
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
@@ -2978,6 +2992,11 @@ async function save(e,form=null,submitter=null){
   }
   if(e.type==='poll_vote')e.choice=Number(e.choice);
   if(['membership','manager','manager_access','repair_assign','tenancy_change'].includes(e.type))e.member=digits(e.member.trim());
+  if(e.type==='manager'&&central()&&b.app_manager){
+   if(!/^09\d{9}$/.test(e.member)||e.member===b.app_manager)throw Error('شمارهٔ مدیر جدید معتبر و متفاوت باشد.');
+   if(!window.confirm('مدیریت '+b.name+' از '+b.app_manager+' به '+e.member+' منتقل شود؟ دسترسی مدیریتی قبلی لغو می‌شود.'))return;
+   e.expected_manager=b.app_manager;e.manager_revision=b.manager_revision||'';e.confirmed=true;
+  }
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
@@ -3089,6 +3108,14 @@ function clearBankComparison(ev){
  return true;
 }
 root.addEventListener('input',ev=>{
+ if(ev.target.matches?.('[data-chart-span]')&&canManage()){
+  const span=ev.target.value==='all'?'all':Number(ev.target.value);
+  if([1,3,6,12,'all'].includes(span)){
+   ev.target.closest('.ideal-emerald-chart').outerHTML=dashChart(current().events,span);
+   root.querySelector('[data-chart-span]')?.focus();
+  }
+  return;
+ }
  if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
@@ -3152,8 +3179,8 @@ root.addEventListener('submit',async ev=>{
    const keys=chargeKeys[data.charge_method];
    if(!keys||!data.title.trim())throw Error('عنوان و روش محاسبه لازم است.');
    const rates=Object.fromEntries(keys.map(key=>{
-    const raw=digits(data['rate_'+key].trim());
-    if(!/^\d+$/.test(raw)||Number(raw)>1e9)throw Error('نرخ شارژ نامعتبر است.');
+    const raw=chargeValue(data['rate_'+key],1e9);
+    if(!Number.isFinite(raw))throw Error('نرخ شارژ نامعتبر است.');
     return [key,Number(raw)];
    }));
    const input={charge_method:data.charge_method,rates,vacancy:data.vacancy,title:data.title,role:data.role,rental_period:data.rental_period||''};
@@ -3167,8 +3194,8 @@ root.addEventListener('submit',async ev=>{
   if(!chargeDraft||chargeDraft.building!==current()?.id)return error(Error('پیش‌نمایش معتبر نیست.'));
   try{
    const rows=chargeDraft.rows.map((item,i)=>{
-    const raw=digits(data['charge_'+i].trim());
-    if(!/^\d+$/.test(raw)||Number(raw)>1e12)throw Error('مبلغ نهایی نامعتبر است.');
+    const raw=chargeValue(data['charge_'+i]);
+    if(!Number.isFinite(raw))throw Error('مبلغ نهایی نامعتبر است.');
     return {...item,amount:Number(raw)};
    });
    await save({...chargeDraft,type:'charge_issue',rows},ev.target,submitter);
@@ -3342,7 +3369,7 @@ root.addEventListener('change',ev=>{
 root.addEventListener('input',ev=>{
  if(!ev.target.form?.matches('[data-charge-confirm]'))return;
  const fields=Array.from(ev.target.form.querySelectorAll('input'));
- const values=fields.map(field=>Number(digits(field.value)));
+ const values=fields.map(field=>chargeValue(field.value));
  const valid=values.every(value=>Number.isSafeInteger(value)&&value>=0&&value<=1e12);
  let sum=0;
  values.forEach((value,i)=>{
@@ -3402,6 +3429,22 @@ root.addEventListener('click',ev=>{
   return;
  }
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
+ if(next==='otp-repeat'&&otpDetails){
+  const form=btn.form;
+  if(offlineForm(form,btn))return;
+  busy=true;btn.disabled=true;
+  formProgress(form,btn,'در حال درخواست کد جدید…');
+  authRequest(config.requestCode,otpDetails).then(()=>{
+   form.elements.code.value='';
+   form.elements.code.focus();
+   const notice=root.querySelector('#ideal-otp-status');
+   notice.textContent='اگر این شماره مجاز باشد، کد جدید در بله ارسال می‌شود.';
+   notice.dataset.formStatus='success';
+  }).catch(err=>{if(!reportFormConnection(form,err,btn))error(err)}).finally(()=>{
+   clearFormLoading(form);busy=false;btn.disabled=false;
+  });
+  return;
+ }
  if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='privacy_request'){
   if(guest||!config.privacyRequest||!window.confirm('درخواست برای بررسی ارسال شود؟ هیچ داده‌ای در این مرحله حذف نمی‌شود.'))return;
