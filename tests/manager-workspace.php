@@ -62,7 +62,7 @@ function is_wp_error( $value ) {
  * @return string Deterministic opaque hash.
  */
 function wp_hash( $data ) {
-	return hash_hmac( 'md5', $data, 'apartano-fixture-only' );
+	return hash( 'sha256', 'apartano-fixture-only:' . $data );
 }
 
 require __DIR__ . '/../wordpress/ideal-core/ideal-core.php';
@@ -189,9 +189,10 @@ echo "PASS manager workspace history and settlement privacy\n";
 
 $manager_reminder_key = ideal_member_workspace( 'app:manager' )[0]['check_reminder_key'];
 $workspace            = ideal_member_workspace( 'app:co-manager' );
-if ( ! preg_match( '/^[a-f0-9]{32}$/', $manager_reminder_key )
+$again                = ideal_member_workspace( 'app:manager' )[0]['check_reminder_key'];
+if ( 1 !== preg_match( '/^[a-f0-9]{64}$/', $manager_reminder_key )
 	|| $manager_reminder_key === $workspace[0]['check_reminder_key']
-	|| $manager_reminder_key !== ideal_member_workspace( 'app:manager' )[0]['check_reminder_key'] ) {
+	|| $manager_reminder_key !== $again ) {
 	throw new RuntimeException( 'Check reminder namespaces must be stable and manager-specific.' );
 }
 
