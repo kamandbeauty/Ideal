@@ -55,6 +55,16 @@ require_once __DIR__ . '/fixtures/shared/class-wp-error.php';
 function is_wp_error( $value ) {
 	return $value instanceof WP_Error; }
 
+/**
+ * Provide a deterministic, isolated equivalent of the WordPress hash helper.
+ *
+ * @param string $data Value to namespace in the fixture.
+ * @return string Deterministic opaque hash.
+ */
+function wp_hash( $data ) {
+	return hash_hmac( 'md5', $data, 'apartano-fixture-only' );
+}
+
 require __DIR__ . '/../wordpress/ideal-core/ideal-core.php';
 
 // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Install the isolated database double expected by the tested WordPress functions.
@@ -177,7 +187,14 @@ foreach ( array(
 
 echo "PASS manager workspace history and settlement privacy\n";
 
-$workspace = ideal_member_workspace( 'app:co-manager' );
+$manager_reminder_key = ideal_member_workspace( 'app:manager' )[0]['check_reminder_key'];
+$workspace            = ideal_member_workspace( 'app:co-manager' );
+if ( ! preg_match( '/^[a-f0-9]{32}$/', $manager_reminder_key )
+	|| $manager_reminder_key === $workspace[0]['check_reminder_key']
+	|| $manager_reminder_key !== ideal_member_workspace( 'app:manager' )[0]['check_reminder_key'] ) {
+	throw new RuntimeException( 'Check reminder namespaces must be stable and manager-specific.' );
+}
+
 if ( count( $workspace ) !== 1 || 'building-1' !== $workspace[0]['id']
 	|| empty( $workspace[0]['canManage'] ) || isset( $workspace[0]['additional_managers'] ) ) {
 	throw new RuntimeException( 'Co-manager scope or privacy regression.' );

@@ -516,13 +516,13 @@ function ideal_workspace( $request ) {
 					}
 				)
 			);
-			$building['check_reminder_key'] = wp_hash( 'apartano-check-reminder:wp:' . $user . ':' . $row->id );
-
 			$building['plan']             = ideal_plan_summary( $building );
 			unset( $building['sms_log'], $building['membership_log'], $building['membership_end'] );
 			$building['polls']    = ideal_poll_views( $building['polls'] ?? array() );
 			$building['receipts'] = ideal_gateway_receipts( $building );
 			unset( $building['online_receipts'] );
+			$building['check_reminder_key'] = wp_hash( 'apartano-check-reminder:wp:' . $user . ':' . $row->id );
+
 			$items[] = $building;
 		}
 		if ( $wpdb->last_error ) {
