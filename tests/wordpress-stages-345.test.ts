@@ -48,7 +48,7 @@ it('links occupancy counts to the same manager unit filter and Persian chart to 
   expect(visible()).toHaveLength(1);
   expect(visible()[0].textContent).toContain('تعیین نشده');
   choose('home');
-  for(const [span,count] of [['1',1],['3',3],['12',12],['all',1],['6',6]] as const){
+  for(const [span,count] of [['1',1],['3',3],['12',12],['6',6],['all',1]] as const){
    fireEvent.change(document.querySelector('[data-chart-span]')!,{target:{value:span}});
    expect(document.querySelectorAll('.ideal-emerald-months details')).toHaveLength(count);
   }
@@ -61,7 +61,9 @@ it('links occupancy counts to the same manager unit filter and Persian chart to 
   expect(totals.textContent).toContain('۳۰۰ تومان');
   expect(totals.textContent).toContain('۱۰۰ تومان');
   expect(totals.textContent).toContain('۲۰۰ تومان');
-  click('بازگشت به داشبورد');choose('list');
+  click('بازگشت به داشبورد');
+  expect((document.querySelector('[data-chart-span]') as HTMLSelectElement).value).toBe('all');
+  choose('list');
   const invoices=document.querySelector('[aria-label="خلاصه صورتحساب‌ها"]')!;
   expect(invoices.textContent).toContain('۷۰۰ تومان');
   expect(invoices.textContent).toContain('۳۰۰ تومان');
@@ -235,7 +237,7 @@ it.each([true,false])('opens scoped Persian calendar entries and omits invalid d
  vi.resetModules();vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
  document.body.innerHTML='<div id="ideal-app"></div>';
  const base=makeBuilding('agenda');
- const building={...base,canManage:manager,events:[...base.events,
+ const building={...base,canManage:manager,units:manager?base.units:[{...base.units[0],roles:['owner'],people:[]}],events:[...base.events,
   {id:'check',type:'check_create',due:'2026-12-01',title:'QA pending check',amount:100,at},
   {id:'bad',type:'announcement',on:'2026-12-32',title:'QA invalid'}]};
  const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));

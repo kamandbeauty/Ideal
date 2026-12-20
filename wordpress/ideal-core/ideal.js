@@ -1941,7 +1941,8 @@ function dashboardPersianMonths(events,now=new Date(),span=6){
  }
  return [...periods.values()].sort((a,b)=>a.key.localeCompare(b.key));
 }
-function dashChart(events,span=6){
+let chartSpan=6;
+function dashChart(events,span=chartSpan){
  const months=dashboardPersianMonths(events,new Date(),span);
  const max=Math.max(1,...months.flatMap(m=>[Math.abs(m.income),Math.abs(m.expense)]));
  return '<section class="ideal-dash-panel ideal-emerald-chart"><h3>وضعیت مالی ماهانه</h3><label>بازه نمودار<select data-chart-span>'+[1,3,6,12,'all'].map(n=>'<option value="'+n+'" '+(n===span?'selected':'')+'>'+(n==='all'?'همه ماه‌های دارای گردش و ماه جاری':fmt(n)+' ماه')+'</option>').join('')+'</select></label><p class="ideal-muted">دریافت و هزینهٔ خالص</p><div class="ideal-emerald-months" style="overflow-x:auto;grid-template-columns:repeat('+months.length+',minmax(48px,1fr))">'+
@@ -2256,7 +2257,6 @@ function dashboardView(b){
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
   dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div><div class="ideal-quick ideal-occupancy-summary">'+[['occupied','واحد دارای ساکن'],['vacant','واحد خالی'],['unknown','سکونت تعیین نشده']].map(([key,label])=>'<button type="button" class="ideal-kpi" data-page="units_occupancy" data-target="'+key+'"><span>'+label+'</span><strong>'+fmt(occupancy[key])+'</strong></button>').join('')+'</div>'+
   button('unit_statement','مشاهده کارت حساب')+'</section>';
- if(manager)html+='<section class="ideal-dash-panel"><h3>بررسی دریافت‌ها</h3>'+dashTile('رسید در انتظار تأیید',fmt(pending),'payment_receipts')+'</section>';
  if(manager)html+='<section class="ideal-dash-panel"><h3>بیشترین بدهی‌ها</h3>'+(m.groups.slice(0,5).map(g=>'<div class="ideal-debt-line"><span>'+debtAccountLabel(b,g)+'</span><strong>'+money(g.amount)+'</strong></div>').join('')||'<p>بدهی ثبت نشده است.</p>')+button('debtors','مشاهده همه بدهکاران')+'</section>';
  html+='<section class="ideal-dash-panel"><h3>کارهای در انتظار</h3><div class="ideal-quick">'+[dashTile('تعمیرات باز',fmt(repairs),'repairs'),dashTile('پیام‌های خوانده‌نشده',fmt(unread),'messages'),dashTile('اعلان‌ها',fmt(notifications),'notifications'),...(manager?[dashTile('درخواست رزرو',fmt(spaceState(b).bookings.filter(x=>x.status==='pending').length),'spaces'),dashTile('درخواست اجاره',fmt(rentalState(b).requests.filter(x=>x.status==='pending').length),'rentals')]:[])].join('')+'</div></section>';
  html+='<section class="ideal-dash-panel"><h3>دسترسی سریع</h3><div class="ideal-quick">'+(manager?button('charge_batch','صدور گروهی شارژ')+button('payment','ثبت دریافت')+button('expense','ثبت هزینه')+button('reports','گزارش‌ها'):button('list','صورتحساب‌ها')+button('repair','درخواست تعمیر')+button('spaces','رزرو مشاعات'))+'</div></section>';
@@ -2285,10 +2285,9 @@ function agendaView(building){
   const check=canManage()&&event.type==='check_create'&&!completed.has(event.id);
   if(!check&&!Object.hasOwn(labels,event.type))continue;
   const date=check?event.due:financeEventDay(event);
-  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))continue;
-  const parsed=new Date(date+'T00:00:00Z');
-  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)continue;
-  const [ey,em,day]=isoToJalali(date).split('/').map(Number);
+  const localDay=isoToJalali(date);
+  if(!localDay)continue;
+  const [ey,em,day]=localDay.split('/').map(Number);
   if(ey!==y||em!==m)continue;
   if(!entries.has(day))entries.set(day,[]);
   const route=check?'checks':({invoice:'list',payment:canManage()?'cash_documents':'list',repair:'repairs',announcement:'community'})[event.type];
@@ -2803,7 +2802,7 @@ async function authRequest(url,body){
 function error(e){const alert=root.querySelector('[role=alert]');if(alert){if(alert.dataset)delete alert.dataset.formStatus;alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
 function clearWorkspaceContext(){
  checkReminderMemory.clear();
- buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;activeView=null;workspaceBuildingCount=0;
+ buildings=[];index=-1;page='home';agendaOffset=0;chartSpan=6;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;activeView=null;workspaceBuildingCount=0;
 }
 function workspaceAccessLost(err){
  if(guest||![401,403].includes(err?.httpStatus))return false;
@@ -2823,7 +2822,7 @@ function adoptWorkspace(data,buildingId){
  const before=previous?.id===buildingId?buildingAccessFingerprint(previous):null;
  buildings=data;index=buildings.findIndex(b=>b.id===buildingId);
  if(index>=0&&(!before||before===buildingAccessFingerprint(current())))return true;
- page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;
+ page='home';agendaOffset=0;chartSpan=6;chargeDraft=null;pendingLedgerWrite=null;
  if(index<0&&buildings.length)renderBuildingPicker();
  else {render();focusWorkspaceHeading();}
  error(Error(index<0?'دسترسی به ساختمان قبلی دیگر در دسترس نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
@@ -3331,6 +3330,7 @@ root.addEventListener('change',ev=>{
  if(ev.target.matches?.('[data-chart-span]')&&canManage()){
   const span=ev.target.value==='all'?'all':Number(ev.target.value);
   if([1,3,6,12,'all'].includes(span)){
+   chartSpan=span;
    ev.target.closest('.ideal-emerald-chart').outerHTML=dashChart(current().events,span);
    root.querySelector('[data-chart-span]')?.focus();
   }
@@ -3521,7 +3521,7 @@ root.addEventListener('click',ev=>{
   const selected=buildings.findIndex(b=>String(b.id)===target);
   if(selected<0)return;
   if(index>=0)page='home';
-  index=selected;agendaOffset=0;
+  index=selected;agendaOffset=0;chartSpan=6;
   renderEntry();focusWorkspaceHeading();
   return;
  }
