@@ -1,81 +1,126 @@
-# ApartmentYar
+# Apartano — Apartment Management
 
-ApartmentYar is a Persian, right-to-left building and apartment management application for building managers, owners, tenants, and residents. The project includes a responsive web application and an Android application built from the same web assets.
+**Apartano** is a Persian-first building management and accounting platform by Studio Javid, designed for building managers, owners, tenants and residents.
 
-## Features
+[Website](https://apartano.ir/) · [Development roadmap](ROADMAP.md) · [GitHub Actions](https://github.com/kamandbeauty/Ideal/actions)
 
-- Multi-building management for authorized managers, including units, occupants, and staff.
-- Separate owner and resident accounting, monthly charges, invoices, balances, expenses, cash accounts, checks, and financial reports.
-- Manual bank transfer reporting with receipt images, manager approval, and server-side accounting entries. Online charge payment is not enabled.
-- Maintenance requests, shared facilities, reservations, building rules, announcements, polls, and private messages.
-- Phone authentication, role-based access, resident invitations, and protected receipt storage.
-- An isolated guest experience with fictional records; guest access does not grant access to operating buildings.
-- Persian calendar, Vazirmatn typography, responsive emerald-green interface, and PWA installation support.
-
-## Technology
-
-| Layer | Technology |
-| --- | --- |
-| Web application | React, TypeScript, Vite |
-| Data and authentication | Supabase and PostgreSQL |
-| Android application | Capacitor |
-| Android updates | Cafe Bazaar BazaarUpdater SDK |
-| UI tests | Vitest and Testing Library |
-| Database tests | PGlite and Node.js |
-| Continuous integration | GitHub Actions |
-
-The existing native Android source is retained under `android-native/`. The shared web application is packaged through the Capacitor project in `android/`.
-
-## Development
-
-Use Node.js 22 and npm. Install the dependencies:
-
-```sh
-npm ci
-```
-
-Create a local environment file from `.env.example` and configure the public Supabase URL and publishable client key. Never place service-role credentials or signing keys in frontend code.
-
-```sh
-npm run dev
-npm run build
-npm run test:ui
-npm test
-```
-
-The backend schema and access policies are maintained in `supabase/migrations/`. Review and apply migrations to the intended environment before testing authenticated workflows. Notification and SMS edge functions are stored in `supabase/functions/`.
-
-## Android
-
-Build the web assets and synchronize the Capacitor project:
-
-```sh
-npm run android:sync
-npm run android:open
-```
-
-The Android workflow builds a debug APK and release AAB using GitHub Actions. Release signing requires the original application signing credentials configured as repository secrets. Preserve the published application ID and signing identity, and increment the version code when preparing an update.
-
-BazaarUpdater integration is implemented in the Capacitor Android project. Verify dependency resolution, compilation, and update behavior against an installed compatible Bazaar client before releasing.
-
-## Access and accounting
-
-Manager access is scoped to authorized buildings. Resident access must be limited to the resident's assigned units and permitted building records, and owner and resident ledgers must remain independent. Receipt approval should be performed only after verifying the transfer externally; duplicate posting must be prevented by server-side transaction rules.
-
-Guest records are separate from operating data. Guest sessions must never be permitted to modify real accounts, upload private documents, or access real resident records.
+![Apartano logo](wordpress/ideal-core/apartano-logo.svg)
 
 ## Project status
 
-The repository contains implementation code and test suites. A source change or a queued CI run does not establish that a release has passed testing. Verify the current workflow results, real-device behavior, production access policies, and backup restoration before distribution.
+- WordPress plugin version: **0.16.9**
+- Development branch: `feat/apartano-emerald-redesign`
+- Documentation updated: December 20, 2026
+- Status: active development; not a declaration of production readiness.
 
-The application currently uses Supabase. Migration to a dedicated WordPress plugin with custom database tables and REST endpoints is a planned future architecture change, not the current production backend.
+Apartano has moved from its original Supabase-based architecture to a dedicated WordPress plugin with custom database tables and REST endpoints. The repository retains the earlier React, Supabase and Android projects for historical and development purposes. Supabase is not required by the WordPress plugin.
+
+## Capabilities
+
+The development branch contains the following capabilities, with acceptance coverage varying by module:
+
+| Area | Capabilities |
+| --- | --- |
+| Building administration | Multiple buildings, blocks, floors, units, occupancy filters, bulk unit import with validation and preview |
+| Accounts and access | Role-based access, phone authentication flows, building selection, resident invitations and isolated guest mode |
+| Resident management | Owner and tenant details, occupancy periods, recent contact-change history and optional suggested monthly charges |
+| Accounting | Individual and group charges, unit statements, separate owner and resident balances, receipts, expenses, cash and bank accounts, checks and reversals |
+| Financial operations | Bulk receipt entry, manual payment reporting, bank reconciliation preview, budgets and meter readings |
+| Community | Maintenance requests, shared facilities, reservations, announcements, polls and messages |
+| Reporting | PDF, XLSX, unit and resident lists, account statements, A4 and thermal print layouts |
+| Localization | Persian RTL interface, Vazirmatn typography, Solar Hijri dates, Tehran time and toman amounts |
+
+Online building-charge payment is not enabled. Live OTP delivery, native Android distribution and subscription purchase integration require separate acceptance.
+
+## Design and printing
+
+The responsive emerald-green interface is designed for mobile and desktop use. Shared print templates include branded headers, readable RTL tables, repeated table headings, financial summaries, balance emphasis and signature/stamp placeholders. The 80 mm thermal layout uses monochrome styling.
+
+PDF exports currently use rendered images and do not provide selectable text. XLSX exports provide editable data. The latest graphical print redesign has passed local checks; final browser acceptance must be verified before release.
+
+## Architecture
+
+| Layer | Current WordPress implementation |
+| --- | --- |
+| Application | Dedicated WordPress plugin, PHP, JavaScript and CSS |
+| Persistence | Custom WordPress database tables |
+| API | WordPress REST endpoints with server-side authorization |
+| Quality | PHPCS/WPCS, PHPStan, JavaScript tests, browser tests and WordPress integration checks |
+| Automation | GitHub Actions |
+
+The retained React/TypeScript/Vite, Supabase and Capacitor projects are separate from the current WordPress deployment path.
+
+## WordPress installation (development or staging)
+
+Requirements declared by the plugin:
+
+- WordPress 6.2 or newer
+- PHP 8.0 or newer
+
+1. Check out the Apartano development branch.
+2. Copy the complete `wordpress/ideal-core/` directory into `wp-content/plugins/`, or package that directory as an installable ZIP.
+3. Activate **آپارتانو | مدیریت آپارتمان** from the WordPress Plugins screen.
+4. Configure and test the application in an isolated staging environment using fictional records.
+5. Verify permissions, authentication, database upgrades and backup restoration before deploying to production.
+
+Never commit production credentials, SMS provider secrets, private resident data or Android signing keys. Back up the database before upgrading an existing installation.
+
+## Development and quality checks
+
+Use Node.js 22 for the retained JavaScript development tooling:
+
+```sh
+npm ci
+npm run test:ui
+```
+
+The root project also retains `npm run dev`, `npm run build` and `npm test` for the earlier shared web application and its tests. These commands are not a substitute for WordPress plugin integration testing.
+
+Run the WordPress, PHP and visual quality workflows in GitHub Actions for changes to the current plugin. Check actual workflow conclusions rather than assuming a queued run has passed.
+
+The latest documented completed baseline includes **143 passing UI tests**, zero WPCS errors and warnings, successful WordPress upgrade and restoration checks, and browser downloads of PDF and XLSX files. See the [roadmap](ROADMAP.md) for evidence, newer changes and unresolved acceptance criteria.
+
+## Security and reliability
+
+- Scope access to the authorized building, role and unit.
+- Keep guest records isolated and prevent guest writes to real accounts.
+- Validate financial operations on the server and prevent duplicate submissions.
+- Preserve open form inputs during recoverable connection failures; show success only after server confirmation.
+- Keep private attachments and resident contact details restricted to authorized users.
+- Verify dependency security, real-device behavior and backup recovery before release.
+
+These are implementation and acceptance requirements, not a guarantee that every workflow is fully verified.
+
+## Roadmap
+
+| Stage | Scope | Documented status |
+| --- | --- | --- |
+| 1–2 | Quality baseline, shared UI and unit statements | Technical acceptance recorded |
+| 3–6 | Authentication, dashboards, buildings and billing | In progress |
+| 7 | Bulk receipts and independent resident payouts | Technical acceptance recorded |
+| 8–9 | Treasury, reconciliation, reporting and printing | In progress |
+| 10–11 | Community workflows, subscriptions and administration | Further acceptance required |
+| 12 | Security, performance and controlled web release | Pending final acceptance |
+| 13 | Native Android and Poolakey membership purchases | Pending final acceptance |
+| 14 | Online charge payments and external integrations | Future scope |
+
+Technical acceptance of a stage does not imply production release approval. The detailed [roadmap](ROADMAP.md) is the source of truth for remaining work and test evidence.
 
 ## Repository layout
 
-- `src/`: shared web interface and application logic
-- `android/`: Capacitor Android project
-- `android-native/`: retained native Android project
-- `public/`: public assets and PWA resources
-- `supabase/`: database migrations and edge functions
-- `tests/`: application and database tests
-- `.github/workflows/`: build and backup automation
+- `wordpress/ideal-core/` — current Apartano WordPress plugin
+- `ROADMAP.md` — detailed implementation and acceptance history
+- `tests/`, `tools/`, `scripts/` — test and development tooling
+- `.github/workflows/` — continuous integration
+- `docs/` — project documentation
+- `src/`, `public/` — retained shared web application
+- `android/`, `android-native/` — retained Android projects
+- `supabase/` — retained database migrations and edge functions
+
+## License
+
+See the repository [LICENSE](LICENSE) and the [WordPress plugin license](wordpress/ideal-core/LICENSE) for applicable terms.
+
+---
+
+**Studio Javid · Apartano · [apartano.ir](https://apartano.ir/)**
