@@ -839,6 +839,58 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 require(len(ledger) == 1 and ledger[0]["amount"] == 400 and ledger[0]["unit"] == occupied
                         and ledger[0]["charge_snapshot"]["calculated"] == 420, "edited charge and original retained once")
                 print("All eight WordPress charge methods, vacancy, edited issue and duplicate prevention passed.")
+                bill = ledger[0]["id"]
+                def reconcile(gross, paid, used, due, unused, cash):
+                    cli("global $wpdb; [, $events]=ideal_tables(); "
+                        f"$h=ideal_decode_history($wpdb->get_col($wpdb->prepare('SELECT payload FROM %i WHERE building=%s ORDER BY seq',$events,'{sample}'))); "
+                        f"$b=ideal_invoice_balance($h,array_column($h,null,'id')['{bill}']); "
+                        f"if (array_values($b)!==array({gross},{paid},{used},{due})) exit(1); "
+                        f"if (ideal_advance_balance($h,'{occupied}','resident')!=={unused}) exit(2); "
+                        f"if (ideal_fund_state($h)['default']['balance']!=={cash}) exit(3);")
+                discount, partial, deposit, allocation = uid(), uid(), uid(), uid()
+                mutate(successor, "invoice_adjust", sample, id=discount, target=bill, amount=40, kind="discount", reason="QA")
+                mutate(successor, "payment", sample, id=partial, target=bill, amount=100, method="cash", fund="default")
+                mutate(successor, "advance_deposit", sample, id=deposit, unit=occupied, role="resident",
+                       amount=90, method="cash", fund="default", title="QA credit")
+                mutate(successor, "advance_apply", sample, id=allocation, target=bill, amount=60)
+                reconcile(360, 100, 60, 200, 30, 190)
+                def reject_reversal(target):
+                    request("workspace", {"type":"financial_reverse", "id":uid(), "building":sample,
+                                          "target":target, "reason":"QA denied"}, successor, expected=409)
+                reject_reversal(deposit)
+                for source, balances in [(allocation, (360,100,0,260,90,190)), (deposit, (360,100,0,260,0,100)),
+                                         (partial, (360,0,0,360,0,0)), (discount, (400,0,0,400,0,0))]:
+                    mutate(successor, "financial_reverse", sample, target=source, reason="QA reversal")
+                    reject_reversal(source)
+                    reconcile(*balances)
+                print("Partial payment, discount, credit allocation and four reversals reconciled to the cash ledger.")
+                for role, first, second in [("resident","09000002101","09000002102"),("owner","09000002103","09000002104")]:
+                    def start_period(phone):
+                        change = mutate(successor, "tenancy_change", sample, unit=occupied, role=role, member=phone)
+                        link = change["invite"].split("#invite=")[1]
+                        return verify(phone, send(phone, invite=link), invite=link, name="QA occupant")
+                    outgoing = start_period(first)
+                    old_doc = uid()
+                    mutate(successor, "invoice", sample, id=old_doc, unit=occupied, role=role, title="QA old", amount=700)
+                    require([e["id"] for e in role_workspace(outgoing, sample, role)["events"]] == [old_doc],
+                            "only current period documents are visible")
+                    request("workspace", {"type":"tenancy_change","id":uid(),"building":sample,"role":role,
+                                          "unit":occupied,"member":second}, successor, expected=409)
+                    # Backdate only the synthetic period to exercise a later handover.
+                    cli("global $wpdb; [$table]=ideal_tables(); "
+                        f"$s=json_decode($wpdb->get_var($wpdb->prepare('SELECT snapshot FROM %i WHERE id=%s',$table,'{sample}')),true); "
+                        f"$s['tenancies']['{occupied}']['{role}'][0]['start']='2020-01-01'; "
+                        f"if (1 !== $wpdb->update($table,array('snapshot'=>wp_json_encode($s)),array('id'=>'{sample}'))) exit(1);")
+                    incoming = start_period(second)
+                    require(workspace(outgoing) == [], "former occupant loses existing session access")
+                    require(not role_workspace(incoming, sample, role)["events"], "predecessor invoices stay private")
+                    new_doc = uid()
+                    mutate(successor, "invoice", sample, id=new_doc, unit=occupied, role=role, title="QA new", amount=800)
+                    require([e["id"] for e in role_workspace(incoming, sample, role)["events"]] == [new_doc],
+                            "new occupant sees only their own invoice")
+                    ids = {e["id"] for e in role_workspace(successor, sample, "manager")["events"]}
+                    require({old_doc, new_doc, bill} <= ids, "manager retains both periods and historic invoice")
+                print("Owner and resident replacement, same-day rejection and ledger isolation passed.")
                 print("Apartano real WordPress HTTP OTP lifecycle passed; provider simulated.")
             finally:
                 server.terminate()
