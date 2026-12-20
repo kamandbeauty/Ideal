@@ -2818,7 +2818,7 @@ function workspaceAccessLost(err){
   root.innerHTML='<section class="ideal-login">'+button('role_picker','بازخوانی نقش‌ها')+(config.signout?button('signout','خروج از حساب'):'')+'</section><p role="alert"></p>';
   error(Error('نقش انتخاب‌شده دیگر تأیید نمی‌شود. نقش مجاز را دوباره انتخاب کنید.'));return true;
  }
- if(err.httpStatus===401)forgetAccount();
+ if(err.httpStatus===401&&!config.central)forgetAccount();
  otpDetails=null;signup=false;
  if(config.requestCode)landing();
  else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');

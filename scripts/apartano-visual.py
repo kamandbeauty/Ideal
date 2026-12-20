@@ -350,6 +350,69 @@ def scoped_role_acceptance(browser, width, height):
     print(f'{width}: same-building exclusive role views passed')
 
 
+def login_connectivity_acceptance(browser, width, height):
+    """Check OTP and signout browser flow without sending real messages."""
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    sent, verified, signouts = [], [], []
+    signed_in = False
+    fixture = dict(id='qa-login', name='ساختمان آزمون ورود', canManage=True, units=[], floors=[], events=[])
+
+    def route_login(route):
+        nonlocal signed_in
+        path = route.request.url.split('?')[0]
+        if path == 'http://localhost/':
+            extra = "verifyCode:'/verify',signout:'/signout'," + ("url:'/test',manager:false," if signed_in else "")
+            return route.fulfill(content_type='text/html', body=shell.replace("requestCode:'/otp'", extra + "requestCode:'/otp'"))
+        if path.endswith('/otp'):
+            sent.append(route.request.post_data_json)
+            return route.fulfill(json={'sent':True})
+        if path.endswith('/verify'):
+            verified.append(route.request.post_data_json)
+            if verified[-1]['code'] != '123456':
+                return route.fulfill(status=401, json={'message':'کد نامعتبر است.'})
+            signed_in = True
+            return route.fulfill(json={'verified':True})
+        if path.endswith('/test'):
+            assert signed_in and route.request.method == 'GET'
+            return route.fulfill(json=[fixture])
+        if path.endswith('/signout'):
+            signouts.append(route.request.post_data_json)
+            signed_in = False
+            return route.fulfill(json={'saved':True})
+        return local_only(route)
+
+    page.route('**/*', route_login)
+    page.goto('http://localhost/?ideal_app=1')
+    page.get_by_label('شماره موبایل').fill('09000009999')
+    page.get_by_role('button', name='دریافت کد در بله').click()
+    code = page.get_by_label('کد ۶ رقمی بله')
+    code.wait_for()
+    assert page.locator('[data-page=otp-repeat]').is_disabled()
+    code.fill('111111')
+    page.context.set_offline(True)
+    page.get_by_role('button', name='تأیید و ورود').click()
+    assert code.input_value() == '111111' and not verified
+    page.context.set_offline(False)
+    page.get_by_role('button', name='تأیید و ورود').click()
+    page.get_by_text('کد نامعتبر است.', exact=True).wait_for()
+    assert code.input_value() == '111111' and len(verified) == 1
+    code.fill('123456')
+    page.get_by_role('button', name='تأیید و ورود').click()
+    page.locator('.ideal-building-context').wait_for()
+    assert len(sent) == 1 and len(verified) == 2
+    signout = page.get_by_role('button', name='خروج از حساب')
+    page.context.set_offline(True)
+    signout.click()
+    assert not signouts and page.locator('.ideal-building-context').count() == 1
+    page.context.set_offline(False)
+    signout.click()
+    page.get_by_label('شماره موبایل').wait_for()
+    assert len(signouts) == 1 and page.locator('.ideal-building-context').count() == 0
+    page.close()
+    print(f'{width}: OTP offline, invalid code, successful session and explicit signout passed')
+
+
 def expense_connectivity_acceptance(browser, width, height):
     """Use Chromium's offline mode; a disconnected click must not send a write."""
     fixture = {'id': 'expense-test', 'name': 'ساختمان آزمون', 'canManage': True,
@@ -890,6 +953,8 @@ with sync_playwright() as runtime:
         role_acceptance(browser, width, height)
         scoped_role_acceptance(browser, width, height)
         expense_connectivity_acceptance(browser, width, height)
+    for width, height in [(390,844),(1440,900)]:
+        login_connectivity_acceptance(browser,width,height)
     ledger_paging_acceptance(browser)
     for width, height in [(390,844),(1440,900)]:
         receipt_batch_acceptance(browser,width,height)
