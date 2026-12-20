@@ -1,10 +1,4 @@
-# Apartano — Apartment Management
 
-**Apartano** is a Persian-first building management and accounting platform by Studio Javid, designed for building managers, owners, tenants and residents.
-
-[Website](https://apartano.ir/) · [Development roadmap](ROADMAP.md) · [GitHub Actions](https://github.com/kamandbeauty/Ideal/actions)
-
-![Apartano logo](wordpress/ideal-core/apartano-logo.svg)
 
 ## Project status
 
