@@ -196,8 +196,8 @@ function ideal_unit_update_details( $unit, $details, $at ) {
 		}
 	}
 	if ( $changes ) {
-		$history   = $unit['contact_history'] ?? array();
-		$history[] = array(
+		$history                    = $unit['contact_history'] ?? array();
+		$history[]                  = array(
 			'at'      => $at,
 			'changes' => $changes,
 		);

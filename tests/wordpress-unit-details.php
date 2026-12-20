@@ -145,13 +145,18 @@ $contact_before = array(
 $contact_at     = '2026-12-20T08:00:00Z';
 $contact_after  = ideal_unit_update_details( $contact_before, array( 'owner_name' => 'New owner' ), $contact_at );
 verify( 'same-unit' === $contact_after['id'] && $contact_before['people'] === $contact_after['people'], 'stable unit and people' );
-verify( array( 'before' => 'Previous owner', 'after' => 'New owner' ) === $contact_after['contact_history'][0]['changes']['owner_name'], 'before and after preserved' );
+$expected_change = array(
+	'before' => 'Previous owner',
+	'after'  => 'New owner',
+);
+verify( $expected_change === $contact_after['contact_history'][0]['changes']['owner_name'], 'before and after preserved' );
 verify( $contact_at === $contact_after['contact_history'][0]['at'], 'history timestamp preserved' );
-verify( $contact_after === ideal_unit_update_details( $contact_after, array( 'owner_name' => 'New owner' ), $contact_at ), 'retry does not duplicate history' );
+$contact_retry = ideal_unit_update_details( $contact_after, array( 'owner_name' => 'New owner' ), $contact_at );
+verify( $contact_retry === $contact_after, 'retry does not duplicate history' );
 $contact_charge = ideal_unit_update_details( $contact_after, array( 'default_charge' => 125000 ), $contact_at );
 verify( $contact_after['contact_history'] === $contact_charge['contact_history'], 'charge settings do not create contact entries' );
-for ( $i = 0; $i < 51; ++$i ) {
-	$contact_charge = ideal_unit_update_details( $contact_charge, array( 'owner_name' => 'Contact ' . $i ), $contact_at );
+foreach ( range( 0, 50 ) as $contact_index ) {
+	$contact_charge = ideal_unit_update_details( $contact_charge, array( 'owner_name' => 'Contact ' . $contact_index ), $contact_at );
 }
 verify( 50 === count( $contact_charge['contact_history'] ), 'recent history bounded' );
 echo "Unit details contract tests passed.\n";

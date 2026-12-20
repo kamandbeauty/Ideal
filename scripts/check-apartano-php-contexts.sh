@@ -20,7 +20,7 @@ for file in "${files[@]}"; do
 done
 
 printf '\n=== PHPCS: all tracked PHP ===\n'
-"$bin/phpcs" --standard=tools/wp-quality/phpcs.xml.dist --extensions=php --report=summary "${files[@]}" || status=1
+"$bin/phpcs" --standard=tools/wp-quality/phpcs.xml.dist --extensions=php --report=full,summary -s "${files[@]}" || status=1
 
 # Production and real WordPress smoke tests share actual WordPress type information.
 printf '\n=== PHPStan: WordPress code and integration tests ===\n'
