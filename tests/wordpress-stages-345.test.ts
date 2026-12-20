@@ -259,3 +259,31 @@ it.each([true,false])('opens scoped Persian calendar entries and omits invalid d
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.useRealTimers();vi.unstubAllGlobals()}
 });
+
+it('refreshes only the current dashboard, preserves its data offline and clears revoked access',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const initial=makeBuilding('private');
+ const updated={...initial,events:[{...initial.events[0],amount:2000}]};
+ const api=vi.fn().mockResolvedValueOnce({ok:true,json:async()=>[initial]})
+  .mockResolvedValueOnce({ok:true,json:async()=>[updated]})
+  .mockResolvedValueOnce({ok:false,status:401,json:async()=>({message:'expired'})});
+ vi.stubGlobal('idealConfig',{url:'/test',requestCode:'/otp',manager:false});vi.stubGlobal('fetch',api);
+ const online=vi.spyOn(navigator,'onLine','get');
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('heading',{name:'خانه'});
+  online.mockReturnValue(false);
+  choose('dashboard_refresh');
+  expect(document.querySelector('[data-dashboard-refresh-status]')?.textContent).toContain('اینترنت قطع است');
+  expect(api).toHaveBeenCalledTimes(1);
+  online.mockReturnValue(true);
+  choose('dashboard_refresh');
+  await screen.findByText('اطلاعات داشبورد به‌روز شد.');
+  expect(document.querySelector('.ideal-emerald-kpis')?.textContent).toContain('۲٬۰۰۰ تومان');
+  choose('dashboard_refresh');
+  await screen.findByLabelText('شماره موبایل');
+  expect(document.querySelector('.ideal-emerald-dashboard')).toBeNull();
+  expect(screen.queryByText('ساختمان private')).toBeNull();
+  expect(api.mock.calls.every(args=>args[1].method==='GET')).toBe(true);
+ }finally{online.mockRestore();vi.unstubAllGlobals()}
+});

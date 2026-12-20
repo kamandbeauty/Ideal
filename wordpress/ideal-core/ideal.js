@@ -2227,12 +2227,14 @@ function dashActivities(b){
  const today=tehranIsoDate();
  const labels={invoice:'صدور صورتحساب',payment:'ثبت دریافت',expense:'ثبت هزینه',repair:'درخواست تعمیر',done:'تکمیل تعمیر',announcement:'اطلاعیه',rule:'قانون ساختمان',receipt_submit:'اعلام پرداخت',receipt_reject:'رد رسید',space_book:'درخواست رزرو',space_approve:'تأیید رزرو',rental_request:'درخواست اجاره',rental_approve:'تأیید اجاره',advance_deposit:'پیش‌پرداخت',advance_apply:'مصرف اعتبار',invoice_adjust:'اصلاح صورتحساب',financial_reverse:'برگشت سند',fund_transfer:'انتقال صندوق',meter_bill:'صدور قبض',purchase_doc:'خرید',sale_doc:'فروش'};
  const items=b.events.filter(e=>labels[e.type]&&e.at&&Number.isFinite(Date.parse(e.at))).map(e=>({id:e.id,type:e.type,label:labels[e.type],detail:e.title||'',at:e.at,amount:e.amount}));
- for(const n of b.notifications||[])if(n.at&&Number.isFinite(Date.parse(n.at)))items.push({label:'اعلان',detail:n.title,at:n.at});
+ for(const n of b.notifications||[])if(n.at&&Number.isFinite(Date.parse(n.at)))items.push({type:'notice',label:'اعلان',detail:n.title,at:n.at});
  items.sort((a,b)=>Date.parse(b.at)-Date.parse(a.at));
  return '<section class="ideal-dash-panel ideal-emerald-activity"><h3>آخرین فعالیت‌ها</h3>'+(items.slice(0,7).map(e=>{
   const outgoing=['expense','purchase_doc'].includes(e.type);
   const incoming=['payment','sale_doc','advance_deposit'].includes(e.type);
-  const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):e.type==='repair'&&canManage()?button('repairs','درخواست‌های تعمیر'):incoming||outgoing?button(canManage()?'ledger':'list',canManage()?'گردش صندوق':'صورتحساب‌ها'):'';
+  const routes={repair:'repairs',done:'repairs',announcement:'community',rule:'community',receipt_submit:'payment_receipts',receipt_reject:'payment_receipts',space_book:'spaces',space_approve:'spaces',rental_request:'rentals',rental_approve:'rentals',advance_deposit:'advances',advance_apply:'list',invoice_adjust:'list',financial_reverse:canManage()?'reversals':'list',fund_transfer:'ledger',meter_bill:'meters',notice:'notifications'};
+  const route=routes[e.type]||(incoming||outgoing?(canManage()?'ledger':'list'):'');
+  const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):route&&(canManage()||!['ledger','meters','reversals'].includes(route))?button(route,names[route]):'';
   const icon=e.type==='repair'?'repair':incoming?'wallet':outgoing?'expense':'document';
   const sign=incoming?'+':outgoing?'−':'';
   return '<details><summary class="ideal-activity"><span class="ideal-activity-icon '+icon+'">'+emeraldIcon(icon)+'</span><strong>'+esc(e.detail||e.label)+'</strong>'+(Number.isFinite(e.amount)?'<b class="'+(outgoing?'outgoing':incoming?'incoming':'')+'">'+sign+money(e.amount)+'</b>':'')+activityTime(e.at,today)+'</summary><p>'+esc(e.label)+' · '+date(e.at)+'</p>'+action+'</details>';
@@ -2252,7 +2254,7 @@ function dashboardView(b){
  const shortcuts=manager?[['expense','ثبت هزینه','plus'],['charge_batch','صدور شارژ','document'],['units','واحدها','building'],['reports','گزارش‌ها','chart']]:[['list','صورتحساب‌ها','document'],['repair','درخواست تعمیر','plus'],['spaces','رزرو مشاعات','building'],['reports','گزارش‌ها','chart']];
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
   dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
- let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
+ let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(!guest?'<div class="ideal-quick">'+button('dashboard_refresh','به‌روزرسانی داشبورد')+'</div><p data-dashboard-refresh-status role="status" aria-live="polite"></p>':'')+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
  if(manager)html+='<section class="ideal-dash-panel ideal-unit-summary"><h3>حساب واحدها</h3>'+
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
   dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div><div class="ideal-quick ideal-occupancy-summary">'+[['occupied','واحد دارای ساکن'],['vacant','واحد خالی'],['unknown','سکونت تعیین نشده']].map(([key,label])=>'<button type="button" class="ideal-kpi" data-page="units_occupancy" data-target="'+key+'"><span>'+label+'</span><strong>'+fmt(occupancy[key])+'</strong></button>').join('')+'</div>'+
@@ -2518,8 +2520,8 @@ async function openRoleBuilding(id,role){
   if(supported&&chosen.view_roles.length>1&&!role){
    renderBuildingPicker(true);error(Error('برای این ساختمان ابتدا یکی از نقش‌های مجاز را انتخاب کنید.'));return;
   }
-  if(supported&&role){
-   activeView={building:chosen.id,role};buildings=[];index=-1;
+  if(supported&&(role||chosen.view_roles.length===1)){
+   activeView={building:chosen.id,role:role||chosen.view_roles[0]};buildings=[];index=-1;
    buildings=await api();index=0;
   }else index=selected;
   buildingRoleFilter='';rolePickerFlow=false;renderEntry();focusWorkspaceHeading();
@@ -2780,22 +2782,27 @@ async function backFromAccountProfile(){
  }catch(err){if(!workspaceAccessLost(err))error(err);}
  finally{busy=false;}
 }
+function forgetAccount(){
+ clearWorkspaceContext();clearTimeout(repeatTimer);otpDetails=null;signup=false;leftGuest=false;
+ for(const key of ['url','profile','name','privacyRequest','payUrl'])delete config[key];
+ config.payService=false;config.payCharge=false;
+}
 async function signOutAccount(btn){
  if(guest||!config.signout)return;
+ if(isOffline()){error(Error('اینترنت قطع است. خروج از حساب هنوز انجام نشده است.'));return;}
  busy=true;btn.disabled=true;
  try{
   await authRequest(config.signout,{});
-  clearWorkspaceContext();otpDetails=null;signup=false;leftGuest=false;
-  delete config.url;delete config.profile;delete config.name;delete config.privacyRequest;delete config.payUrl;config.payService=false;config.payCharge=false;
+  forgetAccount();
   landing();root.querySelector('[name=phone]')?.focus();error(Error('از حساب خارج شدید.'));
- }catch(err){error(err);}
+ }catch(err){if(err.httpStatus===401){forgetAccount();landing();root.querySelector('[name=phone]')?.focus();error(Error('نشست شما پایان یافته است.'));}else error(Error('خروج تأیید نشد. دوباره تلاش کنید.'));}
  finally{busy=false;btn.disabled=false;}
 }
 async function authRequest(url,body){
  const result=await networkFetch(url,{method:'POST',credentials:'same-origin',headers:{'X-Ideal-App':'1','Content-Type':'application/json'},body:JSON.stringify(body)});
  if(!result.ok){
   const payload=await result.json().catch(()=>null);
-  throw Error(typeof payload?.message==='string'&&payload.message?payload.message:'ارتباط برقرار نشد. دوباره امتحان کنید.');
+  throw Object.assign(Error(typeof payload?.message==='string'&&payload.message?payload.message:'ارتباط برقرار نشد. دوباره امتحان کنید.'),{httpStatus:result.status,code:payload?.code});
  }
 
 }
@@ -2811,6 +2818,7 @@ function workspaceAccessLost(err){
   root.innerHTML='<section class="ideal-login">'+button('role_picker','بازخوانی نقش‌ها')+(config.signout?button('signout','خروج از حساب'):'')+'</section><p role="alert"></p>';
   error(Error('نقش انتخاب‌شده دیگر تأیید نمی‌شود. نقش مجاز را دوباره انتخاب کنید.'));return true;
  }
+ if(err.httpStatus===401)forgetAccount();
  otpDetails=null;signup=false;
  if(config.requestCode)landing();
  else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
@@ -2818,6 +2826,7 @@ function workspaceAccessLost(err){
  return true;
 }
 function adoptWorkspace(data,buildingId){
+ if(!Array.isArray(data))throw Error('پاسخ اطلاعات ساختمان نامعتبر است.');
  const previous=current();
  const before=previous?.id===buildingId?buildingAccessFingerprint(previous):null;
  buildings=data;index=buildings.findIndex(b=>b.id===buildingId);
@@ -2827,6 +2836,23 @@ function adoptWorkspace(data,buildingId){
  else {render();focusWorkspaceHeading();}
  error(Error(index<0?'دسترسی به ساختمان قبلی دیگر در دسترس نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
  return false;
+}
+async function refreshDashboard(btn){
+ if(guest||page!=='home'||!current())return;
+ const status=root.querySelector('[data-dashboard-refresh-status]');
+ if(!status)return;
+ if(isOffline()){status.textContent='اینترنت قطع است. اطلاعات نمایش‌داده‌شده آخرین اطلاعات دریافت‌شده است.';return;}
+ const id=current().id;
+ busy=true;btn.disabled=true;status.textContent='در حال به‌روزرسانی اطلاعات…';
+ try{
+  const fresh=await api();
+  if(adoptWorkspace(fresh,id)){
+   render();root.querySelector('[data-dashboard-refresh-status]').textContent='اطلاعات داشبورد به‌روز شد.';
+   root.querySelector('[data-page=dashboard_refresh]')?.focus();
+  }
+ }catch(err){
+  if(!workspaceAccessLost(err))status.textContent='به‌روزرسانی انجام نشد. اطلاعات قبلی نمایش داده می‌شود. دوباره تلاش کنید.';
+ }finally{busy=false;btn.disabled=false;}
 }
 async function load(){
  activeView=null;workspaceBuildingCount=0;
@@ -3479,6 +3505,7 @@ root.addEventListener('click',ev=>{
  if(next==='account_profile')return openAccountProfile();
  if(next==='account_back')return backFromAccountProfile();
  if(next==='signout')return signOutAccount(btn);
+ if(next==='dashboard_refresh')return refreshDashboard(btn);
  if(next==='attachment_view')return showPrivateImage(target);
  if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد دورهٔ '+periodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
  if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
@@ -3517,7 +3544,7 @@ root.addEventListener('click',ev=>{
  if(next==='building_picker'){if(activeView)return openRolePicker();buildingRoleFilter='';rolePickerFlow=false;if(buildings.length>1)renderBuildingPicker();return;}
  if(next==='building_picker_back'){buildingRoleFilter='';rolePickerFlow=false;page='home';render();focusWorkspaceHeading();return;}
  if(next==='building_open'){
-  if(!guest&&(rolePickerFlow||buildingRoleFilter||buildings.some(b=>String(b.id)===target&&(b.view_roles||[]).length>1)))return openRoleBuilding(target,buildingRoleFilter);
+  if(!guest&&(rolePickerFlow||buildingRoleFilter||buildings.some(b=>String(b.id)===target&&(b.view_roles||[]).length>0)))return openRoleBuilding(target,buildingRoleFilter);
   const selected=buildings.findIndex(b=>String(b.id)===target);
   if(selected<0)return;
   if(index>=0)page='home';

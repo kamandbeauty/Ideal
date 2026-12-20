@@ -284,6 +284,8 @@ def scoped_role_acceptance(browser, width, height):
     page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
     page.on('pageerror', lambda error: issues.append(str(error)))
     selected = []
+    revoked = False
+    updated = False
 
     def route_workspace(route):
         if route.request.url == 'http://localhost/?ideal_app=1':
@@ -297,8 +299,10 @@ def scoped_role_acceptance(browser, width, height):
             if role:
                 assert query.get('view_building') == [base['id']]
                 selected.append(role)
+                if revoked:
+                    return route.fulfill(status=403, json={'code':'ideal_view_scope','message':'Access revoked'})
             unit = dict(id='u', number='1', area=80, roles=[role] if role else base['view_roles'])
-            events = [dict(id=role, number=1, type='invoice', unit='u', role=role, amount=90000 if role=='owner' else 120000,
+            events = [dict(id=role, number=1, type='invoice', unit='u', role=role, amount=90000 if role=='owner' else (135000 if updated else 120000),
                            title='شارژ مالک' if role=='owner' else 'شارژ ساکن', at='2026-12-17T08:00:00Z')] if role else []
             return route.fulfill(json=[dict(base, view_role=role, units=[unit], events=events)])
         return local_only(route)
@@ -324,6 +328,24 @@ def scoped_role_acceptance(browser, width, height):
     assert page.locator('[data-page=payment]').count() == 0
     assert selected == ['owner','resident']
     capture(page, 'multi-role-resident', width)
+    refresh = page.locator('[data-page=dashboard_refresh]')
+    status = page.locator('[data-dashboard-refresh-status]')
+    page.context.set_offline(True)
+    refresh.click()
+    assert 'اینترنت قطع است' in status.inner_text()
+    assert selected == ['owner','resident']
+    page.context.set_offline(False)
+    updated = True
+    refresh.click()
+    page.get_by_text('اطلاعات داشبورد به‌روز شد.').wait_for()
+    assert selected == ['owner','resident','resident']
+    assert page.locator('.ideal-kpis').get_by_text('۱۳۵٬۰۰۰ تومان').count() > 0
+    capture(page, 'dashboard-refreshed', width)
+    revoked = True
+    refresh.click()
+    page.get_by_role('button', name='بازخوانی نقش‌ها').wait_for()
+    assert page.locator('.ideal-emerald-dashboard').count() == 0
+    assert page.get_by_text('۱۳۵٬۰۰۰ تومان', exact=True).count() == 0
     page.close()
     print(f'{width}: same-building exclusive role views passed')
 
