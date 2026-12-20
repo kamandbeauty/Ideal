@@ -860,7 +860,7 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 reject_reversal(deposit)
                 for source, balances in [(allocation, (360,100,0,260,90,190)), (deposit, (360,100,0,260,0,100)),
                                          (partial, (360,0,0,360,0,0)), (discount, (400,0,0,400,0,0))]:
-                    mutate(successor, "financial_reverse", sample, target=source, reason="QA reversal")
+                    mutate(successor, "financial_reverse", sample, target=source, reason="QA reversal", reference=uid())
                     reject_reversal(source)
                     reconcile(*balances)
                 print("Partial payment, discount, credit allocation and four reversals reconciled to the cash ledger.")

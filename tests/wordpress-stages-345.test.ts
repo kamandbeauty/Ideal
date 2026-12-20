@@ -230,3 +230,30 @@ assert.equal(guestChargeQuote({units:[{}]},{rates:{fixed:12},vacancy:'include'})
 for(const value of ['','1e3','1,2','1.2','-1','1,234٬000','1000000000001'])assert.ok(Number.isNaN(chargeValue(value)));
 assert.equal(chargeValue('۱۲٬۳۴۵'),12345);assert.equal(chargeValue('۰'),0);
 });
+
+it.each([true,false])('opens scoped Persian calendar entries and omits invalid dates, manager=%s',async manager=>{
+ vi.resetModules();vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const base=makeBuilding('agenda');
+ const building={...base,canManage:manager,events:[...base.events,
+  {id:'check',type:'check_create',due:'2026-12-01',title:'QA pending check',amount:100,at},
+  {id:'bad',type:'announcement',on:'2026-12-32',title:'QA invalid'}]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('heading',{name:'خانه'});
+  choose('agenda');
+  const openDay=()=>fireEvent.click(document.querySelector('.ideal-agenda [data-page="agenda_day"]')!);
+  openDay();
+  const day=document.querySelector('.ideal-agenda details[open]')!;
+  expect(day.textContent).not.toContain('QA invalid');
+  expect(Boolean(day.querySelector('[data-page="checks"]'))).toBe(manager);
+  expect(Boolean(day.querySelector('[data-page="cash_documents"]'))).toBe(manager);
+  choose('agenda_next');expect(document.querySelector('.ideal-agenda details')).toBeNull();
+  choose('agenda_today');openDay();
+  fireEvent.click(document.querySelector('.ideal-agenda details[open] [data-page="list"]')!);
+  expect(document.querySelector('.ideal-agenda')).toBeNull();
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.useRealTimers();vi.unstubAllGlobals()}
+});

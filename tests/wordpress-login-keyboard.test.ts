@@ -25,6 +25,12 @@ it('keeps focus in the login flow across signup, validation, OTP and reset',asyn
  await user.keyboard('{Enter}');
  expect(document.activeElement).toBe(await screen.findByLabelText('کد ۶ رقمی بله'));
  expect(send).toHaveBeenCalledTimes(1);
+ const repeat=document.querySelector('[data-page="otp-repeat"]') as HTMLButtonElement;
+ expect(repeat.disabled).toBe(true);
+ expect(repeat.textContent).toContain('ثانیه');
+ const clock=vi.spyOn(Date,'now').mockReturnValue(Date.now()+61000);
+ try{await new Promise(resolve=>setTimeout(resolve,1100))}finally{clock.mockRestore()}
+ expect(repeat.disabled).toBe(false);
  await user.type(screen.getByLabelText('کد ۶ رقمی بله'),'123');
  await user.click(screen.getByRole('button',{name:'ارسال مجدد کد به همین شماره'}));
  expect(send).toHaveBeenCalledTimes(2);

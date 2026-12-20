@@ -20,6 +20,21 @@ function publicNavigation(showAccount){
  const account=showAccount?'<a class="ideal-public-account" href="'+esc(config.accountEntry)+'">ورود یا ثبت‌نام</a>':'';
  return '<nav class="ideal-public-navigation" aria-label="مسیرهای آپارتانو">'+account+home+'</nav>';
 }
+let repeatTimer;
+function startOtpWait(){
+ const repeat=root.querySelector('[data-page="otp-repeat"]');
+ if(!repeat?.isConnected)return;
+ clearTimeout(repeatTimer);
+ const deadline=Date.now()+60000;
+ function refresh(){
+  if(!repeat.isConnected)return;
+  const seconds=Math.max(0,Math.ceil((deadline-Date.now())/1000));
+  repeat.disabled=seconds>0;
+  repeat.textContent=seconds?'ارسال مجدد تا '+fmt(seconds)+' ثانیه دیگر':'ارسال مجدد کد به همین شماره';
+  if(seconds)repeatTimer=setTimeout(refresh,1000);
+ }
+ refresh();
+}
 function landing(){
  const fields=otpDetails
   ? '<label>کد ۶ رقمی بله<input name="code" inputmode="numeric" autocomplete="one-time-code" minlength="6" maxlength="6" required></label><button class="ideal-login-primary">تأیید و ورود</button>'+button('otp-reset','تغییر شماره یا دریافت دوباره کد')+button('otp-repeat','ارسال مجدد کد به همین شماره')+'<p>فاصلهٔ درخواست‌ها یک دقیقه است. کد تا پنج دقیقه اعتبار دارد.</p>'
@@ -2241,6 +2256,7 @@ function dashboardView(b){
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
   dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div><div class="ideal-quick ideal-occupancy-summary">'+[['occupied','واحد دارای ساکن'],['vacant','واحد خالی'],['unknown','سکونت تعیین نشده']].map(([key,label])=>'<button type="button" class="ideal-kpi" data-page="units_occupancy" data-target="'+key+'"><span>'+label+'</span><strong>'+fmt(occupancy[key])+'</strong></button>').join('')+'</div>'+
   button('unit_statement','مشاهده کارت حساب')+'</section>';
+ if(manager)html+='<section class="ideal-dash-panel"><h3>بررسی دریافت‌ها</h3>'+dashTile('رسید در انتظار تأیید',fmt(pending),'payment_receipts')+'</section>';
  if(manager)html+='<section class="ideal-dash-panel"><h3>بیشترین بدهی‌ها</h3>'+(m.groups.slice(0,5).map(g=>'<div class="ideal-debt-line"><span>'+debtAccountLabel(b,g)+'</span><strong>'+money(g.amount)+'</strong></div>').join('')||'<p>بدهی ثبت نشده است.</p>')+button('debtors','مشاهده همه بدهکاران')+'</section>';
  html+='<section class="ideal-dash-panel"><h3>کارهای در انتظار</h3><div class="ideal-quick">'+[dashTile('تعمیرات باز',fmt(repairs),'repairs'),dashTile('پیام‌های خوانده‌نشده',fmt(unread),'messages'),dashTile('اعلان‌ها',fmt(notifications),'notifications'),...(manager?[dashTile('درخواست رزرو',fmt(spaceState(b).bookings.filter(x=>x.status==='pending').length),'spaces'),dashTile('درخواست اجاره',fmt(rentalState(b).requests.filter(x=>x.status==='pending').length),'rentals')]:[])].join('')+'</div></section>';
  html+='<section class="ideal-dash-panel"><h3>دسترسی سریع</h3><div class="ideal-quick">'+(manager?button('charge_batch','صدور گروهی شارژ')+button('payment','ثبت دریافت')+button('expense','ثبت هزینه')+button('reports','گزارش‌ها'):button('list','صورتحساب‌ها')+button('repair','درخواست تعمیر')+button('spaces','رزرو مشاعات'))+'</div></section>';
@@ -2268,10 +2284,16 @@ function agendaView(building){
  for(const event of building.events){
   const check=canManage()&&event.type==='check_create'&&!completed.has(event.id);
   if(!check&&!Object.hasOwn(labels,event.type))continue;
-  const [ey,em,day]=isoToJalali(check?(event.due||''):financeEventDay(event)).split('/').map(Number);
+  const date=check?event.due:financeEventDay(event);
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(date||''))continue;
+  const parsed=new Date(date+'T00:00:00Z');
+  if(!Number.isFinite(parsed.getTime())||parsed.toISOString().slice(0,10)!==date)continue;
+  const [ey,em,day]=isoToJalali(date).split('/').map(Number);
   if(ey!==y||em!==m)continue;
   if(!entries.has(day))entries.set(day,[]);
-  entries.get(day).push(check?'سررسید چک · '+(event.title||event.party||''):event.title||labels[event.type]);
+  const route=check?'checks':({invoice:'list',payment:canManage()?'cash_documents':'list',repair:'repairs',announcement:'community'})[event.type];
+  const label=check?'سررسید چک · '+(event.title||event.party||''):event.title||labels[event.type];
+  entries.get(day).push({label,route});
  }
  const monthLabel=jalaliMonths[m-1];
  const days=Array.from({length},(_,i)=>{
@@ -2282,7 +2304,7 @@ function agendaView(building){
    ' aria-label="'+fmt(day)+' '+monthLabel+'، '+fmt(count)+' رویداد">'+fmt(day)+'</button>';
  }).join('');
  const events=[...entries].sort(([a],[b])=>a-b).map(([day,items])=>
-  '<details id="ideal-agenda-day-'+day+'"><summary>'+fmt(day)+' '+monthLabel+' · '+fmt(items.length)+' رویداد</summary><ul>'+items.map(item=>'<li>'+esc(item)+'</li>').join('')+'</ul></details>'
+  '<details id="ideal-agenda-day-'+day+'"><summary>'+fmt(day)+' '+monthLabel+' · '+fmt(items.length)+' رویداد</summary><ul>'+items.map(item=>'<li>'+esc(item.label)+' '+button(item.route,({checks:'فهرست چک‌ها',list:'صورتحساب‌ها',cash_documents:'اسناد مالی',repairs:'تعمیرات',community:'تابلو اعلانات'})[item.route])+'</li>').join('')+'</ul></details>'
  ).join('');
  return '<section class="ideal-dash-panel ideal-agenda"><div class="ideal-agenda-head">'+button('agenda_prev','ماه قبل')+
   '<h3 aria-live="polite">'+monthLabel+' '+fmt(y)+'</h3>'+button('agenda_next','ماه بعد')+'</div>'+
@@ -3238,7 +3260,7 @@ root.addEventListener('submit',async ev=>{
    if(signup)details.signup=true;
    await authRequest(config.requestCode,details);
    otpDetails=details;
-   landing();
+   landing();startOtpWait();
    const notice=root.querySelector('[role=alert]');if(notice.dataset)notice.dataset.formStatus='success';notice.textContent='اگر این شماره مجاز باشد، کد در پیام‌رسان بله به آن ارسال می‌شود.';
    root.querySelector('[name=code]')?.focus();
   }
@@ -3431,21 +3453,22 @@ root.addEventListener('click',ev=>{
  if(next==='signup'){signup=!signup;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='otp-repeat'&&otpDetails){
   const form=btn.form;
-  if(offlineForm(form,btn))return;
+  if(btn.disabled||offlineForm(form,btn))return;
+  let sent=false;
   busy=true;btn.disabled=true;
   formProgress(form,btn,'در حال درخواست کد جدید…');
   authRequest(config.requestCode,otpDetails).then(()=>{
-   form.elements.code.value='';
+   sent=true;form.elements.code.value='';
    form.elements.code.focus();
    const notice=root.querySelector('#ideal-otp-status');
    notice.textContent='اگر این شماره مجاز باشد، کد جدید در بله ارسال می‌شود.';
    notice.dataset.formStatus='success';
   }).catch(err=>{if(!reportFormConnection(form,err,btn))error(err)}).finally(()=>{
-   clearFormLoading(form);busy=false;btn.disabled=false;
+   clearFormLoading(form);busy=false;btn.disabled=false;if(sent)startOtpWait();
   });
   return;
  }
- if(next==='otp-reset'){otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
+ if(next==='otp-reset'){clearTimeout(repeatTimer);otpDetails=null;landing();root.querySelector('[name=phone]')?.focus();return;}
  if(next==='privacy_request'){
   if(guest||!config.privacyRequest||!window.confirm('درخواست برای بررسی ارسال شود؟ هیچ داده‌ای در این مرحله حذف نمی‌شود.'))return;
   busy=true;btn.disabled=true;
