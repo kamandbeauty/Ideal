@@ -3108,14 +3108,6 @@ function clearBankComparison(ev){
  return true;
 }
 root.addEventListener('input',ev=>{
- if(ev.target.matches?.('[data-chart-span]')&&canManage()){
-  const span=ev.target.value==='all'?'all':Number(ev.target.value);
-  if([1,3,6,12,'all'].includes(span)){
-   ev.target.closest('.ideal-emerald-chart').outerHTML=dashChart(current().events,span);
-   root.querySelector('[data-chart-span]')?.focus();
-  }
-  return;
- }
  if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
@@ -3314,6 +3306,14 @@ async function exportLedger(format){
  }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
 root.addEventListener('change',ev=>{
+ if(ev.target.matches?.('[data-chart-span]')&&canManage()){
+  const span=ev.target.value==='all'?'all':Number(ev.target.value);
+  if([1,3,6,12,'all'].includes(span)){
+   ev.target.closest('.ideal-emerald-chart').outerHTML=dashChart(current().events,span);
+   root.querySelector('[data-chart-span]')?.focus();
+  }
+  return;
+ }
  if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
  const el=ev.target;
  if(page==='invoice'&&el.matches('select[name="unit"]')){
