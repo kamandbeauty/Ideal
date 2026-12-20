@@ -999,8 +999,8 @@ function ideal_workspace( $request ) {
 					'at'       => gmdate( 'c' ),
 					'actor'    => get_current_user_id(),
 				);
-				$building['manager_history']  = array_slice( $building['manager_history'], -50 );
-				$building['manager_revision'] = wp_generate_uuid4();
+				$building['manager_history']   = array_slice( $building['manager_history'], -50 );
+				$building['manager_revision']  = wp_generate_uuid4();
 
 				$building['app_manager']         = $phone;
 				$building['additional_managers'] = array_values( array_diff( $building['additional_managers'] ?? array(), array( $phone, $previous ) ) );
