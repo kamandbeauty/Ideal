@@ -2234,7 +2234,7 @@ function dashActivities(b){
   const incoming=['payment','sale_doc','advance_deposit'].includes(e.type);
   const routes={repair:'repairs',done:'repairs',announcement:'community',rule:'community',receipt_submit:'payment_receipts',receipt_reject:'payment_receipts',space_book:'spaces',space_approve:'spaces',rental_request:'rentals',rental_approve:'rentals',advance_deposit:'advances',advance_apply:'list',invoice_adjust:'list',financial_reverse:canManage()?'reversals':'list',fund_transfer:'ledger',meter_bill:'meters',notice:'notifications'};
   const route=routes[e.type]||(incoming||outgoing?(canManage()?'ledger':'list'):'');
-  const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):route&&(canManage()||!['ledger','meters','reversals'].includes(route))?button(route,names[route]):'';
+  const action=e.type==='invoice'?button('print','مشاهدهٔ صورتحساب',e.id):route&&(canManage()||!['ledger','meters','reversals'].includes(route))?button(route,'مشاهدهٔ '+names[route]):'';
   const icon=e.type==='repair'?'repair':incoming?'wallet':outgoing?'expense':'document';
   const sign=incoming?'+':outgoing?'−':'';
   return '<details><summary class="ideal-activity"><span class="ideal-activity-icon '+icon+'">'+emeraldIcon(icon)+'</span><strong>'+esc(e.detail||e.label)+'</strong>'+(Number.isFinite(e.amount)?'<b class="'+(outgoing?'outgoing':incoming?'incoming':'')+'">'+sign+money(e.amount)+'</b>':'')+activityTime(e.at,today)+'</summary><p>'+esc(e.label)+' · '+date(e.at)+'</p>'+action+'</details>';
@@ -2795,7 +2795,7 @@ async function signOutAccount(btn){
   await authRequest(config.signout,{});
   forgetAccount();
   landing();root.querySelector('[name=phone]')?.focus();error(Error('از حساب خارج شدید.'));
- }catch(err){if(err.httpStatus===401){forgetAccount();landing();root.querySelector('[name=phone]')?.focus();error(Error('نشست شما پایان یافته است.'));}else error(Error('خروج تأیید نشد. دوباره تلاش کنید.'));}
+ }catch(err){if(err.httpStatus===401){forgetAccount();landing();root.querySelector('[name=phone]')?.focus();error(Error('نشست شما پایان یافته است.'));}else error(err.networkUnavailable?Error('خروج تأیید نشد. دوباره تلاش کنید.'):err);}
  finally{busy=false;btn.disabled=false;}
 }
 async function authRequest(url,body){
