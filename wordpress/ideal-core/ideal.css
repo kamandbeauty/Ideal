@@ -743,3 +743,12 @@
 #ideal-app .ideal-occupancy-summary{margin-block:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
 #ideal-app .ideal-occupancy-summary button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
 #ideal-app .ideal-emerald-months details button{min-height:44px;white-space:normal;max-width:100%;margin-block:6px}
+
+/* Unit directory exports: keep privacy controls and results readable even at 320px. */
+#ideal-app .ideal-unit-export {grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));align-items:start}
+#ideal-app .ideal-unit-export > p,
+#ideal-app .ideal-unit-export-actions {grid-column:1/-1;margin:0}
+#ideal-app .ideal-unit-export > label {display:flex;gap:8px;align-items:center;min-height:44px}
+#ideal-app .ideal-unit-export input[type=checkbox] {width:24px;height:24px;flex:none;margin:0}
+#ideal-app .ideal-unit-export-actions {display:flex;gap:8px;flex-wrap:wrap}
+#ideal-app .ideal-unit-export-actions > button {flex:1 1 124px;margin:0;white-space:normal;min-height:44px}

@@ -612,6 +612,125 @@ def slow_connection_acceptance(browser):
         server.server_close()
 
 
+def unit_directory_acceptance(browser, width, height):
+    """Use actual downloads, synthetic contacts and no external network."""
+    first = {
+        'id': 'directory-a', 'name': 'ساختمان آزمون فهرست', 'canManage': True,
+        'floors': [{'id': 'f1', 'name': 'اول'}, {'id': 'f2', 'name': 'دوم'}],
+        'units': [
+            {'id': 'u1', 'number': '1', 'block': 'A', 'floor': 'f1', 'area': 70, 'occupants': 2,
+             'parking': 0, 'storage': 1, 'default_charge': 175000, 'owner_name': '=2+2',
+             'owner_phone': '09120000000', 'tenant_name': 'مستأجر آزمایشی',
+             'contact_history': [{'at': '2026-12-01T10:00:00Z', 'changes': {'owner_name': {
+                 'before': 'مالک محرمانه قبلی', 'after': '=2+2'}}}]},
+            {'id': 'u2', 'number': '1', 'block': 'B', 'floor': 'f1', 'area': 80, 'occupants': 0,
+             'owner_name': 'مالک بلوک دیگر'},
+            {'id': 'u3', 'number': '3', 'block': 'A', 'floor': 'f2', 'area': 90,
+             'owner_name': 'مالک طبقه دیگر'},
+        ], 'events': []
+    }
+    other = {'id': 'directory-b', 'name': 'ساختمان دیگر', 'canManage': True, 'floors': [],
+             'units': [{'id': 'foreign', 'number': '9', 'area': 90, 'owner_name': 'مالک ساختمان دیگر'}],
+             'events': []}
+    requests = []
+    owner_only = False
+    def route_directory(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:false,requestCode:'/otp'"))
+        if route.request.url.startswith('http://localhost/test'):
+            requests.append(route.request.method)
+            assert route.request.method == 'GET'
+            if owner_only:
+                return route.fulfill(json=[{**first, 'canManage': False,
+                    'units': [{'id': 'u1', 'number': '1', 'area': 70, 'people': [], 'roles': ['owner']}]}])
+            return route.fulfill(json=[first, other])
+        return local_only(route)
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR',
+                            timezone_id='Asia/Tehran', accept_downloads=True)
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    page.route('**/*', route_directory)
+    page.add_init_script("""(() => {
+      window.directoryPdfLines=[];
+      const draw=CanvasRenderingContext2D.prototype.fillText;
+      CanvasRenderingContext2D.prototype.fillText=function(text,...args){
+        window.directoryPdfLines.push(String(text));return draw.call(this,text,...args);
+      };
+    })()""")
+    page.goto('http://localhost/?ideal_app=1')
+    page.get_by_role('button', name=first['name'], exact=True).click()
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=units]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=units]').first.click()
+    page.locator('[data-directory-block]').select_option('A')
+    page.locator('[data-directory-floor]').select_option('f1')
+    page.locator('[data-directory-occupancy]').select_option('occupied')
+    assert page.locator('[data-directory-list]>details:not([hidden])').count() == 1
+    capture(page, 'directory-export', width)
+    initial_requests = list(requests)
+    page.context.set_offline(True)
+    ns = {'s': 'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}
+    for private in [False, True]:
+        if private:
+            page.locator('[data-directory-contacts]').check()
+            page.locator('[data-directory-charge]').check()
+        with page.expect_download() as info:
+            page.locator('[data-page=directory_xlsx]').click()
+        target = output / f'{width}-unit-directory-{"contacts" if private else "basic"}.xlsx'
+        info.value.save_as(target)
+        assert info.value.suggested_filename.startswith('apartano-units-')
+        with zipfile.ZipFile(target) as book:
+            assert book.testzip() is None
+            summary = ET.fromstring(book.read('xl/worksheets/sheet1.xml'))
+            sheet = ET.fromstring(book.read('xl/worksheets/sheet2.xml'))
+            assert len(sheet.findall('.//s:row', ns)) == 2
+            assert 'ساختمان آزمون فهرست' in ''.join(summary.itertext())
+            cells = {c.attrib['r']: c for c in sheet.findall('.//s:c', ns)}
+            assert cells['A2'].attrib['t'] == 'inlineStr' and ''.join(cells['A2'].itertext()) == '1'
+            assert cells['D2'].attrib['t'] == 'n' and cells['D2'].find('s:v', ns).text == '70'
+            assert cells['G2'].attrib['t'] == 'n' and cells['G2'].find('s:v', ns).text == '0'
+            contents = ''.join(sheet.itertext())
+            assert all(value not in contents for value in ['مالک محرمانه قبلی','مالک بلوک دیگر','مالک طبقه دیگر','مالک ساختمان دیگر'])
+            assert sheet.find('.//s:f', ns) is None
+            if private:
+                assert cells['I2'].attrib['t'] == 'inlineStr' and ''.join(cells['I2'].itertext()) == '=2+2'
+                assert cells['J2'].attrib['t'] == 'inlineStr' and ''.join(cells['J2'].itertext()) == '09120000000'
+                assert cells['M2'].attrib['t'] == 'n' and cells['M2'].find('s:v', ns).text == '175000'
+                assert 'مستأجر آزمایشی' in contents
+            else:
+                assert len(cells) == 16 and '09120000000' not in contents and '=2+2' not in contents
+                assert 'شارژ پیشنهادی' not in contents
+    with page.expect_download() as info:
+        page.locator('[data-page=directory_pdf]').click()
+    target = output / f'{width}-unit-directory.pdf'
+    info.value.save_as(target)
+    pdf = target.read_bytes()
+    assert pdf.startswith(b'%PDF-') and pdf.rstrip().endswith(b'%%EOF')
+    xref = int(re.search(rb'startxref\s+(\d+)', pdf).group(1))
+    assert pdf[xref:xref+4] == b'xref' and b'/Subtype /Image' in pdf
+    lines = ' '.join(page.evaluate('window.directoryPdfLines'))
+    assert '09120000000' in lines and '۱۷۵٬۰۰۰' in lines and 'مستأجر آزمایشی' in lines
+    assert all(value not in lines for value in ['مالک محرمانه قبلی','مالک بلوک دیگر','مالک طبقه دیگر','مالک ساختمان دیگر'])
+    page.locator('[data-directory-query]').fill('ناموجود')
+    assert page.locator('[data-page=directory_xlsx]').is_disabled()
+    assert page.locator('[data-page=directory_pdf]').is_disabled()
+    assert requests == initial_requests
+    page.close()
+    owner_only = True
+    owner = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    owner.route('**/*', route_directory)
+    owner.goto('http://localhost/?ideal_app=1')
+    owner.locator('.ideal-building-context').wait_for()
+    if not owner.locator('[data-page=units]').first.is_visible():
+        owner.locator('[data-page=menu_toggle]').click()
+    owner.locator('[data-page=units]').first.click()
+    assert owner.locator('[data-unit-directory-export]').count() == 0
+    assert owner.locator('[data-page=directory_xlsx]').count() == 0
+    owner.close()
+    print('Unit directory downloads verified:', width, 'XLSX/PDF, filtered scope, text phone/formula, private opt-in, owner exclusion')
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -694,6 +813,7 @@ with sync_playwright() as runtime:
     ledger_paging_acceptance(browser)
     for width, height in [(390,844),(1440,900)]:
         receipt_batch_acceptance(browser,width,height)
+        unit_directory_acceptance(browser,width,height)
     slow_connection_acceptance(browser)
     browser.close()
 (output / 'issues.json').write_text(json.dumps(issues, ensure_ascii=False, indent=2))

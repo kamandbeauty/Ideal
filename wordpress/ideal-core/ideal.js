@@ -2210,6 +2210,7 @@ function unitContactHistory(u){
  '<p>آخرین ۵۰ ویرایش دفترچه تماس؛ مستقل از دوره‌های سکونت و دسترسی.</p>'+
  (history.slice().reverse().map(h=>'<div><p>'+esc(Number.isFinite(Date.parse(h.at))?date(h.at):'تاریخ نامشخص')+'</p>'+Object.entries(h.changes||{}).filter(([key])=>Object.hasOwn(labels,key)).map(([key,v])=>'<p>'+labels[key]+': '+esc(v.before||'خالی')+' ← '+esc(v.after||'خالی')+'</p>').join('')+'</div>').join('')||'<p>هنوز ویرایشی ثبت نشده است.</p>')+'</details>';
 }
+const unitOccupancyLabels={occupied:'دارای ساکن',vacant:'خالی',unknown:'تعیین نشده'};
 function unitDirectoryFilters(b){
  const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
  return '<div class="ideal-ledger-filters" data-unit-directory>'+
@@ -2218,26 +2219,105 @@ function unitDirectoryFilters(b){
   blocks.map(block=>'<option value="'+esc(block)+'">'+esc(block)+'</option>').join('')+'</select></label>'+
   '<label>طبقه<select data-directory-floor><option value="">همه طبقات</option>'+
   (b.floors||[]).filter(f=>b.units.some(u=>String(u.floor)===String(f.id))).map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+(canManage()?'<label>وضعیت سکونت<select data-directory-occupancy><option value="">همه واحدها</option><option value="occupied">دارای ساکن</option><option value="vacant">خالی</option><option value="unknown">تعیین نشده</option></select></label>':'')+
-  '<p aria-live="polite" data-directory-count>'+fmt(b.units.length)+' واحد</p></div>';
+  '<p aria-live="polite" data-directory-count>'+fmt(b.units.length)+' واحد</p></div>'+
+ (canManage()?'<section class="ideal-ledger-filters ideal-unit-export" aria-label="خروجی فهرست واحدها" data-unit-directory-export>'+
+ '<p>خروجی شامل واحدهای منطبق با فیلترهای بالا از اطلاعات بارگیری‌شده همین ساختمان است.</p>'+
+ '<label><input type="checkbox" data-directory-contacts> درج نام و شماره تماس فعلی ثبت‌شده مالک و مستأجر</label>'+
+ '<label><input type="checkbox" data-directory-charge> درج شارژ ماهانه پیشنهادی</label>'+
+ '<p class="ideal-muted">فایل حاوی اطلاعات تماس را فقط با افراد مجاز به اشتراک بگذارید. سوابق قبلی و گردش مالی در خروجی نیستند.</p>'+
+ '<div class="ideal-unit-export-actions"><button type="button" data-page="directory_xlsx"'+(b.units.length?'':' disabled')+'>Excel فهرست واحدها</button>'+
+ '<button type="button" data-page="directory_pdf"'+(b.units.length?'':' disabled')+'>PDF فهرست واحدها</button></div>'+
+ '<p role="status" aria-live="polite" data-directory-export-status></p></section>':'');
 }
-function filterUnitDirectory(){
- const directory=root.querySelector('[data-unit-directory]');
- if(!directory)return;
- const query=digits(directory.querySelector('[data-directory-query]').value.trim()).toLowerCase();
- const block=directory.querySelector('[data-directory-block]').value;
- const floor=directory.querySelector('[data-directory-floor]').value;
- const occupancy=directory.querySelector('[data-directory-occupancy]')?.value||'';
- let count=0;
- const units=current().units;
- root.querySelectorAll('[data-directory-list]>details').forEach((item,index)=>{
-  const u=units[index];
-  const names=(u.people||[]).map(person=>person.name);
-  if(canManage())names.push(u.owner_name,u.tenant_name);
-  const text=digits([u.number,u.block,...names].join(' ')).toLowerCase();
-  item.hidden=Boolean((block&&String(u.block)!==block)||(floor&&String(u.floor)!==floor)||(occupancy&&unitOccupancy(u)!==occupancy)||!text.includes(query));
-  if(!item.hidden)count++;
+function readUnitDirectoryFilters(directory){
+ return {
+  query:digits(directory.querySelector('[data-directory-query]').value.trim()).toLowerCase(),
+  block:directory.querySelector('[data-directory-block]').value,
+  floor:directory.querySelector('[data-directory-floor]').value,
+  occupancy:directory.querySelector('[data-directory-occupancy]')?.value||''
+ };
+}
+function unitDirectoryMatches(u,{query='',block='',floor='',occupancy=''},manager){
+ const names=(u.people||[]).map(person=>person.name);
+ if(manager)names.push(u.owner_name,u.tenant_name);
+ const text=digits([u.number,u.block,...names].join(' ')).toLowerCase();
+ return !((block&&String(u.block)!==block)||(floor&&String(u.floor)!==floor)||(manager&&occupancy&&unitOccupancy(u)!==occupancy)||!text.includes(query));
+}
+function filterUnitDirectory(clearStatus=false){
+ const directory=root.querySelector('[data-unit-directory]'),b=current();
+ if(!directory||!b)return [];
+ const filters=readUnitDirectoryFilters(directory),manager=canManage();
+ const matches=b.units.map(u=>unitDirectoryMatches(u,filters,manager));
+ root.querySelectorAll('[data-directory-list]>details').forEach((item,index)=>{item.hidden=!matches[index];});
+ const selected=b.units.filter((_,index)=>matches[index]);
+ directory.querySelector('[data-directory-count]').textContent=selected.length?fmt(selected.length)+' واحد':'واحدی با این مشخصات پیدا نشد.';
+ const panel=root.querySelector('[data-unit-directory-export]');
+ if(panel){
+  for(const btn of panel.querySelectorAll('button'))btn.disabled=busy||!selected.length;
+  if(clearStatus&&!busy)panel.querySelector('[data-directory-export-status]').textContent='';
+ }
+ return selected;
+}
+// Preserve unknown quantities as blank, zero as a numeric zero, identifiers
+// and phone numbers as text, and never take history or ledger data into this export.
+function unitDirectoryRows(b,units,{contacts=false,charge=false}={}){
+ const number=v=>v===null||v===undefined||v===''?'':Number.isSafeInteger(Number(v))&&Number(v)>=0?Number(v):'';
+ const label=(u,role)=>String(u[role+'_name']??(u.people||[]).filter(p=>p.kind===role).map(p=>p.name).filter(Boolean).join('، '));
+ const fields=['واحد','بلوک','طبقه','متراژ (متر مربع)','تعداد ساکنان','وضعیت سکونت','پارکینگ','انباری'];
+ if(contacts)fields.push('نام ثبت‌شده مالک','موبایل مالک','نام ثبت‌شده مستأجر','موبایل مستأجر');
+ if(charge)fields.push('شارژ پیشنهادی (تومان)');
+ const rows=units.map(u=>{
+  const result=[String(u.number??''),u.block||'',b.floors?.find(f=>String(f.id)===String(u.floor))?.name||'',number(u.area),
+   unitOccupancy(u)==='unknown'?'':number(u.occupants),unitOccupancyLabels[unitOccupancy(u)],number(u.parking),number(u.storage)];
+  if(contacts)result.push(label(u,'owner'),String(u.owner_phone??''),label(u,'tenant'),String(u.tenant_phone??''));
+  if(charge)result.push(number(u.default_charge));
+  return result;
  });
- directory.querySelector('[data-directory-count]').textContent=count?fmt(count)+' واحد':'واحدی با این مشخصات پیدا نشد.';
+ return {fields,rows};
+}
+function unitDirectoryReport(b,units,options,now=new Date()){
+ const {fields,rows}=unitDirectoryRows(b,units,options);
+ const counts=occupancySummary(units),title='فهرست واحدها و اهالی · '+b.name,stamp=date(now);
+ const summary=[['ساختمان',b.name],['تاریخ تهیه به وقت تهران',stamp],['تعداد واحدهای مطابق فیلتر',units.length],
+  ['دارای ساکن',counts.occupied],['خالی',counts.vacant],['تعیین نشده',counts.unknown],
+  ['اطلاعات تماس',options.contacts?'شامل نام و موبایل فعلی ثبت‌شده':'درج نشده'],['شارژ پیشنهادی',options.charge?'درج شده (تومان)':'درج نشده']];
+ if(guest)summary.push(['نوع','نمونه آزمایشی']);
+ const asText=v=>v===''?'—':typeof v==='number'?fmt(v):String(v);
+ const lines=[{heading:true,text:title},{text:stamp+' · '+fmt(units.length)+' واحد'},
+  {text:'دارای ساکن: '+fmt(counts.occupied)+' · خالی: '+fmt(counts.vacant)+' · تعیین نشده: '+fmt(counts.unknown)},
+  {text:summary[6][0]+': '+summary[6][1]+' · '+summary[7][0]+': '+summary[7][1]}];
+ for(const row of rows){
+  lines.push({heading:true,text:'واحد '+asText(row[0])+(row[1]?' · بلوک '+row[1]:'')+(row[2]?' · '+row[2]:'')});
+  lines.push({text:fields.slice(3,8).map((field,i)=>field+': '+asText(row[i+3])).join(' | ')});
+  if(row.length>8)lines.push({text:fields.slice(8).map((field,i)=>field+': '+asText(row[i+8])).join(' | ')});
+ }
+ return {sheets:[{name:'خلاصه',rows:[['عنوان','مقدار'],...summary]},{name:'واحدها',rows:[fields,...rows]}],lines};
+}
+async function exportUnitDirectory(format){
+ const b=current(),panel=root.querySelector('[data-unit-directory-export]');
+ if(page!=='units'||!b||!canManage()||!panel||busy||!['xlsx','pdf'].includes(format))return;
+ const units=filterUnitDirectory(),status=panel.querySelector('[data-directory-export-status]');
+ if(!units.length){status.textContent='واحدی برای خروجی وجود ندارد.';return;}
+ const options={contacts:panel.querySelector('[data-directory-contacts]').checked,charge:panel.querySelector('[data-directory-charge]').checked};
+ const controls=Array.from(root.querySelectorAll('[data-unit-directory] input,[data-unit-directory] select,[data-unit-directory-export] input')).filter(el=>!el.disabled);
+ busy=true;panel.setAttribute('aria-busy','true');filterUnitDirectory();controls.forEach(el=>{el.disabled=true;});
+ status.textContent='در حال ساخت فایل…';
+ try{
+  const report=unitDirectoryReport(b,units,options);
+  const blob=format==='xlsx'
+   ?new Blob([idealXlsx(report.sheets)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})
+   :new Blob([idealPdfBytes(await idealPdfPages(report.lines,{sample:guest}))],{type:'application/pdf'});
+  // Do not download if the session/building was cleared while a PDF was rendering.
+  if(current()!==b||!canManage()||!panel.isConnected)return;
+  const href=URL.createObjectURL(blob),link=document.createElement('a');
+  link.href=href;link.download='apartano-'+(guest?'sample-':'')+'units-'+reportFileDate('')+'.'+format;
+  document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
+  status.textContent='فایل '+fmt(units.length)+' واحد آماده شد.';
+ }catch(err){
+  status.textContent=err.message==='گزارش بیش از ۸۰ صفحه است.'?'برای PDF فیلتر دقیق‌تری انتخاب کنید؛ یا فایل Excel همه واحدها را بگیرید.':err.message||'ساخت فایل ناموفق بود.';
+ }finally{
+  busy=false;panel.removeAttribute('aria-busy');controls.forEach(el=>{el.disabled=false;});if(panel.isConnected)filterUnitDirectory();
+ }
 }
 function renderBuildingPicker(focusFilter=false){
  const back=current()?button('building_picker_back','بازگشت به داشبورد'):guest?
@@ -2883,7 +2963,7 @@ root.addEventListener('input',ev=>{
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
  if(ev.target.dataset?.paymentUnitSearch!==undefined)return filterPaymentUnits(ev.target);
- if(ev.target.dataset?.directoryQuery!==undefined)return filterUnitDirectory();
+ if(ev.target.dataset?.directoryQuery!==undefined)return filterUnitDirectory(true);
  if(ev.target.dataset?.unitSearch!==undefined)return searchStatementUnits(ev);
  const el=ev.target;
  el.removeAttribute?.('aria-invalid');
@@ -3090,7 +3170,7 @@ root.addEventListener('change',ev=>{
   buildingRoleFilter=availableBuildingRoles().includes(el.value)?el.value:'';
   rolePickerFlow=true;renderBuildingPicker(true);return;
  }
- if(el.matches('[data-directory-block],[data-directory-floor],[data-directory-occupancy]'))return filterUnitDirectory();
+ if(el.matches('[data-directory-block],[data-directory-floor],[data-directory-occupancy],[data-directory-contacts],[data-directory-charge]'))return filterUnitDirectory(true);
  if(el.matches('[data-statement-block],[data-statement-floor]'))return searchStatementUnits();
  if(el.matches('[data-statement-tenancy]')){
   for(const block of el.closest('section').querySelectorAll('[data-period-index]')){
@@ -3226,6 +3306,7 @@ root.addEventListener('click',ev=>{
   }
   return;
  }
+ if(next==='directory_xlsx'||next==='directory_pdf')return exportUnitDirectory(next==='directory_xlsx'?'xlsx':'pdf');
  if(next==='ledger_xlsx'||next==='ledger_pdf')return exportLedger(next==='ledger_xlsx'?'xlsx':'pdf');
  if(next==='download_pdf')return downloadPdf(target);
  if(next==='paper')return window.print();

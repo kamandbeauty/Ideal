@@ -169,3 +169,39 @@ it('shows manager-only contact edits and applies a unit charge suggestion only o
   expect(api).toHaveBeenCalledTimes(1);
  }finally{vi.unstubAllGlobals()}
 });
+
+it('offers directory exports only to managers and keeps the selected count aligned with all directory filters',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building=makeBuilding('A');
+ Object.assign(building.units[0],{block:'A',owner_name:'مالک موردنظر'});
+ Object.assign(building.units[1],{block:'B'});
+ Object.assign(building.units[2],{block:'A'});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');
+  const xlsx=screen.getByRole<HTMLButtonElement>('button',{name:'Excel فهرست واحدها'});
+  const pdf=screen.getByRole<HTMLButtonElement>('button',{name:'PDF فهرست واحدها'});
+  expect((document.querySelector('[data-directory-contacts]') as HTMLInputElement).checked).toBe(false);
+  expect((document.querySelector('[data-directory-charge]') as HTMLInputElement).checked).toBe(false);
+  fireEvent.change(document.querySelector('[data-directory-block]')!,{target:{value:'A'}});
+  fireEvent.change(document.querySelector('[data-directory-occupancy]')!,{target:{value:'occupied'}});
+  expect(document.querySelectorAll('[data-directory-list]>details:not([hidden])')).toHaveLength(1);
+  expect(document.querySelector('[data-directory-count]')?.textContent).toContain('۱ واحد');
+  expect(xlsx.disabled).toBe(false);
+  expect(pdf.disabled).toBe(false);
+  fireEvent.input(document.querySelector('[data-directory-query]')!,{target:{value:'بدون نتیجه'}});
+  expect(xlsx.disabled).toBe(true);
+  expect(pdf.disabled).toBe(true);
+  fireEvent.input(document.querySelector('[data-directory-query]')!,{target:{value:'مالک موردنظر'}});
+  expect(xlsx.disabled).toBe(false);
+  expect(api).toHaveBeenCalledTimes(1);
+  vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,canManage:false,units:[{id:'one',number:'1',area:70,roles:['owner'],people:[]}]}]})));
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');
+  expect(document.querySelector('[data-unit-directory-export]')).toBeNull();
+  expect(screen.queryByRole('button',{name:'Excel فهرست واحدها'})).toBeNull();
+ }finally{vi.unstubAllGlobals()}
+});
