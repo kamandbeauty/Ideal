@@ -2227,7 +2227,7 @@ function unitDirectoryFilters(b){
  '<p class="ideal-muted">فایل حاوی اطلاعات تماس را فقط با افراد مجاز به اشتراک بگذارید. سوابق قبلی و گردش مالی در خروجی نیستند.</p>'+
  '<div class="ideal-unit-export-actions"><button type="button" data-page="directory_xlsx"'+(b.units.length?'':' disabled')+'>Excel فهرست واحدها</button>'+
  '<button type="button" data-page="directory_pdf"'+(b.units.length?'':' disabled')+'>PDF فهرست واحدها</button></div>'+
- '<p role="status" aria-live="polite" data-directory-export-status></p></section>':'');
+ '<p role="status" aria-label="وضعیت خروجی فهرست" aria-live="polite" data-directory-export-status></p></section>':'');
 }
 function readUnitDirectoryFilters(directory){
  return {
@@ -2529,7 +2529,7 @@ function render(target=''){
   else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+'<label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
- if(readOnly())html+='<p id="ideal-membership-readonly" role="status">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
+ if(readOnly())html+='<p id="ideal-membership-readonly" role="status" aria-label="وضعیت عضویت">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
  if(b?.plan&&page==='home'&&canManage()&&!guest){
   const plan=b.plan;
   const price=value=>value==null?'تعیین نشده':money(value);

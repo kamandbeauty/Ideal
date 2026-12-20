@@ -290,7 +290,9 @@ it('keeps unit and floor details readable but prevents setup forms on an expired
   fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
   expect(screen.getByText(/70 متر مربع/)).toBeTruthy();
   expect(screen.getAllByText('طبقهٔ نمونه',{exact:true}).length).toBeGreaterThan(0);
-  expect(screen.getByRole('status').textContent).toContain('عضویت را تمدید کنید');
+  expect(screen.getByRole('status',{name:'وضعیت عضویت'}).textContent).toContain('عضویت را تمدید کنید');
+  expect(screen.getByRole<HTMLButtonElement>('button',{name:'Excel فهرست واحدها'}).disabled).toBe(false);
+  expect(screen.getByRole<HTMLButtonElement>('button',{name:'PDF فهرست واحدها'}).disabled).toBe(false);
   for(const name of ['افزودن طبقه','افزودن واحد','ورود گروهی واحدها','مدیریت دسترسی واحد']){
    const action=screen.getByRole<HTMLButtonElement>('button',{name});
    expect(action.disabled).toBe(true);
