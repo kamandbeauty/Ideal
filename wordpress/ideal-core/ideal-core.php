@@ -913,7 +913,7 @@ function ideal_workspace( $request ) {
 					if ( false === $position && count( $items ) >= 500 ) {
 						return ideal_fail( 'سقف ۵۰۰ واحد در ساختمان تکمیل است.' );
 					}
-					$entry           = array_replace( $entry, $details );
+					$entry           = false === $position ? array_replace( $entry, $details ) : ideal_unit_update_details( $entry, $details, gmdate( 'c' ) );
 					$entry['number'] = $number;
 					$entry['area']   = $area;
 					$entry['floor']  = $floor;

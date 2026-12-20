@@ -131,4 +131,27 @@ $rows[0]['occupants']   = 0;
 $rows[0]['owner_phone'] = '123';
 verify( is_wp_error( ideal_bulk_units( $b, 'f', $rows ) ), 'invalid phone blocked' );
 verify_same_building( $original, $b );
+verify( array( 'default_charge' => 125000 ) === ideal_unit_details( array( 'default_charge' => 125000 ) ), 'suggested amount accepted' );
+verify( array( 'default_charge' => null ) === ideal_unit_details( array( 'default_charge' => '' ) ), 'blank clears suggestion' );
+verify( array( 'default_charge' => 0 ) === ideal_unit_details( array( 'default_charge' => 0 ) ), 'zero distinguished from blank' );
+verify( is_wp_error( ideal_unit_details( array( 'default_charge' => -1 ) ) ), 'negative suggestion rejected' );
+verify( is_wp_error( ideal_unit_details( array( 'default_charge' => 1000000000001 ) ) ), 'oversized suggestion rejected' );
+verify( is_wp_error( ideal_unit_details( array( 'default_charge' => '125000' ) ) ), 'untyped suggestion rejected' );
+$contact_before = array(
+	'id'         => 'same-unit',
+	'owner_name' => 'Previous owner',
+	'people'     => array(),
+);
+$contact_at     = '2026-12-20T08:00:00Z';
+$contact_after  = ideal_unit_update_details( $contact_before, array( 'owner_name' => 'New owner' ), $contact_at );
+verify( 'same-unit' === $contact_after['id'] && $contact_before['people'] === $contact_after['people'], 'stable unit and people' );
+verify( array( 'before' => 'Previous owner', 'after' => 'New owner' ) === $contact_after['contact_history'][0]['changes']['owner_name'], 'before and after preserved' );
+verify( $contact_at === $contact_after['contact_history'][0]['at'], 'history timestamp preserved' );
+verify( $contact_after === ideal_unit_update_details( $contact_after, array( 'owner_name' => 'New owner' ), $contact_at ), 'retry does not duplicate history' );
+$contact_charge = ideal_unit_update_details( $contact_after, array( 'default_charge' => 125000 ), $contact_at );
+verify( $contact_after['contact_history'] === $contact_charge['contact_history'], 'charge settings do not create contact entries' );
+for ( $i = 0; $i < 51; ++$i ) {
+	$contact_charge = ideal_unit_update_details( $contact_charge, array( 'owner_name' => 'Contact ' . $i ), $contact_at );
+}
+verify( 50 === count( $contact_charge['contact_history'] ), 'recent history bounded' );
 echo "Unit details contract tests passed.\n";

@@ -105,6 +105,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$scoped = rest_qa( 'GET', null, $scope );
 	$data   = $scoped->get_data();
 	check_qa( 200 === $scoped->get_status() && 1 === count( $data ) && $fixture['building'] === $data[0]['id'] && false === $data[0]['canManage'] && 1 === count( $data[0]['units'] ), 'scoped owner receives only the assigned unit' );
+	$owner_unit_id  = $data[0]['units'][0]['id'];
 	$owner_invoices = array_filter( $data[0]['events'], static fn( $event ) => 'invoice' === $event['type'] );
 	check_qa( ! empty( $owner_invoices ) && array( 'owner' ) === array_values( array_unique( array_column( $owner_invoices, 'role' ) ) ), 'owner sees only owner invoices in scoped view' );
 	as_manager_qa( 4 );
@@ -153,6 +154,43 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$rename['previous_title'] = $after_rename['name'];
 	ok_qa( $rename );
 	echo 'Building rename, stale version rejection, role and building isolation, stable units and ledger passed.', PHP_EOL;
+
+	$unit_before = array_column( $before_rename['units'], null, 'id' )[ $owner_unit_id ];
+	$unit_edit   = array(
+		'type'           => 'unit_save',
+		'building'       => $fixture['building'],
+		'target'         => $owner_unit_id,
+		'id'             => wp_generate_uuid4(),
+		'view_role'      => 'manager',
+		'title'          => (string) $unit_before['number'],
+		'floor'          => $unit_before['floor'],
+		'area'           => $unit_before['area'],
+		'owner_name'     => 'QA first contact',
+		'default_charge' => 175000,
+	);
+	as_manager_qa( 2 );
+	check_qa( 403 === rest_qa( 'POST', $unit_edit )->get_status(), 'foreign manager unit edit denied' );
+	as_manager_qa( 3 );
+	$owner_edit              = $unit_edit;
+	$owner_edit['view_role'] = 'owner';
+	check_qa( 403 === rest_qa( 'POST', $owner_edit )->get_status(), 'owner unit edit denied' );
+	as_manager_qa( 1 );
+	ok_qa( $unit_edit );
+	$unit_edit['owner_name'] = 'QA second contact';
+	$unit_edit['id']         = wp_generate_uuid4();
+	ok_qa( $unit_edit );
+	ok_qa( $unit_edit );
+	$unit_workspace = rest_qa( 'GET', null, $scope )->get_data()[0];
+	$stored_unit    = array_column( $unit_workspace['units'], null, 'id' )[ $owner_unit_id ];
+	$unit_history   = $stored_unit['contact_history'];
+	check_qa( 'QA second contact' === $stored_unit['owner_name'] && 175000 === $stored_unit['default_charge'], 'unit metadata persisted' );
+	check_qa( 2 === count( $unit_history ) && 'QA first contact' === $unit_history[1]['changes']['owner_name']['before'] && 'QA second contact' === $unit_history[1]['changes']['owner_name']['after'], 'contact change preserved without retry duplication' );
+	check_qa( $unit_workspace['events'] === $before_rename['events'] && $unit_workspace['tenancy_periods'] === $before_rename['tenancy_periods'], 'contact and suggestion do not mutate finances or occupancy periods' );
+	as_manager_qa( 3 );
+	$scope['view_role'] = 'owner';
+	$owner_unit         = rest_qa( 'GET', null, $scope )->get_data()[0]['units'][0];
+	check_qa( ! array_key_exists( 'contact_history', $owner_unit ) && ! array_key_exists( 'default_charge', $owner_unit ) && ! array_key_exists( 'owner_name', $owner_unit ), 'owner view excludes manager-only unit details' );
+	echo 'Unit contact history, retry, suggested charge, ledger preservation and role isolation passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();

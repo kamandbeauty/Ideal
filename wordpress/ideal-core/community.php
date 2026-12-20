@@ -147,6 +147,13 @@ function ideal_unit_details( $row ) {
 		}
 		$out[ $key ] = $value;
 	}
+	if ( array_key_exists( 'default_charge', $row ) ) {
+		$value = $row['default_charge'];
+		if ( '' !== $value && ( ! is_int( $value ) || $value < 0 || $value > 1000000000000 ) ) {
+			return ideal_fail( 'شارژ پیشنهادی واحد نامعتبر است.' );
+		}
+		$out['default_charge'] = '' === $value ? null : $value;
+	}
 	foreach ( array( 'owner_name', 'owner_phone', 'tenant_name', 'tenant_phone', 'block' ) as $key ) {
 		if ( ! array_key_exists( $key, $row ) ) {
 			continue;
@@ -165,6 +172,40 @@ function ideal_unit_details( $row ) {
 	}
 	return $out;
 }
+/**
+ * Apply validated unit fields while retaining recent manager-only contact edits.
+ *
+ * Contact labels are separate from membership and tenancy authorization.
+ *
+ * @param array  $unit Existing unit.
+ * @param array  $details Validated unit fields.
+ * @param string $at UTC timestamp.
+ * @return array Updated unit.
+ */
+function ideal_unit_update_details( $unit, $details, $at ) {
+	$updated = array_replace( $unit, $details );
+	$changes = array();
+	foreach ( array( 'owner_name', 'owner_phone', 'tenant_name', 'tenant_phone' ) as $key ) {
+		$before = $unit[ $key ] ?? '';
+		$after  = $updated[ $key ] ?? '';
+		if ( $before !== $after ) {
+			$changes[ $key ] = array(
+				'before' => $before,
+				'after'  => $after,
+			);
+		}
+	}
+	if ( $changes ) {
+		$history   = $unit['contact_history'] ?? array();
+		$history[] = array(
+			'at'      => $at,
+			'changes' => $changes,
+		);
+		$updated['contact_history'] = array_slice( $history, -50 );
+	}
+	return $updated;
+}
+
 /**
  * Validate all import rows before constructing a new unit list.
  *

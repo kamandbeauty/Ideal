@@ -136,3 +136,36 @@ it('previews bulk units locally, rejects duplicates, retains the draft offline a
   expect(api.mock.calls.filter(args=>args[1].method==='POST')).toHaveLength(1);
  }finally{online.mockRestore();vi.unstubAllGlobals()}
 });
+
+it('shows manager-only contact edits and applies a unit charge suggestion only on explicit click',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building=makeBuilding('A');
+ Object.assign(building.units[0],{default_charge:175000,owner_name:'مالک جدید',contact_history:[{at,changes:{owner_name:{before:'مالک قبلی',after:'مالک جدید'}}}]});
+ const api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');
+  const first=document.querySelector('[data-directory-list]>details') as HTMLDetailsElement;
+  first.open=true;
+  const history=first.querySelector('details') as HTMLDetailsElement;
+  history.open=true;
+  expect(history.textContent).toContain('مالک قبلی');
+  expect(history.textContent).toContain('مالک جدید');
+  fireEvent.click(first.querySelector('[data-page="tenancies"]')!);
+  click('ثبت تغییر مالک یا مستأجر');
+  expect((screen.getByLabelText('واحد') as HTMLSelectElement).value).toBe('one');
+  choose('invoice');
+  const amount=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
+  expect(amount.value).toBe('');
+  click('استفاده از مبلغ پیشنهادی');
+  expect(amount.value).toBe('175000');
+  fireEvent.change(screen.getByLabelText('واحد'),{target:{value:'two'}});
+  expect(screen.queryByRole('button',{name:'استفاده از مبلغ پیشنهادی'})).toBeNull();
+  expect(amount.value).toBe('');
+  fireEvent.change(amount,{target:{value:'190000'}});
+  fireEvent.change(screen.getByLabelText('واحد'),{target:{value:'one'}});
+  expect(amount.value).toBe('190000');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.unstubAllGlobals()}
+});
