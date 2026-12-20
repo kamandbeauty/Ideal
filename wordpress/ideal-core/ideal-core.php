@@ -831,6 +831,25 @@ function ideal_workspace( $request ) {
 					'count' => $count,
 				);
 			}
+			if ( ( $p['type'] ?? '' ) === 'building_save' ) {
+				$name     = trim( sanitize_text_field( $p['title'] ?? '' ) );
+				$previous = $p['previous_title'] ?? '';
+				$current  = $building['name'] ?? '';
+				if ( '' === $name || strlen( $name ) > 640 || ! is_string( $previous ) || $id !== ( $p['target'] ?? '' ) ) {
+					return ideal_fail( 'نام یا شناسه ساختمان نامعتبر است.' );
+				}
+				// Reject stale edits; repeating an already applied rename is harmless.
+				if ( $name !== $current && $previous !== $current ) {
+					return ideal_fail( 'نام ساختمان تغییر کرده است. ابتدا اطلاعات را بازخوانی کنید.', 409 );
+				}
+				$building['name'] = $name;
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction.
+				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
+					|| $wpdb->query( 'COMMIT' ) === false ) {
+					return ideal_fail( 'ذخیره ساختمان ناموفق بود.', 500 );
+				}
+				return array( 'saved' => true );
+			}
 			if ( ( $p['type'] ?? '' ) === 'units_bulk' ) {
 				$units = ideal_bulk_units( $building, $p['floor'] ?? null, $p['rows'] ?? null );
 				if ( is_wp_error( $units ) ) {

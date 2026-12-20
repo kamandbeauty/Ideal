@@ -1,0 +1,94 @@
+// @vitest-environment jsdom
+import {it,expect,vi} from 'vitest';
+import {fireEvent,screen,waitFor} from '@testing-library/dom';
+
+const at='2026-12-01T10:00:00Z';
+const makeBuilding=(id:string)=>({id,name:'ساختمان '+id,canManage:true,floors:[{id:'floor',name:'اول'}],
+ units:[{id:'one',number:'1',floor:'floor',area:70,occupants:2},{id:'two',number:'2',floor:'floor',area:80,occupants:0},{id:'three',number:'3',floor:'floor',area:90}],
+ events:[{id:'invoice',type:'invoice',unit:'one',role:'owner',amount:1000,title:'شارژ',at},{id:'receipt',type:'payment',target:'invoice',amount:300,number:2,at},{id:'expense',type:'expense',amount:100,title:'نظافت',at}]});
+const click=(label:string)=>fireEvent.click(screen.getAllByRole('button',{name:label,exact:true})[0]);
+const choose=(page:string)=>fireEvent.click(document.querySelector('[data-page="'+page+'"]')!);
+
+it('lets the authenticated manager create or cancel from the building chooser, preserving explicit selection',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const buildings=[makeBuilding('A'),makeBuilding('B')];
+ const api=vi.fn(async()=>({ok:true,json:async()=>buildings}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('button',{name:'ساختمان A'});
+  click('ساختمان جدید');
+  expect(screen.getByLabelText('نام ساختمان')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('نام ساختمان'),{target:{value:'نام آزمایشی'}});
+  click('انصراف و بازگشت به ساختمان‌ها');
+  await screen.findByRole('button',{name:'ساختمان B'});
+  expect(screen.queryByLabelText('نام ساختمان')).toBeNull();
+  expect(api.mock.calls.every((args:any[])=>args[1]?.method==='GET')).toBe(true);
+  click('ساختمان A');
+  expect(await screen.findByRole('heading',{name:'خانه'})).toBeTruthy();
+  expect(screen.queryByText('ساختمان B')).toBeNull();
+ }finally{vi.unstubAllGlobals()}
+});
+
+it('links occupancy counts to the same manager unit filter and Persian chart to its matching month; shows invoice totals',async()=>{
+ vi.resetModules();vi.setSystemTime(new Date('2026-12-20T12:00:00Z'));document.body.innerHTML='<div id="ideal-app"></div>';
+ const building=makeBuilding('A'),api=vi.fn(async()=>({ok:true,json:async()=>[building]}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('heading',{name:'خانه'});
+  const vacancy=screen.getByRole('button',{name:/واحد خالی/});
+  expect(vacancy.textContent).toContain('۱');
+  fireEvent.click(vacancy);
+  expect((document.querySelector('[data-directory-occupancy]') as HTMLSelectElement).value).toBe('vacant');
+  const visible=()=>document.querySelectorAll('[data-directory-list]>details:not([hidden])');
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0].textContent).toContain('80 متر مربع');
+  fireEvent.change(document.querySelector('[data-directory-occupancy]')!,{target:{value:'unknown'}});
+  expect(visible()).toHaveLength(1);
+  expect(visible()[0].textContent).toContain('تعیین نشده');
+  choose('home');
+  const month=document.querySelector('[data-page="dashboard_month"][data-target="1405/09"]')!;
+  expect(month).toBeTruthy();
+  (month.closest('details') as HTMLDetailsElement).open=true;
+  fireEvent.click(month);
+  expect(screen.getByRole('heading',{name:'گردش ماه شمسی'})).toBeTruthy();
+  const totals=document.querySelector('[aria-label="خلاصه ماه شمسی"]')!;
+  expect(totals.textContent).toContain('۳۰۰ تومان');
+  expect(totals.textContent).toContain('۱۰۰ تومان');
+  expect(totals.textContent).toContain('۲۰۰ تومان');
+  click('بازگشت به داشبورد');choose('list');
+  const invoices=document.querySelector('[aria-label="خلاصه صورتحساب‌ها"]')!;
+  expect(invoices.textContent).toContain('۷۰۰ تومان');
+  expect(invoices.textContent).toContain('۳۰۰ تومان');
+  expect(api).toHaveBeenCalledTimes(1);
+ }finally{vi.useRealTimers();vi.unstubAllGlobals()}
+});
+
+it('renames the selected building through one confirmed write without changing units, and blocks read-only managers',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building=makeBuilding('A');
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   expect(body).toMatchObject({type:'building_save',building:'A',target:'A',previous_title:'ساختمان A',title:'نام جدید'});
+   building.name=body.title;return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');click('ویرایش نام ساختمان');
+  fireEvent.change(screen.getByLabelText('نام ساختمان'),{target:{value:'نام جدید'}});
+  fireEvent.submit(document.querySelector('form')!);
+  await waitFor(()=>expect(screen.getByText('نام جدید',{exact:true})).toBeTruthy());
+  await screen.findByRole('button',{name:'ویرایش نام ساختمان'});
+  expect(document.querySelectorAll('[data-directory-list]>details')).toHaveLength(3);
+  expect(api.mock.calls.filter(args=>args[1].method==='POST')).toHaveLength(1);
+  vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,plan:{read_only:true,status:'expired',name:'اشتراک',units:3,rate:0,total:0,balance:0,otp:0,reminder:0,period:'ماه'}}]})));
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');expect(screen.getByRole<HTMLButtonElement>('button',{name:'ویرایش نام ساختمان'}).disabled).toBe(true);
+ }finally{vi.unstubAllGlobals()}
+});

@@ -738,3 +738,8 @@
 #ideal-app [data-bank-status]:not(:empty){padding:10px;border:1px solid #b9daca;border-radius:10px;background:#f4f7f9;color:#10221f}
 #ideal-app [data-bank-result] :is(summary,p,bdi){overflow-wrap:anywhere}
 #ideal-app [data-bank-compare] textarea{box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:14px;resize:vertical}
+
+/* Occupancy tiles link to the same manager-only filtered unit directory. */
+#ideal-app .ideal-occupancy-summary{margin-block:10px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,125px),1fr));gap:8px}
+#ideal-app .ideal-occupancy-summary button{min-width:0;white-space:normal;overflow-wrap:anywhere;min-height:44px}
+#ideal-app .ideal-emerald-months details button{min-height:44px;white-space:normal;max-width:100%;margin-block:6px}

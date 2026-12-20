@@ -117,6 +117,41 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	);
 	check_qa( 403 === rest_qa( 'GET', null, $scope )->get_status(), 'unknown building does not expose a workspace' );
 	echo 'Scoped reads preserve manager/owner isolation, revoked access and missing-building denial.', PHP_EOL;
+	// Exercise the candidate-only metadata mutation after each upgrade/restore.
+	as_manager_qa( 1 );
+	$scope = array(
+		'view_building' => $fixture['building'],
+		'view_role'     => 'manager',
+	);
+	$before_rename = rest_qa( 'GET', null, $scope )->get_data()[0];
+	$rename        = array(
+		'type'           => 'building_save',
+		'building'       => $fixture['building'],
+		'target'         => $fixture['building'],
+		'id'             => wp_generate_uuid4(),
+		'view_role'      => 'manager',
+		'title'          => 'QA renamed building',
+		'previous_title' => $before_rename['name'],
+	);
+	as_manager_qa( 2 );
+	check_qa( 403 === rest_qa( 'POST', $rename )->get_status(), 'foreign manager rename denied' );
+	as_manager_qa( 3 );
+	$owner_rename              = $rename;
+	$owner_rename['view_role'] = 'owner';
+	check_qa( 403 === rest_qa( 'POST', $owner_rename )->get_status(), 'owner rename denied' );
+	as_manager_qa( 1 );
+	ok_qa( $rename );
+	ok_qa( $rename );
+	$after_rename = rest_qa( 'GET', null, $scope )->get_data()[0];
+	check_qa( 'QA renamed building' === $after_rename['name'], 'building rename persists' );
+	check_qa( $before_rename['units'] === $after_rename['units'] && $before_rename['events'] === $after_rename['events'] && $before_rename['floors'] === $after_rename['floors'], 'metadata rename preserves units, floors and ledger' );
+	$stale          = $rename;
+	$stale['title'] = 'QA stale edit';
+	check_qa( 409 === rest_qa( 'POST', $stale )->get_status(), 'stale rename rejected' );
+	$rename['title']          = $before_rename['name'];
+	$rename['previous_title'] = $after_rename['name'];
+	ok_qa( $rename );
+	echo 'Building rename, stale version rejection, role and building isolation, stable units and ledger passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
