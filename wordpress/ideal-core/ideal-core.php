@@ -835,7 +835,8 @@ function ideal_workspace( $request ) {
 				$name     = trim( sanitize_text_field( $p['title'] ?? '' ) );
 				$previous = $p['previous_title'] ?? '';
 				$current  = $building['name'] ?? '';
-				if ( '' === $name || strlen( $name ) > 640 || ! is_string( $previous ) || $id !== ( $p['target'] ?? '' ) ) {
+				$target   = $p['target'] ?? '';
+				if ( '' === $name || strlen( $name ) > 640 || ! is_string( $previous ) || $id !== $target ) {
 					return ideal_fail( 'نام یا شناسه ساختمان نامعتبر است.' );
 				}
 				// Reject stale edits; repeating an already applied rename is harmless.

@@ -1475,6 +1475,55 @@ function parseUnitRows(text){
   return result;
  });
 }
+// Bulk unit import is previewed locally; the locked server still validates every row.
+const unitImportDrafts=new WeakMap();
+function validateUnitImportDraft(b,floor,rows){
+ if(!(b.floors||[]).some(f=>String(f.id)===floor))throw Error('طبقه معتبر انتخاب کنید.');
+ if(b.units.length+rows.length>500)throw Error('سقف ۵۰۰ واحد در ساختمان تکمیل است.');
+ const key=(block,number)=>JSON.stringify([String(block||'').trim(),digits(number).trim().replace(/^0+/,'')]);
+ const seen=new Set(b.units.filter(u=>String(u.floor)===floor).map(u=>key(u.block,u.number)));
+ rows.forEach((r,i)=>{
+  const k=key(r.block,r.number);
+  if(seen.has(k))throw Error('شماره واحد در طبقه و بلوک تکراری است؛ ردیف '+fmt(i+1));
+  seen.add(k);
+  for(const name of ['owner_phone','tenant_phone'])if(r[name]&&!/^09\d{9}$/.test(r[name]))throw Error('شماره موبایل نامعتبر؛ ردیف '+fmt(i+1));
+  for(const name of ['block','owner_name','tenant_name'])if(r[name]&&new TextEncoder().encode(r[name]).length>400)throw Error('اطلاعات متنی بیش از حد طولانی؛ ردیف '+fmt(i+1));
+ });
+ return rows;
+}
+function resetUnitImportDraft(form){
+ unitImportDrafts.delete(form);
+ const submit=form.querySelector('button[type=submit]');if(submit)submit.disabled=true;
+ form.querySelector('[data-unit-import-result]')?.replaceChildren();
+ const status=form.querySelector('[data-unit-import-status]');if(status)status.textContent='';
+ const feedback=form.querySelector('[data-form-status]');if(feedback)feedback.textContent='';
+}
+function invalidateUnitImport(ev){
+ const form=ev.target.form;
+ if(!form?.matches?.('[data-unit-import]'))return false;
+ if(!confirmedForms.has(form))resetUnitImportDraft(form);
+ ev.target.removeAttribute?.('aria-invalid');
+ return true;
+}
+async function previewUnitImport(form,btn){
+ if(page!=='units_bulk'||!canManage()||readOnly()||!form?.isConnected)return;
+ resetUnitImportDraft(form);
+ const status=form.querySelector('[data-unit-import-status]'),output=form.querySelector('[data-unit-import-result]');
+ const b=current(),floor=form.elements.floor.value,file=form.elements.unit_file.files?.[0],text=form.elements.rows.value;
+ busy=true;btn.disabled=true;form.setAttribute('aria-busy','true');status.textContent='در حال بررسی ردیف‌ها…';
+ try{
+  if(file?.size&&text.trim())throw Error('فقط یکی از فایل یا متن Excel را وارد کنید.');
+  const raw=file?.size?await readUnitWorkbook(file):text;
+  if(!form.isConnected||current()?.id!==b.id||form.elements.floor.value!==floor||form.elements.unit_file.files?.[0]!==file||form.elements.rows.value!==text)throw Error('ورودی تغییر کرد؛ دوباره پیش‌نمایش بگیرید.');
+  const rows=validateUnitImportDraft(b,floor,parseUnitRows(raw));
+  unitImportDrafts.set(form,{building:b.id,floor,rows});
+  output.innerHTML='<p><strong>'+fmt(rows.length)+' واحد آماده ثبت</strong> · '+esc((b.floors||[]).find(f=>String(f.id)===floor)?.name)+'</p><section class="ideal-record-grid" aria-label="پیش‌نمایش واحدها">'+rows.map(r=>row('واحد '+esc(r.number)+(r.block?' · بلوک '+esc(r.block):''),'<p>متراژ '+fmt(r.area)+' · ساکنان '+(r.occupants===undefined?'تعیین نشده':fmt(r.occupants))+'</p>')).join('')+'</section>';
+  form.querySelector('button[type=submit]').disabled=false;
+  status.textContent='پیش‌نمایش آماده است. هنوز هیچ واحدی ثبت نشده است.';
+ }catch(err){resetUnitImportDraft(form);status.textContent=err.message||'پیش‌نمایش ناموفق بود.';}
+ finally{busy=false;btn.disabled=false;form.removeAttribute('aria-busy');}
+}
+
 async function readUnitWorkbook(file,strictColumns=false){
  if(!file||file.size>2*1024*1024)throw Error('فایل حداکثر ۲ مگابایت باشد.');
  if(!/\.xlsx$/i.test(file.name))return await file.text();
@@ -2330,9 +2379,9 @@ function render(target=''){
     ).join('')||'<p>هنوز صورتحساب ندارید.</p>')+'</section>';
   }
   else if(page==='units_bulk'&&canManage()&&!readOnly()){
-   html+=button('unit_template','دانلود نمونه Excel')+'<form><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
+   html+=button('unit_template','دانلود نمونه Excel')+'<form data-unit-import><label>طبقه<select name="floor" required>'+b.floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
     '<label>فایل Excel یا CSV<input type="file" name="unit_file" accept=".xlsx,.csv,.tsv,.txt"></label><label>یا کپی ستون‌ها از Excel<textarea name="rows" maxlength="30000" rows="8"></textarea></label>'+
-    '<p>ترتیب ستون‌ها: '+unitHeaders.join('، ')+'؛ فقط شماره و متراژ اجباری است. حداکثر ۱۰۰ ردیف.</p><button>ثبت گروهی</button></form>';
+    '<p>ترتیب ستون‌ها: '+unitHeaders.join('، ')+'؛ فقط شماره و متراژ اجباری است. حداکثر ۱۰۰ ردیف.</p><button type="button" data-page="unit_import_preview">پیش‌نمایش واحدها</button><p role="status" data-unit-import-status></p><section data-unit-import-result></section><button type="submit" disabled>تأیید ثبت گروهی واحدها</button></form>';
   }
   else if(page==='building_save'&&canManage())html+=propertyForm(page,b,[])+button('units','بازگشت به واحدها');
   else if(['floor_save','unit_save'].includes(page)&&canManage()){
@@ -2708,8 +2757,8 @@ async function save(e,form=null,submitter=null){
   if(e.type==='settlement_account')e.iban=digits(e.iban).replace(/\s/g,'').toUpperCase();
   if(['membership','manager_access'].includes(e.type))e.grant=e.grant==='yes';
   if(e.type==='units_bulk'){
-   const raw=e.unit_file?.size?await readUnitWorkbook(e.unit_file):e.rows;
-   e.rows=parseUnitRows(raw);delete e.unit_file;
+   if(!Array.isArray(e.rows))throw Error('ابتدا پیش‌نمایش واحدها را تأیید کنید.');
+   delete e.unit_file;
   }
   if(e.type==='unit_save'){
    e.area=Number(digits(e.area));
@@ -2815,7 +2864,7 @@ function clearBankComparison(ev){
  return true;
 }
 root.addEventListener('input',ev=>{
- if(clearBankComparison(ev))return;
+ if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
  if(ev.target.dataset?.paymentUnitSearch!==undefined)return filterPaymentUnits(ev.target);
@@ -2853,6 +2902,11 @@ root.addEventListener('submit',async ev=>{
  if(offlineForm(ev.target,submitter))return;
  if(confirmedForms.has(ev.target))return resumeConfirmedForm(ev.target,submitter);
  showFormStatus(ev.target,'','connection',submitter);
+ if(ev.target.matches('[data-unit-import]')){
+  const draft=unitImportDrafts.get(ev.target);
+  if(!draft||draft.building!==current()?.id||!canManage()||readOnly())return error(Error('ابتدا پیش‌نمایش معتبر واحدها را آماده کنید.'));
+  return save({type:'units_bulk',floor:draft.floor,rows:draft.rows},ev.target,submitter);
+ }
  if(ev.target.matches('[data-invoice-qr]'))return submitInvoiceQr(ev.target);
  if(ev.target.matches('[data-account-profile]'))return saveAccountProfile(ev.target);
  if(ev.target.matches('[data-receipt-batch-import]'))return previewReceiptBatch(ev.target,submitter);
@@ -3008,7 +3062,7 @@ async function exportLedger(format){
  }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
 root.addEventListener('change',ev=>{
- if(clearBankComparison(ev))return;
+ if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
  const el=ev.target;
  if(el.matches('[data-building-role]')){
   if(busy||guest)return;
@@ -3133,6 +3187,7 @@ root.addEventListener('click',ev=>{
   root.querySelector('[data-receipt-batch-review]').replaceChildren();source.hidden=false;source.querySelector('textarea')?.focus();
   return;
  }
+ if(next==='unit_import_preview')return previewUnitImport(btn.form,btn);
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
  if(page==='unit_statement'&&canManage()&&['statement_print','statement_xlsx','statement_pdf'].includes(next))return exportStatement(btn.closest('.ideal-account-period'),next);

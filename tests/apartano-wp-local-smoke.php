@@ -123,6 +123,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 		'view_building' => $fixture['building'],
 		'view_role'     => 'manager',
 	);
+
 	$before_rename = rest_qa( 'GET', null, $scope )->get_data()[0];
 	$rename        = array(
 		'type'           => 'building_save',

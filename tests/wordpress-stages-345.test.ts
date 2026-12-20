@@ -5,7 +5,7 @@ import {fireEvent,screen,waitFor} from '@testing-library/dom';
 const at='2026-12-01T10:00:00Z';
 const makeBuilding=(id:string)=>({id,name:'ساختمان '+id,canManage:true,floors:[{id:'floor',name:'اول'}],
  units:[{id:'one',number:'1',floor:'floor',area:70,occupants:2},{id:'two',number:'2',floor:'floor',area:80,occupants:0},{id:'three',number:'3',floor:'floor',area:90}],
- events:[{id:'invoice',type:'invoice',unit:'one',role:'owner',amount:1000,title:'شارژ',at},{id:'receipt',type:'payment',target:'invoice',amount:300,number:2,at},{id:'expense',type:'expense',amount:100,title:'نظافت',at}]});
+ events:[{id:'invoice',type:'invoice',number:1,unit:'one',role:'owner',amount:1000,title:'شارژ',at},{id:'receipt',type:'payment',target:'invoice',amount:300,number:2,at},{id:'expense',type:'expense',amount:100,title:'نظافت',at}]});
 const click=(label:string)=>fireEvent.click(screen.getAllByRole('button',{name:label,exact:true})[0]);
 const choose=(page:string)=>fireEvent.click(document.querySelector('[data-page="'+page+'"]')!);
 
@@ -91,4 +91,48 @@ it('renames the selected building through one confirmed write without changing u
   await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
   choose('units');expect(screen.getByRole<HTMLButtonElement>('button',{name:'ویرایش نام ساختمان'}).disabled).toBe(true);
  }finally{vi.unstubAllGlobals()}
+});
+
+
+it('previews bulk units locally, rejects duplicates, retains the draft offline and posts only the confirmed rows',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building=makeBuilding('A');
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   expect(body).toMatchObject({type:'units_bulk',building:'A',floor:'floor',rows:[{number:'4',area:100,occupants:0,block:'B'}]});
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ const online=vi.spyOn(window.navigator,'onLine','get').mockReturnValue(true);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('units');click('ورود گروهی واحدها');
+  const input=screen.getByLabelText('یا کپی ستون‌ها از Excel'),confirm=screen.getByRole<HTMLButtonElement>('button',{name:'تأیید ثبت گروهی واحدها'});
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(input,{target:{value:'۰۰۱\t100\t0'}});
+  click('پیش‌نمایش واحدها');
+  expect(document.querySelector('[data-unit-import-status]')?.textContent).toContain('تکراری');
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(input,{target:{value:'۴\t100\t0\tB'}});
+  online.mockReturnValue(false);
+  click('پیش‌نمایش واحدها');
+  expect(confirm.disabled).toBe(false);
+  expect(document.querySelector('[data-unit-import-result]')?.textContent).toContain('۱ واحد آماده ثبت');
+  fireEvent.click(confirm);
+  expect((input as HTMLTextAreaElement).value).toBe('۴\t100\t0\tB');
+  expect(api).toHaveBeenCalledTimes(1);
+  online.mockReturnValue(true);
+  fireEvent.change(input,{target:{value:'۴\t100\t0\tB\n۴\t101\t0\tB'}});
+  expect(confirm.disabled).toBe(true);
+  click('پیش‌نمایش واحدها');
+  expect(confirm.disabled).toBe(true);
+  fireEvent.change(input,{target:{value:'۴\t100\t0\tB'}});
+  click('پیش‌نمایش واحدها');
+  fireEvent.click(confirm);
+  await screen.findByRole('button',{name:'ورود گروهی واحدها'});
+  expect(api.mock.calls.filter(args=>args[1].method==='POST')).toHaveLength(1);
+ }finally{online.mockRestore();vi.unstubAllGlobals()}
 });
