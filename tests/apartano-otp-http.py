@@ -810,6 +810,35 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 moved = role_workspace(successor, building, "manager")
                 require(moved["canManage"] and "manager_history" not in moved and "manager_revision" not in moved,
                         "successor gets management access without central audit records")
+                sample, level, occupied, empty = uid(), uid(), uid(), uid()
+                mutate(successor, "building_create", id=sample, title="QA billing")
+                mutate(successor, "floor_save", sample, id=level, title="QA floor")
+                for number, key, people in [("1", occupied, 2), ("2", empty, 0)]:
+                    mutate(successor, "unit_save", sample, id=key, floor=level, title=number, area=70, occupants=people)
+                for method, rates, amount in [
+                    ("fixed", {"fixed": 500}, 500), ("area", {"area": 10}, 700),
+                    ("people", {"people": 100}, 200), ("people_area", {"people": 100, "area": 10}, 900),
+                    ("fixed_people", {"fixed": 500, "people": 100}, 700),
+                    ("fixed_area", {"fixed": 500, "area": 10}, 1200),
+                    ("fixed_people_area", {"fixed": 500, "people": 100, "area": 10}, 1400),
+                    ("people_times_area", {"product": 3}, 420),
+                ]:
+                    params = {"charge_method": method, "rates": rates, "vacancy": "exclude",
+                              "title": "QA billing", "role": "resident", "view_role": "manager"}
+                    quote = mutate(successor, "charge_preview", sample, **params)
+                    require({r["unit"]: r["amount"] for r in quote["rows"]} == {occupied: amount, empty: 0},
+                            "server charge quote and vacancy: " + method)
+                require(not role_workspace(successor, sample, "manager")["events"], "preview leaves ledger empty")
+                for row in quote["rows"]:
+                    if row["unit"] == occupied:
+                        row["amount"] = 400
+                issue = dict(params, type="charge_issue", id=uid(), building=sample, rows=quote["rows"])
+                require(request("workspace", issue, successor)[0]["count"] == 1, "zero charge omitted")
+                request("workspace", issue, successor, expected=409)
+                ledger = role_workspace(successor, sample, "manager")["events"]
+                require(len(ledger) == 1 and ledger[0]["amount"] == 400 and ledger[0]["unit"] == occupied
+                        and ledger[0]["charge_snapshot"]["calculated"] == 420, "edited charge and original retained once")
+                print("All eight WordPress charge methods, vacancy, edited issue and duplicate prevention passed.")
                 print("Apartano real WordPress HTTP OTP lifecycle passed; provider simulated.")
             finally:
                 server.terminate()
