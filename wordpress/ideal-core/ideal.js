@@ -655,7 +655,7 @@ function printInvoice(b,e,thermal){
  return '<article class="ideal-print '+(thermal?'ideal-thermal':'ideal-official')+'"><header><strong>آپارتانو · صورتحساب ساختمان</strong><h2>'+esc(e.print_building||b.name)+'</h2></header><p>'+esc(p.issuer||'مدیریت ساختمان')+'</p>'+
  (p.address?'<p>نشانی: '+esc(p.address)+'</p>':'')+(p.registration?'<p>شناسه ثبتی: '+esc(p.registration)+'</p>':'')+(p.phone?'<p>تماس: '+esc(p.phone)+'</p>':'')+
  '<h3>'+esc(e.title)+' · '+invoicePrintUnit(e)+'</h3><p>شماره '+fmt(e.number)+' · حساب '+role+'</p><p>'+date(e.at)+'</p>'+
- '<table><tbody><tr><th>مبلغ اولیه</th><td>'+money(e.amount)+'</td></tr><tr><th>مبلغ اصلاح‌شده</th><td>'+money(invoiceGross(e))+'</td></tr><tr><th>پرداخت ثبت‌شده</th><td>'+money(paid)+'</td></tr><tr><th>پیش‌پرداخت مصرفی</th><td>'+money(appliedAdvance(e.id))+'</td></tr><tr><th>مانده</th><td>'+money(left(e))+'</td></tr></tbody></table>'+
+ '<table class="ideal-document-totals"><tbody><tr><th>مبلغ اولیه</th><td>'+money(e.amount)+'</td></tr><tr><th>مبلغ اصلاح‌شده</th><td>'+money(invoiceGross(e))+'</td></tr><tr><th>پرداخت ثبت‌شده</th><td>'+money(paid)+'</td></tr><tr><th>پیش‌پرداخت مصرفی</th><td>'+money(appliedAdvance(e.id))+'</td></tr><tr class="ideal-document-balance"><th>مانده</th><td>'+money(left(e))+'</td></tr></tbody></table>'+
  adjustmentBreakdown(e)+rentalBreakdown(e)+meterBreakdown(e)+payments(e.id).map(receipt).join('')+'<p>شناسه سند: <span dir="ltr">'+esc(e.id)+'</span></p>'+invoiceQrMarkup(e.id)+'<p>'+esc(p.footer||'')+'</p>'+
  (thermal?'':'<div class="ideal-signatures"><div>محل مهر ساختمان</div><div>محل امضای صادرکننده</div></div>')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
@@ -697,48 +697,172 @@ function pdfWrap(ctx,text,width){
  if(line)lines.push(line);
  return lines;
 }
+// Shared, ink-conscious RTL print renderer: A4 uses the Apartano palette;
+// the 80 mm receipt stays strictly monochrome. Content never leaves the device.
 async function idealPdfPages(lines,{thermal=false,qr='',sample=false}={}){
  const ptWidth=thermal?226.77:595.28,ptHeight=thermal?566.93:841.89;
- const margin=thermal?12:32,bodySize=thermal?10:14,headingSize=thermal?13:18;
- const pages=[];let canvas,ctx,y,pageNumber=0;
+ const margin=thermal?12:32,bodySize=thermal?10:12,headingSize=thermal?12:15;
+ const inner=ptWidth-margin*2,bottom=ptHeight-margin-23;
+ const ink=thermal?'#111111':'#10221f',accent=thermal?'#111111':'#006c40',muted=thermal?'#333333':'#476158',
+  rule=thermal?'#777777':'#cbded3',pale=thermal?'#ffffff':'#e5f5ed',stripe=thermal?'#ffffff':'#f4f7f9';
+ const pages=[];let canvas,ctx,y,pageNumber=0,bodyTop=0,firstHeading=true;
  if(document.fonts?.load){try{await document.fonts.load('14px IdealFa','آپارتانو');await document.fonts.ready;}catch{}}
  const setFont=(size,bold=false)=>{ctx.font=(bold?'700 ':'400 ')+size+'px IdealFa, Tahoma, Arial, sans-serif';};
+ const fill=(color,x,at,w,h)=>{ctx.fillStyle=color;ctx.fillRect(x,at,w,h);};
+ const draw=(value,x,at,color=ink)=>{ctx.fillStyle=color;ctx.fillText(String(value),x,at);};
+ const outline=(x,at,w,h,color=rule)=>{
+  fill(color,x,at,w,.7);fill(color,x,at+h-.7,w,.7);fill(color,x,at,.7,h);fill(color,x+w-.7,at,.7,h);
+ };
+ const asText=v=>v===null||v===undefined||v===''?'—':typeof v==='number'?fmt(v):String(v);
  function begin(){
   if(pages.length>=80)throw Error('گزارش بیش از ۸۰ صفحه است.');
   canvas=document.createElement('canvas');canvas.width=Math.ceil(ptWidth*2);canvas.height=Math.ceil(ptHeight*2);
   ctx=canvas.getContext('2d',{alpha:false});if(!ctx)throw Error('ساخت PDF در این مرورگر در دسترس نیست.');
-  ctx.scale(canvas.width/ptWidth,canvas.height/ptHeight);ctx.fillStyle='#ffffff';ctx.fillRect(0,0,ptWidth,ptHeight);
+  ctx.scale(canvas.width/ptWidth,canvas.height/ptHeight);
+  fill('#ffffff',0,0,ptWidth,ptHeight);
   ctx.direction='rtl';ctx.textAlign='right';ctx.textBaseline='top';
-  ctx.fillStyle='#075e48';ctx.fillRect(0,0,ptWidth,thermal?30:42);
-  setFont(thermal?12:18,true);ctx.fillStyle='#ffffff';ctx.fillText('آپارتانو',ptWidth-margin,thermal?7:10);
-  y=thermal?40:54;pageNumber++;
-  if(sample){setFont(bodySize,true);ctx.fillStyle='#a83c20';ctx.fillText('نمونه آزمایشی، فاقد اعتبار مالی',ptWidth-margin,y);y+=bodySize+8;}
+  const brandY=thermal?12:22;
+  if(!thermal){fill(accent,0,0,ptWidth,6);fill(pale,margin,brandY,4,36);}
+  setFont(thermal?14:22,true);draw('آپارتانو',ptWidth-margin,brandY,accent);
+  setFont(thermal?9:10);draw('مدیریت ساختمان',ptWidth-margin,brandY+(thermal?19:28),muted);
+  y=brandY+(thermal?36:48);
+  fill(rule,margin,y,inner,.8);y+=thermal?9:15;pageNumber++;
+  if(sample){
+   setFont(bodySize,true);draw('نمونه آزمایشی، فاقد اعتبار مالی',ptWidth-margin,y,thermal?ink:'#a83c20');
+   y+=bodySize+8;
+  }
+  bodyTop=y;
  }
  async function finish(){
-  ctx.fillStyle='#476158';setFont(thermal?9:10);ctx.fillText('صفحه '+fmt(pageNumber),ptWidth-margin,ptHeight-margin-10);
+  const footer=ptHeight-margin-15;
+  fill(rule,margin,footer-5,inner,.8);
+  setFont(thermal?8:9);draw('صفحه '+fmt(pageNumber),ptWidth-margin,footer,muted);
   const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.94));
   if(!blob)throw Error('تبدیل تصویر صفحه ناموفق بود.');
   pages.push({jpeg:new Uint8Array(await blob.arrayBuffer()),width:canvas.width,height:canvas.height,ptWidth,ptHeight});
   canvas.width=1;canvas.height=1;
  }
+ async function nextPage(){await finish();begin();}
+ async function ensure(height){if(y+height>bottom)await nextPage();}
+ async function paragraph(entry){
+  if(!String(entry.text??'').trim())return;
+  const primary=entry.heading&&firstHeading,size=primary?(thermal?14:21):entry.heading?headingSize:bodySize;
+  if(entry.heading)firstHeading=false;
+  const padding=entry.heading&&!primary?(thermal?4:7):0,indent=padding+(padding?3:0),lineHeight=size*1.55;
+  setFont(size,!!entry.heading);
+  const wrapped=pdfWrap(ctx,entry.text,inner-indent*2);
+  if(entry.heading)await ensure(Math.min(wrapped.length*lineHeight+padding*2+bodySize*1.6,bottom-bodyTop));
+  for(let offset=0;offset<wrapped.length;){
+   const slots=Math.max(0,Math.floor((bottom-y-padding*2)/lineHeight));
+   if(!slots){await nextPage();continue;}
+   const slice=wrapped.slice(offset,offset+slots),height=slice.length*lineHeight+padding*2;
+   if(padding){fill(pale,margin,y,inner,height);fill(accent,ptWidth-margin-2,y,2,height);}
+   setFont(size,!!entry.heading);
+   slice.forEach((value,i)=>draw(value,ptWidth-margin-indent,y+padding+i*lineHeight,entry.heading?accent:ink));
+   y+=height;offset+=slice.length;
+   if(offset<wrapped.length)await nextPage();
+  }
+  y+=entry.heading?(primary?12:7):5;
+ }
+ async function metrics(items){
+  const count=items.length;if(!count)return;
+  // Counts/totals are explicitly labelled, with neutral print surfaces.
+  const gap=thermal?5:9,w=(inner-gap*(count-1))/count,h=thermal?42:58;
+  if(w<45){for(const [label,value] of items)await paragraph({text:label+': '+asText(value)});return;}
+  await ensure(h);
+  items.forEach(([label,value],i)=>{
+   const x=ptWidth-margin-w-i*(w+gap);
+   fill(pale,x,y,w,h);outline(x,y,w,h);
+   setFont(thermal?8:9,true);
+   const names=pdfWrap(ctx,label,w-12);
+   names.slice(0,2).forEach((line,k)=>draw(line,x+w-6,y+5+k*(thermal?10:12),muted));
+   setFont(thermal?12:18,true);draw(asText(value),x+w-6,y+h-(thermal?18:24),accent);
+  });
+  y+=h+10;
+ }
+ async function table(entry){
+  const n=entry.headers?.length||0;
+  if(!n)return;
+  if(!entry.rows.length){await paragraph({text:'رکوردی ثبت نشده است.'});return;}
+  // Very wide reports retain every value as a readable, labelled record
+  // instead of squeezing twelve columns onto an A4 sheet.
+  if(n>(thermal?3:8)){
+   for(const [index,row] of entry.rows.entries()){
+    await paragraph({heading:true,text:'ردیف '+fmt(index+1)});
+    await paragraph({text:row.map((v,i)=>entry.headers[i]+': '+asText(v)).join(' | ')});
+   }
+   return;
+  }
+  const weights=Array.isArray(entry.weights)&&entry.weights.length===n?entry.weights:Array(n).fill(1);
+  const sum=weights.reduce((a,b)=>a+b,0),widths=weights.map(w=>inner*w/sum);
+  const size=thermal?9:10.5,lh=size*1.5,pad=thermal?4:6;
+  const wrap=(v,i)=>pdfWrap(ctx,asText(v),Math.max(14,widths[i]-pad*2));
+  setFont(size,true);
+  const headerCells=entry.headers.map(wrap),headerLines=Math.max(...headerCells.map(a=>a.length),1),headerH=headerLines*lh+pad*2;
+  const longest=headerH+lh+pad*2;
+  // Draw only a complete header with at least one following data line.
+  async function header(expectedLines=1){
+   const fresh=Math.floor((bottom-bodyTop-headerH-pad*2)/lh);
+   const reserve=headerH+Math.max(1,Math.min(expectedLines,fresh))*lh+pad*2;
+   if(y+Math.max(longest,reserve)>bottom)await nextPage();
+   paint(headerCells,0,headerLines,headerH,true,pale,accent);
+  }
+  function paint(cells,offset,take,height,bold,bg,color){
+   fill(bg,margin,y,inner,height);
+   setFont(size,bold);let right=ptWidth-margin;
+   for(let i=0;i<n;i++){
+    cells[i].slice(offset,offset+take).forEach((text,k)=>draw(text,right-pad,y+pad+k*lh,color));
+    right-=widths[i];
+    if(i<n-1)fill(rule,right,y,.45,height);
+   }
+   fill(rule,margin,y+height-.6,inner,.6);y+=height;
+  }
+  setFont(size,!!(entry.emphasisLast&&entry.rows.length===1));
+  const firstLines=Math.max(1,...entry.headers.map((_,i)=>wrap(entry.rows[0][i],i).length));
+  await header(firstLines);
+  for(const [index,row] of entry.rows.entries()){
+   const emphasized=entry.emphasisLast&&index===entry.rows.length-1;
+   setFont(size,!!emphasized);
+   const cells=entry.headers.map((_,i)=>wrap(row[i],i)),maxLines=Math.max(1,...cells.map(a=>a.length));
+   let offset=0;
+   // Keep ordinary rows together where possible; split unusually long rows
+   // across pages with the same header and all their text preserved.
+   const freshLines=Math.floor((bottom-bodyTop-headerH-pad*2)/lh);
+   const available=()=>Math.floor((bottom-y-pad*2)/lh);
+   if(maxLines>available()&&maxLines<=freshLines){await nextPage();await header(maxLines);}
+   while(offset<maxLines){
+    if(available()<1){await nextPage();await header();}
+    const take=Math.min(maxLines-offset,available());
+    paint(cells,offset,take,take*lh+pad*2,!!emphasized,emphasized?pale:index%2===0?'#ffffff':stripe,emphasized?accent:ink);
+    offset+=take;
+    if(offset<maxLines){await nextPage();await header();}
+   }
+  }
+  y+=12;
+ }
+ async function signatures(items){
+  if(thermal||!items.length)return;
+  const gap=12,w=(inner-gap*(items.length-1))/items.length,h=62;
+  await ensure(h);
+  items.forEach((label,i)=>{
+   const x=ptWidth-margin-w-i*(w+gap);outline(x,y,w,h);setFont(10,true);draw(label,x+w-9,y+8,muted);
+  });
+  y+=h+10;
+ }
  begin();
  for(const entry of lines){
-  const size=entry.heading?headingSize:bodySize;
-  setFont(size,!!entry.heading);
-  const wrapped=pdfWrap(ctx,entry.text,ptWidth-margin*2);
-  for(const line of wrapped){
-   if(y+size*1.7>ptHeight-margin-20){await finish();begin();setFont(size,!!entry.heading);}
-   ctx.fillStyle=entry.heading?'#075e48':'#1d2925';
-   ctx.fillText(line,ptWidth-margin,y);y+=size*1.55;
-  }
-  y+=entry.heading?6:3;
+  if(entry.kind==='table')await table(entry);
+  else if(entry.kind==='metrics')await metrics(entry.items);
+  else if(entry.kind==='signatures')await signatures(entry.items);
+  else await paragraph(entry);
  }
  if(qr&&new TextEncoder().encode(qr).length<=53){
   const matrix=idealInvoiceQr(qr),scale=thermal?3:4,side=37*scale;
-  if(y+side+16>ptHeight-margin-20){await finish();begin();}
-  const x=ptWidth-margin-side;
-  ctx.fillStyle='#ffffff';ctx.fillRect(x,y,side,side);
-  ctx.fillStyle='#000000';matrix.forEach((row,j)=>row.forEach((v,i)=>{if(v)ctx.fillRect(x+(i+4)*scale,y+(j+4)*scale,scale,scale);}));
+  await ensure(side+20);
+  setFont(thermal?9:10,true);draw('QR صورتحساب',ptWidth-margin,y,ink);y+=15;
+  const x=thermal?(ptWidth-side)/2:ptWidth-margin-side;
+  fill('#ffffff',x,y,side,side);
+  matrix.forEach((row,j)=>row.forEach((v,i)=>{if(v)fill('#000000',x+(i+4)*scale,y+(j+4)*scale,scale,scale);}));
  }
  await finish();return pages;
 }
@@ -755,17 +879,22 @@ async function downloadPdf(target){
  try{
   let lines;
   if(invoice){
-   lines=Array.from(article.querySelectorAll('header strong,h2,h3,h4,p,tr,.ideal-signatures>div')).map(el=>({heading:/^H[2-4]$/.test(el.tagName),text:el.tagName==='TR'?Array.from(el.cells,c=>c.textContent.trim()).join(' · '):el.textContent.trim()})).filter(el=>el.text);
+   lines=Array.from(article.querySelectorAll('header strong,h2,h3,h4,p,table,.ideal-signatures')).flatMap(el=>{
+    if(el.tagName==='TABLE')return [{kind:'table',headers:['شرح','مبلغ'],rows:Array.from(el.rows,tr=>Array.from(tr.cells,c=>c.textContent.trim())),weights:[1.5,1],emphasisLast:true}];
+    if(el.classList.contains('ideal-signatures'))return [{kind:'signatures',items:Array.from(el.children,c=>c.textContent.trim())}];
+    const value=el.textContent.trim();
+    return value?[{heading:/^H[2-4]$/.test(el.tagName)||el.tagName==='STRONG',text:value}]:[];
+   });
   }else{
    lines=[{heading:true,text:'گزارش مالی '+b.name+(period?' | دوره '+periodLabel(period)+' به وقت تهران':'')},{text:date(Date.now())}];
    for(const sheet of (period?financePeriodSheets(b,period):exportSheets(b))){
     lines.push({heading:true,text:sheet.name});
     const [headers,...rows]=sheet.rows;
     if(!rows.length)lines.push({text:'رکوردی ثبت نشده است.'});
-    rows.forEach((row,i)=>lines.push({text:fmt(i+1)+' · '+row.map((v,j)=>headers[j]+': '+(typeof v==='number'?fmt(v):String(v??''))).join(' | ')}));
+    else lines.push({kind:'table',headers,rows,weights:headers.map(h=>/عنوان|شرح|تاریخ|دوره/.test(h)?1.6:1)});
    }
   }
-  if(lines.length>10000)throw Error('گزارش بیش از حد بزرگ است.');
+  if(lines.reduce((sum,line)=>sum+(line.kind==='table'?line.rows.length:1),0)>10000)throw Error('گزارش بیش از حد بزرگ است.');
   const pages=await idealPdfPages(lines,{thermal:page==='print_thermal',qr:invoice?'APARTANO:'+invoice.id:'',sample:guest});
   const blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'}),href=URL.createObjectURL(blob),a=document.createElement('a');
   a.href=href;a.download='apartano-'+(guest?'sample-':'')+(invoice?'invoice-'+String(invoice.number):period?'finance-'+reportFileDate(period):'report')+'.pdf';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(href),30000);
@@ -773,8 +902,8 @@ async function downloadPdf(target){
  }catch(err){error(err)}finally{busy=false;}
 }
 function printReport(b,period=''){
- return '<article class="ideal-print ideal-official"><h2>گزارش مالی '+esc(b.name)+'</h2><p>'+date(Date.now())+'</p>'+
- (period?'<p>دوره به وقت تهران: <bdi>'+periodLabel(period)+'</bdi></p>':'')+(period?financePeriodSheets(b,period):exportSheets(b)).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><tbody>'+sheet.rows.map((r,i)=>'<tr>'+r.map(v=>'<'+(i===0?'th':'td')+'>'+esc(typeof v==='number'?fmt(v):v)+'</'+(i===0?'th':'td')+'>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
+ return '<article class="ideal-print ideal-official"><header><strong>آپارتانو · گزارش مالی</strong><h2>'+esc(b.name)+'</h2></header><p>'+date(Date.now())+'</p>'+
+ (period?'<p>دوره به وقت تهران: <bdi>'+periodLabel(period)+'</bdi></p>':'')+(period?financePeriodSheets(b,period):exportSheets(b)).map(sheet=>'<section><h3>'+esc(sheet.name)+'</h3><table><thead><tr>'+sheet.rows[0].map(v=>'<th scope="col">'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+sheet.rows.slice(1).map(r=>'<tr>'+r.map(v=>'<td>'+esc(typeof v==='number'?fmt(v):v)+'</td>').join('')+'</tr>').join('')+'</tbody></table></section>').join('')+(guest?'<p>نمونه آزمایشی، فاقد اعتبار مالی</p>':'')+'</article>';
 }
 const fundIndexes=new WeakMap();
 function fundState(b){
@@ -1950,7 +2079,7 @@ async function exportStatement(block,format){
   if(format==='statement_print'){
    const article=document.createElement('article');
    article.className='ideal-print ideal-statement-paper';
-   article.innerHTML='<h2>'+esc(title)+'</h2><p>'+esc(subtitle)+'</p>'+tables.map(({heading,headers,rows})=>
+   article.innerHTML='<header><strong>آپارتانو · کارت حساب</strong><h2>'+esc(title)+'</h2></header><p>'+esc(subtitle)+'</p>'+tables.map(({heading,headers,rows})=>
     '<h3>'+esc(heading)+'</h3><table><thead><tr>'+headers.map(v=>'<th>'+esc(v)+'</th>').join('')+'</tr></thead><tbody>'+
     rows.map(row=>'<tr>'+row.map(v=>'<td>'+esc(asText(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>').join('');
    root.append(article);
@@ -1963,7 +2092,7 @@ async function exportStatement(block,format){
    blob=new Blob([idealXlsx(tables.map(({name,headers,rows})=>({name,rows:[[title],[subtitle],headers,...rows]})))],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   }else{
    extension='pdf';
-   const lines=[{heading:true,text:title},{text:subtitle},...tables.flatMap(({heading,headers,rows})=>[{heading:true,text:heading},...rows.map(row=>({text:row.map((v,i)=>headers[i]+': '+asText(v)).join(' | ')}))])];
+   const lines=[{heading:true,text:title},{text:subtitle},...tables.flatMap(({heading,headers,rows})=>[{heading:true,text:heading},{kind:'table',headers,rows,weights:[2.2,1.3,1,1,1],emphasisLast:true}])];
    const pages=await idealPdfPages(lines,{thermal:false,qr:'',sample:guest});
    blob=new Blob([idealPdfBytes(pages)],{type:'application/pdf'});
   }
@@ -2282,14 +2411,15 @@ function unitDirectoryReport(b,units,options,now=new Date()){
   ['دارای ساکن',counts.occupied],['خالی',counts.vacant],['تعیین نشده',counts.unknown],
   ['اطلاعات تماس',options.contacts?'شامل نام و موبایل فعلی ثبت‌شده':'درج نشده'],['شارژ پیشنهادی',options.charge?'درج شده (تومان)':'درج نشده']];
  if(guest)summary.push(['نوع','نمونه آزمایشی']);
- const asText=v=>v===''?'—':typeof v==='number'?fmt(v):String(v);
- const lines=[{heading:true,text:title},{text:stamp+' · '+fmt(units.length)+' واحد'},
-  {text:'دارای ساکن: '+fmt(counts.occupied)+' · خالی: '+fmt(counts.vacant)+' · تعیین نشده: '+fmt(counts.unknown)},
-  {text:summary[6][0]+': '+summary[6][1]+' · '+summary[7][0]+': '+summary[7][1]}];
- for(const row of rows){
-  lines.push({heading:true,text:'واحد '+asText(row[0])+(row[1]?' · بلوک '+row[1]:'')+(row[2]?' · '+row[2]:'')});
-  lines.push({text:fields.slice(3,8).map((field,i)=>field+': '+asText(row[i+3])).join(' | ')});
-  if(row.length>8)lines.push({text:fields.slice(8).map((field,i)=>field+': '+asText(row[i+8])).join(' | ')});
+ const lines=[{heading:true,text:title},{text:stamp},
+  {kind:'metrics',items:[['تعداد واحدها',units.length],['دارای ساکن',counts.occupied],['خالی',counts.vacant],['تعیین نشده',counts.unknown]]},
+  {text:summary[6][0]+': '+summary[6][1]+' · '+summary[7][0]+': '+summary[7][1]},
+  {heading:true,text:'مشخصات واحدها'},
+  {kind:'table',headers:['واحد','بلوک','طبقه','متراژ (م²)','نفرات','وضعیت سکونت','پارکینگ','انباری'],rows:rows.map(r=>r.slice(0,8)),weights:[.8,.85,1.2,1.1,.85,1.55,1,1]}];
+ if(options.contacts||options.charge){
+  lines.push({heading:true,text:options.contacts?'اطلاعات تماس ثبت‌شده'+(options.charge?' و شارژ پیشنهادی':''):'شارژ پیشنهادی واحدها'},
+   {kind:'table',headers:[...fields.slice(0,3),...fields.slice(8)],rows:rows.map(r=>[...r.slice(0,3),...r.slice(8)]),
+    weights:[.8,.8,1,...(options.contacts?[1.6,1.65,1.6,1.65]:[]),...(options.charge?[1.45]:[])]});
  }
  return {sheets:[{name:'خلاصه',rows:[['عنوان','مقدار'],...summary]},{name:'واحدها',rows:[fields,...rows]}],lines};
 }
@@ -3148,7 +3278,7 @@ async function exportLedger(format){
   if(format==='xlsx')blob=new Blob([idealXlsx([{name:'دریافت و پرداخت',rows:[headers,...entries]}])],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'});
   else{
    if(entries.length>9999)throw Error('برای خروجی PDF بازهٔ کوتاه‌تری انتخاب کنید.');
-   const lines=[{heading:true,text:title},...entries.map(row=>({text:row.map((v,i)=>headers[i]+': '+(typeof v==='number'?fmt(v):v)).join(' | ')}))];
+   const lines=[{heading:true,text:title},{text:date(Date.now())+' · '+fmt(entries.length)+' سند'},{kind:'table',headers,rows:entries,weights:[1.25,1.2,1.1,1.8,1.3,.8,1.3,.9]}];
    blob=new Blob([idealPdfBytes(await idealPdfPages(lines,{sample:guest}))],{type:'application/pdf'});
   }
   const link=document.createElement('a'),href=URL.createObjectURL(blob);

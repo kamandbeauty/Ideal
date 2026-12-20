@@ -627,7 +627,18 @@ def unit_directory_acceptance(browser, width, height):
              'owner_name': 'مالک بلوک دیگر'},
             {'id': 'u3', 'number': '3', 'block': 'A', 'floor': 'f2', 'area': 90,
              'owner_name': 'مالک طبقه دیگر'},
-        ], 'events': []
+        ] + [
+            {'id': 'batch-'+str(i), 'number': str(100+i), 'block': 'B', 'floor': 'f2',
+             'area': 90+i, 'occupants': 2, 'owner_name': 'مالک نمونه '+str(i),
+             'owner_phone': '09120000000', 'parking': 1, 'storage': 0}
+            for i in range(45)
+        ], 'events': [
+            {'id':'print-invoice','type':'invoice','number':41,'unit':'u1','role':'owner',
+             'amount':123456,'title':'شارژ آزمایشی','at':'2026-12-01T10:00:00Z'},
+            {'id':'print-payment','type':'payment','number':42,'target':'print-invoice',
+             'amount':23456,'method':'cash','at':'2026-12-02T10:00:00Z'}
+        ],
+        'print_profile': {'issuer':'مدیر آزمایشی ساختمان','phone':'09120000000','footer':'نمونه گزارش آزمایشی'}
     }
     other = {'id': 'directory-b', 'name': 'ساختمان دیگر', 'canManage': True, 'floors': [],
              'units': [{'id': 'foreign', 'number': '9', 'area': 90, 'owner_name': 'مالک ساختمان دیگر'}],
@@ -651,10 +662,13 @@ def unit_directory_acceptance(browser, width, height):
     page.on('pageerror', lambda error: issues.append(str(error)))
     page.route('**/*', route_directory)
     page.add_init_script("""(() => {
-      window.directoryPdfLines=[];
+      window.directoryPdfLines=[];window.directoryPdfBounds=[];
       const draw=CanvasRenderingContext2D.prototype.fillText;
       CanvasRenderingContext2D.prototype.fillText=function(text,...args){
-        window.directoryPdfLines.push(String(text));return draw.call(this,text,...args);
+        window.directoryPdfLines.push(String(text));
+        const [x,y]=args,transform=this.getTransform(),w=this.measureText(text).width;
+        if(x-w < -1 || x>this.canvas.width/transform.a+1 || y<0 || y>this.canvas.height/transform.d-5)window.directoryPdfBounds.push(String(text));
+        return draw.call(this,text,...args);
       };
     })()""")
     page.goto('http://localhost/?ideal_app=1')
@@ -716,6 +730,50 @@ def unit_directory_acceptance(browser, width, height):
     assert page.locator('[data-page=directory_xlsx]').is_disabled()
     assert page.locator('[data-page=directory_pdf]').is_disabled()
     assert requests == initial_requests
+    if width == 1440:
+        page.locator('[data-directory-query]').fill('')
+        page.locator('[data-directory-block]').select_option('B')
+        page.locator('[data-directory-floor]').select_option('f2')
+        page.locator('[data-directory-occupancy]').select_option('')
+        assert page.locator('[data-directory-list]>details:not([hidden])').count() == 45
+        page.evaluate('window.directoryPdfLines=[]')
+        with page.expect_download() as info:
+            page.locator('[data-page=directory_pdf]').click()
+        target = output / '1440-unit-directory-multipage.pdf'
+        info.value.save_as(target)
+        data = target.read_bytes()
+        count = int(re.search(rb'/Type /Pages /Count (\d+)', data).group(1))
+        assert count >= 2
+        drawn = page.evaluate('window.directoryPdfLines')
+        assert drawn.count('واحد') >= 3 and '144' in drawn and 'مالک نمونه 44' in ' '.join(drawn)
+        assert 'مالک محرمانه قبلی' not in ' '.join(drawn)
+        print('Graphical directory pagination:', count, 'pages, repeated table headers and last record')
+    if not page.locator('[data-page=list]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=list]').first.click()
+    invoice_card = page.locator('details:has([data-page=print][data-target=print-invoice])').first
+    invoice_card.locator('summary').first.click()
+    invoice_card.locator('[data-page=print][data-target=print-invoice]').click()
+    for thermal in [False, True]:
+        if thermal:
+            page.locator('[data-page=print_thermal]').click()
+        paper = page.locator('article.ideal-print')
+        assert paper.locator('.ideal-document-balance').inner_text().find('۱۰۰٬۰۰۰') >= 0
+        capture(page, 'invoice-thermal-graphic' if thermal else 'invoice-a4-graphic', width)
+        page.evaluate('window.directoryPdfLines=[]')
+        with page.expect_download() as info:
+            page.locator('[data-page=download_pdf]').click()
+        target = output / f'{width}-invoice-{"thermal" if thermal else "a4"}-graphic.pdf'
+        info.value.save_as(target)
+        data = target.read_bytes()
+        assert data.startswith(b'%PDF-') and data.rstrip().endswith(b'%%EOF')
+        assert (b'/MediaBox [0 0 226.77 566.93]' if thermal else b'/MediaBox [0 0 595.28 841.89]') in data
+        drawn = ' '.join(page.evaluate('window.directoryPdfLines'))
+        assert all(v in drawn for v in ['۱۲۳٬۴۵۶','۲۳٬۴۵۶','۱۰۰٬۰۰۰','QR صورتحساب','مدیر آزمایشی ساختمان'])
+        assert ('محل مهر ساختمان' in drawn) == (not thermal)
+        assert ('محل امضای صادرکننده' in drawn) == (not thermal)
+    assert requests == initial_requests
+    assert page.evaluate('window.directoryPdfBounds') == []
     page.close()
     owner_only = True
     owner = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')

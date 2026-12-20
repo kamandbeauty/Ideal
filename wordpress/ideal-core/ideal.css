@@ -752,3 +752,38 @@
 #ideal-app .ideal-unit-export input[type=checkbox] {width:24px;height:24px;flex:none;margin:0}
 #ideal-app .ideal-unit-export-actions {display:flex;gap:8px;flex-wrap:wrap}
 #ideal-app .ideal-unit-export-actions > button {flex:1 1 124px;margin:0;white-space:normal;min-height:44px}
+
+/* Apartano document system: crisp, restrained green for A4, monochrome for thermal. */
+#ideal-app .ideal-print {box-sizing:border-box;line-height:1.75;color:#10221f;border:1px solid #d5e5db;border-radius:12px;padding:clamp(12px,3vw,26px)}
+#ideal-app .ideal-print header {padding:14px 0 16px;border-top:4px solid #006c40;border-bottom:1px solid #cbded3;background:#fff;margin-bottom:16px}
+#ideal-app .ideal-print header strong {color:#006c40;font-size:13px;font-weight:700}
+#ideal-app .ideal-print header h2 {font-size:clamp(18px,2.4vw,25px);line-height:1.5;color:#003f2e;margin:6px 0 0}
+#ideal-app .ideal-print h3 {background:#e5f5ed;color:#003f2e;border-right:3px solid #006c40;padding:7px 10px;border-radius:4px;font-size:14px;break-after:avoid}
+#ideal-app .ideal-print table {border-collapse:collapse;font-variant-numeric:tabular-nums;table-layout:auto;font-size:12px}
+#ideal-app .ideal-print table th {background:#e5f5ed;color:#003f2e;border-color:#cbded3;font-weight:700}
+#ideal-app .ideal-print table td {border-color:#d5e5db;color:#10221f}
+#ideal-app .ideal-print table tbody tr:nth-child(even) td {background:#f4f7f9}
+#ideal-app .ideal-print table .ideal-document-balance :is(th,td) {background:#e5f5ed;color:#003f2e;font-weight:800;border-top:2px solid #006c40;font-size:14px}
+#ideal-app .ideal-print .ideal-document-totals th {width:52%}
+#ideal-app .ideal-print .ideal-document-totals td {font-weight:600;white-space:normal}
+#ideal-app .ideal-print .ideal-signatures div {border:1px dashed #91ae9c;color:#476158;background:white;border-radius:6px;min-height:26mm;font-size:11px}
+#ideal-app .ideal-print .ideal-qr {break-inside:avoid}
+#ideal-app .ideal-thermal {padding:4mm;border-radius:0;color:#111;max-width:80mm}
+#ideal-app .ideal-thermal header {border-top:2px solid #111;border-bottom:1px solid #777;padding:6px 0}
+#ideal-app .ideal-thermal :is(header strong,header h2,h3,th,td) {color:#111!important}
+#ideal-app .ideal-thermal header h2 {font-size:14px}
+#ideal-app .ideal-thermal h3 {font-size:12px;border-right:2px solid #111;padding:4px 5px}
+#ideal-app .ideal-thermal :is(h3,table th,table td,table tbody tr:nth-child(even) td,table .ideal-document-balance th,table .ideal-document-balance td) {background:#fff!important;border-color:#888!important}
+#ideal-app .ideal-thermal table .ideal-document-balance :is(th,td) {font-size:11px;border-top:2px solid #111!important}
+@media print {
+ #ideal-app .ideal-print {border:0!important;box-shadow:none;border-radius:0;padding:5mm;color:#111;print-color-adjust:exact;-webkit-print-color-adjust:exact}
+ #ideal-app .ideal-print header {border-top:2px solid #006c40;border-bottom:1px solid #cbded3;background:#fff!important;color:#10221f!important;break-after:avoid}
+ #ideal-app .ideal-print table {width:100%;font-size:10pt}
+ #ideal-app .ideal-print th,#ideal-app .ideal-print td {font-size:10pt;overflow-wrap:anywhere}
+ #ideal-app .ideal-print thead {display:table-header-group}
+ #ideal-app .ideal-print tbody tr {break-inside:avoid}
+ #ideal-app .ideal-print h3 {break-after:avoid}
+ #ideal-app .ideal-thermal {padding:0!important;max-width:72mm;width:72mm;font-size:10px}
+ #ideal-app .ideal-thermal header {border-color:#111!important}
+ #ideal-app .ideal-thermal :is(th,td) {font-size:9px}
+}
