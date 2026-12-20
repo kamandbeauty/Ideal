@@ -2787,13 +2787,14 @@ async function resumeConfirmedForm(form,submitter){
 }
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 function clearBankComparison(ev){
- if(!ev.target.form?.matches('[data-bank-compare]'))return;
+ if(!ev.target.form?.matches?.('[data-bank-compare]'))return false;
+ ev.target.removeAttribute?.('aria-invalid');
  root.querySelector('[data-bank-result]')?.replaceChildren();
  const status=ev.target.form.querySelector('[data-bank-status]');if(status)status.textContent='';
+ return true;
 }
-root.addEventListener('change',clearBankComparison);
-root.addEventListener('input',clearBankComparison);
 root.addEventListener('input',ev=>{
+ if(clearBankComparison(ev))return;
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
  if(ev.target.dataset?.paymentUnitSearch!==undefined)return filterPaymentUnits(ev.target);
@@ -2986,6 +2987,7 @@ async function exportLedger(format){
  }catch(err){status.textContent=err.message;}finally{busy=false;}
 }
 root.addEventListener('change',ev=>{
+ if(clearBankComparison(ev))return;
  const el=ev.target;
  if(el.matches('[data-building-role]')){
   if(busy||guest)return;
