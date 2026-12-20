@@ -1138,13 +1138,65 @@ function rentalForm(b,type){
  if(!state.assets.length)return '<p>ابتدا مدیر باید یک فضای قابل اجاره تعریف کند.</p>';
  return '<form><label>فضای موردنظر<select name="target" required>'+state.assets.map(a=>'<option value="'+esc(a.id)+'">'+rentalKind(a)+' · '+esc(a.title)+'</option>').join('')+'</select></label><label>واحد اجاره‌گیرنده<select name="unit" required>'+units+'</select></label><label>حساب هر دو طرف<select name="role"><option value="owner">مالک</option><option value="resident">ساکن</option></select></label><label>تاریخ شروع (شمسی)<input name="start" type="date" required></label><label>تاریخ پایان (شمسی، شامل روز پایان)<input name="end" type="date" required></label><label>مبلغ اجاره ماهانه (تومان)<input name="amount" inputmode="numeric" required></label><p>مبلغ پس از تأیید مدیر، به نسبت روزهای اجاره در ماه انتخاب‌شده برای صدور گروهی اعمال می‌شود.</p><button>ارسال درخواست اجاره</button></form>';
 }
-function checkView(b){
+function checkState(events){
  const state=new Map();
- for(const e of b.events){
+ for(const e of events){
   if(e.type==='check_create')state.set(e.id,{...e,status:'pending'});
   if(e.check_id&&state.has(e.check_id))state.get(e.check_id).status=e.type==='check_return'?'returned':'cleared';
  }
- return button('check_create','ثبت چک جدید')+'<section class="ideal-record-grid" aria-label="فهرست چک‌ها">'+(Array.from(state.values()).reverse().map(e=>{
+ return state;
+}
+// Only reminder preferences (never financial records) live in browser storage.
+// The server supplies a distinct opaque key for each authorized manager/building.
+const checkReminderMemory=new Map();
+function checkReminderScope(b){
+ const key=!guest&&/^[a-f0-9]{32,64}$/i.test(b.check_reminder_key||'')?b.check_reminder_key:'';
+ return {key:key?'apartano:check-reminder:v1:'+key:'',fallback:guest?'guest:'+b.id:'session:'+b.id};
+}
+function checkReminderMode(b){
+ const {key,fallback}=checkReminderScope(b);
+ if(checkReminderMemory.has(key||fallback))return checkReminderMemory.get(key||fallback);
+ if(key){try{return window.localStorage.getItem(key)||'';}catch{/* Storage is optional. */}}
+ return '';
+}
+function setCheckReminderMode(b,mode){
+ const {key,fallback}=checkReminderScope(b);
+ checkReminderMemory.set(key||fallback,mode);
+ if(!key)return false;
+ try{
+  if(mode)window.localStorage.setItem(key,mode);else window.localStorage.removeItem(key);
+  return true;
+ }catch{return false;}
+}
+function checkReminderSummary(b,today=tehranIsoDate()){
+ let due=0,overdue=0;
+ for(const check of checkState(b.events).values()){
+  if(check.status!=='pending'||!isoToJalali(check.due||''))continue;
+  if(check.due===today)due++;
+  else if(check.due<today)overdue++;
+ }
+ return {due,overdue};
+}
+function checkReminderView(b){
+ if(!canManage())return '';
+ const today=tehranIsoDate(),mode=checkReminderMode(b);
+ if(mode==='never'||mode===today)return '';
+ const {due,overdue}=checkReminderSummary(b,today);
+ if(!due&&!overdue)return '';
+ return '<section class="ideal-check-reminder" aria-labelledby="ideal-check-reminder-title"><h3 id="ideal-check-reminder-title">یادآوری سررسید چک</h3>'+
+ '<p>'+fmt(due)+' چک سررسید امروز و '+fmt(overdue)+' چک سررسید گذشته در انتظار رسیدگی است.</p>'+
+ '<div class="ideal-check-reminder-actions">'+button('checks','مشاهده چک‌ها')+button('check_reminder_today','امروز یادآوری نکن')+button('check_reminder_never','دیگر نپرس')+'</div></section>';
+}
+function checkReminderSettings(b){
+ const mode=checkReminderMode(b),muted=mode==='never'||mode===tehranIsoDate();
+ return '<section class="ideal-check-reminder-settings" aria-label="تنظیم یادآوری چک"><p>یادآوری روزانه در داشبورد: <strong>'+
+ (mode==='never'?'خاموش':muted?'تا پایان امروز خاموش':'فعال')+'</strong></p><p>'+
+ (guest?'این تنظیم در دمو فقط موقت است.':'این تنظیم شخصی و مخصوص همین ساختمان و مرورگر است.')+'</p>'+
+ (muted?button('check_reminder_enable','فعال‌کردن یادآوری چک'):button('check_reminder_never','خاموش‌کردن یادآوری چک'))+'</section>';
+}
+function checkView(b){
+ const state=checkState(b.events);
+ return checkReminderSettings(b)+button('check_create','ثبت چک جدید')+'<section class="ideal-record-grid" aria-label="فهرست چک‌ها">'+(Array.from(state.values()).reverse().map(e=>{
   const status={pending:'در انتظار وصول',cleared:'وصول شده',returned:'برگشت خورده'}[e.status];
   return row(esc(e.reference)+' · '+(e.direction==='received'?'دریافتی':'پرداختی')+' · '+money(e.amount)+' · '+status,
    '<p>بانک: '+esc(e.bank)+' · طرف حساب: '+esc(e.party)+'</p><p>صندوق: '+esc(fundName(b,e.fund))+'</p><p>سررسید: '+jalaliDisplay(e.due)+'</p><p>'+esc(e.title||'')+'</p>'+
@@ -1874,7 +1926,7 @@ function dashboardView(b){
  const shortcuts=manager?[['expense','ثبت هزینه','plus'],['charge_batch','صدور شارژ','document'],['units','واحدها','building'],['reports','گزارش‌ها','chart']]:[['list','صورتحساب‌ها','document'],['repair','درخواست تعمیر','plus'],['spaces','رزرو مشاعات','building'],['reports','گزارش‌ها','chart']];
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
   dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
- let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
+ let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
  if(manager)html+='<section class="ideal-dash-panel ideal-unit-summary"><h3>حساب واحدها</h3>'+
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
   dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div>'+
@@ -1900,7 +1952,7 @@ function agendaView(building){
  const absolute=year*12+month-1+agendaOffset;
  const y=Math.floor(absolute/12),m=absolute%12+1;
  const {weekday,length}=jalaliMonthGrid(y,m);
- const completed=new Set(building.events.filter(e=>e.check_id).map(e=>e.check_id));
+ const completed=new Set(Array.from(checkState(building.events).values()).filter(e=>e.status!=='pending').map(e=>e.id));
  const entries=new Map();
  const labels={invoice:'صورتحساب',payment:'دریافت',repair:'درخواست تعمیر',announcement:'اعلان'};
  for(const event of building.events){
@@ -2313,6 +2365,7 @@ async function authRequest(url,body){
 }
 function error(e){const alert=root.querySelector('[role=alert]');if(alert){if(alert.dataset)delete alert.dataset.formStatus;alert.textContent=e.message||'عملیات ناموفق بود.';alert.scrollIntoView?.({block:'nearest'});}}
 function clearWorkspaceContext(){
+ checkReminderMemory.clear();
  buildings=[];index=-1;page='home';agendaOffset=0;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;activeView=null;workspaceBuildingCount=0;
 }
 function workspaceAccessLost(err){
@@ -2968,6 +3021,17 @@ root.addEventListener('click',ev=>{
   return;
  }
  if(next==='retry')return load();
+ if(['check_reminder_today','check_reminder_never','check_reminder_enable'].includes(next)){
+  if(!['home','checks'].includes(page)||!current()||!canManage())return;
+  const mode=next==='check_reminder_today'?tehranIsoDate():next==='check_reminder_never'?'never':'';
+  const stored=setCheckReminderMode(current(),mode);
+  render();focusWorkspaceHeading();
+  if(!stored&&!guest){
+   const alert=root.querySelector('[role=alert]');
+   if(alert)alert.textContent='تنظیم یادآوری در این نشست اعمال شد؛ ذخیره در مرورگر در دسترس نیست.';
+  }
+  return;
+ }
  if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return save({type:next,target});}
  if(['rental_approve','rental_reject'].includes(next)){if(!guest&&!window.confirm('وضعیت درخواست نهایی شود؟'))return;return save({type:next,target});}
  if(['space_approve','space_reject','space_cancel'].includes(next)){if(!guest&&!window.confirm('وضعیت رزرو تغییر کند؟'))return;return save({type:next,target});}

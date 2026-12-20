@@ -260,6 +260,9 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
 			$message_building = $snapshot;
 			unset( $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
+			// Opaque, non-authentication namespace for personal browser-only preferences.
+			$snapshot['check_reminder_key'] = wp_hash( 'apartano-check-reminder:app:' . $user . ':' . $row->id );
+
 			$snapshot['canManage']  = true;
 			$snapshot['view_roles'] = $view_roles;
 			$snapshot['view_role']  = $view_role;
@@ -513,6 +516,8 @@ function ideal_workspace( $request ) {
 					}
 				)
 			);
+			$building['check_reminder_key'] = wp_hash( 'apartano-check-reminder:wp:' . $user . ':' . $row->id );
+
 			$building['plan']             = ideal_plan_summary( $building );
 			unset( $building['sms_log'], $building['membership_log'], $building['membership_end'] );
 			$building['polls']    = ideal_poll_views( $building['polls'] ?? array() );
