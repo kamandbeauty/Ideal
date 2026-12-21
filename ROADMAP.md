@@ -1,3 +1,11 @@
+## 0.17.0 — Shared form reliability checkpoint (2026-12-21)
+
+- [x] Shared save errors appear beside the submitting form; local report filters remain usable offline ([fc38db3](https://github.com/kamandbeauty/Ideal/commit/fc38db37e3527d28ace3a3785d5dc02ac94f948b)).
+- [x] Unsupported ambiguous writes fail closed within the current form instead of replaying automatically ([e69757b](https://github.com/kamandbeauty/Ideal/commit/e69757b5179d5ea3d877d8579c768b003e61df4f)). Existing financial reconciliation is retained. Both commits passed the WordPress quality and visual baseline push workflows (four successful runs). These checks are not proof of universal form acceptance.
+- [ ] Implement authorized server-side idempotency and outcome lookup for remaining mutations, including safe manual retry and recovery across reloads. The current fail-closed behavior is an interim safeguard, not complete recovery.
+- [ ] Inventory all forms and verify no reload, retained fields/files, offline status below submit, manual retry, processing status, duplicate prevention, ambiguous outcome recovery, server-confirmed success, correct continuation, slow network, mobile and desktop. Include authentication and profile paths and isolated financial fixtures.
+- No production deployment or live data changes. Online building-charge payments remain out of scope.
+
 ## 0.17.0 — Large-building unit directory and account-card performance (2026-12-21)
 
 - [x] Reproduced the previous 600-unit localized account-card search timeout locally: 6,287 ms (5,000 ms limit). After optimization, the exact unchanged test passed in 864 ms and 957 ms in two local runs.
