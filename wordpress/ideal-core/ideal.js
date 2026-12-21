@@ -259,8 +259,8 @@ async function api(body){
   }
  }
  const res=await networkFetch(url,{method:body?'POST':'GET',cache:'no-store',credentials:'same-origin',headers:{...(config.central?{'X-WP-Nonce':config.nonce}:{'X-Ideal-App':'1'}),'Content-Type':'application/json'},body:body?JSON.stringify(payload):undefined});
- const data=await res.json();
- if(!res.ok)throw Object.assign(Error(data.message||'خطای ارتباط'),{httpStatus:res.status,code:data.code});
+ const data=await res.json().catch(err=>{if(res.ok)throw err;return null;});
+ if(!res.ok)throw Object.assign(Error(data?.message||'خطای ارتباط'),{httpStatus:res.status,code:data?.code});
  if(!body&&activeView&&(!Array.isArray(data)||data.length!==1||data[0].id!==activeView.building||data[0].view_role!==activeView.role)){
   throw Object.assign(Error('نمای نقش انتخاب‌شده تأیید نشد.'),{httpStatus:403,code:'ideal_view_scope'});
  }
@@ -312,7 +312,16 @@ function adjustmentBreakdown(e){
  return html;
 }
 const unitLocation=(u,floor)=>'واحد '+String(u?.number||'').replace(/[0-9]/g,x=>fmt(Number(x)))+(u?.block?' · بلوک '+u.block:'')+(floor?' · '+floor:'');
-const unit=id=>{const b=current(),u=b.units.find(x=>x.id===id);return esc(unitLocation(u,u?.floor&&b.floors?.find(f=>f.id===u.floor)?.name));};
+const propertyIndexes=new WeakMap();
+function propertyIndex(b){
+ let cached=propertyIndexes.get(b);
+ if(!cached||cached.units!==b.units||cached.floors!==b.floors){
+  cached={units:b.units,floors:b.floors,byUnit:new Map(b.units.map(u=>[u.id,u])),byFloor:new Map((b.floors||[]).map(f=>[f.id,f.name]))};
+  propertyIndexes.set(b,cached);
+ }
+ return cached;
+}
+const unit=id=>{const p=propertyIndex(current()),u=p.byUnit.get(id);return esc(unitLocation(u,p.byFloor.get(u?.floor)));};
 const unitSetupPages=new Set(['building_save','floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','invoice_payment','payment','expense','unit_receipt','unit_payout','receipt_batch']);
 const managerWriteDestinations={charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
@@ -1808,6 +1817,14 @@ function unitReceiptDetails(e){
  (e.reference?'<p>کد رهگیری: <bdi>'+esc(e.reference)+'</bdi></p>':'')+
  (e.has_image&&canManage()?button('attachment_view','تصویر رسید',e.id):'');
 }
+const receiptUnitIndexes=new WeakMap();
+function receiptUnitsFor(b){
+ const cached=receiptUnitIndexes.get(b.events);
+ if(cached&&cached.length===b.events.length)return cached.units;
+ const units=new Set(b.events.filter(isDirectUnitReceipt).map(e=>e.unit));
+ receiptUnitIndexes.set(b.events,{length:b.events.length,units});
+ return units;
+}
 function cashLedgerView(b,invoices,cash){
  const events=b.events.filter(isCashLedgerEntry).reverse().map(e=>[e,ledgerScope(e)]);
  const action=canManage()?button('unit_receipt','ثبت دریافت از واحد')+button('ledger','همه تراکنش‌های صندوق'):'';
@@ -3084,7 +3101,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
    const entries=page==='floor_save'?b.floors:b.units;
    html+=propertyForm(page,entries?.find(item=>item.id===target),b.floors||[]);
   }
-  else if(page==='units')html+=unitDirectoryFilters(b)+'<section data-directory-list class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(b.floors?.find(f=>f.id===u.floor)?.name):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join('')+unitContactHistory(u):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+button('tenancies','دوره‌های سکونت واحد',u.id)+button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
+  else if(page==='units')html+=unitDirectoryFilters(b)+'<section data-directory-list class="ideal-record-grid" aria-label="واحدهای ساختمان">'+(b.units.map(u=>row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(propertyIndex(b).byFloor.get(u.floor)):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join('')+unitContactHistory(u):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+invoices.filter(e=>e.unit===u.id).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+(receiptUnitsFor(b).has(u.id)?button('receipt_history','دریافت‌های این واحد',u.id):'')+button('tenancies','دوره‌های سکونت واحد',u.id)+button('unit_save','ویرایش واحد',u.id):''))).join('')||'<p>واحدی در دسترس نیست.</p>')+'</section>';
   else if(page==='unit_statement_detail'&&canManage()){
    if(ledgerStatementReturn)html+=button('ledger_statement_return','بازگشت به گردش صندوق');
    html+=unitStatementView(b,invoices,target,statementPeriod,statementRange);
@@ -3167,7 +3184,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
  }
  enhanceDateFields();
  root.querySelector('nav [data-page="'+page+'"]')?.setAttribute('aria-current','page');
- if(page==='ledger'&&target&&canManage()){
+ if(page==='receipt_history'&&target&&canManage()){
   const selector=root.querySelector('[data-ledger-unit-filter]');
   if(selector&&Array.from(selector.options).some(option=>option.value===target)){
    selector.value=target;
@@ -4227,7 +4244,7 @@ root.addEventListener('click',ev=>{
  }
  if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
  if(next==='import'||next==='done')return save({type:next,target});
- page=next;render(target);if(mobileShortcut||next==='unit_statement'||(next==='ledger'&&target))focusWorkspaceHeading();
+ page=next;render(target);if(mobileShortcut||next==='unit_statement'||(['ledger','receipt_history','unit_statement_detail'].includes(next)&&target))focusWorkspaceHeading();
 });
 load();
 })();

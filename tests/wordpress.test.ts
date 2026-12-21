@@ -925,7 +925,7 @@ it('clears revoked buildings, resets a changed role and drops expired sessions o
   await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
   workspace=[member];
   fireEvent.click(screen.getByRole('button',{name:'بازخوانی اعلان‌ها'}));
-  await screen.findByText(/دسترسی به ساختمان قبلی دیگر در دسترس نیست/);
+  await screen.findByText(/دسترسی به ساختمان قبلی دیگر برقرار نیست/);
   expect(screen.queryByText('اعلان ساختمان عضو')).toBeNull();
   expect(screen.queryByText('ساختمان مدیر')).toBeNull();
   fireEvent.click(screen.getByRole('button',{name:member.name}));

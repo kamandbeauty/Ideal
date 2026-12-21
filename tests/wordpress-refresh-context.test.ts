@@ -28,6 +28,7 @@ it('does not stay in a revoked building or keep manager UI after read-only refre
  const open=()=>fireEvent.click(screen.getByRole('button',{name:/مرکز اعلان‌ها/}));
  const refresh=async()=>fireEvent.click(await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'}));
  open();
+ await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
  expect(await screen.findByText('اعلان مدیر ساختمان الف')).toBeTruthy();
  data=[{...a,canManage:false,notifications:[],units:[]},b];
  await refresh();

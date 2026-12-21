@@ -107,7 +107,7 @@ it('records unit credit without invoice, bank tracking code or photo',async()=>{
   fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:method}});
   fireEvent.input(amount,{target:{value:'۴٬۵۰۰'}});
   fireEvent.submit(amount.form!);
-  await screen.findByRole('button',{name:'دریافت‌های واحدها'});
+  await screen.findByText('ثبت شد');
   const post=posts.at(-1)!;
   expect(post).toMatchObject({type:'advance_deposit',unit:'u',role:'resident',fund:'default',method,amount:4500,reference:''});
   expect(post).not.toHaveProperty('target');
@@ -141,7 +141,7 @@ it.each([true,false])('lists standalone receipt methods and only offers creation
  const row=screen.getByText(/^دریافت از واحد · کارت‌خوان ·/);
  expect(row.tagName).toBe('SUMMARY');
  expect(screen.getByText(/^پیش‌پرداخت ·/).tagName).toBe('SUMMARY');
- fireEvent.click(screen.getByRole('button',{name:'ثبت دریافت از واحد'}));
+ fireEvent.click(screen.getAllByRole('button',{name:'ثبت دریافت از واحد'})[0]);
  expect(screen.getByLabelText('شماره واحد')).toBeTruthy();
  expect(screen.queryByLabelText('فاکتور')).toBeNull();
  expect(api).toHaveBeenCalledTimes(1);

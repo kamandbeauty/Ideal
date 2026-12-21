@@ -1,3 +1,7 @@
+## 0.17.0 — follow-up on the unified release
+
+Baseline 2a765e6: PHP quality and visual workflow passed; actual WordPress migration from 0.16.47 and integration/restore, eight charging methods and scoped block manager lifecycle passed. UI: 164/175 passed; 11 failures. This patch preserves access-denial HTTP status even when a proxy returns non-JSON, indexes unit/floor lookups per workspace, reconnects the unit-specific independent receipt filter, and reconciles legacy UI test routes with the separate detailed statement and receipt history screens without removing financial assertions. Local syntax, Jalali date, finance export, recurring UI, dashboard and login checks passed; full CI pending. Production remains unchanged.
+
 ## 0.17.0 integration candidate — December 21, 2026
 
 **Not production-ready or deployed.** Integrates overlapping plugin files from the 0.16.47 live lineage and the 0.16.9 emerald redesign. Candidate includes the scoped block manager ledger, central receipt account, manager-authorized petty cash replenishment and negative balances, plus live Persian date, recurring and charge-policy functionality. JavaScript syntax and scoped negative-balance UI smoke passed locally. Independent CI, financial regression, conflicting legacy test contract reconciliation, migration from 0.16.47 and backup/restore must pass before release. No completion percentages are upgraded on this basis.

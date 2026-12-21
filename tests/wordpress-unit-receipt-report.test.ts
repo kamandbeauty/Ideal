@@ -185,6 +185,7 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
  }
  fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
  fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
  expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
  const resident=screen.getByRole('region',{name:'حساب ساکن'});
@@ -249,7 +250,7 @@ it('downloads only currently filtered cash ledger rows and leaves the workspace 
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
- fireEvent.click(document.querySelector('[data-page="ledger"]')!);
+ fireEvent.click(document.querySelector('[data-page="receipt_history"]')!);
  const exportBtn=screen.getByRole('button',{name:'اکسل گردش نمایش‌داده‌شده'}) as HTMLButtonElement;
  const method=screen.getByLabelText('فیلتر دریافت از واحد'),fund=screen.getByLabelText('فیلتر صندوق');
  fireEvent.change(fund,{target:{value:'bank'}});
@@ -303,7 +304,7 @@ it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month acros
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:'ساختمان الف',exact:true}));
- const openLedger=()=>fireEvent.click(document.querySelector('nav [data-page="ledger"]')!);
+ const openLedger=()=>fireEvent.click(document.querySelector('nav [data-page="receipt_history"]')!);
  const shown=()=>Array.from(document.querySelector('[data-ledger-rows]')!.children).filter(e=>!e.hasAttribute('hidden'));
  fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
  const units=screen.getByRole('region',{name:'واحدهای ساختمان'});
@@ -315,7 +316,7 @@ it('looks up an invoice-free receipt by unit, fund and Tehran Shamsi month acros
  expect((screen.getByLabelText('شماره واحد دریافت') as HTMLSelectElement).value).toBe('u');
  expect(shown()).toHaveLength(3);
  expect(shown().map(e=>e.textContent).join(' ')).not.toContain('OTHER-UNIT');
- expect(document.activeElement?.textContent).toBe('گردش صندوق');
+ expect(document.activeElement?.textContent).toBe('دریافت‌های واحدها');
  openLedger();
  expect((screen.getByLabelText('شماره واحد دریافت') as HTMLSelectElement).value).toBe('');
  const choose=(label:string,value:string)=>fireEvent.change(screen.getByLabelText(label),{target:{value}});
@@ -380,6 +381,7 @@ it('searches the account card by localized unit number, block and floor without 
  expect(second?.querySelector('[data-page=unit_statement]')?.getAttribute('data-target')).toBe('b');
  findUnit.mockClear();findFloor.mockClear();
  fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
  expect(findUnit.mock.calls.length).toBeLessThanOrEqual(1);
  expect(findFloor).not.toHaveBeenCalled();
  const search=()=>screen.getByRole('searchbox',{name:'جست‌وجوی واحد، بلوک یا طبقه'});
@@ -428,6 +430,7 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
  fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
  const form=()=>document.querySelector('[data-unit-statement-dates]')!;
  const start=()=>screen.getByLabelText('از تاریخ شمسی');
@@ -525,7 +528,7 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  vi.stubGlobal('idealConfig',{url:'/test'});
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
- fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت',exact:true}))[0]);
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت از واحد',exact:true}))[0]);
  const form=document.querySelector('[data-unit-receipt]')!;
  expect(form.querySelector('[name=target]')).toBeNull();
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'one'}});
@@ -534,7 +537,9 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۳۷٬۵۰۰'}});
  expect(form.checkValidity()).toBe(true);
  fireEvent.submit(form);
- await screen.findByRole('heading',{name:'گردش صندوق'});
+ await screen.findByText('ثبت شد');
+ fireEvent.click(screen.getByRole('button',{name:'دریافت‌های واحدها'}));
+ await screen.findByRole('heading',{name:'دریافت‌های واحدها'});
  expect(screen.getByText(/^دریافت از واحد · بانکی ·/)).toBeTruthy();
  expect(writes).toHaveLength(1);
  expect(writes[0]).toMatchObject({type:'advance_deposit',unit:'one',fund:'bank',method:'bank',amount:37500,reference:''});
@@ -549,7 +554,7 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  receipt.open=true;
  fireEvent.click(within(receipt).getByRole('button',{name:'کارت حساب این واحد'}));
  expect((screen.getByLabelText('شماره واحد') as HTMLSelectElement).value).toBe('one');
- expect(document.activeElement?.textContent).toBe('کارت حساب واحد');
+ expect(document.activeElement?.textContent).toBe('ریز گردش حساب واحد');
  const choose=(value:string)=>fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value}});
  choose('two');
  expect(screen.queryByText(/دریافت پیش‌پرداخت · ۳۷٬۵۰۰/)).toBeNull();
@@ -564,7 +569,7 @@ it('carries a newly recorded invoice-free bank receipt from the form into the le
  fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش چاپ کارت حساب'}));
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به کارت حساب'}));
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به گردش صندوق'}));
- expect(screen.getByRole('heading',{name:'گردش صندوق'})).toBeTruthy();
+ expect(screen.getByRole('heading',{name:'دریافت‌های واحدها'})).toBeTruthy();
  for(const [name,value] of Object.entries(ledgerFilterValues))expect(ledgerControl(name).value).toBe(value);
  const restored=screen.getByText(/^دریافت از واحد · بانکی ·/).closest('details')!;
  expect(restored.open).toBe(true);
