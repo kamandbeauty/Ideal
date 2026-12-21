@@ -3678,8 +3678,7 @@ async function save(e,form=null,submitter=null){
  }catch(err){
   if(workspaceAccessLost(err))return;
   if(!reportFormConnection(activeForm,err,submitter)){
-   if(['receipt_batch_issue','unit_payout'].includes(e.type))showFormStatus(activeForm,err.message,'error',submitter);
-   else error(err);
+   if(!showFormStatus(activeForm,err.message||'عملیات ناموفق بود.','error',submitter))error(err);
   }
  }finally{clearFormLoading(activeForm);busy=false;activeForm?.removeAttribute('aria-busy');submitters.forEach(btn=>{btn.disabled=false;});}
 }
@@ -3840,7 +3839,7 @@ root.addEventListener('submit',async ev=>{
  if(busy)return;
  if(ev.target.matches('[data-bank-compare]'))return submitBankCompare(ev.target);
  const submitter=formSubmitter(ev.target,ev.submitter);
- if(offlineForm(ev.target,submitter))return;
+ if(!ev.target.matches('[data-unit-statement-dates],[data-legacy-report-period]')&&offlineForm(ev.target,submitter))return;
  if(confirmedForms.has(ev.target))return resumeConfirmedForm(ev.target,submitter);
  showFormStatus(ev.target,'','connection',submitter);
  if(ev.target.matches('[data-unit-import]')){
