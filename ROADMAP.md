@@ -1,3 +1,7 @@
+## 0.17.0 — verified unified technical acceptance
+
+Code revision [b769998](https://github.com/kamandbeauty/Ideal/commit/b769998e37e34387c44eb5326630379b82a52702): [WordPress quality](https://github.com/kamandbeauty/Ideal/actions/runs/50758046236) and [visual baseline](https://github.com/kamandbeauty/Ideal/actions/runs/50758046081) both succeeded. All 175 UI tests across 41 test files passed (no UI test failures); independent quality checks, actual disposable WordPress isolation, upgrade/restore and HTTP OTP lifecycle (simulated provider), all eight charge methods, block manager scope, signed negative petty cash, central collection, topup and revocation passed. The separate exact 0.16.47 live-lineage migration and synthetic data restore job passed. This closes the unified candidate regression gate, not physical-device acceptance, live provider verification or production approval. Next: review remaining stage 03–06 acceptance on actual devices and complete stage 08/09 reporting and finance gaps; verify a restorable production backup and rollback before any deployment. No live change was made.
+
 ### Follow-up test result
 
 Commit 9bab59d: 172/175 UI tests passed (previously 164/175), live-lineage migration and restore passed. Remaining: async announcement refresh fixture, large-list detail navigation, and PDF cancellation test timing. The next commit adds direct detailed-account navigation and waits for the actual asynchronous PDF/refresh operation before testing cancellation/revocation. These tests are not counted as passed until CI completes.
