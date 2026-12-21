@@ -3493,6 +3493,27 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
+ if(entry.type==='building_create'){
+  const fingerprint=JSON.stringify(entry);
+  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت ساختمان قبلی را بررسی کنید.');
+  if(!sameForm){
+   try{return {saved:await api(entry),workspace:null};}
+   catch(err){
+    if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
+    pendingLedgerWrite={id:entry.id,fingerprint};
+   }
+  }
+  if(isOffline())throw formConnectionError(true);
+  let workspace;
+  try{workspace=await api();}catch(err){
+   if([401,403].includes(err.httpStatus))throw err;
+   throw formConnectionError(true);
+  }
+  const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.id):null;
+  if(!building||building.name!==entry.title.trim())throw Error('ثبت ساختمان هنوز تأیید نشده است؛ فهرست ساختمان‌ها را بررسی کنید.');
+  pendingLedgerWrite=null;
+  return {saved:{saved:true,id:entry.id},workspace};
+ }
  if(!['invoice','payment','expense','advance_deposit','unit_payout','block_register','block_assign','block_payment','block_expense','block_topup','block_topup_request'].includes(entry.type)){
   // Without a type-specific reconciliation contract, never replay an ambiguous write.
   if(sameForm)throw Error('نتیجهٔ ثبت قبلی نامشخص است. برای جلوگیری از ثبت تکراری، ابتدا وضعیت اطلاعات را بررسی کنید.');
