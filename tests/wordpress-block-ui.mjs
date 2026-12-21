@@ -1,0 +1,15 @@
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import fs from 'node:fs';
+const src=fs.readFileSync(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
+const root={addEventListener(){},toggleAttribute(){},querySelector(){return null},querySelectorAll(){return []}};
+const context={document:{querySelector:()=>root},window:{idealConfig:{manager:false}},location:{hash:'',search:''},URLSearchParams,Intl,Date,console,Map,WeakMap,Set,WeakSet,TextEncoder,TextDecoder,crypto:globalThis.crypto};
+vm.runInNewContext(src.replace(/\n *load\(\);\n *\}\)\(\);/,'\n globalThis.test={render,set:(b,p)=>{buildings=[b];index=0;page=p;guest=false;},fmt,blockAmount};\n })();'),context);
+const b={id:'A',name:'ساختمان A',canManage:false,view_roles:['block_manager'],block_scope:{id:'block-A',name:'بلوک اول',balance:-15000},units:[{id:'one',number:'1',area:70}],block_invoices:[{id:'inv',unit:'one',role:'resident',title:'شارژ',due:20000}],events:[],plan:{read_only:false}};
+const t=context.test;t.set(b,'home');t.render();
+assert.match(root.innerHTML,/<bdi dir="ltr" class="ideal-block-negative">−۱۵٬۰۰۰<\/bdi>/);
+for(const op of ['block_payment','block_expense','block_topup_request'])assert.match(root.innerHTML,new RegExp('data-block-op="'+op+'"'));
+assert.doesNotMatch(root.innerHTML,/data-block-op="block_topup"|data-page="invoice"|data-page="unit_save"/);
+b.plan.read_only=true;t.render();assert.doesNotMatch(root.innerHTML,/data-block-op=/);
+assert.equal(t.fmt(-15000),'\u2066−۱۵٬۰۰۰\u2069');
+console.log('PASS scoped UI, signed and red balance, read-only, no manager actions');

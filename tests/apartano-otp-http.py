@@ -557,7 +557,7 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                         "selected technician can complete assigned repair")
                 require(role_workspace(fresh_token, building, "manager", expected=403)["code"] == "ideal_view_scope",
                         "unassigned manager role cannot be selected")
-                request(f"workspace&view_building={building}&view_role=block_manager", token=fresh_token, expected=400)
+                request(f"workspace&view_building={building}&view_role=block_manager", token=fresh_token, expected=403)
                 request("workspace&view_role=owner", token=fresh_token, expected=400)
                 request("workspace", {"type": "floor_save", "id": uid(), "building": building, "view_role": "manager",
                                       "title": "Unassigned manager"}, fresh_token, expected=403)
