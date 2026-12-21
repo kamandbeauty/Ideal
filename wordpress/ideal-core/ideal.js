@@ -445,7 +445,7 @@ function unitStatementData(b,invoices,selected,period,range){
 }
 function unitStatementView(b,invoices,target,period,range){
  if(!b.units.length)return '<p>واحدی برای نمایش صورتحساب وجود ندارد.</p>'+button('units','بازگشت به واحدها');
- const selected=b.units.find(u=>u.id===target);
+ const selected=propertyIndex(b).byUnit.get(target);
  const floors=new Map((b.floors||[]).map(f=>[f.id,f.name]));
  const header=button('units','بازگشت به واحدها')+
   '<label>جست‌وجوی واحد، بلوک یا طبقه<input type="search" data-unit-statement-search autocomplete="off" aria-describedby="unit-statement-search-status"></label>'+
@@ -510,7 +510,7 @@ function unitStatementSheets(b,selected,period,range){
 function downloadUnitStatement(b){
  if(!b||page!=='unit_statement_detail'||!canManage())return;
  const {target,period,range}=unitStatementSelection();
- const selected=b.units.find(u=>u.id===target);
+ const selected=propertyIndex(b).byUnit.get(target);
  if(!selected)return;
  saveWorkbook(unitStatementSheets(b,selected,period,range),'apartano-'+(guest?'sample-':'')+'unit-statement-'+reportFileDate('')+'.xlsx');
 }
@@ -2582,7 +2582,7 @@ function statementPeriodLabel(b,id){
  return period?tenancyLabel(b,id)+(period.end?' تا '+jalaliDisplay(period.end):' · تا امروز'):tenancyLabel(b,id);
 }
 function unitStatement(b,target){
- const selected=b.units.find(u=>u.id===target);
+ const selected=propertyIndex(b).byUnit.get(target);
  const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
  const floors=(b.floors||[]).filter(f=>b.units.some(u=>String(u.floor)===String(f.id)));
  const options=b.units.map(u=>'<option value="'+esc(u.id)+'" data-block="'+esc(u.block||'')+'" data-floor="'+esc(u.floor||'')+'" data-names="'+esc([u.owner_name,u.tenant_name].filter(Boolean).join(' '))+'" '+(u===selected?'selected':'')+'>'+unit(u.id)+'</option>').join('');
@@ -3107,7 +3107,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
    html+=unitStatementView(b,invoices,target,statementPeriod,statementRange);
   }
   else if(page==='unit_statement_print'&&canManage()){
-   const selected=b.units.find(u=>u.id===target);
+   const selected=propertyIndex(b).byUnit.get(target);
    if(selected)html+=printUnitStatement(b,selected,statementPeriod,statementRange)+button('download_pdf','دانلود PDF کارت حساب')+button('paper','چاپ یا ذخیره PDF کارت حساب')+button('unit_statement_back','بازگشت به کارت حساب');
   }
   else if(page==='finance'&&canManage())html+=financeView(b);
