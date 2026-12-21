@@ -47,7 +47,7 @@ function landing(){
  login+'<p id="ideal-otp-status" role="alert"></p><div class="ideal-login-actions">'+(config.requestCode&&!otpDetails&&!inviteToken?button('signup',signup?'بازگشت به ورود':'ثبت‌نام مدیر ساختمان'):'')+button('switch','ورود مهمان')+'</div>'+
  (!inviteToken?publicNavigation(leftGuest):'')+privacyPolicyLink()+'</section>';
 }
-const fmt=n=>n.toLocaleString('fa-IR');
+const fmt=n=>typeof n==='number'&&n<0?'\u2066−'+Math.abs(n).toLocaleString('fa-IR')+'\u2069':n.toLocaleString('fa-IR');
 const money=n=>fmt(n)+' تومان';
 const dateFormatter=new Intl.DateTimeFormat('fa-IR-u-ca-persian',{dateStyle:'full',timeStyle:'short',timeZone:'Asia/Tehran'});
 const date=t=>dateFormatter.format(new Date(t));
@@ -459,7 +459,7 @@ async function showPrivateImage(target){
  if(guest){page='home';render();root.querySelector('[role=alert]').textContent='تصاویر خصوصی در حالت مهمان در دسترس نیستند.';return;}
  busy=true;
  try{
-  const result=await api({type:'attachment_read',id:crypto.randomUUID(),building:current().id,target});
+  const result=await api({type:current().block_scope?'block_attachment_read':'attachment_read',...(current().block_scope?{view_role:'block_manager'}:{}),id:crypto.randomUUID(),building:current().id,target});
   if(result.mime!=='image/webp'||typeof result.image!=='string'||!/^[A-Za-z0-9+/]+={0,2}$/.test(result.image))throw Error('تصویر نامعتبر است.');
   const dialog=document.createElement('dialog'),img=document.createElement('img'),close=document.createElement('button');
   dialog.className='ideal-private-image';img.src='data:image/webp;base64,'+result.image;img.alt='تصویر خصوصی';
@@ -2340,7 +2340,7 @@ function focusWorkspaceHeading(){
  const heading=root.querySelector(':scope > h2');
  if(heading){heading.tabIndex=-1;heading.focus();}
 }
-const buildingRoleLabels={manager:'مدیر ساختمان',owner:'مالک',resident:'ساکن',...staffLabels,member:'عضو ساختمان'};
+const buildingRoleLabels={manager:'مدیر ساختمان',block_manager:'مدیر بلوک',owner:'مالک',resident:'ساکن',...staffLabels,member:'عضو ساختمان'};
 function buildingRoleKeys(b){
  if(!guest&&Array.isArray(b.view_roles)&&b.view_roles.length)return Object.keys(buildingRoleLabels).filter(key=>b.view_roles.includes(key));
  if(managesBuilding(b))return ['manager'];
@@ -2533,12 +2533,46 @@ function renderEntry(){
  render();
  if(page==='receipts')root.querySelector('[role=alert]').textContent='برای بررسی نتیجه، رسید ثبت‌شده را در فهرست پرداخت‌ها ببینید.';
 }
+const blockActionLabels={block_register:'تعریف بلوک',block_assign:'تغییر مدیر بلوک',block_payment:'دریافت شارژ (صندوق اصلی)',block_expense:'هزینه تنخواه',block_topup:'شارژ تنخواه',block_topup_request:'درخواست شارژ تنخواه'};
+const blockAmount=n=>'<bdi dir="ltr" class="'+(n<0?'ideal-block-negative':'')+'">'+(n<0?'−':'')+Math.abs(n).toLocaleString('fa-IR')+'</bdi> تومان';
+const blockForm=(op,id,contents,label)=>'<form data-block-op="'+op+'"><input type="hidden" name="block_id" value="'+esc(id)+'">'+contents+'<button type="submit">'+label+'</button></form>';
+const blockAmountInput='<label>مبلغ (تومان)<input required name="amount" inputmode="numeric"></label>';
+function blockHistory(events,manager=false){
+ return events.slice().reverse().map(e=>row(esc(blockActionLabels[e.block_action]||e.type),'<p>'+esc(e.title||'')+' · '+date(e.at)+(e.amount!==undefined?' · '+blockAmount(e.amount):'')+'</p>'+(manager?'<p>ثبت‌کننده: '+esc(String(e.actor||'').replace(/^app:/,''))+(e.block_action==='block_assign'?' · مدیر قبلی: '+esc(e.previous_manager||'—')+' · مدیر جدید: '+esc(e.manager||'—'):'')+'</p>':'')+(e.has_image?button('attachment_view','نمایش پیوست',e.id):''))).join('')||'<p>هنوز فعالیتی ثبت نشده است.</p>';
+}
+function blockAdminView(b){
+ const blocks=Object.values(b.blocks||{}),funds=fundState(b);
+ let html='<section class="ideal-block-panel"><h2>مدیریت بلوک‌ها و تنخواه</h2>';
+ if(readOnly())html+='<p>برای تغییرات، عضویت ساختمان را تمدید کنید.</p>';
+ if(!readOnly()&&(config.central||b.can_assign_blocks))html+=blockForm('block_register','','<label>نام بلوک (مطابق نام بلوک در اطلاعات واحدها)<input name="title" maxlength="100" required></label>','تعریف بلوک و صندوق تنخواه');
+ for(const block of blocks){
+  const events=b.events.filter(e=>e.block_id===block.id);
+  html+='<article><h3>'+esc(block.name)+'</h3><p>مدیر: '+esc(block.manager||'تعیین نشده')+'</p><p>مانده تنخواه: '+blockAmount(funds.get(block.id)?.balance||0)+'</p>';
+  if(!readOnly()&&(config.central||b.can_assign_blocks))html+=blockForm('block_assign',block.id,'<label>موبایل حساب مدیر بلوک (خالی = لغو دسترسی)<input name="member" type="tel" dir="ltr" value="'+esc(block.manager||'')+'"></label>','ذخیره مدیر بلوک');
+  if(!readOnly())html+=blockForm('block_topup',block.id,blockAmountInput+'<p>برداشت از صندوق اصلی و واریز به تنخواه همین بلوک.</p>','شارژ تنخواه');
+  html+='<details><summary>گردش و درخواست‌های شارژ ('+fmt(events.length)+')</summary>'+blockHistory(events,true)+'</details></article>';
+ }
+ return html+'</section>';
+}
+function blockManagerScreen(b){
+ const scope=b.block_scope,open=b.block_invoices.filter(i=>i.due>0);
+ let html='<header class="ideal-workspace-header"><strong>آپارتانو | مدیر بلوک</strong>'+button('role_picker','انتخاب ساختمان یا نقش')+button('signout','خروج از حساب')+'</header><div class="ideal-building-context"><strong>'+esc(b.name)+' · '+esc(scope.name)+'</strong></div><section class="ideal-block-panel"><h2>تنخواه بلوک</h2><div class="ideal-block-balance">'+blockAmount(scope.balance)+'</div><p>دریافت شارژ به صندوق اصلی ساختمان واریز می‌شود. هزینه‌ها فقط از تنخواه این بلوک ثبت می‌شوند.</p>'+(scope.balance<0?'<p class="ideal-block-negative">مانده تنخواه منفی است.</p>':'')+'</section>';
+ if(b.plan?.read_only)html+='<p>عضویت ساختمان نیاز به تمدید دارد؛ ثبت اطلاعات غیرفعال است.</p>';
+ else{
+  if(open.length)html+='<section class="ideal-block-panel"><h2>دریافت شارژ</h2>'+blockForm('block_payment',scope.id,'<label>صورتحساب<select name="target" required>'+open.map(i=>'<option value="'+esc(i.id)+'">واحد '+esc(b.units.find(u=>u.id===i.unit)?.number||'')+' · '+esc(i.title)+' · '+(i.role==='owner'?'مالک':'ساکن')+' · '+money(i.due)+'</option>').join('')+'</select></label>'+blockAmountInput+'<label>روش دریافت<select name="method"><option value="bank">واریز بانکی</option><option value="cash">نقدی</option></select></label><label>کد رهگیری (برای واریز بانکی الزامی)<input name="reference"></label>','ثبت دریافت به صندوق اصلی')+'</section>';
+  html+='<section class="ideal-block-panel"><h2>ثبت هزینه تنخواه</h2>'+blockForm('block_expense',scope.id,'<label>شرح هزینه<input required name="title"></label>'+blockAmountInput+imageInput(false)+'<p>ثبت هزینه بیش از مانده، تنخواه را منفی می‌کند.</p>','ثبت هزینه')+'</section><section class="ideal-block-panel"><h2>درخواست شارژ تنخواه</h2>'+blockForm('block_topup_request',scope.id,blockAmountInput+'<label>شرح درخواست<input name="title" required></label>','ارسال درخواست به مدیر ساختمان')+'</section>';
+ }
+ html+='<section class="ideal-block-panel"><h2>واحدها و بدهی‌ها</h2>'+b.units.map(u=>row('واحد '+esc(u.number),'<p>بدهی: '+money(b.block_invoices.filter(i=>i.unit===u.id).reduce((sum,i)=>sum+i.due,0))+'</p>')).join('')+'</section><section class="ideal-block-panel"><h2>گردش بلوک</h2>'+blockHistory(b.events)+'</section>';
+ root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>';
+}
+
 function render(target=''){
  pendingLedgerModel=null;
  pendingLedgerWrite=null;
  chargeDraft=null;
  requestId=crypto.randomUUID();
  const b=current();
+ if(!guest&&b?.block_scope){blockManagerScreen(b);return;}
  if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':managerWriteDestinations[page]||'home';
  const brand=config.loginLogo?'<img src="'+esc(config.loginLogo)+'" alt="آپارتانو" width="118" height="40">':'<strong>آپارتانو</strong>';
  const unreadAlerts=(b?.notifications||[]).filter(item=>!item.read).length;
@@ -2711,6 +2745,7 @@ function render(target=''){
   html+=button('floor_save','افزودن طبقه');
   if(b.floors?.length)html+=button('unit_save','افزودن واحد')+button('units_bulk','ورود گروهی واحدها');
  }
+ if(b&&page==='units'&&canManage()&&!guest)html+=blockAdminView(b);
  if(b&&page==='units'&&canManage())html+=button('membership','مدیریت دسترسی واحد');
  if(b&&page==='units'&&config.central&&!guest)html+='<p>مدیر ساختمان: '+esc(b.app_manager||'تعیین نشده')+'</p>'+button('manager','تعیین مدیر ساختمان')+(b.app_manager?'<p>مدیران دیگر: '+esc((b.additional_managers||[]).join('، ')||'ندارد')+'</p>'+button('manager_access','مدیریت دسترسی مدیران'):'');
  root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>'+(b&&page!=='building_create'?mobileNav():'');
@@ -2923,7 +2958,7 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- if(!['invoice','payment','expense','advance_deposit','unit_payout'].includes(entry.type))return {saved:await api(entry),workspace:null};
+ if(!['invoice','payment','expense','advance_deposit','unit_payout','block_register','block_assign','block_payment','block_expense','block_topup','block_topup_request'].includes(entry.type))return {saved:await api(entry),workspace:null};
  const fingerprint=JSON.stringify(entry);
  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
  try{
@@ -2948,6 +2983,18 @@ async function saveWorkspaceEntry(entry){
    if(err.httpStatus===409)throw err;
    if(connectionFailure(err))throw formConnectionError(true);
    throw Error('ثبت این سند هنوز تأیید نشده. از همین فرم دوباره تلاش کنید.');
+  }
+  if(entry.type.startsWith('block_')){
+   const scope=(entry.type==='block_register'?entry.id:entry.block_id);
+   const matches=document.block_action===entry.type&&document.block_id===scope&&
+    (entry.amount===undefined||document.amount===entry.amount)&&
+    (entry.type!=='block_payment'||(document.target===entry.target&&document.method===entry.method&&document.reference===(entry.reference||'')))&&
+    (entry.type!=='block_expense'||(document.title===entry.title.trim()&&!!document.has_image===!!entry.image))&&
+    (entry.type!=='block_topup_request'||document.title===entry.title.trim())&&
+    (entry.type!=='block_assign'||document.manager===entry.member)&&
+    (entry.type!=='block_register'||document.title==='تنخواه بلوک '+entry.title.trim());
+   if(!matches)throw Error('اطلاعات ثبت قبلی متفاوت است؛ گردش بلوک را بررسی کنید.');
+   pendingLedgerWrite=null;return {saved:{saved:true},workspace};
   }
   const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference','title'],unit_payout:['unit','role','tenancy','fund','method','reference','title','party','category','on','payout_kind']}[entry.type];
   const matches=document.type===(entry.type==='unit_payout'?'expense':entry.type)&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===(entry[key]??'').trim():(document[key]??'')===(entry[key]??''))
@@ -3015,7 +3062,7 @@ async function save(e,form=null,submitter=null){
     if(e.reference&&b.events.some(x=>x.reference===e.reference))throw Error('رهگیری تکراری است');
    }
   }
-  if(!canManage()&&!['building_create','poll_vote','repair','rental_request','space_book','space_cancel','message_send','message_read','notice_read','notice_preference','receipt_submit'].includes(e.type)&&!(e.type==='staff_done'&&staffRoles().includes('technician'))&&!(e.type==='guard_arrival'&&staffRoles().includes('guard')))throw Error('دسترسی به این عملیات ندارید');
+  if(!canManage()&&!((b?.block_scope)&&['block_payment','block_expense','block_topup_request'].includes(e.type))&&!['building_create','poll_vote','repair','rental_request','space_book','space_cancel','message_send','message_read','notice_read','notice_preference','receipt_submit'].includes(e.type)&&!(e.type==='staff_done'&&staffRoles().includes('technician'))&&!(e.type==='guard_arrival'&&staffRoles().includes('guard')))throw Error('دسترسی به این عملیات ندارید');
   if(e.type==='recurring_save'&&e.kind==='charge'){
    const keys=chargeKeys[e.charge_method];if(!keys)throw Error('روش نامعتبر است.');
    e.rates=Object.fromEntries(keys.map(k=>{const n=digits(e['rate_'+k]);if(!/^\d+$/.test(n)||Number(n)>1e9)throw Error('نرخ نامعتبر است.');return [k,Number(n)];}));
@@ -3078,6 +3125,9 @@ async function save(e,form=null,submitter=null){
   }
   if(e.type==='tenancy_change'&&!window.confirm('تغییر دوره سکونت و لغو دسترسی قبلی را تأیید می‌کنید؟'))return;
   if(e.type==='fund_reconcile'){const raw=digits(e.actual.trim());if(!/^-?\d+$/.test(raw)||Math.abs(Number(raw))>1e12)throw Error('موجودی واقعی نامعتبر است.');e.actual=Number(raw);}
+  if(e.type==='block_assign')e.member=digits(e.member.trim());
+  if(e.type==='block_payment'){e.reference=e.method==='bank'?digits(e.reference.trim()):'';if(e.method==='bank'&&!e.reference)throw Error('رهگیری لازم است');}
+  if(b?.block_scope)e.view_role='block_manager';
   if('image' in e){
    const image=await encodePrivateImage(e.image);
    if(image)e.image=image;else delete e.image;
@@ -3124,7 +3174,7 @@ async function continueSavedForm(form,submitter,completion){
  }
 }
 function finishSavedNavigation(e,invite){
- page=({recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',building_save:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',receipt_batch_issue:'cash_documents',unit_payout:'cash_documents',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
+ page=({block_register:'units',block_assign:'units',block_topup:'units',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',building_save:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',receipt_batch_issue:'cash_documents',unit_payout:'cash_documents',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
  if(e.type==='advance_deposit'&&e.method)page='cash_documents';
  if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
  render(['message_send','message_read'].includes(e.type)?e.target:'');
@@ -3210,6 +3260,7 @@ root.addEventListener('submit',async ev=>{
  try{data=normalizeDateFields(ev.target,Object.fromEntries(new FormData(ev.target)));}catch(err){error(err);return;}
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
+ if(ev.target.matches('[data-block-op]')){const type=ev.target.dataset.blockOp;if(type==='block_expense'&&Number(digits(data.amount))>(current().block_scope?.balance??0)&&!window.confirm('این هزینه مانده تنخواه را منفی می‌کند. ثبت شود؟'))return;return save({...data,type},ev.target,submitter);}
  if(ev.target.matches('[data-unit-receipt]'))return save({...data,type:'advance_deposit'},ev.target,submitter);
  if(ev.target.matches('[data-charge-preview]')){
   busy=true;ev.target.setAttribute('aria-busy','true');if(submitter)submitter.disabled=true;

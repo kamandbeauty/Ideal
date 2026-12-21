@@ -787,3 +787,5 @@
  #ideal-app .ideal-thermal header {border-color:#111!important}
  #ideal-app .ideal-thermal :is(th,td) {font-size:9px}
 }
+
+.ideal-block-panel{background:#fff;border:1px solid #dbe8e2;border-radius:16px;padding:16px;margin:12px 0;display:grid;gap:12px}.ideal-block-panel article{border-top:1px solid #dbe8e2;padding:12px 0}.ideal-block-panel form{display:grid;gap:10px}.ideal-block-balance{font-size:1.65rem;font-weight:800;color:#006c40}.ideal-block-negative{color:#b42318!important}.ideal-block-panel bdi{unicode-bidi:isolate;direction:ltr}.ideal-block-panel details summary{cursor:pointer;color:#006c40}

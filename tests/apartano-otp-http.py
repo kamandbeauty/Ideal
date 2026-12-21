@@ -891,6 +891,61 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                     ids = {e["id"] for e in role_workspace(successor, sample, "manager")["events"]}
                     require({old_doc, new_doc, bill} <= ids, "manager retains both periods and historic invoice")
                 print("Owner and resident replacement, same-day rejection and ledger isolation passed.")
+                # Block manager scope: real authenticated HTTP and a single ledger.
+                complex_id, block_floor, unit_a, unit_b = uid(), uid(), uid(), uid()
+                mutate(successor, "building_create", id=complex_id, title="QA blocks")
+                mutate(successor, "floor_save", complex_id, id=block_floor, title="QA floor")
+                for unit_id, label in [(unit_a, "A"), (unit_b, "B")]:
+                    mutate(successor, "unit_save", complex_id, id=unit_id, floor=block_floor,
+                           title="1", area=70, block=label)
+                block_a, block_b, invoice_a, invoice_b = uid(), uid(), uid(), uid()
+                mutate(successor, "block_register", complex_id, id=block_a, title="A")
+                mutate(successor, "block_register", complex_id, id=block_b, title="B")
+                block_phone = "09000002201"
+                block_signup = {"signup": True, "name": "QA block manager"}
+                block_token = verify(block_phone, send(block_phone, **block_signup), **block_signup)
+                mutate(successor, "block_assign", complex_id, block_id=block_a, member=block_phone)
+                for invoice, unit_id in [(invoice_a, unit_a), (invoice_b, unit_b)]:
+                    mutate(successor, "invoice", complex_id, id=invoice, unit=unit_id,
+                           role="resident", title="QA charge", amount=500)
+                view = role_workspace(block_token, complex_id, "block_manager")
+                require([u["id"] for u in view["units"]] == [unit_a], "block unit isolation")
+                require([e["id"] for e in view["block_invoices"]] == [invoice_a], "block invoice isolation")
+                require(view["block_scope"]["balance"] == 0 and "blocks" not in view and "staff" not in view,
+                        "block manager gets only scoped records")
+                def block_write(op, expected=200, **fields):
+                    payload = {"type":op, "id":uid(), "building":complex_id, "block_id":block_a,
+                               "view_role":"block_manager", **fields}
+                    return request("workspace", payload, block_token, expected=expected)[0]
+                block_write("block_payment", 403, target=invoice_b, amount=100, method="cash")
+                block_write("block_topup", 403, amount=100)
+                block_write("block_expense", 403, fund="default", amount=100, title="wrong fund")
+                block_write("invoice", 403, unit=unit_a, amount=100, title="unauthorized", role="resident")
+                block_write("block_payment", 403, block_id=block_b, target=invoice_a, amount=100, method="cash")
+                block_write("block_payment", target=invoice_a, amount=100, method="cash")
+                expense_id = uid()
+                block_write("block_expense", id=expense_id, title="QA expense", amount=120)
+                block_write("block_expense", 409, id=expense_id, title="QA expense", amount=120)
+                view = role_workspace(block_token, complex_id, "block_manager")
+                require(view["block_scope"]["balance"] == -120, "petty cash permits negative balance")
+                require(view["block_invoices"][0]["due"] == 400, "receipt settles own invoice")
+                block_write("block_topup_request", amount=70, title="QA request")
+                require(role_workspace(block_token, complex_id, "block_manager")["block_scope"]["balance"] == -120,
+                        "request does not create money")
+                mutate(successor, "block_topup", complex_id, block_id=block_a, amount=70)
+                require(role_workspace(block_token, complex_id, "block_manager")["block_scope"]["balance"] == -50,
+                        "manager topup reduces negative balance")
+                cli("global $wpdb; [, $events]=ideal_tables(); "
+                    f"$h=ideal_decode_history($wpdb->get_col($wpdb->prepare('SELECT payload FROM %i WHERE building=%s ORDER BY seq',$events,'{complex_id}'))); "
+                    f"$f=ideal_fund_state($h); if ($f['default']['balance']!==30 || $f['{block_a}']['balance']!==-50 || $f['{block_b}']['balance']!==0) exit(1);")
+                audit = role_workspace(successor, complex_id, "manager")["events"]
+                require({"block_register", "block_assign", "block_payment", "block_expense",
+                         "block_topup_request", "block_topup"} <= {e.get("block_action") for e in audit},
+                        "manager can audit all block operations")
+                mutate(successor, "block_assign", complex_id, block_id=block_a, member="")
+                role_workspace(block_token, complex_id, "block_manager", expected=403)
+                block_write("block_expense", 403, title="revoked", amount=1)
+                print("Block manager scope, negative petty cash, central collection, topup and revocation passed.")
                 print("Apartano real WordPress HTTP OTP lifecycle passed; provider simulated.")
             finally:
                 server.terminate()

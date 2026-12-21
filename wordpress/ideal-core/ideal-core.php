@@ -17,6 +17,7 @@ require_once __DIR__ . '/community.php';
 require_once __DIR__ . '/payments.php';
 require_once __DIR__ . '/charges.php';
 require_once __DIR__ . '/cash.php';
+require_once __DIR__ . '/blocks.php';
 require_once __DIR__ . '/rentals.php';
 require_once __DIR__ . '/meters.php';
 require_once __DIR__ . '/finance.php';
@@ -189,7 +190,10 @@ function ideal_workspace_roles( $building, $actor ) {
 		$roles = array_merge( $roles, $unit_roles );
 	}
 	$roles = array_merge( $roles, ideal_staff_roles( $building, $actor ) );
-	return array_values( array_intersect( array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), $roles ) );
+	if ( ideal_block_scope( $building, $actor ) ) {
+		$roles[] = 'block_manager';
+	}
+	return array_values( array_intersect( array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician', 'block_manager' ), $roles ) );
 }
 
 /**
@@ -259,6 +263,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		$roles    = ideal_active_roles( $snapshot, $user );
 		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
 			$message_building = $snapshot;
+			$snapshot['can_assign_blocks'] = ( 'app:' . ( $snapshot['app_manager'] ?? '' ) === $user );
 			unset( $snapshot['manager_history'], $snapshot['manager_revision'], $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			// Opaque, non-authentication namespace for personal browser-only preferences.
 			$snapshot['check_reminder_key'] = wp_hash( 'apartano-check-reminder:app:' . $user . ':' . $row->id );
@@ -309,6 +314,19 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 			}
 			unset( $snapshot['online_receipts'] );
 			$items[] = $snapshot;
+			continue;
+		}
+		$block = ideal_block_scope( $snapshot, $user );
+		if ( $block && in_array( $view_role, array( '', 'block_manager' ), true ) ) {
+			$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
+			if ( is_wp_error( $history ) || $wpdb->last_error ) {
+				return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
+			}
+			$item = ideal_block_view( $snapshot, $history, $block, $view_roles, $view_role );
+			if ( is_wp_error( $item ) ) {
+				return $item;
+			}
+			$items[] = $item;
 			continue;
 		}
 		$staff_roles = ideal_staff_roles( $snapshot, $user );
@@ -477,7 +495,7 @@ function ideal_workspace( $request ) {
 		$view_building = $query['view_building'] ?? '';
 		if ( '' !== $view_role || '' !== $view_building ) {
 			if ( $admin || ! is_string( $view_building ) || ! wp_is_uuid( $view_building )
-				|| ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) ) {
+				|| ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician', 'block_manager' ), true ) ) {
 				return ideal_fail( 'انتخاب نقش نامعتبر است.' );
 			}
 		}
@@ -542,7 +560,7 @@ function ideal_workspace( $request ) {
 		return $valid;
 	}
 	$view_role = $p['view_role'] ?? '';
-	if ( '' !== $view_role && ( $admin || ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) || in_array( $p['type'], array( 'building_create', 'import' ), true ) ) ) {
+	if ( '' !== $view_role && ( $admin || ! in_array( $view_role, array( 'manager', 'owner', 'resident', 'accountant', 'guard', 'technician', 'block_manager' ), true ) || in_array( $p['type'], array( 'building_create', 'import' ), true ) ) ) {
 		return ideal_fail( 'انتخاب نقش نامعتبر است.' );
 	}
 	foreach ( array( 'title', 'type', 'reference', 'id', 'unit', 'building', 'target', 'method', 'role' ) as $key ) {
@@ -652,6 +670,53 @@ function ideal_workspace( $request ) {
 			// Use a narrowed copy only for authorization and event preparation; never persist it.
 			$context = $admin ? $building : ideal_workspace_role_context( $building, 'app:' . $user, $view_role );
 			$manager = $admin || ( in_array( $view_role, array( '', 'manager' ), true ) && ideal_is_building_manager( $building, $user ) );
+			if ( str_starts_with( $p['type'], 'block_' ) ) {
+				$actor = $admin ? $user : 'app:' . $user;
+				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
+				if ( is_wp_error( $history ) || $wpdb->last_error ) {
+					return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
+				}
+				if ( 'block_attachment_read' === $p['type'] ) {
+					$scope = ideal_block_scope( $building, $actor );
+					foreach ( $history as $record ) {
+						if ( 'block_manager' === $view_role && $scope && $record['id'] === ( $p['target'] ?? '' ) && ( $record['block_id'] ?? '' ) === $scope['id'] && ! empty( $record['has_image'] ) ) {
+							$image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $id, $record['id'] ) );
+							if ( $image ) {
+								return rest_ensure_response( array( 'image' => $image, 'mime' => 'image/webp' ) );
+							}
+						}
+					}
+					return ideal_fail( 'تصویر در دسترس نیست.', 404 );
+				}
+				if ( ! $admin && ideal_plan_summary( $building )['read_only'] ) {
+					return ideal_fail( 'برای ثبت تغییرات، عضویت ساختمان را تمدید کنید.', 403 );
+				}
+				$primary = $admin || ( $manager && ( $building['app_manager'] ?? '' ) === $user );
+				$entry = ideal_block_command( $p, $building, $history, $actor, $manager, $primary, $view_role );
+				if ( is_wp_error( $entry ) ) {
+					return $entry;
+				}
+				if ( isset( $p['image'] ) ) {
+					if ( 'block_expense' !== $p['type'] ) {
+						return ideal_fail( 'پیوست نامعتبر است.' );
+					}
+					$webp = ideal_attachment_webp( $p['image'] );
+					if ( is_wp_error( $webp ) ) {
+						return $webp;
+					}
+					if ( ! $wpdb->insert( ideal_attachment_table(), array( 'building' => $id, 'id' => $p['id'], 'image' => $webp ) ) ) {
+						return ideal_fail( 'ذخیره تصویر ناموفق بود.', 500 );
+					}
+					$entry['has_image'] = true;
+				}
+				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false || ! $wpdb->insert( $events, array( 'building' => $id, 'request_id' => $p['id'], 'payload' => wp_json_encode( $entry ) ) ) || $wpdb->query( 'COMMIT' ) === false ) {
+					return ideal_fail( 'ثبت بلوک ناموفق یا تکراری بود.', 409 );
+				}
+				return array( 'saved' => true );
+			}
+			if ( 'block_manager' === $view_role ) {
+				return ideal_workspace_view_denied();
+			}
 			if ( in_array( $p['type'] ?? '', array( 'poll_create', 'poll_vote', 'poll_publish' ), true ) ) {
 				$can_manage = $manager;
 				$roles      = $admin ? array() : ideal_active_roles( $context, 'app:' . $user );

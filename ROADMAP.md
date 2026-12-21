@@ -1,3 +1,11 @@
+# Stage 5 — Block manager (development candidate)
+
+- [ ] Verify the block manager workflow in disposable WordPress and actual mobile/desktop browsers before marking complete.
+- Candidate source: primary building manager (or central administrator) registers a named block and assigns/revokes an existing account. The scope resolves only to units with the exact registered block label. Only one block per account per building is supported at present.
+- Block manager reads their own units and invoice balances, registers receipts to the main building fund, expenses to their own petty cash, and requests topups. No charge issuance, unit edits, other-block access, or topup permission is granted. Only a building manager may transfer funds from the main fund to block petty cash. A request creates no cash entry.
+- Expenses may exceed the petty cash balance; the balance remains signed, shown in red when negative, with the minus sign to the left of the Persian digits. The same ledger records every action with actor and timestamp; the manager can inspect the audit and topup requests on the units page. Private expense images use the authenticated attachment route.
+- Pending verification: real WordPress integration, visual regression, offline/ambiguous response handling, attachment privacy, co-manager topup, and live/device acceptance. No production deployment authorized.
+
 # آپارتانو | مدیریت آپارتمان
 
 Brand domain `apartano.ir`.
@@ -735,7 +743,7 @@ Historical 0.16.0 scope (membership superseded by R24) — Aqaye Pardakht checko
 
 ## Deferred from the earlier plan
 
-Reserve and petty cash, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar membership is tracked under R24.
+Reserve, clearance certificates, scheduled report delivery, minutes, insurance, contracts, moving workflows, visitors, parcels, public microsites, complaints, emergency contacts, calendar, cleaning, lost property and service directory. Retain the earlier specifications in Git history. Bazaar membership is tracked under R24.
 
 ### 0.16.4 candidate: unit labels on issued invoices
 
