@@ -18,7 +18,7 @@ it('opens and filters a large receipt unit list without rescanning floors or fet
   await import('../wordpress/ideal-core/ideal.js');
   await screen.findByText('ساختمان دریافت');
   unitFind.mockClear();floorFind.mockClear();
-  fireEvent.click(document.querySelector('[data-page=payment]')!);
+  fireEvent.click(document.querySelector('[data-page=unit_receipt]')!);
   const search=screen.getByLabelText('جست‌وجوی واحد') as HTMLInputElement;
   const select=screen.getByLabelText('شماره واحد') as HTMLSelectElement;
   expect(select.options.length).toBe(601);

@@ -91,23 +91,23 @@ it('records unit credit without invoice, bank tracking code or photo',async()=>{
   return {ok:true,json:async()=>structuredClone([building])};
  }));
  await import('../wordpress/ideal-core/ideal.js');
- fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت از واحد'}))[0]);
  const field=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
  expect(screen.queryByLabelText('فاکتور')).toBeNull();
  expect(screen.getByLabelText('روش دریافت').querySelectorAll('option')).toHaveLength(4);
  expect(screen.getByLabelText('کد رهگیری (اختیاری)').hasAttribute('required')).toBe(false);
- expect(screen.getByLabelText(/تصویر رسید/).hasAttribute('required')).toBe(false);
+ expect(screen.getByLabelText(/تصویر/).hasAttribute('required')).toBe(false);
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
  for (const method of ['bank','cash','pos']){
   if(posts.length){
-   fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+   fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت از واحد'}))[0]);
    fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
   }
   const amount=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
   fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:method}});
   fireEvent.input(amount,{target:{value:'۴٬۵۰۰'}});
   fireEvent.submit(amount.form!);
-  await screen.findByRole('heading',{name:'گردش صندوق'});
+  await screen.findByRole('button',{name:'دریافت‌های واحدها'});
   const post=posts.at(-1)!;
   expect(post).toMatchObject({type:'advance_deposit',unit:'u',role:'resident',fund:'default',method,amount:4500,reference:''});
   expect(post).not.toHaveProperty('target');
@@ -130,7 +130,7 @@ it.each([true,false])('lists standalone receipt methods and only offers creation
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
- const nav=document.querySelector('[data-page="ledger"]');
+ const nav=document.querySelector('[data-page="receipt_history"]');
  if(!canManage){
   expect(nav).toBeNull();
   expect(screen.queryByRole('button',{name:'ثبت دریافت از واحد'})).toBeNull();
@@ -166,7 +166,7 @@ it('filters standalone receipts by method without changing the balance, entries 
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  await screen.findByRole('heading',{name:'آخرین صورتحساب‌ها'});
- fireEvent.click(document.querySelector('[data-page="ledger"]')!);
+ fireEvent.click(document.querySelector('[data-page="receipt_history"]')!);
  const filter=screen.getByLabelText('فیلتر دریافت از واحد');
  const balance=document.querySelector('[data-ledger-balance]')!.textContent;
  const rows=document.querySelector('[data-ledger-rows]')!;

@@ -206,13 +206,14 @@ it('previews only the chosen financial period without changing the full report',
   await import('../wordpress/ideal-core/ideal.js');
   await screen.findByRole('button',{name:'بودجه و اسناد مالی'});
   click('بودجه و اسناد مالی');
-  fireEvent.change(screen.getByLabelText(/بازه گزارش/),{target:{value:'2027-01'}});
+  fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1405'}});
+  fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'10'}});
   expect(screen.getByText('پرداختی واقعی').nextElementSibling?.textContent).toContain('۴۵');
   expect(screen.getByText('خالص جریان نقد').nextElementSibling?.textContent).toMatch(/[-−]۴۵/);
 
   expect(screen.getByRole('button',{name:'دانلود Excel دوره انتخابی'})).toBeTruthy();
   click('پیش‌نمایش PDF دوره انتخابی');
-  expect(screen.getAllByText('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱').length).toBeGreaterThan(0);
+  expect(screen.getAllByText('۱۴۰۵/۱۰/۰۱ تا ۱۴۰۵/۱۰/۳۰').length).toBeGreaterThan(0);
   expect(screen.getByText('هزینه دی‌ماه')).toBeTruthy();
   expect(screen.queryByText('هزینه بهمن‌ماه')).toBeNull();
   expect(screen.getByRole('button',{name:'دانلود مستقیم PDF دوره'})).toBeTruthy();

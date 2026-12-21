@@ -77,7 +77,7 @@ it.each(['revoked','role','expired','no-buildings'] as const)('leaves stale view
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:first.name}));
- fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت'}))[0]);
+ fireEvent.click((await screen.findAllByRole('button',{name:'ثبت دریافت از واحد'}))[0]);
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'a-1'}});
  fireEvent.change(screen.getByLabelText('روش دریافت'),{target:{value:'pos'}});
  fireEvent.input(screen.getByLabelText('مبلغ به تومان'),{target:{value:'۲۰٬۰۰۰'}});

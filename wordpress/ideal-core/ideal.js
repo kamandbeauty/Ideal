@@ -750,8 +750,8 @@ function exportSheets(b){
   sheets.push({name:'تطبیق صندوق‌ها',rows:[['صندوق','موجودی ثبت‌شده','موجودی واقعی','مغایرت','تاریخ','توضیح'],...b.events.filter(e=>e.type==='fund_reconcile').map(e=>[fundName(b,e.fund),e.expected,e.actual,e.difference,stamp(e),e.reason])]});
   sheets.push({name:'صندوق‌ها',rows:[['عنوان','نوع','مانده اولیه تومان','مانده جاری تومان'],...Array.from(fundState(b).values(),f=>[f.title,f.kind==='bank'?'بانکی':'نقدی',f.opening,f.balance])]});
   sheets.push({name:'هزینه و خرید و فروش',rows:[['نوع','عنوان','طرف حساب','صندوق','تاریخ','مبلغ تومان'],...b.events.filter(e=>['expense','purchase_doc','sale_doc'].includes(e.type)).map(e=>[{expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش'}[e.type],e.title,e.party||'',fundName(b,e.fund),e.on?jalaliDisplay(e.on):stamp(e),e.amount])]});
-  const report=financeReport(b,financeAnnual?financeMonth.slice(0,4):financeMonth);
-  sheets.push({name:'بودجه و عملکرد',rows:[['دوره گزارش',periodLabel(selectedFinancePeriod())],['درآمد تومان',report.income],['هزینه تومان',report.expense],['خالص تومان',report.income-report.expense],['دسته','بودجه تومان','هزینه تومان','مانده تومان'],...report.rows.map(r=>[r.label,r.budget,r.actual,r.remaining])]});
+  const report=financeReport(b,selectedFinancePeriod());
+  sheets.push({name:'بودجه و عملکرد',rows:[['دوره گزارش',financePeriodLabel(selectedFinancePeriod())],['درآمد تومان',report.income],['هزینه تومان',report.expense],['خالص تومان',report.income-report.expense],['دسته','بودجه تومان','هزینه تومان','مانده تومان'],...report.rows.map(r=>[r.label,r.budget,r.actual,r.remaining])]});
  }
  return sheets;
 }
@@ -3264,7 +3264,7 @@ function clearWorkspaceContext(){
  checkReminderMemory.clear();
  buildings=[];index=-1;page='home';agendaOffset=0;chartSpan=6;chargeDraft=null;pendingLedgerWrite=null;buildingRoleFilter='';rolePickerFlow=false;activeView=null;workspaceBuildingCount=0;
 }
-function workspaceAccessLost(err){
+function workspaceAccessLost(err,registered=false){
  if(guest||![401,403].includes(err?.httpStatus))return false;
  clearWorkspaceContext();
  if(err.code==='ideal_view_scope'){
@@ -3275,10 +3275,10 @@ function workspaceAccessLost(err){
  otpDetails=null;signup=false;
  if(config.requestCode)landing();
  else root.innerHTML='<p role="alert"></p>'+button('retry','بازخوانی دسترسی')+button('switch','ورود مهمان');
- error(Error(err.httpStatus===401?'نشست شما پایان یافته است. دوباره وارد شوید.':'دسترسی به حساب تأیید نشد. دوباره وارد شوید.'));
+ error(Error((registered?'ثبت شد. ':'')+(err.httpStatus===401?'دسترسی به حساب تأیید نشد؛ نشست شما پایان یافته است. دوباره وارد شوید.':'دسترسی به حساب تأیید نشد. دوباره وارد شوید.')));
  return true;
 }
-function adoptWorkspace(data,buildingId){
+function adoptWorkspace(data,buildingId,registered=false){
  if(!Array.isArray(data))throw Error('پاسخ اطلاعات ساختمان نامعتبر است.');
  const previous=current();
  const before=previous?.id===buildingId?buildingAccessFingerprint(previous):null;
@@ -3287,7 +3287,7 @@ function adoptWorkspace(data,buildingId){
  page='home';agendaOffset=0;chartSpan=6;chargeDraft=null;pendingLedgerWrite=null;
  if(index<0&&buildings.length)renderBuildingPicker();
  else {render();focusWorkspaceHeading();}
- error(Error(index<0?'دسترسی به ساختمان قبلی دیگر در دسترس نیست. ساختمان مجاز را انتخاب کنید.':'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.'));
+ error(Error((registered?'ثبت شد. ':'')+(index<0?(buildings.length?'دسترسی به ساختمان قبلی دیگر برقرار نیست. ساختمان مجاز را انتخاب کنید.':'هیچ ساختمان مجازی در دسترس نیست.'):'نقش شما در این ساختمان تغییر کرده است. صفحهٔ اصلی به‌روز شد.')));
  return false;
 }
 async function refreshDashboard(btn){
@@ -3575,11 +3575,11 @@ async function continueSavedForm(form,submitter,completion){
   if(!workspace&&isOffline())throw formConnectionError(false);
   const authorized=workspace??await api();
   await visible;
-  if(!adoptWorkspace(authorized,buildingId))return;
+  if(!adoptWorkspace(authorized,buildingId,true))return;
   finishSavedNavigation(e,invite);
   if(form)confirmedForms.delete(form);
  }catch(err){
-  if(workspaceAccessLost(err))return;
+  if(workspaceAccessLost(err,true))return;
   if(form?.isConnected){
    const button=formSubmitter(form,submitter);
    for(const field of form.querySelectorAll('input,select,textarea'))field.disabled=true;
@@ -3709,6 +3709,13 @@ root.addEventListener('input',ev=>{
  output.textContent=quote.rate
   ? 'نرخ هر واحد: '+money(quote.rate)+' در ماه؛ جمع اشتراک '+fmt(quote.units)+' واحد: '+money(quote.total)+' در ماه'
   : 'اشتراک ماهانه برای '+fmt(quote.units)+' واحد رایگان است.';
+});
+// Enter in a unit search narrows the selection, never submits a financial form.
+root.addEventListener('keydown',ev=>{
+ if(ev.key!=='Enter'||ev.isComposing||!ev.target.matches('[data-direct-unit-search],[data-payment-unit-search],[data-direct-receipt-search],[data-unit-statement-search]'))return;
+ ev.preventDefault();
+ const select=ev.target.form?.elements.unit||root.querySelector('[data-unit-statement]');
+ if(select&&Array.from(select.options).some(o=>o.value&&!o.disabled&&!o.hidden))select.focus();
 });
 root.addEventListener('submit',async ev=>{
  ev.preventDefault();
@@ -4181,7 +4188,7 @@ root.addEventListener('click',ev=>{
   return openRolePicker();
  }
  if(next==='building_picker'){if(activeView)return openRolePicker();buildingRoleFilter='';rolePickerFlow=false;if(buildings.length>1)renderBuildingPicker();return;}
- if(next==='building_picker_back'){buildingRoleFilter='';rolePickerFlow=false;page='home';render();focusWorkspaceHeading();return;}
+ if(next==='building_picker_back'){buildingRoleFilter='';rolePickerFlow=false;page='home';render();const back=root.querySelector('[data-page=building_picker]');if(back)back.focus();else focusWorkspaceHeading();return;}
  if(next==='building_open'){
   if(!guest&&(rolePickerFlow||buildingRoleFilter||buildings.some(b=>String(b.id)===target&&(b.view_roles||[]).length>0)))return openRoleBuilding(target,buildingRoleFilter);
   const selected=buildings.findIndex(b=>String(b.id)===target);
