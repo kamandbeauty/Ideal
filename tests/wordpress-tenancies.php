@@ -169,3 +169,32 @@ $next = ideal_tenancy_change(
 verify( ! is_wp_error( $next ), 'returning member new period' );
 verify( ! ideal_tenancy_owns( $next['building'], $new, $b, array( 'u' => array( 'resident' ) ) ), 'returning member cannot see prior period' );
 echo "Tenancy contract tests passed.\n";
+
+$rent = array( 'type'=>'rental_request', 'id'=>'parking-rent', 'unit'=>'u', 'owner_unit'=>'v', 'role'=>'resident', 'start'=>'2025-03-19', 'end'=>'2025-03-22' );
+$rent_history = array( $rent, array( 'type'=>'rental_approve', 'target'=>'parking-rent' ) );
+$cycle = static function ( $month, $role = 'resident', $rows = array() ) {
+	return array( 'type'=>'rental_cycle', 'period'=>$month, 'role'=>$role, 'rows'=>$rows );
+};
+$can_replace = static function ( $event, $today='2025-04-25' ) use ( $rent_history ) {
+	return ideal_tenancy_transition_allowed( array_merge( $rent_history, array( $event ) ), 'u', 'resident', $today );
+};
+verify( ! $can_replace( $cycle( 'j-1403-12' ) ), 'rental end after Esfand is still unsettled despite the Persian key sorting after Gregorian' );
+verify( $can_replace( $cycle( 'j-1404-01' ) ), 'Farvardin closes the earlier rental' );
+verify( ! $can_replace( $cycle( 'j-1404-01', 'owner' ) ), 'a different role cannot settle resident rental' );
+verify( ! $can_replace( $cycle( 'j-1404-13' ) ), 'malformed cycle does not bypass the settlement gate' );
+verify( ! $can_replace( $cycle( 'j-1404-01' ), '2025-03-22' ), 'last rental day itself still blocks replacement' );
+verify( $can_replace( $cycle( '2025-03' ) ) && ! $can_replace( $cycle( '2025-02' ) ), 'legacy cycle behavior is preserved' );
+verify( ! $can_replace( $cycle( 'j-1404-01','resident',array( array( 'unit'=>'u','carry'=>200 ) ) ) ), 'outstanding carry still blocks replacement' );
+echo "Rental calendar boundary regression checks for tenancy replacement passed.\n";
+
+$valid_close = $cycle( 'j-1404-01' );
+$inconsistent_close = $cycle( 'j-1404-02' ) + array( 'bounds'=>array( 'start'=>'2025-04-21', 'end'=>'2025-05-20' ) );
+$end_events = static function ( $events ) use ( $rent_history ) {
+	return ideal_tenancy_transition_allowed( array_merge( $rent_history, $events ), 'u', 'resident', '2025-04-25' );
+};
+verify( ! $end_events( array( $valid_close, $inconsistent_close ) ), 'valid close cannot hide inconsistent later history' );
+verify( ! $end_events( array( $inconsistent_close, $valid_close ) ), 'inconsistent same-role history blocks independently of order' );
+verify( $end_events( array( array_replace( $inconsistent_close, array( 'role'=>'owner' ) ), $valid_close ) ), 'other role does not affect a settled resident' );
+verify( ideal_tenancy_transition_allowed( array( $inconsistent_close ), 'u', 'resident', '2025-04-25' ), 'no rental to settle does not inspect unrelated cycle dates' );
+echo "Rental settlement history ambiguity checks passed.
+";

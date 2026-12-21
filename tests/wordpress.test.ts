@@ -148,11 +148,11 @@ it('starts manager registration with a name and a Bale challenge',async()=>{
  }finally{vi.unstubAllGlobals()}
 });
 
-it('previews a batch using WordPress, confirms edited amounts and reloads statements',async()=>{
+it.each([false,true])('previews and confirms a batch with a legacy period when selected (%s)',async(legacy)=>{
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر'});
- const b={id:'b',name:'ساختمان',canManage:true,units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[] as any[]};
+ const b={id:'b',name:'ساختمان',canManage:true,charge_settings:{charge_method:'fixed',rates:{fixed:100},vacancy:'include'},units:[{id:'u',number:'1',area:80,occupants:2,people:[]}],events:[] as any[]};
  const api=vi.fn(async(_url:string,options:RequestInit)=>{
   if(options.method==='POST'){
    const input=JSON.parse(String(options.body));
@@ -169,14 +169,22 @@ it('previews a batch using WordPress, confirms edited amounts and reloads statem
   await import('../wordpress/ideal-core/ideal.js');
   fireEvent.click((await screen.findAllByRole('button',{name:'صدور گروهی شارژ'}))[0]);
   fireEvent.change(screen.getByLabelText('عنوان شارژ'),{target:{value:'شارژ دی'}});
-  fireEvent.change(screen.getByLabelText('نرخ ثابت هر واحد (تومان)'),{target:{value:'100'}});
+  expect(screen.queryByLabelText('روش محاسبه')).toBeNull();
+  const day=screen.getByLabelText('روز در دورهٔ قبلی اجاره (شمسی)');
+  expect(document.querySelector('input[type="month"]')).toBeNull();
+  if(legacy){
+   fireEvent.input(day,{target:{value:'۱۴۰۵/۱۰/۲۰'}});
+   expect(document.querySelector('[data-legacy-rental-range]')?.textContent).toBe('۱۴۰۵/۱۰/۱۱ تا ۱۴۰۵/۱۱/۱۱');
+  }
   fireEvent.submit(document.querySelector('[data-charge-preview]')!);
   await screen.findByRole('button',{name:'تأیید صدور گروهی'});
   fireEvent.input(document.querySelector('[name=charge_0]')!,{target:{value:'150'}});
   fireEvent.submit(document.querySelector('[data-charge-confirm]')!);
   await screen.findByText(/شارژ دی · ساکن/);
   const posts=api.mock.calls.filter(([,options])=>options.method==='POST').map(([,options])=>JSON.parse(String(options.body)));
-  expect(posts[0]).toMatchObject({type:'charge_preview',rates:{fixed:100}});
+  expect(posts[0]).toMatchObject({type:'charge_preview',rates:{fixed:100},rental_period:legacy?'2027-01':''});
+  expect(posts[1].rental_period).toBe(legacy?'2027-01':'');
+  expect(posts[1]).not.toHaveProperty('legacy_rental_day');
   expect(posts[1]).toMatchObject({type:'charge_issue',id:posts[0].id,rows:[{unit:'u',calculated:100,amount:150}]});
  }finally{vi.unstubAllGlobals()}
 });
@@ -400,7 +408,7 @@ it('keeps funds and check history readable but blocks writes until membership is
   {id:'check',type:'check_create',direction:'issued',reference:'QA-101',bank:'بانک نمونه',party:'تأمین‌کننده نمونه',fund:'bank',amount:100,due:'2026-12-20',at:'2026-12-15T10:00:00Z'}
  ];
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan:{read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'}};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...building.plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...building.plan,read_only:false,status:'active'}}]}));
  const confirm=vi.fn(()=>false);
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try {
@@ -451,7 +459,7 @@ it('keeps recurring plans readable and disables creation, execution and stop for
   {type:'recurring_run',target:'rule',period:'2020-01',documents:['d']}];
  const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...plan,read_only:false,status:'active'}}]}));
  const confirm=vi.fn(()=>false);
  vi.stubGlobal('fetch',api);vi.stubGlobal('confirm',confirm);
  try{
@@ -499,7 +507,7 @@ it('shows meter readings and issued bills without offering writes to an expired 
  ];
  const plan={read_only:true,status:'expired',name:'آزمایشی',units:1,balance:0,rate:0,total:0,period:'ماه'};
  const building={id:'expired',name:'ساختمان نمونه',canManage:true,units:[],floors:[],events,plan};
- const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',plan:{...plan,read_only:false,status:'active'}}]}));
+ const api=vi.fn(async(_url:string,_options:RequestInit)=>({ok:true,json:async()=>[building,{...building,id:'active',name:'ساختمان فعال',plan:{...plan,read_only:false,status:'active'}}]}));
  vi.stubGlobal('fetch',api);
  try {
   await import('../wordpress/ideal-core/ideal.js');
@@ -587,9 +595,20 @@ it('opens the in-app Persian calendar from the date field and supports month and
   field.focus();
   expect(panel.hidden).toBe(false);
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1300'}});
+  fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'2'}});
+  fireEvent.click(screen.getByRole('button',{name:'ماه قبل'}));
+  expect((screen.getByRole('button',{name:'ماه قبل'}) as HTMLButtonElement).disabled).toBe(true);
+  expect(document.activeElement).toBe(screen.getByLabelText('ماه شمسی'));
+  expect(screen.getByRole('button',{name:'۱ فروردین ۱۳۰۰'})).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1578'}});
+  fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'11'}});
+  fireEvent.click(screen.getByRole('button',{name:'ماه بعد'}));
+  expect((screen.getByRole('button',{name:'ماه بعد'}) as HTMLButtonElement).disabled).toBe(true);
+  expect(document.activeElement).toBe(screen.getByLabelText('ماه شمسی'));
   fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:'1403'}});
   fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:'12'}});
-  fireEvent.click(screen.getByRole('button',{name:'۳۰ اسفند ۱٬۴۰۳'}));
+  fireEvent.click(screen.getByRole('button',{name:'۳۰ اسفند ۱۴۰۳'}));
   expect(field.value).toBe('۱۴۰۳/۱۲/۳۰');
   expect(panel.hidden).toBe(true);
   expect(document.activeElement).toBe(toggle);
@@ -622,7 +641,10 @@ it('shows two populated guest buildings and multiple months of elevator and guar
   const choose=(index:number)=>fireEvent.click(screen.getByRole('button',{name:names[index]}));
   choose(0);
   nav('finance');
-  const [y,m]=document.querySelector<HTMLInputElement>('[data-finance-month]')!.value.split('-').map(Number);
+  expect(screen.queryByLabelText('تقویم گزارش')).toBeNull();
+  expect(document.querySelector('input[type=month]')).toBeNull();
+  const y=Number((screen.getByLabelText('سال شمسی') as HTMLSelectElement).value);
+  const m=Number((screen.getByLabelText('ماه شمسی') as HTMLSelectElement).value);
   for(const [index,units,floors] of [[0,24,13],[1,5,5]]){
    if(index){
     fireEvent.click(screen.getByRole('button',{name:'تعویض ساختمان'}));
@@ -645,9 +667,11 @@ it('shows two populated guest buildings and multiple months of elevator and guar
     expect([...counts.values()]).toEqual(Array(12).fill(2));
    }
    nav('finance');
-   for(const offset of [2,5]){
-    const target=new Date(Date.UTC(y,m-1-offset,1)).toISOString().slice(0,7);
-    fireEvent.change(document.querySelector('[data-finance-month]')!,{target:{value:target}});
+   for(const offset of [1,2,3,4,5]){
+    const ordinal=y*12+m-1-offset;
+    fireEvent.change(screen.getByLabelText('سال شمسی'),{target:{value:String(Math.floor(ordinal/12))}});
+    fireEvent.change(screen.getByLabelText('ماه شمسی'),{target:{value:String(ordinal%12+1)}});
+    expect(screen.getByText(new RegExp('بودجه '+(index===0?'۵٬۸۰۰٬۰۰۰':'۱٬۴۰۰٬۰۰۰')))).toBeTruthy();
     fireEvent.click(screen.getByRole('button',{name:'پیش‌نمایش PDF دوره انتخابی'}));
     for(const name of ['سرویس و نگهداری آسانسور','تعمیر آسانسور','حقوق نگهبان']){
      expect(screen.getByText(name)).toBeTruthy();

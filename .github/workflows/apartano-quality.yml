@@ -4,6 +4,7 @@ on:
     branches:
       - feat/apartano-wordpress-parity-20261214
       - feat/apartano-emerald-redesign
+      - feat/apartano-unified-0.17.0
     paths:
       - 'wordpress/ideal-core/**'
       - 'tests/**'
@@ -32,7 +33,7 @@ jobs:
           coverage: none
       - name: Verify the WordPress candidate package
         id: candidate_package
-        if: github.ref == 'refs/heads/feat/apartano-emerald-redesign'
+        if: github.ref == 'refs/heads/feat/apartano-emerald-redesign' || github.ref == 'refs/heads/feat/apartano-unified-0.17.0'
         shell: bash
         run: |
           zip_path="$RUNNER_TEMP/apartano.zip"
@@ -73,7 +74,7 @@ jobs:
           snapshot "$RUNNER_TEMP/apartano-before.sql"
           wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --force --activate
           wp --path="$wp_path" plugin is-active ideal-core
-          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.9
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.17.0
           snapshot "$RUNNER_TEMP/apartano-after.sql"
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-after.sql"
           APARTANO_QA_VERIFY_RECEIPT=1 wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee -a .cache/apartano-quality/wordpress-rest-smoke.log

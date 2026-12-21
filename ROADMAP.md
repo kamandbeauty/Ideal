@@ -1,3 +1,9 @@
+## 0.17.0 integration candidate — December 21, 2026
+
+**Not production-ready or deployed.** Integrates overlapping plugin files from the 0.16.47 live lineage and the 0.16.9 emerald redesign. Candidate includes the scoped block manager ledger, central receipt account, manager-authorized petty cash replenishment and negative balances, plus live Persian date, recurring and charge-policy functionality. JavaScript syntax and scoped negative-balance UI smoke passed locally. Independent CI, financial regression, conflicting legacy test contract reconciliation, migration from 0.16.47 and backup/restore must pass before release. No completion percentages are upgraded on this basis.
+
+The live lineage roadmap remains available on `feat/apartano-wordpress-parity-20261214`; conflicting test expectations are retained in that branch history, not counted as passed.
+
 # Stage 5 — Block manager (development candidate)
 
 - [x] Verify block manager workflow in disposable WordPress and Chromium mobile/desktop viewport tests (candidate `95951e8`, all three GitHub Actions workflows succeeded).

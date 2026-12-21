@@ -789,3 +789,27 @@
 }
 
 .ideal-block-panel{background:#fff;border:1px solid #dbe8e2;border-radius:16px;padding:16px;margin:12px 0;display:grid;gap:12px}.ideal-block-panel article{border-top:1px solid #dbe8e2;padding:12px 0}.ideal-block-panel form{display:grid;gap:10px}.ideal-block-balance{font-size:1.65rem;font-weight:800;color:#006c40}.ideal-block-negative{color:#b42318!important}.ideal-block-panel bdi{unicode-bidi:isolate;direction:ltr}.ideal-block-panel details summary{cursor:pointer;color:#006c40}
+
+/* Keep the green wordmark legible and put primary context on one row. */
+.ideal-shell #ideal-app .ideal-workspace-header {
+ flex-wrap:nowrap;gap:8px;
+}
+#ideal-app .ideal-workspace-header img {
+ width:118px;height:auto;padding:3px 6px;border-radius:10px;background:#f3fff8;
+}
+.ideal-shell #ideal-app .ideal-workspace-header .ideal-header-actions button {
+ margin:0;padding:7px 10px;white-space:nowrap;font-size:13px;
+}
+#ideal-app .ideal-building-context {gap:5px 10px;margin-block:8px}
+#ideal-app .ideal-building-context button {margin:0;font-size:13px}
+#ideal-app .ideal-building-context [data-page="building_create"] {
+ margin-inline-start:auto;background:#fff;color:#075e48;border:1px solid #b2d8c8;
+}
+@media (max-width:480px) {
+ .ideal-shell #ideal-app .ideal-workspace-header {min-height:74px;padding:10px 12px 15px;margin-block:9px}
+ #ideal-app .ideal-workspace-header .ideal-header-actions {gap:5px}
+ #ideal-app .ideal-emerald-welcome {min-height:80px;margin-block:8px;padding-block:10px}
+ #ideal-app .ideal-guest-notice {display:block;margin-block:8px;line-height:1.75;font-size:13px}
+ #ideal-app .ideal-guest-notice strong {margin-inline-end:5px}
+ #ideal-app .ideal-building-context button {padding-inline:7px}
+}

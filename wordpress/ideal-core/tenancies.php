@@ -113,6 +113,7 @@ function ideal_tenancy_view( $building, $actor, $manager ) {
  * @return mixed Operation result or error, as applicable.
  */
 function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
+	$required_end = null;
 	foreach ( ideal_rental_state( $history )['requests'] as $r ) {
 		if ( $r['role'] !== $role || ( $r['unit'] !== $unit && $r['owner_unit'] !== $unit ) ) {
 			continue;
@@ -123,13 +124,24 @@ function ideal_tenancy_transition_allowed( $history, $unit, $role, $today ) {
 		if ( 'approved' !== $r['status'] ) {
 			continue;
 		}
-		$closed = false;
-		foreach ( $history as $e ) {
-			if ( ( $e['type'] ?? '' ) === 'rental_cycle' && $e['role'] === $role && $e['period'] >= substr( $r['end'], 0, 7 ) ) {
-				$closed = true;
-			}
+		if ( $r['end'] >= $today ) {
+			return false;
 		}
-		if ( $r['end'] >= $today || ! $closed ) {
+		$required_end = null === $required_end ? $r['end'] : max( $required_end, $r['end'] );
+	}
+	if ( null !== $required_end ) {
+		$closed_end = null;
+		foreach ( $history as $e ) {
+			if ( 'rental_cycle' !== ( $e['type'] ?? '' ) || ( $e['role'] ?? '' ) !== $role ) {
+				continue;
+			}
+			$bounds = ideal_rental_recorded_bounds( $e );
+			if ( null === $bounds ) {
+				return false;
+			}
+			$closed_end = null === $closed_end ? $bounds['end'] : max( $closed_end, $bounds['end'] );
+		}
+		if ( null === $closed_end || $closed_end < $required_end ) {
 			return false;
 		}
 	}

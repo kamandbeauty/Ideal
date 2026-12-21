@@ -2,8 +2,8 @@
 
 ## Project status
 
-- WordPress plugin version: **0.16.9**
-- Development branch: `feat/apartano-emerald-redesign`
+- WordPress plugin version: **0.17.0 (integration candidate)**
+- Development branch: `feat/apartano-unified-0.17.0`
 - Documentation updated: December 20, 2026
 - Status: active development; not a declaration of production readiness.
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
+const calendar=source.slice(source.indexOf('const digits='),source.indexOf('function attachJalaliPicker'));
 const finance=source.slice(source.indexOf('const financeCategories='),source.indexOf('function recurringCycle'));
 const dates=source.slice(source.indexOf('const persianParts='),source.indexOf('function jalaliToIso'));
 const {make,report,sheets,periodLabel,periodOptions}=runInNewContext(source.slice(source.indexOf('function idealXlsx(sheets)'),source.indexOf('\nfunction exportSheets'))+dates+finance+';({make:idealXlsx,report:financeReport,sheets:financePeriodSheets,periodLabel,periodOptions})',{TextEncoder,esc:String});

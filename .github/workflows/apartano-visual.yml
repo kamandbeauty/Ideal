@@ -2,7 +2,7 @@ name: Apartano visual baseline
 on:
   workflow_dispatch:
   push:
-    branches: [feat/apartano-emerald-redesign]
+    branches: [feat/apartano-emerald-redesign, feat/apartano-unified-0.17.0]
     paths:
       - 'wordpress/ideal-core/**'
       - 'scripts/apartano-visual.py'

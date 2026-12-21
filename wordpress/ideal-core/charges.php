@@ -8,14 +8,12 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Calculate the charge allocation for eligible units.
+ * Normalize the one charge formula saved for a building.
  *
- * @param array $building Building snapshot.
- * @param mixed $input Input to validate.
- *
- * @return mixed Operation result or error, as applicable.
+ * @param array $input Input to validate.
+ * @return array|WP_Error Charge settings or a validation error.
  */
-function ideal_charge_calculate( $building, $input ) {
+function ideal_charge_settings( $input ) {
 	$method = $input['charge_method'] ?? '';
 	$modes  = array(
 		'fixed'             => array( 'fixed' ),
@@ -42,6 +40,27 @@ function ideal_charge_calculate( $building, $input ) {
 		}
 		$rates[ $key ] = $value;
 	}
+	return array(
+		'charge_method' => $method,
+		'rates'         => $rates,
+		'vacancy'       => $vacancy,
+	);
+}
+
+/**
+ * Calculate the charge allocation for eligible units.
+ *
+ * @param array $building Building snapshot.
+ * @param array $input Formula and rates.
+ * @return array|WP_Error Quote or validation error.
+ */
+function ideal_charge_calculate( $building, $input ) {
+	$settings = ideal_charge_settings( $input );
+	if ( is_wp_error( $settings ) ) {
+		return $settings;
+	}
+	$rates   = $settings['rates'];
+	$vacancy = $settings['vacancy'];
 	$units = $building['units'] ?? array();
 	if ( ! $units || count( $units ) > 500 ) {
 		return ideal_fail( 'حداکثر ۵۰۰ واحد در هر صدور پشتیبانی می‌شود.' );
@@ -75,11 +94,7 @@ function ideal_charge_calculate( $building, $input ) {
 		);
 	}
 	return array(
-		'settings' => array(
-			'charge_method' => $method,
-			'rates'         => $rates,
-			'vacancy'       => $vacancy,
-		),
+		'settings' => $settings,
 		'rows'     => $rows,
 	);
 }
