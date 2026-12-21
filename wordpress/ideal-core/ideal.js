@@ -3493,7 +3493,17 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- if(!['invoice','payment','expense','advance_deposit','unit_payout','block_register','block_assign','block_payment','block_expense','block_topup','block_topup_request'].includes(entry.type))return {saved:await api(entry),workspace:null};
+ if(!['invoice','payment','expense','advance_deposit','unit_payout','block_register','block_assign','block_payment','block_expense','block_topup','block_topup_request'].includes(entry.type)){
+  // Without a type-specific reconciliation contract, never replay an ambiguous write.
+  if(sameForm)throw Error('نتیجهٔ ثبت قبلی نامشخص است. برای جلوگیری از ثبت تکراری، ابتدا وضعیت اطلاعات را بررسی کنید.');
+  try{return {saved:await api(entry),workspace:null};}
+  catch(err){
+   if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
+   pendingLedgerWrite={id:entry.id,fingerprint:JSON.stringify(entry)};
+   if(connectionFailure(err))throw formConnectionError(true);
+   throw Error('نتیجهٔ ثبت مشخص نیست؛ برای جلوگیری از ثبت تکراری، وضعیت اطلاعات را بررسی کنید.');
+  }
+ }
  const fingerprint=JSON.stringify(entry);
  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('نتیجهٔ ثبت قبلی هنوز مشخص نیست. در همین فرم با اطلاعات قبلی دوباره تلاش کنید یا دفتر مالی را بررسی کنید.');
  try{
