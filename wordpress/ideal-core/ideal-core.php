@@ -149,6 +149,7 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
 		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
 	);
+
 	$building['_structure_receipts'] = array_slice( $receipts, -128, null, true );
 	return $building;
 }
@@ -164,7 +165,7 @@ function ideal_structure_receipt_view( $receipts, $actor ) {
 	$actor_key = wp_hash( 'apartano-structure-actor:' . $actor );
 	$result    = array();
 	foreach ( $receipts as $receipt ) {
-		if ( $actor_key === ( $receipt['actor'] ?? null ) ) {
+		if ( is_string( $receipt['actor'] ?? null ) && hash_equals( $actor_key, $receipt['actor'] ) ) {
 			$result[] = array_intersect_key( $receipt, array_flip( array( 'id', 'type', 'target' ) ) );
 		}
 	}
@@ -1002,7 +1003,7 @@ function ideal_workspace( $request ) {
 				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
 				if ( null !== $previous_receipt ) {
 					$signature = wp_hash( 'apartano-structure-request:' . $structure_actor . ':' . wp_json_encode( $p ) );
-					if ( $signature !== ( $previous_receipt['signature'] ?? null ) ) {
+					if ( ! is_string( $previous_receipt['signature'] ?? null ) || ! hash_equals( $signature, $previous_receipt['signature'] ) ) {
 						return ideal_fail( 'شناسه درخواست قبلاً با اطلاعات دیگری ثبت شده است.', 409 );
 					}
 					return array( 'saved' => true );

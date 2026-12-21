@@ -177,7 +177,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 403 === rest_qa( 'POST', $owner_edit )->get_status(), 'owner unit edit denied' );
 	as_manager_qa( 1 );
 	ok_qa( $unit_edit );
-	$first_edit = $unit_edit;
+	$first_edit              = $unit_edit;
 	$unit_edit['owner_name'] = 'QA second contact';
 	$unit_edit['id']         = wp_generate_uuid4();
 	ok_qa( $unit_edit );
@@ -189,10 +189,17 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 409 === rest_qa( 'POST', $conflict )->get_status(), 'same request ID with changed payload rejected' );
 	$unit_workspace = rest_qa( 'GET', null, $scope )->get_data()[0];
 	$receipts       = array_column( $unit_workspace['structure_receipts'], null, 'id' );
-	check_qa( array( 'id' => $first_edit['id'], 'type' => 'unit_save', 'target' => $owner_unit_id ) === $receipts[ $first_edit['id'] ], 'first edit acknowledgment survives later edit and is actor-scoped' );
+	check_qa(
+		array(
+			'id'     => $first_edit['id'],
+			'type'   => 'unit_save',
+			'target' => $owner_unit_id,
+		) === $receipts[ $first_edit['id'] ],
+		'first edit acknowledgment survives later edit and is actor-scoped'
+	);
 	check_qa( isset( $receipts[ $unit_edit['id'] ] ) && ! isset( $unit_workspace['_structure_receipts'] ), 'manager sees both acknowledgments without private signatures' );
-	$stored_unit    = array_column( $unit_workspace['units'], null, 'id' )[ $owner_unit_id ];
-	$unit_history   = $stored_unit['contact_history'];
+	$stored_unit  = array_column( $unit_workspace['units'], null, 'id' )[ $owner_unit_id ];
+	$unit_history = $stored_unit['contact_history'];
 	check_qa( 'QA second contact' === $stored_unit['owner_name'] && 175000 === $stored_unit['default_charge'], 'unit metadata persisted' );
 	check_qa( 2 === count( $unit_history ) && 'QA first contact' === $unit_history[1]['changes']['owner_name']['before'] && 'QA second contact' === $unit_history[1]['changes']['owner_name']['after'], 'contact change preserved without retry duplication' );
 	check_qa( $unit_workspace['events'] === $before_rename['events'] && $unit_workspace['tenancy_periods'] === $before_rename['tenancy_periods'], 'contact and suggestion do not mutate finances or occupancy periods' );
