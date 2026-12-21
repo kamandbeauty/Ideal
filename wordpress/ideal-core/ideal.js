@@ -3493,11 +3493,15 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- if(entry.type==='building_create'||(entry.type==='floor_save'&&!entry.target)){
+ if(['building_create','building_save','floor_save','unit_save','units_bulk'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
   if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
   if(!sameForm){
-   try{return {saved:await api(entry),workspace:null};}
+   try{
+    const saved=await api(entry);
+    if(saved?.saved!==true||(entry.type==='building_create'&&saved.id!==entry.id))throw Error('پاسخ ثبت تأیید نشد.');
+    return {saved,workspace:null};
+   }
    catch(err){
     if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
     pendingLedgerWrite={id:entry.id,fingerprint};
@@ -3510,8 +3514,8 @@ async function saveWorkspaceEntry(entry){
    throw formConnectionError(true);
   }
   const building=Array.isArray(workspace)?workspace.find(b=>b.id===(entry.type==='building_create'?entry.id:entry.building)):null;
-  const record=entry.type==='building_create'?building:building?.floors?.find(f=>f.id===entry.id);
-  if(!record||record.name!==entry.title.trim())throw Error('ثبت هنوز تأیید نشده است؛ فهرست ساختمان یا طبقات را بررسی کنید.');
+  const receipt=building?.structure_receipts?.find(r=>r.id===entry.id&&r.type===entry.type&&r.target===(entry.target||entry.id));
+  if(!receipt)throw Error('ثبت هنوز تأیید نشده است؛ برای جلوگیری از ثبت تکراری، وضعیت اطلاعات را بررسی کنید.');
   pendingLedgerWrite=null;
   return {saved:{saved:true,id:entry.id},workspace};
  }

@@ -150,6 +150,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$stale          = $rename;
 	$stale['title'] = 'QA stale edit';
 	check_qa( 409 === rest_qa( 'POST', $stale )->get_status(), 'stale rename rejected' );
+	$rename['id']             = wp_generate_uuid4();
 	$rename['title']          = $before_rename['name'];
 	$rename['previous_title'] = $after_rename['name'];
 	ok_qa( $rename );
@@ -176,11 +177,20 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 403 === rest_qa( 'POST', $owner_edit )->get_status(), 'owner unit edit denied' );
 	as_manager_qa( 1 );
 	ok_qa( $unit_edit );
+	$first_edit = $unit_edit;
 	$unit_edit['owner_name'] = 'QA second contact';
 	$unit_edit['id']         = wp_generate_uuid4();
 	ok_qa( $unit_edit );
 	ok_qa( $unit_edit );
+	// A delayed retry of the first request must not overwrite the second edit.
+	ok_qa( $first_edit );
+	$conflict               = $first_edit;
+	$conflict['owner_name'] = 'QA conflicting contact';
+	check_qa( 409 === rest_qa( 'POST', $conflict )->get_status(), 'same request ID with changed payload rejected' );
 	$unit_workspace = rest_qa( 'GET', null, $scope )->get_data()[0];
+	$receipts       = array_column( $unit_workspace['structure_receipts'], null, 'id' );
+	check_qa( array( 'id' => $first_edit['id'], 'type' => 'unit_save', 'target' => $owner_unit_id ) === $receipts[ $first_edit['id'] ], 'first edit acknowledgment survives later edit and is actor-scoped' );
+	check_qa( isset( $receipts[ $unit_edit['id'] ] ) && ! isset( $unit_workspace['_structure_receipts'] ), 'manager sees both acknowledgments without private signatures' );
 	$stored_unit    = array_column( $unit_workspace['units'], null, 'id' )[ $owner_unit_id ];
 	$unit_history   = $stored_unit['contact_history'];
 	check_qa( 'QA second contact' === $stored_unit['owner_name'] && 175000 === $stored_unit['default_charge'], 'unit metadata persisted' );
@@ -188,7 +198,9 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( $unit_workspace['events'] === $before_rename['events'] && $unit_workspace['tenancy_periods'] === $before_rename['tenancy_periods'], 'contact and suggestion do not mutate finances or occupancy periods' );
 	as_manager_qa( 3 );
 	$scope['view_role'] = 'owner';
-	$owner_unit         = rest_qa( 'GET', null, $scope )->get_data()[0]['units'][0];
+	$owner_workspace    = rest_qa( 'GET', null, $scope )->get_data()[0];
+	$owner_unit         = $owner_workspace['units'][0];
+	check_qa( ! isset( $owner_workspace['structure_receipts'] ) && ! isset( $owner_workspace['_structure_receipts'] ), 'owner receives no structure acknowledgments' );
 	check_qa( ! array_key_exists( 'contact_history', $owner_unit ) && ! array_key_exists( 'default_charge', $owner_unit ) && ! array_key_exists( 'owner_name', $owner_unit ), 'owner view excludes manager-only unit details' );
 	echo 'Unit contact history, retry, suggested charge, ledger preservation and role isolation passed.', PHP_EOL;
 	return;

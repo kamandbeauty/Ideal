@@ -131,6 +131,47 @@ add_action(
 );
 
 /**
+ * Save a bounded, actor-scoped acknowledgment in the same snapshot as a structure mutation.
+ * No contact details or form contents are stored in the acknowledgment.
+ *
+ * @param array  $building Building snapshot.
+ * @param array  $payload  Validated request.
+ * @param string $actor    Authenticated actor namespace.
+ * @return array Updated snapshot.
+ */
+function ideal_record_structure_receipt( $building, $payload, $actor ) {
+	$receipts = $building['_structure_receipts'] ?? array();
+
+	$receipts[ $payload['id'] ] = array(
+		'id'        => $payload['id'],
+		'type'      => $payload['type'],
+		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
+		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
+		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
+	);
+	$building['_structure_receipts'] = array_slice( $receipts, -128, null, true );
+	return $building;
+}
+
+/**
+ * Return only the current authenticated manager's own acknowledgments.
+ *
+ * @param array  $receipts Snapshot acknowledgments.
+ * @param string $actor    Authenticated actor namespace.
+ * @return array Public acknowledgment fields.
+ */
+function ideal_structure_receipt_view( $receipts, $actor ) {
+	$actor_key = wp_hash( 'apartano-structure-actor:' . $actor );
+	$result    = array();
+	foreach ( $receipts as $receipt ) {
+		if ( $actor_key === ( $receipt['actor'] ?? null ) ) {
+			$result[] = array_intersect_key( $receipt, array_flip( array( 'id', 'type', 'target' ) ) );
+		}
+	}
+	return $result;
+}
+
+/**
  * Construct a REST error with an HTTP status.
  *
  * @param string $message Error message.
@@ -259,11 +300,14 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		if ( '' !== $view_role && ! in_array( $view_role, $view_roles, true ) ) {
 			return ideal_workspace_view_denied();
 		}
+		$structure_receipts = $snapshot['_structure_receipts'] ?? array();
+		unset( $snapshot['_structure_receipts'] );
 		$snapshot = ideal_workspace_role_context( $snapshot, $user, $view_role );
 		$roles    = ideal_active_roles( $snapshot, $user );
 		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
-			$message_building              = $snapshot;
-			$snapshot['can_assign_blocks'] = ( 'app:' . ( $snapshot['app_manager'] ?? '' ) === $user );
+			$message_building               = $snapshot;
+			$snapshot['structure_receipts'] = ideal_structure_receipt_view( $structure_receipts, $user );
+			$snapshot['can_assign_blocks']  = ( 'app:' . ( $snapshot['app_manager'] ?? '' ) === $user );
 			unset( $snapshot['manager_history'], $snapshot['manager_revision'], $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			// Opaque, non-authentication namespace for personal browser-only preferences.
 			$snapshot['check_reminder_key'] = wp_hash( 'apartano-check-reminder:app:' . $user . ':' . $row->id );
@@ -510,8 +554,9 @@ function ideal_workspace( $request ) {
 			if ( ! is_array( $building ) || ! is_array( $building['units'] ?? null ) ) {
 				return ideal_fail( 'اطلاعات ساختمان نیاز به بررسی دارد.', 500 );
 			}
-			$message_building = $building;
-			unset( $building['members'], $building['invites'] );
+			$message_building               = $building;
+			$building['structure_receipts'] = ideal_structure_receipt_view( $building['_structure_receipts'] ?? array(), 'wp:' . $user );
+			unset( $building['_structure_receipts'], $building['members'], $building['invites'] );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current ordered financial and access history from the plugin-owned events table; stale cached records can expose revoked access or incorrect balances.
 			$building['events'] = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $row->id ) ) );
 			if ( is_wp_error( $building['events'] ) ) {
@@ -589,6 +634,7 @@ function ideal_workspace( $request ) {
 			if ( ! $admin ) {
 				$building['app_manager'] = $user;
 			}
+			$building = ideal_record_structure_receipt( $building, $p, ( $admin ? 'wp:' : 'app:' ) . $user );
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Insert into a plugin-owned table inside the active transaction; core post/option APIs cannot perform this write.
 			if ( ! $wpdb->insert(
 				$buildings,
@@ -949,6 +995,19 @@ function ideal_workspace( $request ) {
 					'count' => $count,
 				);
 			}
+			// These snapshot writes share the building lock. A retained request ID may
+			// only be acknowledged again for the exact same actor and payload.
+			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
+			if ( $manager && in_array( $p['type'], array( 'building_save', 'floor_save', 'unit_save', 'units_bulk' ), true ) ) {
+				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
+				if ( null !== $previous_receipt ) {
+					$signature = wp_hash( 'apartano-structure-request:' . $structure_actor . ':' . wp_json_encode( $p ) );
+					if ( $signature !== ( $previous_receipt['signature'] ?? null ) ) {
+						return ideal_fail( 'شناسه درخواست قبلاً با اطلاعات دیگری ثبت شده است.', 409 );
+					}
+					return array( 'saved' => true );
+				}
+			}
 			if ( ( $p['type'] ?? '' ) === 'building_save' ) {
 				$name     = trim( sanitize_text_field( $p['title'] ?? '' ) );
 				$previous = $p['previous_title'] ?? '';
@@ -962,6 +1021,7 @@ function ideal_workspace( $request ) {
 					return ideal_fail( 'نام ساختمان تغییر کرده است. ابتدا اطلاعات را بازخوانی کنید.', 409 );
 				}
 				$building['name'] = $name;
+				$building         = ideal_record_structure_receipt( $building, $p, $structure_actor );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
@@ -975,6 +1035,7 @@ function ideal_workspace( $request ) {
 					return $units;
 				}
 				$building['units'] = $units;
+				$building          = ideal_record_structure_receipt( $building, $p, $structure_actor );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) !== 1
 					|| $wpdb->query( 'COMMIT' ) === false ) {
@@ -1043,6 +1104,7 @@ function ideal_workspace( $request ) {
 					$items[ $position ] = $entry;
 				}
 				$building[ $key ] = $items;
+				$building         = ideal_record_structure_receipt( $building, $p, $structure_actor );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
