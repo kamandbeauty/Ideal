@@ -940,6 +940,7 @@ function ideal_workspace( $request ) {
 						return ideal_fail( 'ثبت تعدیلات اجاره ناموفق بود.', 409 );
 					}
 				}
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Commit the atomic group charge and rental offsets on the active database connection.
 				if ( $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره شارژ ناموفق بود.', 500 );
 				}

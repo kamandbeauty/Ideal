@@ -83,6 +83,7 @@ for ( $solar_year = 1300; $solar_year <= 1578; ++$solar_year ) {
 	}
 }
 if ( '--json' === ( $argv[1] ?? '' ) ) {
+	// phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- The standalone PHP parity fixture intentionally does not bootstrap WordPress.
 	echo json_encode( $months );
 } else {
 	echo "Solar Hijri PHP civil-date tests passed.\n";
