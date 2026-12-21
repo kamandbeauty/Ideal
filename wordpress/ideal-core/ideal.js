@@ -1232,6 +1232,70 @@ function compareBankRows(statement,ledger){
  const net=rows=>rows.reduce((sum,r)=>sum+r.amount,0);
  return {bank,books,matched:paired.size,bankNet:net(statement),ledgerNet:net(ledger)};
 }
+const bankHeaders=['تاریخ شمسی','مبلغ علامت‌دار','کد رهگیری'];
+const bankImportTokens=new WeakMap(),bankReports=new WeakMap();
+function bankFileText(raw,csv){
+ if(typeof raw!=='string'||raw.length>100000)throw Error('حداکثر ۱۰۰ هزار نویسه وارد کنید.');
+ const lines=raw.replace(/^\uFEFF/,'').split(/\r?\n/).filter(line=>line.trim());
+ if(lines.length>501)throw Error('حداکثر ۵۰۰ ردیف گردش بانک وارد کنید.');
+ const rows=lines.map((line,i)=>{
+  if(!csv)return line.split('\t');
+  const cells=[];let pos=0;
+  while(true){
+   let value='';
+   if(line[pos]==='"'){
+    pos++;let closed=false;
+    while(pos<line.length){if(line[pos]==='"'){if(line[pos+1]==='"'){value+='"';pos+=2;}else{pos++;closed=true;break;}}else value+=line[pos++];}
+    if(!closed||(pos<line.length&&line[pos]!==','))throw Error('ردیف '+fmt(i+1)+': قالب CSV نامعتبر است.');
+   }else{while(pos<line.length&&line[pos]!==','){if(line[pos]==='"')throw Error('ردیف '+fmt(i+1)+': قالب CSV نامعتبر است.');value+=line[pos++];}}
+   cells.push(value);
+   if(pos===line.length)break;
+   pos++;
+  }
+  return cells;
+ });
+ if(rows[0]?.length===3&&rows[0].every((v,i)=>v.trim()===bankHeaders[i]))rows.shift();
+ if(!rows.length||rows.length>500)throw Error('بین ۱ تا ۵۰۰ ردیف گردش بانک وارد کنید.');
+ return rows.map((cells,i)=>{
+  if(cells.length!==3||cells.some(v=>/[\t\r\n\u0000\uFFFD]/.test(v)))throw Error('ردیف '+fmt(i+1)+': سه ستون معتبر لازم است.');
+  return cells.join('\t');
+ }).join('\n');
+}
+async function readBankFile(file){
+ if(!file?.size||file.size>2*1024*1024)throw Error('فایل غیرخالی حداکثر ۲ مگابایت انتخاب کنید.');
+ if(/\.xlsx$/i.test(file.name))return bankFileText(await readUnitWorkbook(file,true,true),false);
+ if(!/\.(csv|tsv|txt)$/i.test(file.name))throw Error('فقط فایل CSV، TSV یا XLSX مجاز است.');
+ let raw;try{raw=new TextDecoder('utf-8',{fatal:true}).decode(await file.arrayBuffer());}catch{throw Error('فایل متنی باید با کدگذاری UTF-8 ذخیره شده باشد.');}
+ return bankFileText(raw,/\.csv$/i.test(file.name));
+}
+async function importBankFile(form,btn){
+ if(page!=='bank_compare'||!canManage()||!form?.isConnected)return;
+ const b=current(),file=form.elements.bank_file.files?.[0],status=form.querySelector('[data-bank-status]'),token={};
+ bankImportTokens.set(form,token);
+ btn.disabled=true;form.setAttribute('aria-busy','true');status.textContent='در حال خواندن فایل در دستگاه شما…';
+ const isCurrent=()=>form.isConnected&&page==='bank_compare'&&current()===b&&canManage()&&bankImportTokens.get(form)===token;
+ try{
+  const raw=await readBankFile(file);
+  if(!isCurrent())return;
+  // Validate against the chosen date range and currency before replacing any input.
+  const from=jalaliToIso(form.elements.from.value),to=jalaliToIso(form.elements.to.value);
+  if(from>to)throw Error('بازه تاریخ نامعتبر است.');
+  const rows=parseBankStatement(raw,from,to,Number(form.elements.scale.value));
+  form.elements.statement.value=raw;
+  bankReports.delete(form);root.querySelector('[data-bank-result]')?.replaceChildren();
+  status.textContent=fmt(rows.length)+' ردیف خوانده شد؛ برای تطبیق، دکمه مقایسه را بزنید.';
+ }catch(err){if(isCurrent())status.textContent=err.message||'خواندن فایل ناموفق بود.';}
+ finally{btn.disabled=false;form.removeAttribute('aria-busy');}
+}
+function bankReportSheets(b,fund,from,to,report,excluded){
+ const summary=[['ساختمان',b.name],['صندوق',fundName(b,fund)],['از تاریخ شمسی',jalaliDisplay(from)],['تا تاریخ شمسی',jalaliDisplay(to)],['واحد مبلغ','تومان'],['خالص گردش بانک',report.bankNet],['خالص گردش دفتر',report.ledgerNet],['اختلاف خالص',report.bankNet-report.ledgerNet],['جفت تطبیق دقیق',report.matched],['حرکت‌های نامعتبر کنارگذاشته‌شده',excluded],['توضیح','گزارش مقایسه محلی؛ هیچ سندی ثبت یا اصلاح نشده است.']];
+ return [{name:'خلاصه تطبیق',rows:summary},{name:'گردش بانک',rows:[['ردیف','تاریخ شمسی','مبلغ تومان','رهگیری','وضعیت'],...report.bank.map(r=>[r.line,jalaliDisplay(r.day),r.amount,r.ref,bankCompareStatuses[r.status]])]},{name:'دفتر صندوق',rows:[['نوع سند','شماره سند','تاریخ شمسی','مبلغ تومان','رهگیری','وضعیت'],...report.books.map(r=>[r.label,r.number||'',jalaliDisplay(r.day),r.amount,r.ref,bankCompareStatuses[r.status]])]}];
+}
+function exportBankComparison(){
+ const form=root.querySelector('[data-bank-compare]'),draft=bankReports.get(form);
+ if(page!=='bank_compare'||!canManage()||!draft||current()!==draft.building)return;
+ saveWorkbook(draft.sheets,'apartano-'+(guest?'sample-':'')+'bank-comparison-'+reportFileDate('')+'.xlsx');
+}
 const bankCompareStatuses={matched:'تطبیق دقیق',review:'نیازمند بررسی',bank_only:'فقط در گردش بانک',ledger_only:'فقط در دفتر صندوق'};
 function bankCompareForm(b){
  const funds=bankFunds(b);
@@ -1240,15 +1304,16 @@ function bankCompareForm(b){
  return '<form data-bank-compare><label>صندوق بانکی<select name="bank_fund" required>'+funds.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.title)+'</option>').join('')+'</select></label>'+
   '<label>از تاریخ شمسی<input name="from" type="date" required value="'+esc(jalaliToIso(start))+'" placeholder="۱۴۰۵/۰۹/۰۱"></label><label>تا تاریخ شمسی<input name="to" type="date" required value="'+esc(jalaliToIso(today))+'" placeholder="۱۴۰۵/۰۹/۲۹"></label>'+
   '<label>واحد مبالغ گردش بانک<select name="scale"><option value="1">تومان</option><option value="10">ریال</option></select></label>'+
+  '<label>فایل گردش بانک (CSV، TSV یا XLSX)<input type="file" name="bank_file" accept=".csv,.tsv,.txt,.xlsx"></label><button type="button" data-page="bank_file_import">خواندن فایل</button> <button type="button" data-page="bank_template">دانلود قالب Excel</button>'+
   '<label>گردش بانک (کپی سه ستون از Excel)<textarea name="statement" required rows="8" maxlength="100000" autocomplete="off" spellcheck="false" dir="ltr" aria-describedby="ideal-bank-compare-help"></textarea></label>'+
-  '<p id="ideal-bank-compare-help">بدون سرستون، هر ردیف: تاریخ شمسی، مبلغ علامت‌دار (واریز مثبت و برداشت منفی)، کد رهگیری. سه ستون با Tab جدا شوند؛ کد را در صورت نبودن خالی بگذارید. حداکثر ۵۰۰ ردیف. داده در همین صفحه می‌ماند و به سرور ارسال نمی‌شود.</p>'+
+  '<p id="ideal-bank-compare-help">هر ردیف: تاریخ شمسی، مبلغ علامت‌دار (واریز مثبت و برداشت منفی)، کد رهگیری. در Excel تاریخ و رهگیری را به صورت متن نگه دارید؛ در CSV از UTF-8 و سه ستون استفاده کنید. در متن کپی‌شده ستون‌ها با Tab جدا شوند. کد را در صورت نبودن خالی بگذارید. حداکثر ۵۰۰ ردیف و فایل ۲ مگابایت. داده در همین صفحه می‌ماند و به سرور ارسال نمی‌شود.</p>'+
   '<button>مقایسه گردش بانک</button><p role="status" data-bank-status></p></form><section data-bank-result aria-label="نتیجه مقایسه گردش بانک" aria-live="polite"></section>'+
   '<p>نتیجه براساس اطلاعات دریافت‌شده هنگام ورود است. برای بررسی قطعی، گردش کامل همان بازه و دفتر به‌روز لازم است. هیچ سند یا مانده‌ای تغییر نمی‌کند.</p>'+button('funds','بازگشت به صندوق‌ها');
 }
 function submitBankCompare(form){
  const output=root.querySelector('[data-bank-result]'),status=form.querySelector('[data-bank-status]');
  if(!output||!status)return;
- output.replaceChildren();status.textContent='';
+ output.replaceChildren();status.textContent='';bankImportTokens.delete(form);bankReports.delete(form);
  if(page!=='bank_compare'||!current()||!canManage())return;
  try{
   const data=Object.fromEntries(new FormData(form)),fund=data.bank_fund;
@@ -1267,6 +1332,8 @@ function submitBankCompare(form){
    (excluded?'<p role="note">هشدار: '+fmt(excluded)+' حرکت صندوق با تاریخ یا مبلغ نامعتبر کنار گذاشته شد؛ نتیجه کامل نیست.</p>':'')+
    '<h3>ردیف‌های گردش بانک</h3><section class="ideal-record-grid" aria-label="ردیف‌های گردش بانک">'+cards(report.bank,true)+'</section>'+
    '<h3>ردیف‌های دفتر صندوق</h3><section class="ideal-record-grid" aria-label="ردیف‌های دفتر صندوق">'+(cards(report.books,false)||'<p>تراکنشی در این بازه ثبت نشده است.</p>')+'</section>';
+  bankReports.set(form,{building:current(),sheets:bankReportSheets(current(),fund,from,to,report,excluded)});
+  output.insertAdjacentHTML('beforeend','<button type="button" data-page="bank_report_export">دانلود Excel نتیجه تطبیق</button><p>فایل شامل اطلاعات مالی است؛ آن را در جای امن نگه دارید.</p>');
   status.textContent='مقایسه انجام شد؛ اطلاعات مالی تغییر نکرد.';
  }catch(err){status.textContent=err.message||'مقایسه انجام نشد.';}
 }
@@ -2092,7 +2159,7 @@ async function previewUnitImport(form,btn){
  finally{busy=false;btn.disabled=false;form.removeAttribute('aria-busy');}
 }
 
-async function readUnitWorkbook(file,strictColumns=false){
+async function readUnitWorkbook(file,strictColumns=false,bankMode=false){
  if(!file||file.size>2*1024*1024)throw Error('فایل حداکثر ۲ مگابایت باشد.');
  if(!/\.xlsx$/i.test(file.name))return await file.text();
  const bytes=new Uint8Array(await file.arrayBuffer()),view=new DataView(bytes.buffer);
@@ -2131,7 +2198,7 @@ async function readUnitWorkbook(file,strictColumns=false){
  if(!sheet)throw Error('برگه اول Excel پیدا نشد.');
  const strings=Array.from(files.get('xl/sharedStrings.xml')?.getElementsByTagNameNS('*','si')||[],e=>Array.from(e.getElementsByTagNameNS('*','t'),t=>t.textContent).join(''));
  const rows=Array.from(sheet.getElementsByTagNameNS('*','row'));
- if(rows.length>101)throw Error('حداکثر ۱۰۰ ردیف در هر نوبت.');
+ if(rows.length>(bankMode?501:101))throw Error(bankMode?'حداکثر ۵۰۰ ردیف در هر نوبت.':'حداکثر ۱۰۰ ردیف در هر نوبت.');
  return rows.map(row=>{
   const cells=[];
   for(const c of row.getElementsByTagNameNS('*','c')){
@@ -2140,11 +2207,12 @@ async function readUnitWorkbook(file,strictColumns=false){
    if(c.getElementsByTagNameNS('*','f').length)throw Error('سلول فرمولی مجاز نیست؛ مقادیر را وارد کنید.');
    const t=c.getAttribute('t'),v=c.getElementsByTagNameNS('*','v')[0]?.textContent||'';
    let value=t==='s'?strings[Number(v)]||'':t==='inlineStr'?Array.from(c.getElementsByTagNameNS('*','t'),x=>x.textContent).join(''):v;
-   if(!col){if(value)throw Error('ستون خارج از قالب Excel مجاز نیست.');continue;}
+   if(!col||(bankMode&&!['A','B','C'].includes(col[1]))){if(value)throw Error('ستون خارج از قالب Excel مجاز نیست.');continue;}
+   if(bankMode&&value&&['A','C'].includes(col[1])&&!['s','inlineStr'].includes(t))throw Error('تاریخ و کد رهگیری Excel باید متن باشند تا صفرهای ابتدا حفظ شوند.');
    if(/[\t\r\n]/.test(value))throw Error('سلول چندخطی مجاز نیست.');
    cells[col[1].charCodeAt(0)-65]=value;
   }
-  return Array.from({length:cells.length},(_,i)=>cells[i]||'').join('\t');
+  return Array.from({length:bankMode?3:cells.length},(_,i)=>cells[i]||'').join('\t');
  }).filter(r=>r.trim()).join('\n');
 }
 function downloadUnitTemplate(){
@@ -3634,6 +3702,7 @@ async function resumeConfirmedForm(form,submitter){
 root.addEventListener('invalid',ev=>{const el=ev.target;if(el.matches('input,select,textarea'))el.setAttribute('aria-invalid','true');},true);
 function clearBankComparison(ev){
  if(!ev.target.form?.matches?.('[data-bank-compare]'))return false;
+ bankImportTokens.delete(ev.target.form);bankReports.delete(ev.target.form);
  ev.target.removeAttribute?.('aria-invalid');
  root.querySelector('[data-bank-result]')?.replaceChildren();
  const status=ev.target.form.querySelector('[data-bank-status]');if(status)status.textContent='';
@@ -4145,6 +4214,9 @@ root.addEventListener('click',ev=>{
   root.querySelector('[data-receipt-batch-review]').replaceChildren();source.hidden=false;source.querySelector('textarea')?.focus();
   return;
  }
+ if(next==='bank_file_import')return importBankFile(btn.form,btn);
+ if(next==='bank_template'&&page==='bank_compare'&&canManage()){try{saveWorkbook([{name:'گردش بانک',rows:[bankHeaders]}],'apartano-bank-template.xlsx');}catch(err){error(err)}return;}
+ if(next==='bank_report_export'){try{exportBankComparison();}catch(err){error(err)}return;}
  if(next==='unit_import_preview')return previewUnitImport(btn.form,btn);
  if(next==='unit_template'){downloadUnitTemplate();return;}
  if(next==='export_xlsx'||next==='export_period_xlsx'){try{downloadWorkbook(current(),next==='export_period_xlsx'?selectedFinancePeriod():'');}catch(err){error(err)}return;}
