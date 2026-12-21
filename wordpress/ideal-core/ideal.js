@@ -537,7 +537,23 @@ function advanceView(b){
 const unitReceiptMethods={bank:'بانکی',cash:'نقدی',pos:'کارت‌خوان'};
 const isDirectUnitReceipt=e=>e.type==='advance_deposit'&&Object.hasOwn(unitReceiptMethods,e.method);
 const directReceiptDescription=e=>isDirectUnitReceipt(e)?' · '+unitReceiptMethods[e.method]+(e.title?' · بابت: '+esc(e.title):'')+(e.reference?' · رهگیری '+esc(e.reference):''):'';
-const directReceiptOptions=units=>'<option value="">انتخاب واحد</option>'+units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('');
+const directReceiptSearchCache=new WeakMap();
+const normalizeReceiptSearch=value=>digits(String(value??'')).toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک');
+function directReceiptIndex(b){
+ let cached=directReceiptSearchCache.get(b);
+ if(cached&&cached.units===b.units&&cached.floors===b.floors)return cached.rows;
+ const floors=new Map((b.floors||[]).map(f=>[f.id,f.name]));
+ const rows=b.units.map(u=>{
+  const label=unitLocation(u,floors.get(u.floor));
+  return {id:u.id,label,search:normalizeReceiptSearch([label,u.number,u.block,floors.get(u.floor),u.owner_name,u.tenant_name,...(u.people||[]).map(p=>p.name)].join(' '))};
+ });
+ directReceiptSearchCache.set(b,{units:b.units,floors:b.floors,rows});
+ return rows;
+}
+const directReceiptOptions=units=>{
+ const rows=directReceiptIndex(current()),ids=new Set(units.map(u=>u.id));
+ return '<option value="">انتخاب واحد</option>'+rows.filter(u=>ids.has(u.id)).map(u=>'<option value="'+esc(u.id)+'">'+esc(u.label)+'</option>').join('');
+};
 function unitReceiptForm(b){
  if(!b.units.length)return '<p>هنوز واحدی ثبت نشده است.</p>';
  return '<form data-unit-receipt><label>جست‌وجوی واحد<input type="search" data-direct-unit-search autocomplete="off" placeholder="شماره، بلوک، طبقه یا نام" aria-describedby="ideal-direct-unit-status"></label>'+
@@ -572,18 +588,25 @@ function updatePayoutBalance(form){
  const amount=Number(digits(form.elements.amount.value));
  form.querySelector('[data-payout-balance]').textContent='موجودی فعلی صندوق: '+money(fund?.balance||0)+(Number.isSafeInteger(amount)&&amount>0?' · مانده پس از پرداخت: '+money((fund?.balance||0)-amount):'');
 }
+const receiptSelectCache=new WeakMap();
 function filterDirectReceiptUnits(input){
  const b=current(),form=input.form,select=form.elements.unit,selected=select.value;
- const normalize=value=>digits(String(value)).toLowerCase().replace(/ي/g,'ی').replace(/ك/g,'ک');
- const terms=normalize(input.value.trim()).split(/\s+/).filter(Boolean);
- const units=b.units.filter(u=>{
-  const floor=(b.floors||[]).find(f=>f.id===u.floor);
-  const haystack=normalize([u.number,u.block,floor?.name,u.owner_name,u.tenant_name,...(u.people||[]).map(p=>p.name)].join(' '));
-  return terms.every(term=>haystack.includes(term));
- });
- select.innerHTML=directReceiptOptions(units);
- select.value=units.some(u=>u.id===selected)?selected:'';
- form.querySelector('#ideal-direct-unit-status').textContent=units.length?fmt(units.length)+' واحد':'واحد مطابق جست‌وجو پیدا نشد.';
+ let state=receiptSelectCache.get(select);
+ if(!state){
+  const labels=new Map(directReceiptIndex(b).map(u=>[u.id,u.search]));
+  const all=Array.from(select.options).map(option=>({option,search:labels.get(option.value)||''}));
+  state={all,visible:all.map(x=>x.option)};
+  receiptSelectCache.set(select,state);
+ }
+ const terms=normalizeReceiptSearch(input.value.trim()).split(/\s+/).filter(Boolean);
+ const visible=state.all.filter(({option,search})=>!option.value||terms.every(term=>search.includes(term))).map(x=>x.option);
+ if(visible.length!==state.visible.length||visible.some((option,i)=>option!==state.visible[i])){
+  select.replaceChildren(...visible);
+  select.value=visible.some(option=>option.value===selected)?selected:'';
+  state.visible=visible;
+ }
+ const count=visible.length-1;
+ form.querySelector('#ideal-direct-unit-status').textContent=count?fmt(count)+' واحد':'واحد مطابق جست‌وجو پیدا نشد.';
 }
 function adjustmentForm(b,type,target){
  if(type==='advance_deposit')return '<form><label>واحد<select name="unit">'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>حساب<select name="role"><option value="owner">مالک</option><option value="resident">ساکن</option></select></label><label>صندوق دریافت<select name="fund">'+fundOptions(b)+'</select></label><label>مبلغ تومان<input name="amount" inputmode="numeric" required></label><label>شناسه یکتای دریافت<input name="reference" required maxlength="100"></label><button>ثبت دریافت پیش‌پرداخت</button></form>';

@@ -825,6 +825,9 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 ]:
                     params = {"charge_method": method, "rates": rates, "vacancy": "exclude",
                               "title": "QA billing", "role": "resident", "view_role": "manager"}
+                    if method == "fixed":
+                        request("workspace", dict(params, type="charge_preview", building=sample, id=uid()), successor, expected=409)
+                    mutate(successor, "charge_settings_save", sample, **params)
                     quote = mutate(successor, "charge_preview", sample, **params)
                     require({r["unit"]: r["amount"] for r in quote["rows"]} == {occupied: amount, empty: 0},
                             "server charge quote and vacancy: " + method)
