@@ -44,6 +44,7 @@ it('does not stay in a revoked building or keep manager UI after read-only refre
  expect(screen.queryByText('ساختمان الف')).toBeNull();
  fireEvent.click(screen.getByRole('button',{name:b.name}));
  open();
+ await screen.findByRole('button',{name:'بازخوانی اعلان‌ها'});
  expect(await screen.findByText('اعلان ساختمان ب')).toBeTruthy();
  status=401;
  await refresh();

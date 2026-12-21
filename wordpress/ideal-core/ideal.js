@@ -2735,7 +2735,7 @@ const navGroups=[
  ['نمای کلی',['home','agenda','notifications']],
  ['ساختمان',['units','tenancies','staff','funds']],
  ['عملیات',['cash_documents','receipt_history','payment','unit_receipt','receipt_batch','unit_payout','expense','payment_receipts','charge_batch','charge_settings','invoice','checks','advances','reversals','recurring','meters']],
- ['گزارشات',['unit_statement','list','ledger','debtors','reports','finance','receipts','settlements']],
+ ['گزارشات',['unit_statement','unit_statement_detail','list','ledger','debtors','reports','finance','receipts','settlements']],
  ['امکانات',['community','polls','repair','repairs','rentals','spaces','messages']]
 ];
 let desktopMenuCollapsed=false;

@@ -1,3 +1,7 @@
+### Follow-up test result
+
+Commit 9bab59d: 172/175 UI tests passed (previously 164/175), live-lineage migration and restore passed. Remaining: async announcement refresh fixture, large-list detail navigation, and PDF cancellation test timing. The next commit adds direct detailed-account navigation and waits for the actual asynchronous PDF/refresh operation before testing cancellation/revocation. These tests are not counted as passed until CI completes.
+
 ## 0.17.0 — follow-up on the unified release
 
 Baseline 2a765e6: PHP quality and visual workflow passed; actual WordPress migration from 0.16.47 and integration/restore, eight charging methods and scoped block manager lifecycle passed. UI: 164/175 passed; 11 failures. This patch preserves access-denial HTTP status even when a proxy returns non-JSON, indexes unit/floor lookups per workspace, reconnects the unit-specific independent receipt filter, and reconciles legacy UI test routes with the separate detailed statement and receipt history screens without removing financial assertions. Local syntax, Jalali date, finance export, recurring UI, dashboard and login checks passed; full CI pending. Production remains unchanged.

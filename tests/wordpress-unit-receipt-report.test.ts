@@ -184,8 +184,7 @@ it('reconciles an invoice without counting unapplied credit or a reversed receip
   expect(sheet).toContain('<c r="'+cell+'" t="n"><v>'+value+'</v>');
  }
  fireEvent.click(screen.getByRole('button',{name:'واحدها',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز گردش حساب واحد',exact:true}));
  expect(screen.queryByText(/شارژ نمونه/)).toBeNull();
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
  const resident=screen.getByRole('region',{name:'حساب ساکن'});
@@ -380,8 +379,7 @@ it('searches the account card by localized unit number, block and floor without 
  expect(first?.querySelector('[data-page=unit_statement]')?.getAttribute('data-target')).toBe('a');
  expect(second?.querySelector('[data-page=unit_statement]')?.getAttribute('data-target')).toBe('b');
  findUnit.mockClear();findFloor.mockClear();
- fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز گردش حساب واحد',exact:true}));
  expect(findUnit.mock.calls.length).toBeLessThanOrEqual(1);
  expect(findFloor).not.toHaveBeenCalled();
  const search=()=>screen.getByRole('searchbox',{name:'جست‌وجوی واحد، بلوک یا طبقه'});
@@ -429,8 +427,7 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  vi.stubGlobal('fetch',api);
  await import('../wordpress/ideal-core/ideal.js');
  fireEvent.click(await screen.findByRole('button',{name:'واحدها',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'کارت حساب واحد',exact:true}));
- fireEvent.click(screen.getByRole('button',{name:'ریز دریافت و پیش‌پرداخت در بازه'}));
+ fireEvent.click(screen.getByRole('button',{name:'ریز گردش حساب واحد',exact:true}));
  fireEvent.change(screen.getByLabelText('شماره واحد'),{target:{value:'u'}});
  const form=()=>document.querySelector('[data-unit-statement-dates]')!;
  const start=()=>screen.getByLabelText('از تاریخ شمسی');
@@ -484,8 +481,9 @@ it('filters unit statements by inclusive Tehran days without changing linked rec
  let finish:BlobCallback|undefined;
  canvas.mockImplementation(done=>{ finish=done; });
  fireEvent.click(screen.getByRole('button',{name:'دانلود PDF کارت حساب'}));
+ // Wait until the asynchronous renderer actually owns a pending canvas before leaving.
+ await vi.waitFor(()=>expect(finish).toBeDefined());
  fireEvent.click(screen.getByRole('button',{name:'بازگشت به کارت حساب'}));
- expect(finish).toBeDefined();
  canvas.mockImplementation(done=>done(jpeg));
  finish!(jpeg);
  await new Promise(resolve=>setTimeout(resolve,0));
