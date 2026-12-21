@@ -1,3 +1,10 @@
+## 0.17.0 — Large-building unit directory and account-card performance (2026-12-21)
+
+- [x] Reproduced the previous 600-unit localized account-card search timeout locally: 6,287 ms (5,000 ms limit). After optimization, the exact unchanged test passed in 864 ms and 957 ms in two local runs.
+- [x] Render a maximum of 50 unit cards at once; filter across the complete authorized building, reset paging on new filters, preserve the current page during export, and keep the existing unit/account/edit actions. Index invoices by unit and occupied floor identifiers instead of repeatedly scanning the full lists.
+- [x] New 121-unit regression test verifies next/previous boundaries, last-page search, full 110-row filtered XLSX, untouched rendered page, building isolation and zero network writes. Local targeted suites: 51/51 (existing account-card and WordPress UI); 16/16 (final account-card, paging and bank comparison).
+- [ ] Independent GitHub Actions full regression and actual WordPress/visual results pending. No test timeout or assertion weakened; no production deployment. Physical-device performance not measured. Next: durable bank reconciliation reports and audited manual corrections, after the regression gate is green.
+
 ## 0.17.0 — Stage 08 bank statement file import / report (2026-12-21)
 
 - [x] Local CSV/TSV file parsing, bounded input validation, signed toman/rial values and leading-zero references: focused Node checks passed; existing bank-matching smoke passed.
