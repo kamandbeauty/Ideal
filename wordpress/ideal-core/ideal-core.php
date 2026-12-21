@@ -262,7 +262,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 		$snapshot = ideal_workspace_role_context( $snapshot, $user, $view_role );
 		$roles    = ideal_active_roles( $snapshot, $user );
 		if ( in_array( 'manager', $view_roles, true ) && in_array( $view_role, array( '', 'manager' ), true ) ) {
-			$message_building             = $snapshot;
+			$message_building              = $snapshot;
 			$snapshot['can_assign_blocks'] = ( 'app:' . ( $snapshot['app_manager'] ?? '' ) === $user );
 			unset( $snapshot['manager_history'], $snapshot['manager_revision'], $snapshot['invites'], $snapshot['members'], $snapshot['app_manager'], $snapshot['additional_managers'], $snapshot['settlement_iban'] );
 			// Opaque, non-authentication namespace for personal browser-only preferences.
@@ -672,16 +672,18 @@ function ideal_workspace( $request ) {
 			$context = $admin ? $building : ideal_workspace_role_context( $building, 'app:' . $user, $view_role );
 			$manager = $admin || ( in_array( $view_role, array( '', 'manager' ), true ) && ideal_is_building_manager( $building, $user ) );
 			if ( str_starts_with( $p['type'], 'block_' ) ) {
-				$actor   = $admin ? $user : 'app:' . $user;
+				$actor = $admin ? $user : 'app:' . $user;
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Current ledger under building row lock.
 				$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
 				if ( is_wp_error( $history ) || $wpdb->last_error ) {
 					return ideal_fail( 'خواندن گردش ناموفق بود.', 500 );
 				}
 				if ( 'block_attachment_read' === $p['type'] ) {
-					$scope = ideal_block_scope( $building, $actor );
+					$scope  = ideal_block_scope( $building, $actor );
+					$target = $p['target'] ?? '';
 					foreach ( $history as $record ) {
-						if ( 'block_manager' === $view_role && $scope && $record['id'] === ( $p['target'] ?? '' ) && $scope['id'] === ( $record['block_id'] ?? '' ) && ! empty( $record['has_image'] ) ) {
+						$record_block = $record['block_id'] ?? '';
+						if ( 'block_manager' === $view_role && $scope && $record['id'] === $target && $scope['id'] === $record_block && ! empty( $record['has_image'] ) ) {
 							// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Authorized private attachment read.
 							$image = $wpdb->get_var( $wpdb->prepare( 'SELECT image FROM %i WHERE building=%s AND id=%s', ideal_attachment_table(), $id, $record['id'] ) );
 							if ( $image ) {
@@ -699,8 +701,9 @@ function ideal_workspace( $request ) {
 				if ( ! $admin && ideal_plan_summary( $building )['read_only'] ) {
 					return ideal_fail( 'برای ثبت تغییرات، عضویت ساختمان را تمدید کنید.', 403 );
 				}
-				$primary = $admin || ( $manager && $user === ( $building['app_manager'] ?? '' ) );
-				$entry   = ideal_block_command( $p, $building, $history, $actor, $manager, $primary, $view_role );
+				$current_manager = $building['app_manager'] ?? '';
+				$primary         = $admin || ( $manager && $user === $current_manager );
+				$entry           = ideal_block_command( $p, $building, $history, $actor, $manager, $primary, $view_role );
 				if ( is_wp_error( $entry ) ) {
 					return $entry;
 				}

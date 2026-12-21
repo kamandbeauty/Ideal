@@ -924,7 +924,10 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 block_write("block_payment", 403, block_id=block_b, target=invoice_a, amount=100, method="cash")
                 block_write("block_payment", target=invoice_a, amount=100, method="cash")
                 expense_id = uid()
-                block_write("block_expense", id=expense_id, title="QA expense", amount=120)
+                block_write("block_expense", id=expense_id, title="QA expense", amount=120, image=png)
+                attachment = block_write("block_attachment_read", target=expense_id)
+                require(attachment["mime"] == "image/webp" and bool(attachment["image"]), "block private expense attachment")
+                block_write("block_attachment_read", 404, target=invoice_b)
                 block_write("block_expense", 409, id=expense_id, title="QA expense", amount=120)
                 view = role_workspace(block_token, complex_id, "block_manager")
                 require(view["block_scope"]["balance"] == -120, "petty cash permits negative balance")
@@ -932,7 +935,9 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                 block_write("block_topup_request", amount=70, title="QA request")
                 require(role_workspace(block_token, complex_id, "block_manager")["block_scope"]["balance"] == -120,
                         "request does not create money")
-                mutate(successor, "block_topup", complex_id, block_id=block_a, amount=70)
+                central_manager_access(invite_revoked, True, transfer={"type":"manager_access", "building":complex_id, "id":uid(), "member":invite_revoked, "name":"QA co-manager", "grant":True})
+                request("workspace", {"type":"block_assign", "id":uid(), "building":complex_id, "block_id":block_a, "member":""}, revoked_token, expected=403)
+                mutate(revoked_token, "block_topup", complex_id, block_id=block_a, amount=70)
                 require(role_workspace(block_token, complex_id, "block_manager")["block_scope"]["balance"] == -50,
                         "manager topup reduces negative balance")
                 cli("global $wpdb; [, $events]=ideal_tables(); "

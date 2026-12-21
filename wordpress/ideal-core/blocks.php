@@ -46,10 +46,10 @@ function ideal_block_units( $building, $block ) {
 /**
  * Explicitly project only records needed by this block manager.
  *
- * @param array $building Building snapshot.
- * @param array $history Ordered ledger.
- * @param array $block Registered block.
- * @param array $roles Available roles.
+ * @param array  $building Building snapshot.
+ * @param array  $history Ordered ledger.
+ * @param array  $block Registered block.
+ * @param array  $roles Available roles.
  * @param string $role Selected role.
  *
  * @return mixed Authorized projection or error.
@@ -59,7 +59,7 @@ function ideal_block_view( $building, $history, $block, $roles, $role ) {
 	if ( is_wp_error( $funds ) || ! isset( $funds[ $block['id'] ] ) ) {
 		return ideal_fail( 'گردش تنخواه نامعتبر است.', 500 );
 	}
-	$units = array_map(
+	$units    = array_map(
 		static function ( $unit ) {
 			return array_intersect_key( $unit, array_flip( array( 'id', 'number', 'area', 'block', 'floor' ) ) );
 		},
@@ -74,7 +74,8 @@ function ideal_block_view( $building, $history, $block, $roles, $role ) {
 			$invoice['due'] = ideal_invoice_balance( $history, $entry )['due'];
 			$invoices[]     = $invoice;
 		}
-		if ( $block['id'] === ( $entry['block_id'] ?? '' ) && in_array( $entry['block_action'] ?? '', array( 'block_payment', 'block_expense', 'block_topup', 'block_topup_request' ), true ) ) {
+		$entry_block = $entry['block_id'] ?? '';
+		if ( $block['id'] === $entry_block && in_array( $entry['block_action'] ?? '', array( 'block_payment', 'block_expense', 'block_topup', 'block_topup_request' ), true ) ) {
 			$events[] = array_intersect_key( $entry, array_flip( array( 'id', 'type', 'title', 'amount', 'number', 'at', 'target', 'method', 'reference', 'fund', 'from', 'to', 'has_image', 'block_id', 'block_action' ) ) );
 		}
 	}
@@ -99,12 +100,12 @@ function ideal_block_view( $building, $history, $block, $roles, $role ) {
 /**
  * Execute a block operation inside the caller's locked building transaction.
  *
- * @param array $p Operation payload.
- * @param array $building Locked building snapshot, updated by reference.
- * @param array $history Ordered ledger.
- * @param mixed $actor Authenticated account.
- * @param bool $manager Building manager permission.
- * @param bool $primary Primary manager permission.
+ * @param array  $p Operation payload.
+ * @param array  $building Locked building snapshot, updated by reference.
+ * @param array  $history Ordered ledger.
+ * @param mixed  $actor Authenticated account.
+ * @param bool   $manager Building manager permission.
+ * @param bool   $primary Primary manager permission.
  * @param string $view_role Selected role.
  *
  * @return mixed Ledger entry or error.
@@ -170,9 +171,9 @@ function ideal_block_command( $p, &$building, $history, $actor, $manager, $prima
 			}
 		}
 		$building['blocks'][ $id ]['manager'] = $phone;
-		$entry['previous_manager']           = $block['manager'];
-		$entry['manager']                    = $phone;
-		$entry['title']                      = 'تغییر مدیر بلوک';
+		$entry['previous_manager']            = $block['manager'];
+		$entry['manager']                     = $phone;
+		$entry['title']                       = 'تغییر مدیر بلوک';
 	} elseif ( 'block_topup' === $op ) {
 		if ( ! $manager || ! $block ) {
 			return ideal_fail( 'فقط مدیر ساختمان مجاز به شارژ تنخواه است.', 403 );
@@ -202,8 +203,9 @@ function ideal_block_command( $p, &$building, $history, $actor, $manager, $prima
 		if ( 'block_payment' === $op ) {
 			$units   = array_column( ideal_block_units( $building, $scope ), 'id' );
 			$allowed = false;
+			$target  = $p['target'] ?? '';
 			foreach ( $history as $invoice ) {
-				if ( 'invoice' === $invoice['type'] && $invoice['id'] === ( $p['target'] ?? '' ) && in_array( $invoice['unit'] ?? '', $units, true ) ) {
+				if ( 'invoice' === $invoice['type'] && $invoice['id'] === $target && in_array( $invoice['unit'] ?? '', $units, true ) ) {
 					$allowed = true;
 					break;
 				}
@@ -224,7 +226,8 @@ function ideal_block_command( $p, &$building, $history, $actor, $manager, $prima
 				$actor
 			);
 		} elseif ( 'block_expense' === $op ) {
-			if ( $id !== ( $p['fund'] ?? $id ) ) {
+			$fund = $p['fund'] ?? $id;
+			if ( $id !== $fund ) {
 				return ideal_fail( 'هزینه فقط از تنخواه بلوک مجاز است.', 403 );
 			}
 			// Negative balances are deliberately allowed for this petty cash fund.

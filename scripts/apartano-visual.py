@@ -350,6 +350,76 @@ def scoped_role_acceptance(browser, width, height):
     print(f'{width}: same-building exclusive role views passed')
 
 
+def block_manager_acceptance(browser, width, height):
+    """Exercise a block manager in Chromium using only an isolated API fixture."""
+    from urllib.parse import urlparse, parse_qs
+    fixture = dict(id='qa-block-building', name='ساختمان آزمون بلوک', canManage=False,
+                   view_roles=['block_manager'], block_scope=dict(id='qa-block', name='بلوک اول', balance=-15000),
+                   units=[dict(id='u', number='1', area=70)],
+                   block_invoices=[dict(id='inv', unit='u', role='resident', title='شارژ', due=20000)],
+                   events=[], plan=dict(read_only=False))
+    attempts, writes = [], []
+    page = browser.new_page(viewport={'width':width,'height':height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+    page.on('request', lambda request: attempts.append(request.url) if request.method == 'POST' else None)
+    page.on('dialog', lambda dialog: dialog.accept())
+
+    def block_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:false,signout:'/signout',requestCode:'/otp'"))
+        parsed = urlparse(route.request.url)
+        if parsed.path == '/test':
+            if route.request.method == 'GET':
+                role = parse_qs(parsed.query).get('view_role', [''])[0]
+                return route.fulfill(json=[dict(fixture, view_role=role)])
+            entry = route.request.post_data_json
+            assert entry['view_role'] == 'block_manager' and entry['block_id'] == 'qa-block'
+            assert entry['type'] == 'block_expense'
+            writes.append(entry)
+            fixture['block_scope']['balance'] -= entry['amount']
+            fixture['events'].append(dict(entry, type='expense', block_action='block_expense',
+                                          at='2026-12-17T08:00:00Z', number=1, fund='qa-block'))
+            return route.fulfill(json={'saved':True})
+        return local_only(route)
+
+    page.route('**/*', block_route)
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-block-balance, [data-page=building_open]').first.wait_for()
+    if not page.locator('.ideal-block-balance').is_visible():
+        page.get_by_role('button',name=fixture['name']).click()
+    balance = page.locator('.ideal-block-balance bdi')
+    balance.wait_for()
+    assert balance.inner_text() == '−۱۵٬۰۰۰'
+    assert balance.evaluate("""e => {
+      const a=document.createRange(), b=document.createRange();
+      a.setStart(e.firstChild,0);a.setEnd(e.firstChild,1);
+      b.setStart(e.firstChild,1);b.setEnd(e.firstChild,2);
+      return a.getBoundingClientRect().left < b.getBoundingClientRect().left && getComputedStyle(e).direction==='ltr';
+    }""")
+    assert page.locator('[data-block-op=block_topup], [data-page=invoice], [data-page=unit_save]').count() == 0
+    capture(page, 'block-manager-negative', width)
+    form = page.locator('[data-block-op=block_expense]')
+    form.locator('[name=title]').fill('تعمیر بلوک')
+    form.locator('[name=amount]').fill('۲۰۰۰')
+    page.context.set_offline(True)
+    page.wait_for_function('navigator.onLine === false')
+    form.locator('button').click()
+    assert 'اینترنت' in form.inner_text()
+    assert form.locator('[name=title]').input_value() == 'تعمیر بلوک'
+    assert form.locator('[name=amount]').input_value() == '۲۰۰۰'
+    assert not writes and not attempts
+    page.context.set_offline(False)
+    page.wait_for_function('navigator.onLine === true')
+    form.locator('button').click()
+    page.wait_for_function("document.querySelector('.ideal-block-balance bdi')?.textContent === '−۱۷٬۰۰۰'")
+    assert len(writes) == len(attempts) == 1
+    assert writes[0]['amount'] == 2000
+    capture(page, 'block-manager-saved', width)
+    page.close()
+    print(f'{width}: RTL negative sign, scoped role, offline preservation and one expense write passed (mock API)')
+
+
 def login_connectivity_acceptance(browser, width, height):
     """Check OTP and signout browser flow without sending real messages."""
     page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
@@ -955,6 +1025,7 @@ with sync_playwright() as runtime:
         expense_connectivity_acceptance(browser, width, height)
     for width, height in [(390,844),(1440,900)]:
         login_connectivity_acceptance(browser,width,height)
+        block_manager_acceptance(browser,width,height)
     ledger_paging_acceptance(browser)
     for width, height in [(390,844),(1440,900)]:
         receipt_batch_acceptance(browser,width,height)

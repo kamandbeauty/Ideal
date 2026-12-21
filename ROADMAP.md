@@ -5,7 +5,7 @@
 - Block manager reads their own units and invoice balances, registers receipts to the main building fund, expenses to their own petty cash, and requests topups. No charge issuance, unit edits, other-block access, or topup permission is granted. Only a building manager may transfer funds from the main fund to block petty cash. A request creates no cash entry.
 - Expenses may exceed the petty cash balance; the balance remains signed, shown in red when negative, with the minus sign to the left of the Persian digits. The same ledger records every action with actor and timestamp; the manager can inspect the audit and topup requests on the units page. Private expense images use the authenticated attachment route.
 - First CI candidate: syntax, PHPStan, existing UI suite, visual baseline, sandbox upgrade/restore passed; WPCS and an obsolete HTTP expectation (unassigned block role now returns 403 rather than 400) required corrections. Scoped UI rendering test passed locally. Re-run the full suite on the corrected commit.
-- Pending verification: real WordPress integration, visual regression, offline/ambiguous response handling, attachment privacy, co-manager topup, and live/device acceptance. No production deployment authorized.
+- Verified on commit 491f249: disposable WordPress HTTP scope, denied foreign invoice, denied unauthorized operations, signed petty cash, main fund receipt, duplicate request, topup request without cash movement, topup and revocation. Existing 147 UI tests, module UI smoke, PHPStan and existing visual baseline passed. WPCS remained open; corrected candidate adds specific Chromium offline/RTL test, private image and co-manager topup regression. Release only after candidate passes checks.
 
 # آپارتانو | مدیریت آپارتمان
 
