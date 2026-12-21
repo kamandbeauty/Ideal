@@ -3493,9 +3493,9 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- if(entry.type==='building_create'){
+ if(entry.type==='building_create'||(entry.type==='floor_save'&&!entry.target)){
   const fingerprint=JSON.stringify(entry);
-  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت ساختمان قبلی را بررسی کنید.');
+  if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
   if(!sameForm){
    try{return {saved:await api(entry),workspace:null};}
    catch(err){
@@ -3509,8 +3509,9 @@ async function saveWorkspaceEntry(entry){
    if([401,403].includes(err.httpStatus))throw err;
    throw formConnectionError(true);
   }
-  const building=Array.isArray(workspace)?workspace.find(b=>b.id===entry.id):null;
-  if(!building||building.name!==entry.title.trim())throw Error('ثبت ساختمان هنوز تأیید نشده است؛ فهرست ساختمان‌ها را بررسی کنید.');
+  const building=Array.isArray(workspace)?workspace.find(b=>b.id===(entry.type==='building_create'?entry.id:entry.building)):null;
+  const record=entry.type==='building_create'?building:building?.floors?.find(f=>f.id===entry.id);
+  if(!record||record.name!==entry.title.trim())throw Error('ثبت هنوز تأیید نشده است؛ فهرست ساختمان یا طبقات را بررسی کنید.');
   pendingLedgerWrite=null;
   return {saved:{saved:true,id:entry.id},workspace};
  }
