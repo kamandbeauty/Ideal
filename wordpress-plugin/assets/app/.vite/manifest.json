@@ -1,0 +1,73 @@
+{
+  "index.html": {
+    "file": "assets/index-BpqmAR6o.js",
+    "name": "index",
+    "src": "index.html",
+    "isEntry": true,
+    "css": [
+      "assets/index-C2mkIrFb.css"
+    ],
+    "assets": [
+      "assets/vazirmatn-arabic-400-normal-DMZFCm7K.woff2",
+      "assets/vazirmatn-arabic-400-normal-C4W5XURk.woff",
+      "assets/vazirmatn-latin-ext-400-normal-BdGhO0lm.woff2",
+      "assets/vazirmatn-latin-ext-400-normal-DPxMaNjI.woff",
+      "assets/vazirmatn-latin-400-normal-BT_DHTc7.woff2",
+      "assets/vazirmatn-latin-400-normal-GKyMcI03.woff",
+      "assets/vazirmatn-arabic-700-normal-Dge_DOjm.woff2",
+      "assets/vazirmatn-arabic-700-normal-B5nPuCFv.woff",
+      "assets/vazirmatn-latin-ext-700-normal-BfoXmNMx.woff2",
+      "assets/vazirmatn-latin-ext-700-normal-DMYLqBto.woff",
+      "assets/vazirmatn-latin-700-normal-9BlbvDRV.woff2",
+      "assets/vazirmatn-latin-700-normal-DrB0PBU6.woff"
+    ]
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff": {
+    "file": "assets/vazirmatn-arabic-400-normal-C4W5XURk.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2": {
+    "file": "assets/vazirmatn-arabic-400-normal-DMZFCm7K.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-400-normal.woff2"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff": {
+    "file": "assets/vazirmatn-arabic-700-normal-B5nPuCFv.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2": {
+    "file": "assets/vazirmatn-arabic-700-normal-Dge_DOjm.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-arabic-700-normal.woff2"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-400-normal.woff": {
+    "file": "assets/vazirmatn-latin-400-normal-GKyMcI03.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-400-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-400-normal.woff2": {
+    "file": "assets/vazirmatn-latin-400-normal-BT_DHTc7.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-400-normal.woff2"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-700-normal.woff": {
+    "file": "assets/vazirmatn-latin-700-normal-DrB0PBU6.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-700-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-700-normal.woff2": {
+    "file": "assets/vazirmatn-latin-700-normal-9BlbvDRV.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-700-normal.woff2"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-400-normal.woff": {
+    "file": "assets/vazirmatn-latin-ext-400-normal-DPxMaNjI.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-400-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-400-normal.woff2": {
+    "file": "assets/vazirmatn-latin-ext-400-normal-BdGhO0lm.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-400-normal.woff2"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-700-normal.woff": {
+    "file": "assets/vazirmatn-latin-ext-700-normal-DMYLqBto.woff",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-700-normal.woff"
+  },
+  "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-700-normal.woff2": {
+    "file": "assets/vazirmatn-latin-ext-700-normal-BfoXmNMx.woff2",
+    "src": "node_modules/@fontsource/vazirmatn/files/vazirmatn-latin-ext-700-normal.woff2"
+  }
+}

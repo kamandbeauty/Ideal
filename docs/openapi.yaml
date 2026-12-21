@@ -1,0 +1,572 @@
+openapi: 3.1.0
+info:
+  title: MedBooking Alpha API
+  version: 0.16.0-alpha
+servers:
+  - url: /wp-json/medbooking/v1
+paths:
+  /doctors:
+    get:
+      operationId: listOpenSlots
+      summary: List up to 50 available slots for verified doctors.
+      responses:
+        '200':
+          description: Available slots.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Slot'
+        '503':
+          description: Database unavailable.
+  /appointments:
+    get:
+      operationId: listMyAppointments
+      security:
+        - wordpressNonce: []
+      responses:
+        '200':
+          description: Up to 50 appointments belonging to the current session.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Appointment'
+        '401':
+          description: WordPress session required.
+    post:
+      operationId: bookFreeAppointment
+      security:
+        - wordpressNonce: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id]
+              properties:
+                slot_id: {type: integer, minimum: 1}
+                start: {type: string, description: 'Expected UTC start from the displayed availability.'}
+      responses:
+        '200':
+          description: Confirmed appointment.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: integer, minimum: 1}
+        '400':
+          description: Validation failed.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Nonce invalid.
+        '409':
+          description: Slot unavailable.
+  /appointments/{id}/reschedule:
+    post:
+      operationId: rescheduleMyAppointment
+      security:
+        - wordpressNonce: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id]
+              properties:
+                slot_id: {type: integer, minimum: 1}
+                start: {type: string, description: 'Expected UTC start from the displayed availability.'}
+      responses:
+        '200':
+          description: The original capacity was released and the destination booked.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id]
+                properties:
+                  id: {type: integer, minimum: 1}
+        '400':
+          description: Validation failed.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Nonce invalid.
+        '404':
+          description: Appointment absent or outside this account.
+        '409':
+          description: The original appointment or selected destination is unavailable.
+  /appointments/{id}/cancel:
+    post:
+      operationId: cancelMyAppointment
+      security:
+        - wordpressNonce: []
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, minimum: 1}
+      responses:
+        '200':
+          description: Appointment marked cancelled by its owner.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Nonce invalid.
+        '404':
+          description: Appointment absent or outside this account.
+        '409':
+          description: Current appointment state does not allow cancellation.
+  /doctor/agenda:
+    get:
+      operationId: readMyDoctorAgenda
+      summary: Read daily capacity and confirmed booking counts for owned or delegated clinics.
+      security:
+        - wordpressNonce: []
+      parameters:
+        - name: date
+          in: query
+          required: true
+          description: Gregorian date interpreted at midnight in Asia/Tehran.
+          schema: {type: string, format: date}
+      responses:
+        '200':
+          description: Slots beginning on the requested Tehran day.
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  required: [id, starts_at, ends_at, clinic_name, capacity, booked]
+                  properties:
+                    id: {type: string}
+                    starts_at: {type: string, description: 'UTC, YYYY-MM-DD HH:MM:SS'}
+                    ends_at: {type: string, description: 'UTC, YYYY-MM-DD HH:MM:SS'}
+                    clinic_name: {type: [string, "null"]}
+                    capacity: {type: string}
+                    booked: {type: string}
+        '400':
+          description: Date missing or invalid.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Invalid nonce or account lacks a verified doctor profile.
+        '503':
+          description: Database unavailable.
+
+  /doctor/clinics:
+    get:
+      operationId: listMyClinics
+      security:
+        - wordpressNonce: []
+      responses:
+        '200':
+          description: Clinics owned by the verified doctor.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Verified doctor access required.
+  /doctor/slots:
+    post:
+      operationId: createMyClinicSlot
+      security:
+        - wordpressNonce: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clinic_id, start, end, capacity]
+              properties:
+                clinic_id: {type: integer, minimum: 1}
+                start: {type: string, description: 'Gregorian local Tehran time, YYYY-MM-DDTHH:mm'}
+                end: {type: string, description: 'Gregorian local Tehran time, YYYY-MM-DDTHH:mm'}
+                capacity: {type: integer, minimum: 1, maximum: 100}
+                weeks: {type: integer, minimum: 1, maximum: 12, default: 1}
+                excluded_dates:
+                  type: array
+                  items: {type: string, format: date}
+      responses:
+        '201':
+          description: Capacity created.
+        '400':
+          description: Invalid time or capacity.
+        '401':
+          description: WordPress session required.
+        '403':
+          description: Verified doctor access required.
+        '404':
+          description: No clinic owned by this doctor matches the identifier.
+        '409':
+          description: Overlap with another slot for the doctor.
+
+  /doctor/slots/{id}/capacity:
+    post:
+      operationId: updateMySlotCapacity
+      security: [{wordpressNonce: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [capacity]
+              properties:
+                capacity: {type: integer, minimum: 0, maximum: 100, description: 'Zero closes new bookings while keeping existing appointments.'}
+      responses:
+        '200': {description: Capacity updated.}
+        '403': {description: Verified doctor session required.}
+        '404': {description: Slot does not belong to this doctor.}
+        '409': {description: Capacity or slot state does not permit this change.}
+  /doctor/slots/{id}/book:
+    post:
+      operationId: bookForExistingPatient
+      security: [{wordpressNonce: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [patient_id, channel]
+              properties:
+                patient_id: {type: integer, minimum: 1}
+                channel: {type: string, enum: [phone, walk_in]}
+      responses:
+        '200': {description: Confirmed appointment identifier.}
+        '403': {description: Staff or doctor session required.}
+        '404': {description: Slot or patient unavailable to the current account.}
+        '409': {description: Slot is full, closed, or past.}
+
+  /doctor/slots/{id}/time:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      operationId: moveUnusedSlot
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [start, end]
+              properties:
+                start: {type: string, description: 'Gregorian Tehran local time, YYYY-MM-DDTHH:mm'}
+                end: {type: string, description: 'Gregorian Tehran local time, YYYY-MM-DDTHH:mm'}
+      responses:
+        '200': {description: Time updated.}
+        '404': {description: Slot unavailable to this doctor.}
+        '409': {description: Slot has booking history, overlaps another slot, or is no longer editable.}
+  /doctor/slots/{id}/attendance:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      operationId: listSlotAttendance
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: Confirmed appointments with name, booking ID and attendance status.}
+        '404': {description: Slot unavailable to this account.}
+    post:
+      operationId: updateSlotAttendance
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appointment_id, status]
+              properties:
+                appointment_id: {type: integer, minimum: 1}
+                status: {type: string, enum: [checked_in, in_progress, completed, no_show]}
+      responses:
+        '200': {description: Attendance state recorded.}
+        '404': {description: Appointment or slot unavailable to this account.}
+        '409': {description: Transition not allowed or date differs from Tehran visit day.}
+  /doctor/clinics/{id}/secretaries:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    get:
+      operationId: listClinicSecretaries
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: Assigned accounts and their access levels.}
+        '404': {description: Clinic unavailable to this doctor.}
+    post:
+      operationId: setClinicSecretaryAccess
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [user_id, access]
+              properties:
+                user_id: {type: integer, minimum: 1}
+                access: {type: string, enum: [view, book_only, attendance, booking, revoke, cancel_invite]}
+      responses:
+        '200': {description: Access updated.}
+        '404': {description: Clinic or user unavailable.}
+
+  /doctor/slots/{id}/guests:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      operationId: bookGuest
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, key, channel]
+              properties:
+                name: {type: string, minLength: 2, maxLength: 120}
+                key: {type: string, format: uuid, description: 'Retry key scoped to the slot.'}
+                channel: {type: string, enum: [phone, walk_in]}
+      responses:
+        '200': {description: Confirmed guest appointment with its identifier.}
+        '404': {description: Slot unavailable to this account.}
+        '409': {description: Slot is full, closed, or past.}
+  /doctor/slots/{id}/guests/{appointment}/cancel:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      - {name: appointment, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      operationId: cancelGuestAppointment
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: Guest appointment cancelled.}
+        '404': {description: Slot or guest appointment unavailable to the account.}
+        '409': {description: Appointment has started or attendance has been recorded.}
+
+  /doctor/slots/{id}/proposal:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      operationId: proposePatientMove
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [appointment_id, slot_id]
+              properties:
+                appointment_id: {type: integer, minimum: 1}
+                slot_id: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Proposed time shown to the patient.}
+        '404': {description: Appointment outside the authorized clinic or doctor agenda.}
+        '409': {description: Appointment cannot be moved or destination is unavailable.}
+  /appointments/{id}/proposal:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+    post:
+      operationId: replyToMoveProposal
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id, start, decision]
+              properties:
+                slot_id: {type: integer, minimum: 1}
+                start: {type: string, description: 'Proposed UTC time returned in the bookings list.'}
+                decision: {type: string, enum: [accept, decline]}
+      responses:
+        '200': {description: Proposal accepted or declined.}
+        '404': {description: Appointment unavailable to this account.}
+        '409': {description: Proposal changed or the target became unavailable.}
+
+  /doctor/closures:
+    get:
+      operationId: listMyClosures
+      security: [{wordpressNonce: []}]
+      responses:
+        '200':
+          description: Current and future days the physician closed.
+          content:
+            application/json:
+              schema: {type: array, items: {type: string, format: date}}
+        '403': {description: Verified doctor access required.}
+    post:
+      operationId: setMyClosure
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [date, closed]
+              properties:
+                date: {type: string, format: date, description: 'Gregorian start date in Asia/Tehran.'}
+                until: {type: string, format: date, description: 'Optional inclusive end date, up to 31 total days.'}
+                closed: {type: boolean}
+      responses:
+        '200': {description: The date was closed or reopened without changing existing appointments.}
+        '400': {description: Date invalid or in the past.}
+        '403': {description: Verified doctor access required.}
+
+  /secretary/invites:
+    get:
+      operationId: listMySecretaryInvites
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: Pending unexpired invitations for the signed-in recipient.}
+        '401': {description: WordPress session required.}
+  /secretary/invites/{invite}:
+    post:
+      operationId: replyToSecretaryInvite
+      security: [{wordpressNonce: []}]
+      parameters:
+        - {name: invite, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [decision]
+              properties:
+                decision: {type: string, enum: [accept, decline]}
+      responses:
+        '200': {description: A single invitation was accepted or declined.}
+        '404': {description: The invitation expired, was cancelled, or belongs to another account.}
+
+  /doctor/weekly-rules:
+    get:
+      operationId: listMyWeeklyRules
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: Weekly rules owned by the doctor.}
+    post:
+      operationId: createWeeklyRule
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [clinic_id, weekday, start, end, capacity]
+              properties:
+                clinic_id: {type: integer, minimum: 1}
+                weekday: {type: integer, minimum: 1, maximum: 7, description: 'ISO weekday with Monday as 1.'}
+                start: {type: string, description: 'Tehran time HH:mm'}
+                end: {type: string, description: 'Tehran time HH:mm'}
+                capacity: {type: integer, minimum: 1, maximum: 100}
+      responses:
+        '201': {description: Rule saved and initial generation attempted.}
+        '409': {description: Weekly schedule overlaps another clinic schedule.}
+  /doctor/weekly-rules/{id}/stop:
+    post:
+      operationId: stopWeeklyRule
+      security: [{wordpressNonce: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: Future generation stopped.}
+        '404': {description: Owned rule not found.}
+  /appointments/{id}/queue:
+    get:
+      operationId: getMyQueuePosition
+      security: [{wordpressNonce: []}]
+      parameters:
+        - {name: id, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200': {description: State and, when checked in, the number of people ahead.}
+        '404': {description: Appointment is unavailable to the current account.}
+
+  /waiting:
+    get:
+      operationId: listMyWaitlist
+      security: [{wordpressNonce: []}]
+      responses:
+        '200': {description: The authenticated patient's pending requests and full slots eligible to join.}
+  /waiting/join:
+    post:
+      operationId: joinAppointmentWaitlist
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id]
+              properties:
+                slot_id: {type: integer, minimum: 1}
+      responses:
+        '200': {description: Waitlist request recorded.}
+        '409': {description: The slot is not eligible for a waitlist request.}
+  /waiting/leave:
+    post:
+      operationId: leaveAppointmentWaitlist
+      security: [{wordpressNonce: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [slot_id]
+              properties:
+                slot_id: {type: integer, minimum: 1}
+      responses:
+        '200': {description: The authenticated user's request is absent.}
+
+components:
+  securitySchemes:
+    wordpressNonce:
+      type: apiKey
+      in: header
+      name: X-WP-Nonce
+      description: Requires the current WordPress session cookie and its wp_rest nonce.
+  schemas:
+    Slot:
+      type: object
+      required: [display_name, slot_id, starts_at]
+      properties:
+        display_name: {type: string}
+        doctor_id: {type: string, pattern: '^[0-9]+$'}
+        clinic_name: {type: [string, "null"]}
+        clinic_address: {type: [string, "null"]}
+        slot_id: {type: string, pattern: '^[0-9]+$'}
+        starts_at: {type: string, description: 'UTC, YYYY-MM-DD HH:MM:SS'}
+    Appointment:
+      type: object
+      required: [id, status, starts_at, display_name]
+      properties:
+        id: {type: string, pattern: '^[0-9]+$'}
+        status: {type: string, enum: [confirmed, cancelled_by_patient, rescheduled]}
+        starts_at: {type: string, description: 'UTC, YYYY-MM-DD HH:MM:SS'}
+        display_name: {type: string}
+        doctor_id: {type: string, pattern: '^[0-9]+$'}
+        clinic_name: {type: [string, "null"]}
+        clinic_address: {type: [string, "null"]}

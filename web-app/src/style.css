@@ -1,0 +1,26 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities) source("./");
+.med-shell { font-family: Vazirmatn, sans-serif; color: #183240; max-width: 72rem; margin: auto; padding: 1rem; }
+.med-hero { background: #e4f7f5; color: #124a4e; border-radius: 1.75rem; padding: clamp(1.25rem, 5vw, 3rem); margin-block-end: 1.5rem; }
+.med-hero h1 { font-size: clamp(1.6rem, 4vw, 2.5rem); margin-block: .5rem 1rem; font-weight: 700; }
+.med-shell input, .med-shell select { box-sizing: border-box; display: block; min-height: 48px; margin-block-start: .4rem; width: min(100%, 28rem); border: 1px solid #6c888b; padding-inline: .8rem; border-radius: .75rem; background: white; }
+.med-shell button, .med-action { display: inline-flex; align-items: center; min-height: 44px; padding: .6rem 1rem; border-radius: .8rem; border: 1px solid #126365; background: #fff; color: #105455; cursor: pointer; font: inherit; text-decoration: none; }
+.med-shell button[aria-pressed=true], .med-card button { background: #126365; color: #fff; }
+.med-shell button:disabled { opacity: .6; cursor: default; }
+.med-shell :focus-visible { outline: 3px solid #247aa1; outline-offset: 3px; }
+.med-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 18rem), 1fr)); gap: 1rem; margin-block: 1rem; }
+.med-card { border: 1px solid #cfdfdf; background: #fff; padding: 1rem; border-radius: 1rem; display: flex; flex-direction: column; align-items: start; gap: .75rem; }
+.med-card h2 { font-size: 1.25rem; margin: 0; }
+.med-card p { margin: .25rem 0 0; }
+
+.med-card form { width: 100%; }
+.med-card form select { margin-block-end: .75rem; }
+.med-agenda { margin-block: 1.5rem; }
+
+.med-agenda-tools { margin-block: .75rem; align-items: center; }
+.med-agenda fieldset { display: grid; gap: .75rem; border: 1px solid #d5e0e5; border-radius: .8rem; padding: 1rem; }
+.med-agenda fieldset button { justify-self: start; }
+.med-attendance ul { list-style: none; padding: 0; margin: .75rem 0; }
+.med-attendance li + li { border-top: 1px solid #d5e0e5; padding-top: .75rem; margin-top: .75rem; }
+.med-week-option { display: flex; align-items: center; gap: .5rem; }
+.med-shell .med-week-option input { width: auto; min-height: auto; margin: .5rem 0; }
