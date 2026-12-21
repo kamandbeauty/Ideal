@@ -61,7 +61,7 @@ function ideal_charge_calculate( $building, $input ) {
 	}
 	$rates   = $settings['rates'];
 	$vacancy = $settings['vacancy'];
-	$units = $building['units'] ?? array();
+	$units   = $building['units'] ?? array();
 	if ( ! $units || count( $units ) > 500 ) {
 		return ideal_fail( 'حداکثر ۵۰۰ واحد در هر صدور پشتیبانی می‌شود.' );
 	}

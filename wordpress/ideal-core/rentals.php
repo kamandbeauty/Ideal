@@ -113,9 +113,9 @@ function ideal_rental_persian_transition( $history, $role ) {
 	if ( null === $closed_end || $solar_used ) {
 		return null;
 	}
-	$utc    = new DateTimeZone( 'UTC' );
-	$start  = ( new DateTimeImmutable( $closed_end, $utc ) )->modify( '+1 day' )->format( 'Y-m-d' );
-	$parts  = ideal_persian_date_parts( $start );
+	$utc   = new DateTimeZone( 'UTC' );
+	$start = ( new DateTimeImmutable( $closed_end, $utc ) )->modify( '+1 day' )->format( 'Y-m-d' );
+	$parts = ideal_persian_date_parts( $start );
 	if ( null === $parts ) {
 		return ideal_fail( 'دورهٔ گذار خارج از بازهٔ پشتیبانی‌شدهٔ تقویم شمسی است.', 409 );
 	}
@@ -124,12 +124,12 @@ function ideal_rental_persian_transition( $history, $role ) {
 	$first  = new DateTimeImmutable( $start, $utc );
 	$last   = new DateTimeImmutable( $bounds['end'], $utc );
 	return array(
-		'period'       => sprintf( 'j-%04d-%02d', $parts['year'], $parts['month'] ),
+		'period'         => sprintf( 'j-%04d-%02d', $parts['year'], $parts['month'] ),
 		'closed_through' => $closed_end,
-		'start'        => $start,
-		'end'          => $bounds['end'],
-		'covered_days' => $first->diff( $last )->days + 1,
-		'month_days'   => $base->diff( $last )->days + 1,
+		'start'          => $start,
+		'end'            => $bounds['end'],
+		'covered_days'   => $first->diff( $last )->days + 1,
+		'month_days'     => $base->diff( $last )->days + 1,
 	);
 }
 

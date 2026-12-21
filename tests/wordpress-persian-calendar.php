@@ -12,6 +12,7 @@ require __DIR__ . '/../wordpress/ideal-core/persian-calendar.php';
  * Assert a calendar contract.
  *
  * @param bool $ok Whether the contract holds.
+ * @throws RuntimeException If the contract fails.
  */
 function calendar_check( $ok ) {
 	if ( ! $ok ) {
@@ -34,9 +35,27 @@ calendar_check( '2026-03-20' === ideal_persian_month_bounds( 1404, 12 )['end'] )
 $first_due = '2024-04-19'; // 1403/01/31.
 calendar_check( false === ideal_persian_recurring_cycle( $first_due, '2024-04-18' )['eligible'] );
 calendar_check( true === ideal_persian_recurring_cycle( $first_due, $first_due )['eligible'] );
-calendar_check( array( 'period' => 'j-1403-12', 'due' => '2025-03-20', 'eligible' => true ) === ideal_persian_recurring_cycle( $first_due, '2025-03-20' ) );
-calendar_check( array( 'period' => 'j-1404-12', 'due' => '2026-03-20', 'eligible' => false ) === ideal_persian_recurring_cycle( $first_due, '2026-03-19' ) );
-calendar_check( array( 'period' => 'j-1404-01', 'due' => '2025-04-20', 'eligible' => false ) === ideal_persian_recurring_cycle( $first_due, '2025-03-21' ) );
+calendar_check(
+	array(
+		'period'   => 'j-1403-12',
+		'due'      => '2025-03-20',
+		'eligible' => true,
+	) === ideal_persian_recurring_cycle( $first_due, '2025-03-20' )
+);
+calendar_check(
+	array(
+		'period'   => 'j-1404-12',
+		'due'      => '2026-03-20',
+		'eligible' => false,
+	) === ideal_persian_recurring_cycle( $first_due, '2026-03-19' )
+);
+calendar_check(
+	array(
+		'period'   => 'j-1404-01',
+		'due'      => '2025-04-20',
+		'eligible' => false,
+	) === ideal_persian_recurring_cycle( $first_due, '2025-03-21' )
+);
 calendar_check( null === ideal_persian_recurring_cycle( $first_due, '2200-03-21' ) );
 
 $months = array();
@@ -46,8 +65,20 @@ for ( $solar_year = 1300; $solar_year <= 1578; ++$solar_year ) {
 		$start = ideal_persian_date_parts( $range['start'] );
 		$end   = ideal_persian_date_parts( $range['end'] );
 		$days  = (int) ( new DateTimeImmutable( $range['start'] ) )->diff( new DateTimeImmutable( $range['end'] ) )->days + 1;
-		calendar_check( array( 'year' => $solar_year, 'month' => $solar_month, 'day' => 1 ) === $start );
-		calendar_check( array( 'year' => $solar_year, 'month' => $solar_month, 'day' => $days ) === $end );
+		calendar_check(
+			array(
+				'year'  => $solar_year,
+				'month' => $solar_month,
+				'day'   => 1,
+			) === $start
+		);
+		calendar_check(
+			array(
+				'year'  => $solar_year,
+				'month' => $solar_month,
+				'day'   => $days,
+			) === $end
+		);
 		$months[] = array( $solar_year, $solar_month, $range['start'], $range['end'], $days );
 	}
 }

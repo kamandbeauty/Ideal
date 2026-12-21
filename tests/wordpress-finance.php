@@ -159,7 +159,7 @@ $budget['amount'] = 0;
 verify( 'j-1405-09' === $append( $budget )['period'], 'Persian month accepted as a separate key' );
 verify( 600 === ideal_finance_report( $history, '2026-12' )['rows'][5]['budget'], 'legacy budget unchanged' );
 foreach ( array( 'j-1405-00', 'j-1405-13', 'j-1405', 'j-1299-12', 'j-1579-01', 'j-1405-9' ) as $invalid_period ) {
- $budget['period'] = $invalid_period;
- verify( is_wp_error( $append( $budget ) ), 'invalid Solar Hijri month rejected: ' . $invalid_period );
+	$budget['period'] = $invalid_period;
+	verify( is_wp_error( $append( $budget ) ), 'invalid Solar Hijri month rejected: ' . $invalid_period );
 }
 echo "Finance contract tests passed.\n";

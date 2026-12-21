@@ -54,9 +54,9 @@ function ideal_recurring_prepare( $p, $building, $history, $actor, $today = null
 		'number' => count( $history ) + 1,
 	);
 	if ( 'recurring_save' === $type ) {
-		$title = sanitize_text_field( $p['title'] ?? '' );
-		$kind  = $p['kind'] ?? '';
-		$start = $p['on'] ?? '';
+		$title    = sanitize_text_field( $p['title'] ?? '' );
+		$kind     = $p['kind'] ?? '';
+		$start    = $p['on'] ?? '';
 		$calendar = $p['calendar'] ?? 'gregorian';
 		if ( ! in_array( $calendar, array( 'gregorian', 'persian' ), true ) || ( 'persian' === $calendar && null === ideal_persian_date_parts( $start ) ) ) {
 			return ideal_fail( 'تقویم یا تاریخ شروع معتبر نیست.' );
