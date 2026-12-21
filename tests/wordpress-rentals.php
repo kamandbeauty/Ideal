@@ -201,10 +201,10 @@ $leap_history = array(
 	array( 'type'=>'rental_approve', 'target'=>'leap-rental' ),
 );
 $leap = ideal_rental_quote( $building, $leap_history, 'j-1403-12', 'resident', true );
-check( $leap['preview_only'] === true && $leap['bounds']['end'] === '2025-03-20', 'Jalali preview exposes exact dates and remains read-only' );
+check( true === $leap['preview_only'] && '2025-03-20' === $leap['bounds']['end'], 'Jalali preview exposes exact dates and remains read-only' );
 check( $leap['rows'][0]['credit'] === 20000 && $leap['rows'][1]['debit'] === 20000, 'two days in leap Esfand use denominator 30' );
 $farvardin = ideal_rental_quote( $building, $leap_history, 'j-1404-01', 'resident', true );
-check( $farvardin['bounds']['start'] === '2025-03-21' && $farvardin['rows'][0]['credit'] === 19355 && $farvardin['rows'][1]['debit'] === 19355, 'two days in Farvardin use denominator 31 and balanced rounding' );
+check( '2025-03-21' === $farvardin['bounds']['start'] && $farvardin['rows'][0]['credit'] === 19355 && $farvardin['rows'][1]['debit'] === 19355, 'two days in Farvardin use denominator 31 and balanced rounding' );
 $prior_gregorian = array( array( 'type'=>'rental_cycle', 'period'=>'2025-02', 'role'=>'resident', 'rows'=>array() ) );
 check( is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1403-12', 'resident', true ) ), 'Persian preview cannot overlap a closed Gregorian period' );
 check( ! is_wp_error( ideal_rental_quote( $building, $prior_gregorian, 'j-1404-01', 'resident', true ) ), 'later Persian month allowed for preview' );
@@ -217,11 +217,11 @@ $history_transition = array(
 	array( 'type'=>'rental_cycle', 'period'=>'2025-07', 'role'=>'owner' ),
 );
 $handover = ideal_rental_persian_transition( $history_transition, 'resident' );
-check( $handover === array( 'period'=>'j-1403-12', 'closed_through'=>'2025-02-28', 'start'=>'2025-03-01', 'end'=>'2025-03-20', 'covered_days'=>20, 'month_days'=>30 ), 'only remaining leap Esfand days are proposed; newest close is by date and role' );
+check( array( 'period'=>'j-1403-12', 'closed_through'=>'2025-02-28', 'start'=>'2025-03-01', 'end'=>'2025-03-20', 'covered_days'=>20, 'month_days'=>30 ) === $handover, 'only remaining leap Esfand days are proposed; newest close is by date and role' );
 $normal = ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'2026-02', 'role'=>'resident' ) ), 'resident' );
-check( $normal['start'] === '2026-03-01' && $normal['end'] === '2026-03-20' && $normal['covered_days'] === 20 && $normal['month_days'] === 29, 'ordinary Esfand keeps its 29-day denominator' );
+check( '2026-03-01' === $normal['start'] && '2026-03-20' === $normal['end'] && 20 === $normal['covered_days'] && 29 === $normal['month_days'], 'ordinary Esfand keeps its 29-day denominator' );
 $farvardin_plan = ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'2025-03', 'role'=>'resident' ) ), 'resident' );
-check( $farvardin_plan['period'] === 'j-1404-01' && $farvardin_plan['start'] === '2025-04-01' && $farvardin_plan['end'] === '2025-04-20', 'new year does not skip or rebill covered days' );
+check( 'j-1404-01' === $farvardin_plan['period'] && '2025-04-01' === $farvardin_plan['start'] && '2025-04-20' === $farvardin_plan['end'], 'new year does not skip or rebill covered days' );
 check( null === ideal_rental_persian_transition( array(), 'resident' ), 'new buildings need no transition' );
 check( null === ideal_rental_persian_transition( $mixed, 'resident' ), 'existing Persian billing needs no transition' );
 check( is_wp_error( ideal_rental_persian_transition( array( array( 'type'=>'rental_cycle', 'period'=>'invalid', 'role'=>'resident' ) ), 'resident' ) ), 'invalid stored period blocks the transition' );
@@ -241,7 +241,7 @@ check( is_wp_error( ideal_rental_quote( $building, $leap_history, 'j-1403-12', '
 echo "Read-only rental transition quote tests passed.\n";
 
 $recorded = array( 'type'=>'rental_cycle', 'period'=>'j-1403-12', 'role'=>'resident', 'bounds'=>array( 'start'=>'2025-03-01', 'end'=>'2025-03-20' ) );
-check( $recorded['bounds'] === ideal_rental_recorded_bounds( $recorded ), 'effective clipped interval is retained exactly' );
+check( ideal_rental_recorded_bounds( $recorded ) === $recorded['bounds'], 'effective clipped interval is retained exactly' );
 check( ideal_rental_cycle_closed( array( $recorded ), 'resident', '2025-03-20' ), 'recorded interval closes through Esfand end' );
 check( ! ideal_rental_cycle_closed( array( $recorded ), 'resident', '2025-03-21' ), 'new year remains open' );
 foreach ( array( null, array( 'start'=>'2025-02-18', 'end'=>'2025-03-20' ), array( 'start'=>'2025-03-01', 'end'=>'2025-03-19' ), array( 'start'=>'2025-03-21', 'end'=>'2025-03-20' ), array( 'start'=>'2025-02-30', 'end'=>'2025-03-20' ) ) as $bad_bounds ) {
@@ -249,18 +249,18 @@ foreach ( array( null, array( 'start'=>'2025-02-18', 'end'=>'2025-03-20' ), arra
 	check( null === ideal_rental_recorded_bounds( $invalid ), 'invalid stored snapshot is not trusted' );
 	check( is_wp_error( ideal_rental_persian_transition( array( $invalid ), 'resident' ) ), 'invalid stored snapshot blocks calendar transition' );
 }
-check( ideal_rental_recorded_bounds( array( 'period'=>'2024-02' ) ) === array( 'start'=>'2024-02-01', 'end'=>'2024-02-29' ), 'legacy cycles do not require a snapshot' );
+check( array( 'start'=>'2024-02-01', 'end'=>'2024-02-29' ) === ideal_rental_recorded_bounds( array( 'period'=>'2024-02' ) ), 'legacy cycles do not require a snapshot' );
 check( null === ideal_rental_recorded_bounds( array( 'period'=>'2024-02', 'bounds'=>array( 'start'=>'2024-02-02', 'end'=>'2024-02-29' ) ) ), 'legacy Gregorian coverage may not be clipped' );
 echo "Stored rental cycle boundary validation tests passed.
 ";
 
-$preview = ideal_rental_quote( $building, array(), 'j-1404-01', 'resident', true );
+$solar_preview = ideal_rental_quote( $building, array(), 'j-1404-01', 'resident', true );
 $bound = array( 'calendar'=>'persian', 'bounds'=>array( 'start'=>'2025-03-21', 'end'=>'2025-04-20' ) );
-$seed = array( $preview['period'], $preview['role'], $preview['rows'] );
-check( $preview['token'] === hash( 'sha256', json_encode( array_merge( $seed, array( $bound ) ) ) ), 'Solar token includes exact dates even with zero rental offsets' );
+$seed = array( $solar_preview['period'], $solar_preview['role'], $solar_preview['rows'] );
+check( $solar_preview['token'] === hash( 'sha256', json_encode( array_merge( $seed, array( $bound ) ) ) ), 'Solar token includes exact dates even with zero rental offsets' );
 $changed = $bound;
 $changed['bounds']['start'] = '2025-03-22';
-check( $preview['token'] !== hash( 'sha256', json_encode( array_merge( $seed, array( $changed ) ) ) ), 'same amounts with changed dates cannot match the preview token' );
+check( $solar_preview['token'] !== hash( 'sha256', json_encode( array_merge( $seed, array( $changed ) ) ) ), 'same amounts with changed dates cannot match the preview token' );
 $transition_seed = array( $transition_quote['period'], $transition_quote['role'], $transition_quote['rows'], array( 'calendar'=>'persian', 'bounds'=>$transition_quote['bounds'] ), $transition_quote['transition'] );
 check( $transition_quote['token'] === hash( 'sha256', json_encode( $transition_seed ) ), 'transition commits to effective dates and the proration plan' );
 check( $next['token'] === hash( 'sha256', json_encode( array( $next['period'], $next['role'], $next['rows'] ) ) ), 'legacy confirmation token remains stable' );

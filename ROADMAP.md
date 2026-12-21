@@ -2,6 +2,8 @@
 
 **Not production-ready or deployed.** Integrates overlapping plugin files from the 0.16.47 live lineage and the 0.16.9 emerald redesign. Candidate includes the scoped block manager ledger, central receipt account, manager-authorized petty cash replenishment and negative balances, plus live Persian date, recurring and charge-policy functionality. JavaScript syntax and scoped negative-balance UI smoke passed locally. Independent CI, financial regression, conflicting legacy test contract reconciliation, migration from 0.16.47 and backup/restore must pass before release. No completion percentages are upgraded on this basis.
 
+First candidate CI: package verification passed, PHP quality failed (274 errors and 33 warnings, predominantly formatting), visual regression failed on expense form success. Corrected the obsolete form feedback reference and verified local Gregorian/Persian financial-export and date display regressions. A separate migration test now checks the exact 0.16.47 source revision and restores synthetic records. Re-run all independent checks; no production release authorized until green. 
+
 The live lineage roadmap remains available on `feat/apartano-wordpress-parity-20261214`; conflicting test expectations are retained in that branch history, not counted as passed.
 
 # Stage 5 — Block manager (development candidate)

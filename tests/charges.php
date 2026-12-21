@@ -18,7 +18,15 @@ function ideal_fail( $message, $status = 400 ) {
 		'error'  => $message,
 		'status' => $status,
 	);}
-function is_wp_error( $value ) { return is_array( $value ) && isset( $value['error'] ); }
+/**
+ * Test whether the standalone error double represents a failure.
+ *
+ * @param mixed $value Test result.
+ * @return bool
+ */
+function is_wp_error( $value ) {
+	return is_array( $value ) && isset( $value['error'] );
+}
 require __DIR__ . '/../wordpress/ideal-core/charges.php';
 /**
  * Assert a contract condition.

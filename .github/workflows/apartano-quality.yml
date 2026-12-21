@@ -74,7 +74,9 @@ jobs:
           snapshot "$RUNNER_TEMP/apartano-before.sql"
           wp --path="$wp_path" plugin install "$RUNNER_TEMP/apartano.zip" --force --activate
           wp --path="$wp_path" plugin is-active ideal-core
-          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.17.0
+          expected=0.16.9
+          if [[ "$GITHUB_REF_NAME" == feat/apartano-unified-0.17.0 ]]; then expected=0.17.0; fi
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = "$expected"
           snapshot "$RUNNER_TEMP/apartano-after.sql"
           cmp "$RUNNER_TEMP/apartano-before.sql" "$RUNNER_TEMP/apartano-after.sql"
           APARTANO_QA_VERIFY_RECEIPT=1 wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-local-smoke.php" 2>&1 | tee -a .cache/apartano-quality/wordpress-rest-smoke.log
@@ -87,6 +89,15 @@ jobs:
           echo "Building, financial and private attachment records match after the upgrade and isolated restore." | tee .cache/apartano-quality/wordpress-upgrade.log
           wp --path="$wp_path" eval-file "$GITHUB_WORKSPACE/tests/apartano-wp-privacy-smoke.php" 2>&1 | tee .cache/apartano-quality/wordpress-privacy-smoke.log
           python3 "$GITHUB_WORKSPACE/tests/apartano-otp-http.py" "$wp_path" 2>&1 | tee .cache/apartano-quality/wordpress-otp-http.log
+      - name: Generate a reviewable PHP formatting patch (not part of test results)
+        if: failure()
+        shell: bash
+        run: |
+          mkdir -p .cache/apartano-quality
+          mapfile -d '' -t php_files < <(git ls-files -z '*.php')
+          tools/wp-quality/vendor/bin/phpcbf --standard=tools/wp-quality/phpcs.xml.dist "${php_files[@]}" || true
+          git diff -- '*.php' > .cache/apartano-quality/php-formatting.patch
+          git diff -- '*.php'
       - name: Preserve audit logs even if checks fail
         if: always()
         uses: actions/upload-artifact@v4
@@ -94,3 +105,52 @@ jobs:
           name: apartano-quality-report
           path: .cache/apartano-quality/
           if-no-files-found: warn
+
+  live-lineage-upgrade:
+    if: github.ref == 'refs/heads/feat/apartano-unified-0.17.0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, mysqli, xml, zip
+          tools: wp-cli
+          coverage: none
+      - name: Upgrade synthetic data running the deployed source revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo systemctl start mysql.service
+          wp_path="$(mktemp -d "$RUNNER_TEMP/apartano-live.XXXXXX")"
+          wp --path="$wp_path" core download
+          wp --path="$wp_path" config create --dbname=apartano_live_ci --dbuser=root --dbpass=root --dbhost=127.0.0.1 --skip-check
+          wp --path="$wp_path" config set WP_ENVIRONMENT_TYPE local
+          wp --path="$wp_path" db create
+          wp --path="$wp_path" core install --url=http://localhost --title="Apartano migration CI" --admin_user=apartano_ci --admin_password="$(openssl rand -hex 24)" --admin_email=ci@example.invalid --skip-email
+          baseline=6ed9733b99c2bc62841f1c083464b42216e2af5a
+          git fetch --no-tags --depth=1 origin "$baseline"
+          old="$(mktemp -d "$RUNNER_TEMP/apartano-old.XXXXXX")"
+          git archive "$baseline" wordpress/ideal-core tests/apartano-wp-local-smoke.php | tar -x -C "$old"
+          (cd "$old/wordpress" && zip -qr "$RUNNER_TEMP/live.zip" ideal-core)
+          (cd wordpress && zip -qr "$RUNNER_TEMP/unified.zip" ideal-core)
+          wp --path="$wp_path" plugin install "$RUNNER_TEMP/live.zip" --activate
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.16.47
+          wp --path="$wp_path" eval-file "$old/tests/apartano-wp-local-smoke.php"
+          wp --path="$wp_path" db export "$RUNNER_TEMP/live-before.sql"
+          snapshot() {
+            wp --path="$wp_path" db query 'SELECT * FROM wp_ideal_buildings ORDER BY 1; SELECT * FROM wp_ideal_events ORDER BY 1; SELECT * FROM wp_ideal_private_images ORDER BY building,id;' --batch > "$1"
+          }
+          snapshot "$RUNNER_TEMP/live-before.tsv"
+          wp --path="$wp_path" plugin install "$RUNNER_TEMP/unified.zip" --force --activate
+          test "$(wp --path="$wp_path" plugin get ideal-core --field=version)" = 0.17.0
+          wp --path="$wp_path" plugin is-active ideal-core
+          snapshot "$RUNNER_TEMP/live-after.tsv"
+          cmp "$RUNNER_TEMP/live-before.tsv" "$RUNNER_TEMP/live-after.tsv"
+          wp --path="$wp_path" config set DB_NAME apartano_live_restore_ci
+          wp --path="$wp_path" db create
+          wp --path="$wp_path" db import "$RUNNER_TEMP/live-before.sql"
+          snapshot "$RUNNER_TEMP/live-restored.tsv"
+          cmp "$RUNNER_TEMP/live-before.tsv" "$RUNNER_TEMP/live-restored.tsv"
+          echo 'Live-lineage synthetic building, event and private image snapshots survived upgrade and restore.'

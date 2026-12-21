@@ -1,11 +1,18 @@
 <?php
 /**
  * Test Solar Hijri civil dates without requiring WordPress or php-intl.
+ *
+ * @package Apartano
  */
 
 define( 'ABSPATH', __DIR__ );
 require __DIR__ . '/../wordpress/ideal-core/persian-calendar.php';
 
+/**
+ * Assert a calendar contract.
+ *
+ * @param bool $ok Whether the contract holds.
+ */
 function calendar_check( $ok ) {
 	if ( ! $ok ) {
 		throw new RuntimeException( 'Persian calendar contract failed.' );
@@ -33,15 +40,15 @@ calendar_check( array( 'period' => 'j-1404-01', 'due' => '2025-04-20', 'eligible
 calendar_check( null === ideal_persian_recurring_cycle( $first_due, '2200-03-21' ) );
 
 $months = array();
-for ( $year = 1300; $year <= 1578; ++$year ) {
-	for ( $month = 1; $month <= 12; ++$month ) {
-		$range = ideal_persian_month_bounds( $year, $month );
+for ( $solar_year = 1300; $solar_year <= 1578; ++$solar_year ) {
+	for ( $solar_month = 1; $solar_month <= 12; ++$solar_month ) {
+		$range = ideal_persian_month_bounds( $solar_year, $solar_month );
 		$start = ideal_persian_date_parts( $range['start'] );
 		$end   = ideal_persian_date_parts( $range['end'] );
 		$days  = (int) ( new DateTimeImmutable( $range['start'] ) )->diff( new DateTimeImmutable( $range['end'] ) )->days + 1;
-		calendar_check( array( 'year' => $year, 'month' => $month, 'day' => 1 ) === $start );
-		calendar_check( array( 'year' => $year, 'month' => $month, 'day' => $days ) === $end );
-		$months[] = array( $year, $month, $range['start'], $range['end'], $days );
+		calendar_check( array( 'year' => $solar_year, 'month' => $solar_month, 'day' => 1 ) === $start );
+		calendar_check( array( 'year' => $solar_year, 'month' => $solar_month, 'day' => $days ) === $end );
+		$months[] = array( $solar_year, $solar_month, $range['start'], $range['end'], $days );
 	}
 }
 if ( '--json' === ( $argv[1] ?? '' ) ) {

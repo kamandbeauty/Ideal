@@ -3427,19 +3427,6 @@ async function save(e,form=null,submitter=null){
   root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
   return;
  }
- const statusConfig={
-  expense:['#expense-submit-status','ثبت هزینه'],
-  invoice:['#invoice-submit-status','صدور شارژ'],
-  advance_deposit:['#unit-receipt-submit-status','ثبت دریافت']
- };
- const [statusSelector,operation]=statusConfig[e.type]||['','ثبت اطلاعات'];
- const feedback=statusSelector&&sourceForm?.nextElementSibling?.matches(statusSelector)?sourceForm.nextElementSibling:null;
- const alert=root.querySelector('[role=alert]');
- if(feedback&&navigator.onLine===false){
-  if(alert)alert.textContent='';
-  feedback.textContent='اینترنت قطع است. درخواست تازه‌ای ارسال نشد؛ بعد از وصل اینترنت، دوباره «'+operation+'» را بزنید.';
-  return;
- }
  busy=true;
  const activeForm=form;
  if(activeForm)showFormStatus(activeForm,'','connection',submitter);

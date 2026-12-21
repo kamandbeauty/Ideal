@@ -3,15 +3,12 @@ import {readFile} from 'node:fs/promises';
 import {runInNewContext} from 'node:vm';
 
 const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
-const section=(start,end)=>source.slice(source.indexOf(start),source.indexOf(end,source.indexOf(start)));
-const code=[
- section('const persianParts=', 'function jalaliToIso'),
- section('function tehranIsoDate(', 'function periodOptions('),
- section('function reportFileDate(', 'function downloadWorkbook('),
- section('const activityClock=', 'function dashActivities(')
-].join('\n');
-const {activityTime,reportFileDate}=runInNewContext(code+';({activityTime,reportFileDate})');
+const root={addEventListener(){},toggleAttribute(){},querySelector(){return null},querySelectorAll(){return []}};
+const context={document:{querySelector:()=>root},window:{idealConfig:{manager:false}},location:{hash:'',search:''},URLSearchParams,TextEncoder,TextDecoder,crypto:globalThis.crypto};
+runInNewContext(source.replace(/\n *load\(\);\n *\}\)\(\);/,'\n globalThis.test={activityTime,reportFileDate};\n })();'),context);
+const {activityTime,reportFileDate}=context.test;
 assert.equal(reportFileDate('2027-01'),'۱۴۰۵-۱۰-۱۱_تا_۱۴۰۵-۱۱-۱۱');
+assert.equal(reportFileDate('j-1403-12'),'۱۴۰۳-۱۲-۰۱_تا_۱۴۰۳-۱۲-۳۰');
 assert.match(reportFileDate(),/^[۰-۹]{4}-[۰-۹]{2}-[۰-۹]{2}$/);
 const visible=at=>activityTime(at,'2026-03-21').replace(/<[^>]+>/g,'');
 assert.equal(visible('2026-03-20T20:30:00Z'),'امروز ۰۰:۰۰');
