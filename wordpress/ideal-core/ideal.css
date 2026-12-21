@@ -813,3 +813,58 @@
  #ideal-app .ideal-guest-notice strong {margin-inline-end:5px}
  #ideal-app .ideal-building-context button {padding-inline:7px}
 }
+
+
+/* Shared lightweight workspace dialog: centered desktop, mobile bottom sheet. */
+#ideal-app [data-property-setup],#ideal-app [data-message-list]{display:contents}
+#ideal-app .ideal-workspace-dialog{
+ position:fixed;inset:0;margin:auto;padding:0;border:1px solid #d5e6df;
+ border-radius:20px;background:#fff;color:#153a30;direction:rtl;
+ width:min(560px,calc(100% - 32px));max-width:100%;
+ max-height:calc(100vh - 32px);max-height:calc(100dvh - 32px);
+ overflow:hidden;box-shadow:0 12px 50px #102d2355;z-index:10050;
+}
+#ideal-app .ideal-workspace-dialog[open]{display:flex;flex-direction:column}
+#ideal-app .ideal-workspace-dialog::backdrop{background:rgba(17,38,30,.48)}
+#ideal-app .ideal-workspace-dialog[data-dialog-fallback]{box-shadow:0 0 0 200vmax #11261e7a,0 12px 50px #102d2355}
+#ideal-app .ideal-dialog-header{
+ display:flex;align-items:center;justify-content:space-between;gap:12px;
+ flex:0 0 auto;padding:12px 18px;border-bottom:1px solid #d5e6df;background:#fff;
+}
+#ideal-app .ideal-dialog-header h2{margin:0;font-size:19px;line-height:1.5}
+#ideal-app .ideal-dialog-header button{margin:0;background:#edf6f1;color:#075e48;white-space:nowrap}
+#ideal-app .ideal-dialog-body{
+ flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;
+ padding:12px 18px 18px;scroll-padding-block-end:96px;
+}
+#ideal-app .ideal-dialog-body form{margin:0 0 8px;padding:0;border:0;background:transparent}
+#ideal-app .ideal-dialog-body input:not([type=hidden]),#ideal-app .ideal-dialog-body select,#ideal-app .ideal-dialog-body textarea{min-height:44px;font-size:16px;max-width:100%}
+#ideal-app .ideal-dialog-body textarea{width:100%;resize:vertical}
+#ideal-app .ideal-dialog-actions{position:sticky;bottom:0;padding:8px 0;background:#fff;border-top:1px solid #e1ebe6}
+#ideal-app .ideal-dialog-actions button{width:100%;margin:0}
+#ideal-app .ideal-dialog-actions [data-form-status]{margin:4px 0 0}
+#ideal-app .ideal-workspace-dialog:focus-visible,#ideal-app .ideal-workspace-dialog :focus-visible{outline:2px solid #147e58;outline-offset:2px}
+@media(max-width:600px){
+ #ideal-app .ideal-workspace-dialog{
+  inset:auto 0 0;margin:0;width:100%;max-width:100%;border-radius:20px 20px 0 0;
+  max-height:92vh;max-height:92dvh;border-bottom:0;
+ }
+ #ideal-app .ideal-dialog-header{padding:10px 14px}
+ #ideal-app .ideal-dialog-body{padding:10px 14px max(16px,env(safe-area-inset-bottom));}
+ #ideal-app .ideal-dialog-actions{padding-bottom:max(8px,env(safe-area-inset-bottom))}
+}
+@media(prefers-reduced-motion:reduce){#ideal-app .ideal-workspace-dialog{scroll-behavior:auto}}
+@media print{#ideal-app .ideal-workspace-dialog{display:none!important}}
+
+/* Instant unit choices stay in the form and do not overlap the mobile keyboard. */
+#ideal-app .ideal-live-unit-choices{
+ display:grid;gap:4px;max-height:260px;overflow:auto;overscroll-behavior:contain;
+ padding:6px;margin-block:4px 10px;border:1px solid #cfe6dc;border-radius:12px;background:#f5fbf8;
+}
+#ideal-app .ideal-live-unit-choices[hidden]{display:none}
+#ideal-app .ideal-live-unit-choices button{
+ display:block;width:100%;min-height:44px;margin:0;padding:8px 12px;
+ text-align:start;white-space:normal;overflow-wrap:anywhere;color:#153a30;background:#fff;border:1px solid #d5e6df;
+}
+#ideal-app .ideal-live-unit-choices button:hover,#ideal-app .ideal-live-unit-choices button:focus-visible{background:#e5f5ed;border-color:#16845c}
+#ideal-app .ideal-live-unit-choices p{font-size:13px;margin:2px 8px;color:#496b60}

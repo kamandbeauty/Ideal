@@ -944,6 +944,117 @@ def unit_directory_acceptance(browser, width, height):
     print('Unit directory downloads verified:', width, 'XLSX/PDF, filtered scope, text phone/formula, private opt-in, owner exclusion')
 
 
+def workspace_dialog_acceptance(browser, width, height):
+    """Native dialog geometry, touch controls, offline draft, and in-place refresh."""
+    fixture = {'id': 'dialog-test', 'name': 'ساختمان آزمون', 'canManage': True,
+               'floors': [{'id': 'f', 'name': 'اول'}],
+               'units': [{'id': 'u1', 'number': '12', 'area': 80, 'floor': 'f', 'occupants': 1}],
+               'events': [], 'structure_receipts': [],
+               'messages': [{'id': 'thread', 'unit': 'u1', 'role': 'owner', 'member': '09000000003', 'active': True, 'unread': 0,
+                             'messages': [{'id':'old','body':'پیام نمونه','side':'manager','at':'2026-12-21T08:00:00Z'}]}]}
+    writes = []
+    page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
+    page.on('pageerror', lambda error: issues.append(str(error)))
+
+    def dialog_route(route):
+        if route.request.url == 'http://localhost/?ideal_app=1':
+            return route.fulfill(content_type='text/html', body=shell.replace(
+                "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
+        if route.request.url == 'http://localhost/test':
+            if route.request.method == 'GET':
+                return route.fulfill(json=[fixture])
+            entry = route.request.post_data_json
+            writes.append(entry)
+            if entry['type'] == 'unit_save':
+                assert entry['target'] == 'u1'
+                fixture['units'][0]['area'] = entry['area']
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['target']})
+            else:
+                assert entry['type'] == 'message_send' and entry['target'] == 'thread'
+                fixture['messages'][0]['messages'].append({'id':entry['id'],'body':entry['body'],'side':'manager','at':'2026-12-21T09:00:00Z'})
+            return route.fulfill(json={'saved': True})
+        return local_only(route)
+
+    page.route('**/*', dialog_route)
+    page.goto('http://localhost/?ideal_app=1')
+    page.locator('.ideal-building-context').wait_for()
+    if not page.locator('[data-page=units]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=units]').first.click()
+    page.locator('[data-directory-query]').fill('12')
+    page.evaluate("window.dialogList=document.querySelector('[data-directory-list]');window.dialogHeader=document.querySelector('.ideal-workspace-header')")
+    card = page.locator('[data-directory-unit=u1]')
+    card.locator('summary').click()
+    card.locator('[data-page=unit_save]').click()
+    dialog = page.get_by_role('dialog')
+    dialog.wait_for()
+    assert dialog.evaluate("(d)=>d.matches(':modal')")
+    assert page.evaluate("window.dialogHeader.hasAttribute('inert')")
+    assert page.evaluate("document.activeElement.id === 'ideal-dialog-title'")
+    bounds = dialog.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1
+    assert bounds['y'] + bounds['height'] <= height + 1
+    if width <= 600:
+        assert abs(bounds['y'] + bounds['height'] - height) <= 2
+        assert abs(bounds['width'] - width) <= 2
+    else:
+        assert abs(bounds['x'] + bounds['width']/2 - width/2) <= 2
+    assert dialog.evaluate("(d)=>d.scrollWidth <= d.clientWidth + 1")
+    assert dialog.locator('[data-dialog-close]').bounding_box()['height'] >= 44
+    assert dialog.locator('.ideal-dialog-body').evaluate("(el)=>el.scrollHeight >= el.clientHeight")
+    field = dialog.get_by_label('متراژ')
+    field.fill('۹۵')
+    page.context.set_offline(True)
+    page.wait_for_function('navigator.onLine === false')
+    dialog.get_by_role('button', name='ذخیره').click()
+    dialog.get_by_text('اینترنت قطع است.', exact=False).wait_for()
+    assert field.input_value() == '۹۵' and not writes
+    page.evaluate('document.fonts.ready')
+    page.screenshot(path=output / f'{width}-edit-dialog-offline.png', animations='disabled')
+    page.context.set_offline(False)
+    page.wait_for_function('navigator.onLine === true')
+    assert not writes
+    dialog.get_by_role('button', name='ذخیره').click()
+    dialog.wait_for(state='detached')
+    assert len(writes) == 1 and writes[0]['area'] == 95
+    assert page.evaluate("window.dialogList===document.querySelector('[data-directory-list]') && window.dialogHeader===document.querySelector('.ideal-workspace-header')")
+    assert page.locator('[data-directory-query]').input_value() == '12'
+    assert '95' in card.locator('summary').inner_text()
+    assert card.get_attribute('open') is not None
+    assert page.evaluate("document.activeElement.dataset.page === 'unit_save' && !window.dialogHeader.hasAttribute('inert')")
+    assert page.locator('[role=alert]').inner_text() == 'ثبت شد'
+    if not page.locator('[data-page=unit_receipt]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=unit_receipt]').first.click()
+    page.locator('[data-direct-unit-search]').fill('۱۲ اول')
+    choices = page.get_by_role('group', name='نتایج جست‌وجوی واحد')
+    choices.wait_for()
+    assert choices.get_by_role('button').count() == 1
+    choices.get_by_role('button').click()
+    assert page.locator('[data-unit-receipt] select[name=unit]').input_value() == 'u1'
+    assert len(writes) == 1
+    if not page.locator('[data-page=messages]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=messages]').first.click()
+    thread = page.locator('[data-message-list] details').first
+    thread.locator('summary').click()
+    page.evaluate("window.dialogMessageList=document.querySelector('[data-message-list]')")
+    thread.locator('[data-page=message_thread]').click()
+    chat = page.get_by_role('dialog')
+    chat.get_by_label('متن پیام').fill('پیام آزمایشی تازه')
+    chat.get_by_role('button', name='ارسال پیام').click()
+    chat.get_by_text('پیام شما ارسال شد.').wait_for()
+    assert chat.get_by_label('متن پیام').input_value() == ''
+    assert page.evaluate("window.dialogMessageList===document.querySelector('[data-message-list]')")
+    assert 'پیام آزمایشی تازه' in page.locator('[data-message-list]').inner_text()
+    assert len(writes) == 2
+    page.screenshot(path=output / f'{width}-message-dialog.png', animations='disabled')
+    chat.get_by_role('button', name='بستن پنجره').click()
+    chat.wait_for(state='detached')
+    page.close()
+    print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice and one in-place message')
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
@@ -1023,6 +1134,7 @@ with sync_playwright() as runtime:
         role_acceptance(browser, width, height)
         scoped_role_acceptance(browser, width, height)
         expense_connectivity_acceptance(browser, width, height)
+        workspace_dialog_acceptance(browser, width, height)
     for width, height in [(390,844),(1440,900)]:
         login_connectivity_acceptance(browser,width,height)
         block_manager_acceptance(browser,width,height)

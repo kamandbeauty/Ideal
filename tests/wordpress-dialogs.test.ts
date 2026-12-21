@@ -1,0 +1,159 @@
+// @vitest-environment jsdom
+import {afterEach,expect,it,vi} from 'vitest';
+import {fireEvent,screen,waitFor,within} from '@testing-library/dom';
+
+afterEach(()=>{
+ vi.restoreAllMocks();vi.unstubAllGlobals();
+ document.documentElement.style.overflow='';
+ document.body.replaceChildren();
+});
+const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true,
+ floors:[{id:'f',name:'طبقه اول'}],
+ units:Array.from({length:size},(_,i)=>({id:'u'+(i+1),number:String(i+1),floor:'f',area:80,occupants:1,people:[]})),
+ events:[] as Record<string,unknown>[],structure_receipts:[] as Record<string,unknown>[],
+ messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
+});
+async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'reject'='normal'){
+ vi.resetModules();
+ document.body.innerHTML='<div id="ideal-app"></div>';
+ const writes:Record<string,unknown>[]=[];
+ const fetcher=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const payload=JSON.parse(String(options.body));writes.push(payload);
+   if(mode==='reject')return {ok:false,status:400,json:async()=>({message:'اطلاعات رد شد'})};
+   if(payload.type==='unit_save'){
+    const unit=building.units.find(u=>u.id===payload.target)!;
+    Object.assign(unit,{number:payload.title,area:payload.area,occupants:payload.occupants,owner_name:payload.owner_name});
+   }else if(payload.type==='floor_save'){
+    building.floors.find(f=>f.id===payload.target)!.name=payload.title;
+   }else if(payload.type==='building_save')building.name=payload.title;
+   else if(payload.type==='message_send')building.messages[0].messages.push({id:payload.id,body:payload.body,side:'manager',at:'2026-12-21T10:00:00Z'});
+   building.structure_receipts.push({id:payload.id,type:payload.type,target:payload.target});
+   if(mode==='lost')throw new TypeError('response lost');
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>structuredClone([building])};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
+ vi.stubGlobal('fetch',fetcher);
+ await import('../wordpress/ideal-core/ideal.js');
+ await screen.findByRole('button',{name:'واحدها',exact:true});
+ return {writes,fetcher};
+}
+const navigate=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
+function openEdit(selector:string){
+ const button=document.querySelector<HTMLButtonElement>(selector)!;
+ const details=button.closest('details');if(details)details.open=true;
+ fireEvent.click(button);
+ return screen.getByRole('dialog');
+}
+it('edits a paged unit in a dialog, updates the same directory, and restores focus and expansion',async()=>{
+ const b=fixture(61),{writes}=await mount(b);
+ navigate('units');
+ const header=document.querySelector('.ideal-workspace-header'),directory=document.querySelector('[data-unit-directory]'),list=document.querySelector('[data-directory-list]');
+ fireEvent.change(document.querySelector('[data-directory-floor]')!,{target:{value:'f'}});
+ fireEvent.click(screen.getByRole('button',{name:'صفحه بعد'}));
+ const dialog=openEdit('[data-page=unit_save][data-target=u51]');
+ expect(header?.getAttribute('inert')).not.toBeNull();
+ expect(document.activeElement).toBe(dialog.querySelector('h2'));
+ fireEvent.input(within(dialog).getByLabelText('متراژ'),{target:{value:'۹۵'}});
+ fireEvent.submit(dialog.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('[data-unit-directory]')).toBe(directory);
+ expect(document.querySelector('[data-directory-list]')).toBe(list);
+ expect(directory?.querySelector<HTMLSelectElement>('[data-directory-floor]')?.value).toBe('f');
+ expect(document.querySelector('[data-directory-page]')?.textContent).toContain('۲');
+ const card=list?.querySelector('[data-directory-unit=u51]');
+ expect(card?.hasAttribute('open')).toBe(true);
+ expect(card?.querySelector('summary')?.textContent).toContain('95');
+ expect(document.activeElement).toBe(card?.querySelector('[data-page=unit_save]'));
+ expect(header?.hasAttribute('inert')).toBe(false);
+ expect(document.documentElement.style.overflow).toBe('');
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'unit_save',target:'u51',area:95});
+});
+it('keeps a floor edit through offline and lost-response recovery, without a second POST',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('units');
+ const dialog=openEdit('[data-page=floor_save][data-target=f]');
+ const field=within(dialog).getByLabelText<HTMLInputElement>('عنوان طبقه');
+ const form=dialog.querySelector('form')!;
+ fireEvent.input(field,{target:{value:'طبقه بازسازی شده'}});
+ let online=false;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(form);
+ expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();
+ expect(writes).toHaveLength(0);
+ expect(field.value).toBe('طبقه بازسازی شده');
+ online=true;window.dispatchEvent(new Event('online'));
+ expect(writes).toHaveLength(0);
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-property-floor=f] summary')?.textContent).toBe('طبقه بازسازی شده');
+ expect(screen.getByRole('alert').textContent).toBe('ثبت شد');
+});
+it('keeps rejected edits open, confirms discarding dirty changes, and releases background lock',async()=>{
+ const b=fixture(),{writes}=await mount(b,'reject');
+ navigate('units');
+ const dialog=openEdit('[data-page=building_save]');
+ fireEvent.input(within(dialog).getByLabelText('نام ساختمان'),{target:{value:'نام جدید'}});
+ fireEvent.submit(dialog.querySelector('form')!);
+ await within(dialog).findByText('اطلاعات رد شد');
+ expect(writes).toHaveLength(1);
+ expect(within(dialog).getByLabelText<HTMLInputElement>('نام ساختمان').value).toBe('نام جدید');
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+ fireEvent.click(within(dialog).getByRole('button',{name:'بستن پنجره'}));
+ expect(screen.getByRole('dialog')).toBe(dialog);
+ expect(confirm).toHaveBeenCalledTimes(1);
+ confirm.mockReturnValue(true);
+ fireEvent.keyDown(dialog,{key:'Escape'});
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(document.querySelector('.ideal-building-context strong')?.textContent).toBe(b.name);
+ expect(document.querySelector('.ideal-workspace-header')?.hasAttribute('inert')).toBe(false);
+});
+it('keeps the conversation open, updates the list in place, and preserves the next draft on refresh',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('messages');
+ await screen.findByText('پیام قبلی');
+ const list=document.querySelector('[data-message-list]');
+ const dialog=openEdit('[data-page=message_thread][data-target=thread]');
+ const composer=()=>within(dialog).getByLabelText<HTMLTextAreaElement>('متن پیام');
+ fireEvent.input(composer(),{target:{value:'پیام تازه'}});
+ fireEvent.submit(composer().form!);
+ await within(dialog).findByText('پیام شما ارسال شد.');
+ expect(screen.getByRole('dialog')).toBe(dialog);
+ expect(document.querySelector('[data-message-list]')).toBe(list);
+ expect(list?.textContent).toContain('پیام تازه');
+ expect(composer().value).toBe('');
+ expect(writes).toHaveLength(1);
+ fireEvent.input(composer(),{target:{value:'پیش‌نویس بعدی'}});
+ b.messages[0].messages.push({id:'incoming',body:'پیام دریافتی',side:'member',at:'2026-12-21T11:00:00Z'});
+ fireEvent.click(within(dialog).getByRole('button',{name:'بازخوانی پیام‌ها'}));
+ await within(dialog).findByText('پیام دریافتی');
+ expect(composer().value).toBe('پیش‌نویس بعدی');
+ expect(writes).toHaveLength(1);
+ fireEvent.submit(composer().form!);
+ await waitFor(()=>expect(writes).toHaveLength(2));
+ await within(dialog).findByText('پیام شما ارسال شد.');
+ expect(writes[1].id).not.toBe(writes[0].id);
+ fireEvent.click(within(dialog).getByRole('button',{name:'بستن پنجره'}));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(list?.textContent).toContain('پیش‌نویس بعدی');
+});
+
+it('recovers a committed message by its exact private thread and ID with only one write',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('messages');
+ await screen.findByText('پیام قبلی');
+ const dialog=openEdit('[data-page=message_thread][data-target=thread]');
+ const composer=within(dialog).getByLabelText<HTMLTextAreaElement>('متن پیام');
+ fireEvent.input(composer,{target:{value:'پیام یکتا'}});
+ fireEvent.submit(composer.form!);
+ await within(dialog).findByText('پیام شما ارسال شد.');
+ expect(screen.getByRole('dialog')).toBe(dialog);
+ expect(b.messages[0].messages.filter(m=>m.body==='پیام یکتا')).toHaveLength(1);
+ expect(writes).toHaveLength(1);
+ expect(within(dialog).getByLabelText<HTMLTextAreaElement>('متن پیام').value).toBe('');
+});
