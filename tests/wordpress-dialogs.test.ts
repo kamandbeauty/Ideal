@@ -40,6 +40,12 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    else if(payload.type==='message_read')building.messages.find(t=>t.id===payload.target)!.unread=0;
    else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
    else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer,address:payload.address,registration:payload.registration,phone:payload.phone,footer:payload.footer}});
+   else if(payload.type==='check_create')building.events.push({...payload,target:payload.target||'',at:'2026-12-21T09:00:00Z',number:building.events.length+1});
+   else if(['check_clear','check_return'].includes(payload.type)){
+    const check=building.events.find(e=>e.id===payload.target&&e.type==='check_create')!;
+    if(!check)throw Error('wrong check target');
+    building.events.push({id:payload.id,type:payload.type==='check_return'?'check_return':check.direction==='received'?'payment':'expense',check_id:check.id,...(payload.type==='check_clear'?{fund:check.fund,amount:check.amount,...(check.direction==='received'?{target:check.target||'',method:'bank',reference:'CHECK-'+check.id,...(!check.target?{check_independent:true,title:'وصول چک مستقل',party:check.party}:{})}:{title:'پرداخت چک'})}:{}),at:'2026-12-21T09:00:00Z',number:building.events.length+1});
+   }
    else if(['fund_create','fund_transfer'].includes(payload.type))building.events.push({...payload,at:'2026-12-21T09:00:00Z',number:building.events.length+1});
    else if(payload.type==='fund_reconcile')building.events.push({id:payload.id,type:'fund_reconcile',fund:payload.fund,actual:payload.actual,expected:0,difference:payload.actual,reason:payload.reason,at:'2026-12-21T09:00:00Z',number:1});
    else if(payload.type==='tenancy_change'){
@@ -729,4 +735,119 @@ it.each(['lost-no-ack','lost-wrong-target'] as const)('does not claim or replay 
  await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  expect(writes).toHaveLength(1);
  expect(document.querySelector('[data-fund-section=balances]')?.textContent).not.toContain('صندوق نامشخص');
+});
+
+const sampleCheck=(id:string,direction='issued',target='')=>({id,type:'check_create',direction,reference:'QA-'+id,bank:'بانک آزمون',party:'طرف حساب',fund:'default',due:'2026-12-22',amount:25000,target,at:'2026-12-21T09:00:00Z'});
+const sampleInvoice=(id:string,unit:string)=>({id,type:'invoice',unit,role:'resident',title:'شارژ ماه',number:1,amount:100000,at:'2026-12-21T09:00:00Z'});
+function fillCheck(dialog:HTMLElement,serial='QA-new'){
+ fireEvent.input(within(dialog).getByLabelText('شماره چک'),{target:{value:serial}});
+ fireEvent.input(within(dialog).getByLabelText('بانک'),{target:{value:'بانک آزمون'}});
+ fireEvent.input(within(dialog).getByLabelText('مبلغ به تومان'),{target:{value:'۲۵٬۰۰۰'}});
+ fireEvent.input(within(dialog).getByLabelText('سررسید (شمسی)'),{target:{value:'۱۴۰۵/۱۰/۰۱'}});
+}
+it('registers a received check in place with Persian date, instant unit discovery and exact lost acknowledgment',async()=>{
+ const b=fixture();b.events.push(sampleInvoice('i1','u1'),sampleInvoice('i2','u2'),sampleCheck('old'));
+ const {writes,fetcher}=await mount(b,'lost');navigate('checks');
+ const list=document.querySelector('[data-check-list]')!,header=document.querySelector('.ideal-workspace-header'),settings=document.querySelector('.ideal-check-reminder-settings');
+ list.querySelector('[data-check-record=old]')?.setAttribute('open','');
+ const dialog=openEdit('[data-page=check_create]'),form=dialog.querySelector('form')!;
+ const due=within(dialog).getByLabelText<HTMLInputElement>('سررسید (شمسی)');
+ expect(due.type).toBe('text');expect(due.dataset.jalali).toBe('1');
+ const search=within(dialog).getByLabelText('جست‌وجوی واحد'),reads=fetcher.mock.calls.length;
+ fireEvent.input(search,{target:{value:'۲'}});
+ const choices=within(dialog).getByRole('group',{name:'نتایج جست‌وجوی واحد'});
+ expect(within(choices).getAllByRole('button')).toHaveLength(1);
+ fireEvent.click(within(choices).getByRole('button'));
+ expect((form.elements.namedItem('target') as HTMLSelectElement).value).toBe('i2');
+ expect(fetcher.mock.calls).toHaveLength(reads);
+ fillCheck(dialog);fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'check_create',direction:'received',target:'i2',due:'2026-12-22',amount:25000});
+ expect(document.querySelector('[data-check-list]')).toBe(list);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('.ideal-check-reminder-settings')).toBe(settings);
+ expect(list.querySelector('[data-check-record=old]')?.hasAttribute('open')).toBe(true);
+ expect(list.querySelector('[data-check-record="'+writes[0].id+'"]')?.textContent).toContain('QA-new');
+ expect(document.activeElement).toBe(document.querySelector('[data-page=check_create]'));
+});
+it('validates date and duplicates and omits the invoice from an issued check',async()=>{
+ const b=fixture();b.events.push(sampleCheck('old'));
+ const {writes}=await mount(b);navigate('checks');
+ const dialog=openEdit('[data-page=check_create]'),form=dialog.querySelector('form')!;
+ fireEvent.change(within(dialog).getByLabelText('نوع چک'),{target:{value:'issued'}});
+ expect((form.elements.namedItem('target') as HTMLSelectElement).disabled).toBe(true);
+ expect((within(dialog).getByLabelText('جست‌وجوی واحد') as HTMLInputElement).disabled).toBe(true);
+ fillCheck(dialog,'QA-old');
+ fireEvent.input(within(dialog).getByLabelText('سررسید (شمسی)'),{target:{value:'۱۴۰۵/۱۳/۰۱'}});
+ fireEvent.submit(form);
+ expect(dialog.querySelector('[data-form-status=error]')).toBeTruthy();expect(writes).toHaveLength(0);
+ fillCheck(dialog,'QA-old');fireEvent.submit(form);
+ await within(dialog).findByText('چک تکراری است.');expect(writes).toHaveLength(0);
+ fillCheck(dialog);fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'check_create',direction:'issued'});
+ expect(writes[0]).not.toHaveProperty('target');
+});
+it.each(['received','issued'])('finalizes %s check after offline and lost response exactly once and refreshes the same card',async direction=>{
+ const b=fixture();b.events.push(sampleInvoice('i1','u1'),sampleCheck('one',direction,direction==='received'?'i1':''),sampleCheck('two'));
+ const {writes}=await mount(b,'lost-read');navigate('checks');
+ const list=document.querySelector('[data-check-list]')!,header=document.querySelector('.ideal-workspace-header');
+ list.querySelector('[data-check-record=two]')?.setAttribute('open','');
+ const dialog=openEdit('[data-page=check_clear][data-target=one]'),form=dialog.querySelector('form')!;
+ expect(dialog.textContent).toContain('QA-one');expect(writes).toHaveLength(0);
+ const target=form.elements.namedItem('target') as HTMLInputElement;
+ target.value='two';fireEvent.submit(form);expect(writes).toHaveLength(0);target.value='one';
+ let online=false;vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(form);expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();expect(writes).toHaveLength(0);
+ online=true;window.dispatchEvent(new Event('online'));
+ fireEvent.submit(form);await within(dialog).findByText(/اینترنت/);expect(writes).toHaveLength(1);
+ expect(list.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'check_clear',target:'one'});
+ expect(document.querySelector('[data-check-list]')).toBe(list);expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ const card=list.querySelector('[data-check-record=one]')!;
+ expect(card.textContent).toContain('وصول شده');expect(card.querySelector('[data-page=check_return]')).toBeNull();
+ expect(card.hasAttribute('open')).toBe(true);expect(list.querySelector('[data-check-record=two]')?.hasAttribute('open')).toBe(true);
+ expect(document.activeElement).toBe(card.querySelector('summary'));
+});
+it('returns a check without posting a cash event, and retries stale acknowledged state using GET',async()=>{
+ const b=fixture();b.events.push(sampleCheck('one'));
+ const {writes}=await mount(b,'lost-stale-fund');navigate('checks');
+ const dialog=openEdit('[data-page=check_return][data-target=one]'),form=dialog.querySelector('form')!;
+ fireEvent.submit(form);await within(dialog).findByRole('button',{name:'ادامه'});
+ expect(writes).toHaveLength(1);expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(b.events.filter(e=>e.type==='payment'||e.type==='expense')).toHaveLength(0);
+ expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('برگشت خورده');
+});
+it('keeps a check unsettled in the UI when the recovery receipt has the wrong target',async()=>{
+ const b=fixture();b.events.push(sampleCheck('one'));
+ const {writes}=await mount(b,'lost-wrong-target');navigate('checks');
+ const dialog=openEdit('[data-page=check_clear][data-target=one]'),form=dialog.querySelector('form')!;
+ fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(writes).toHaveLength(1);expect(dialog.querySelector('[data-form-status=success]')).toBeNull();
+ expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+});
+it('registers a received check without any invoice and clears only a building receipt, not a fictional invoice',async()=>{
+ const b=fixture(),{writes}=await mount(b);navigate('checks');
+ const dialog=openEdit('[data-page=check_create]'),form=dialog.querySelector('form')!;
+ const target=form.elements.namedItem('target') as HTMLSelectElement;
+ expect(target.required).toBe(false);expect(target.value).toBe('');expect(target.options).toHaveLength(1);
+ fillCheck(dialog);fireEvent.input(within(dialog).getByLabelText('طرف حساب'),{target:{value:'حامی ساختمان'}});
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes[0]).toMatchObject({type:'check_create',direction:'received'});expect(writes[0]).not.toHaveProperty('target');
+ const id=writes[0].id;
+ expect(b.events.map(e=>e.type)).toEqual(['check_create']);
+ navigate('funds');expect(document.querySelector('[data-fund-total]')?.textContent).not.toContain('۲۵٬۰۰۰');
+ navigate('checks');const clear=openEdit('[data-page=check_clear][data-target="'+id+'"]');
+ expect(clear.textContent).toContain('دریافت مستقل در صندوق');fireEvent.submit(clear.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(2);expect(b.events.map(e=>e.type)).toEqual(['check_create','payment']);
+ expect(b.events[1]).toMatchObject({type:'payment',target:'',check_id:id,check_independent:true,amount:25000});
+ expect(b.events[1]).not.toHaveProperty('unit');
+ navigate('funds');expect(document.querySelector('[data-fund-total]')?.textContent).toContain('۲۵٬۰۰۰');
+ navigate('cash_documents');expect(screen.getByText(/دریافت مستقل چک ·/)).toBeTruthy();
 });

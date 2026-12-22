@@ -479,6 +479,100 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 403 === rest_qa( 'POST', $fund_create )->get_status(), 'owner cannot create fund' );
 	check_qa( ! isset( rest_qa( 'GET' )->get_data()[0]['structure_receipts'] ), 'owner sees no fund receipts' );
 	echo 'Fund creation and transfer acknowledgments, exact replay, ledger balances and manager access passed.', PHP_EOL;
+
+	// Independent and allocated received checks share the same clearance lifecycle.
+	as_manager_qa( 1 );
+	$check_before    = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
+	$check_funds     = ideal_fund_state( $check_before['events'] );
+	$check_workspace = array_column( $check_before['events'], null, 'id' );
+	$original_due    = ideal_invoice_balance( $check_before['events'], $check_workspace[ $batch_id ] )['due'];
+	$check_create    = array(
+		'type'      => 'check_create',
+		'building'  => $fixture['building'],
+		'id'        => wp_generate_uuid4(),
+		'direction' => 'received',
+		'reference' => 'QA-INDEPENDENT-CHECK',
+		'bank'      => 'QA bank',
+		'party'     => 'QA independent party',
+		'due'       => '2026-12-22',
+		'fund'      => 'default',
+		'amount'    => 20000,
+	);
+	ok_qa( $check_create );
+	ok_qa( $check_create );
+	$allocated_check              = $check_create;
+	$allocated_check['id']        = wp_generate_uuid4();
+	$allocated_check['reference'] = 'QA-ALLOCATED-CHECK';
+	$allocated_check['amount']    = 10000;
+	$allocated_check['target']    = $batch_id;
+	ok_qa( $allocated_check );
+	ok_qa( $allocated_check );
+	$return_check              = $check_create;
+	$return_check['id']        = wp_generate_uuid4();
+	$return_check['reference'] = 'QA-RETURN-CHECK';
+	ok_qa( $return_check );
+	$issued_check              = $check_create;
+	$issued_check['id']        = wp_generate_uuid4();
+	$issued_check['direction'] = 'issued';
+	$issued_check['reference'] = 'QA-ISSUED-CHECK';
+	$issued_check['amount']    = 5000;
+	ok_qa( $issued_check );
+	$pending_workspace = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
+	check_qa( $check_funds === ideal_fund_state( $pending_workspace['events'] ), 'registering pending checks does not change fund balances' );
+	$clear_request = array(
+		'type'     => 'check_clear',
+		'building' => $fixture['building'],
+		'id'       => wp_generate_uuid4(),
+		'target'   => $check_create['id'],
+	);
+	ok_qa( $clear_request );
+	ok_qa( $clear_request );
+	$allocated_clear           = $clear_request;
+	$allocated_clear['id']     = wp_generate_uuid4();
+	$allocated_clear['target'] = $allocated_check['id'];
+	ok_qa( $allocated_clear );
+	ok_qa( $allocated_clear );
+	$issued_clear           = $clear_request;
+	$issued_clear['id']     = wp_generate_uuid4();
+	$issued_clear['target'] = $issued_check['id'];
+	ok_qa( $issued_clear );
+	ok_qa( $issued_clear );
+	$return_request           = $clear_request;
+	$return_request['type']   = 'check_return';
+	$return_request['id']     = wp_generate_uuid4();
+	$return_request['target'] = $return_check['id'];
+	ok_qa( $return_request );
+	ok_qa( $return_request );
+	$changed_clear           = $clear_request;
+	$changed_clear['target'] = $return_check['id'];
+	check_qa( 409 === rest_qa( 'POST', $changed_clear )->get_status(), 'changed check replay rejected' );
+	$duplicate_clear       = $clear_request;
+	$duplicate_clear['id'] = wp_generate_uuid4();
+	check_qa( 409 === rest_qa( 'POST', $duplicate_clear )->get_status(), 'different request cannot clear a finalized check' );
+	$check_after    = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
+	$check_events   = array_column( $check_after['events'], null, 'id' );
+	$check_receipts = array_column( $check_after['structure_receipts'], null, 'id' );
+	$check_status   = ideal_check_state( $check_after['events'] );
+	foreach ( array( $check_create, $allocated_check, $issued_check, $return_check, $clear_request, $allocated_clear, $issued_clear, $return_request ) as $check_request ) {
+		$check_id = $check_request['id'];
+		check_qa( 1 === count( array_filter( $check_after['events'], static fn( $event ) => $check_id === $event['id'] ) ), 'check operation persisted exactly once' );
+		check_qa( $check_request['type'] === $check_receipts[ $check_id ]['type'] && ( $check_request['target'] ?? $check_id ) === $check_receipts[ $check_id ]['target'], 'exact check acknowledgment' );
+	}
+	$independent_payment = $check_events[ $clear_request['id'] ];
+	check_qa( 'payment' === $independent_payment['type'] && true === $independent_payment['check_independent'] && '' === $independent_payment['target'] && ! isset( $independent_payment['unit'] ) && ! isset( $independent_payment['tenancy'] ) && 20000 === $independent_payment['amount'], 'independent clearance has no invoice or unit allocation' );
+	check_qa( 'payment' === $check_events[ $allocated_clear['id'] ]['type'] && $batch_id === $check_events[ $allocated_clear['id'] ]['target'], 'allocated clearance retains invoice' );
+	check_qa( 'expense' === $check_events[ $issued_clear['id'] ]['type'] && 'check_return' === $check_events[ $return_request['id'] ]['type'], 'issued and returned check events retain their types' );
+	check_qa( 'cleared' === $check_status[ $check_create['id'] ]['status'] && 'returned' === $check_status[ $return_check['id'] ]['status'], 'check status is finalized' );
+	check_qa( $original_due - 10000 === ideal_invoice_balance( $check_after['events'], $check_events[ $batch_id ] )['due'], 'only the allocated receipt reduces invoice debt' );
+	check_qa( $check_funds['default']['balance'] + 25000 === ideal_fund_state( $check_after['events'] )['default']['balance'], 'independent and allocated receipts and issued check change funds exactly once; return has no cash effect' );
+	check_qa( count( array_filter( $check_before['events'], static fn( $event ) => 'invoice' === $event['type'] ) ) === count( array_filter( $check_after['events'], static fn( $event ) => 'invoice' === $event['type'] ) ), 'no artificial invoice created' );
+	as_manager_qa( 2 );
+	check_qa( in_array( rest_qa( 'POST', $clear_request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot replay clearance' );
+	as_manager_qa( 3 );
+	check_qa( 403 === rest_qa( 'POST', $clear_request )->get_status(), 'owner cannot clear building check' );
+	$member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+	check_qa( ! isset( $member_events[ $clear_request['id'] ] ), 'independent building receipt is not exposed to a resident account' );
+	echo 'Independent and allocated check receipts, clearance, return, replay, fund balances and scope passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();

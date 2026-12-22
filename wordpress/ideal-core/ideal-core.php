@@ -145,7 +145,7 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 	$receipts[ $payload['id'] ] = array(
 		'id'        => $payload['id'],
 		'type'      => $payload['type'],
-		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save', 'receipt_approve', 'receipt_reject', 'notice_read', 'message_read' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
+		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save', 'receipt_approve', 'receipt_reject', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
 		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
 		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
 	);
@@ -841,7 +841,7 @@ function ideal_workspace( $request ) {
 			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
 			$receipted       = $manager && in_array(
 				$p['type'],
-				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'fund_create', 'fund_transfer', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
+				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'fund_create', 'fund_transfer', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
 				true
 			);
 			if ( $receipted ) {

@@ -178,15 +178,21 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 		}
 		$target = '';
 		if ( 'received' === $direction ) {
-			$target  = $p['target'] ?? '';
-			$invoice = null;
-			foreach ( $history as $event ) {
-				if ( ( $event['id'] ?? '' ) === $target && ( $event['type'] ?? '' ) === 'invoice' ) {
-					$invoice = $event;
-				}
+			$target = $p['target'] ?? '';
+			if ( ! is_string( $target ) ) {
+				return ideal_fail( 'صورتحساب مرتبط نامعتبر است.' );
 			}
-			if ( ! $invoice ) {
-				return ideal_fail( 'صورتحساب مرتبط لازم است.' );
+			// A received check may be a general building receipt without an invoice.
+			if ( '' !== $target ) {
+				$invoice = null;
+				foreach ( $history as $event ) {
+					if ( ( $event['id'] ?? '' ) === $target && ( $event['type'] ?? '' ) === 'invoice' ) {
+						$invoice = $event;
+					}
+				}
+				if ( ! $invoice ) {
+					return ideal_fail( 'صورتحساب مرتبط نامعتبر است.' );
+				}
 			}
 		}
 		return $base + array(
@@ -214,6 +220,35 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 	}
 	if ( 'check_clear' !== $type ) {
 		return ideal_fail( 'نوع عملیات نامعتبر است.' );
+	}
+	// An independent check becomes a fund receipt only at clearance. It has
+	// no invoice, unit, tenancy or debt allocation. The check is the source.
+	if ( 'received' === $check['direction'] && '' === ( $check['target'] ?? '' ) ) {
+		$reference = 'CHECK-' . $id;
+		foreach ( $history as $event ) {
+			if ( $reference === ( $event['reference'] ?? '' ) ) {
+				return ideal_fail( 'رهگیری تکراری', 409 );
+			}
+		}
+		if ( ! isset( $funds[ $check['fund'] ] ) ) {
+			return ideal_fail( 'صندوق نامعتبر است.' );
+		}
+		return array(
+			'id'                => $p['id'],
+			'type'              => 'payment',
+			'number'            => count( $history ) + 1,
+			'at'                => gmdate( 'c' ),
+			'actor'             => $actor,
+			'check_id'          => $id,
+			'check_independent' => true,
+			'target'            => '',
+			'fund'              => $check['fund'],
+			'amount'            => $check['amount'],
+			'method'            => 'bank',
+			'reference'         => $reference,
+			'title'             => 'وصول چک مستقل ' . $check['reference'],
+			'party'             => $check['party'] ?? '',
+		);
 	}
 	$draft = array(
 		'id'     => $p['id'],

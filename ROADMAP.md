@@ -1,3 +1,13 @@
+## 0.17+ — Check lifecycle dialogs and independent received checks (2026-12-23)
+
+- [x] Open check creation, clearance/payment and return as responsive native dialogs over the Checks workspace. Preserve reminder preferences, expanded check records, current list and focus; replace only the list following an authorized read. Finalization displays the exact check identity, fund, amount, consequences and explicit final confirmation.
+- [x] Received check invoice allocation is **optional**, per user clarification. The empty selection means an independent building receipt; a selected invoice remains linked and an unknown nonempty invoice is rejected. Pending checks have no cash effect. Independent clearance creates one payment event with an explicit independent-check marker, check ID and no invoice/unit/tenancy allocation; it credits the selected fund, does not alter account debt or invent an invoice, and is labeled separately in ledgers and exports. It remains scoped to financial access and follows the existing terminal-check and reversal rules.
+- [x] Use instant building-scoped unit search when an invoice is needed and the Persian date picker in the modal. Hide and disable invoice controls on issued checks. Validate amount, duplicate check, fund and date; preserve the existing issued/allocated/returned check ledger rules.
+- [x] Extend the existing actor-specific atomic acknowledgment contract to check registration, clearance and return. Clear/return receipt target is the check ID; allocated creation target is the invoice ID; independent/issued creation target is the request ID. A lost response requires exact authorized acknowledgment and resulting event; confirmed stale reads retry GET only. No duplicate cash movement or replay on ambiguous responses.
+- [x] Local dialog regression suite: 43/43 passed. Added contract and disposable WordPress integration tests for independent and allocated checks, issued payment, return, exact replay, foreign access denial and unchanged debt for unallocated receipts. JS and Python syntax checks passed.
+- [ ] Candidate CI: full UI suite, four-viewport Chromium acceptance, WordPress integration after upgrade/restore and PHP static audits. No live deployment.
+- [ ] Next: compact recurring plan editors and remaining small financial forms.
+
 ## 0.17+ — Compact fund creation and internal transfers (2026-12-22)
 
 - [x] Open fund creation and internal transfers from the current Funds screen in the native responsive dialog. Preserve the surrounding workspace, expanded records, focus and scroll. Update the fund balance, total and transfer/reconciliation histories from the authorized response without a page reload or optimistic ledger modifications.

@@ -253,4 +253,26 @@ verify(
 );
 verify( 'pending' === ideal_check_state( $history )['too-big']['status'], 'overpayment remains pending' );
 verify( ! ideal_check_date( '2026-02-30' ), 'invalid date' );
+$independent              = $check;
+$independent['id']        = 'independent';
+$independent['reference'] = 'QA-INDEPENDENT';
+$independent['amount']    = 25000;
+unset( $independent['target'] );
+verify( ! is_wp_error( $append( $independent ) ), 'received check without an invoice accepted' );
+verify( 220000 === ideal_fund_state( $history )['bank']['balance'], 'independent check has no cash effect before clearance' );
+$independent_payment = $append(
+	array(
+		'id'     => 'independent-clear',
+		'type'   => 'check_clear',
+		'target' => 'independent',
+	)
+);
+verify( 'payment' === $independent_payment['type'] && true === $independent_payment['check_independent'] && '' === $independent_payment['target'] && ! isset( $independent_payment['unit'] ), 'independent check posts unallocated receipt' );
+verify( 245000 === ideal_fund_state( $history )['bank']['balance'], 'independent clearance credits bank exactly once' );
+verify( 'cleared' === ideal_check_state( $history )['independent']['status'], 'independent check cleared' );
+$bad_link              = $independent;
+$bad_link['id']        = 'unknown-invoice';
+$bad_link['reference'] = 'QA-BAD-LINK';
+$bad_link['target']    = 'not-an-invoice';
+verify( is_wp_error( $append( $bad_link ) ), 'unknown nonempty invoice is rejected, not silently treated as independent' );
 echo "Cash contract tests passed.\n";

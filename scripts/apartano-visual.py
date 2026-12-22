@@ -960,7 +960,7 @@ def workspace_dialog_acceptance(browser, width, height):
     fixture = {'id': 'dialog-test', 'name': 'ساختمان آزمون', 'canManage': True,
                'floors': [{'id': 'f', 'name': 'اول'}],
                'units': [{'id': 'u1', 'number': '12', 'area': 80, 'floor': 'f', 'occupants': 1}],
-               'events': [], 'structure_receipts': [],
+               'events': [{'id':'check-old','type':'check_create','direction':'issued','reference':'QA-OLD','bank':'بانک آزمون','party':'طرف حساب','fund':'default','due':'2026-12-22','amount':5000,'target':'','at':'2026-12-21T09:00:00Z'}], 'structure_receipts': [],
                'tenancy_periods': [{'id':'period-old','unit':'u1','role':'resident','start':'2026-01-01','end':'','phone':'09000000003'}],
                'notifications': [{'id':'notice','title':'اعلان تست','at':'2026-12-21T08:00:00Z','page':'home','target':'','read':False}],
                'payment_receipts': [{'id':'r1','unit':'u1','target':'i1','amount':50000,'reference':'1200','at':'2026-12-21T08:00:00Z','status':'pending'}, {'id':'r2','unit':'u1','target':'i2','amount':70000,'reference':'1300','at':'2026-12-21T08:00:00Z','status':'pending'}],
@@ -1018,6 +1018,20 @@ def workspace_dialog_acceptance(browser, width, height):
                 assert 'target' not in entry
                 fixture['print_profile'] = {key: entry[key] for key in ('issuer', 'address', 'registration', 'phone', 'footer')}
                 fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
+            elif entry['type'] == 'check_create':
+                assert entry['direction'] == 'received' and 'target' not in entry and entry['due'] == '2026-12-22'
+                fixture['events'].append(dict(entry, target='', at='2026-12-21T09:00:00Z', number=len(fixture['events'])+1))
+                fixture['structure_receipts'].append({'id':entry['id'],'type':entry['type'],'target':entry['id']})
+            elif entry['type'] in ('check_clear','check_return'):
+                check = next(c for c in fixture['events'] if c['id']==entry['target'] and c['type']=='check_create')
+                event = {'id':entry['id'],'type':'check_return' if entry['type']=='check_return' else 'payment','check_id':check['id'],'at':'2026-12-21T09:00:00Z','number':len(fixture['events'])+1}
+                if entry['type']=='check_clear':
+                    event.update({'fund':check['fund'],'amount':check['amount'],'target':'','check_independent':True,'method':'bank','reference':'CHECK-'+check['id'],'title':'وصول چک مستقل'})
+                fixture['events'].append(event)
+                fixture['structure_receipts'].append({'id':entry['id'],'type':entry['type'],'target':entry['target']})
+                if entry['type']=='check_clear':
+                    recovery['fail_next_read'] = True
+                    return route.abort('failed')
             elif entry['type'] in ('fund_create','fund_transfer'):
                 assert 'target' not in entry
                 fixture['events'].append(dict(entry, at='2026-12-21T09:00:00Z', number=len(fixture['events'])+1))
@@ -1355,6 +1369,56 @@ def workspace_dialog_acceptance(browser, width, height):
     assert page.locator('[data-fund-record=default]').get_attribute('open') is not None
     assert page.locator('[data-fund-section=transfers] [data-fund-record]').count() == 1
     assert page.evaluate("window.fundBase===document.querySelector('[data-fund-section=balances]') && window.transferHistory===document.querySelector('[data-fund-section=transfers]') && window.fundHeader===document.querySelector('.ideal-workspace-header') && document.activeElement.dataset.page==='fund_transfer'")
+    if not page.locator('[data-page=checks]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=checks]').first.click()
+    page.evaluate("window.checkList=document.querySelector('[data-check-list]');window.checkSettings=document.querySelector('.ideal-check-reminder-settings');window.checkHeader=document.querySelector('.ideal-workspace-header')")
+    page.locator('[data-check-record=check-old] > summary').click()
+    page.locator('[data-page=check_create]').click()
+    check = page.get_by_role('dialog')
+    assert check.locator('[name=target]').input_value() == '' and check.locator('[name=target]').get_attribute('required') is None
+    check.get_by_label('شماره چک').fill('QA-INDEPENDENT')
+    check.get_by_label('بانک').fill('بانک آزمون')
+    check.get_by_label('طرف حساب').fill('حامی ساختمان')
+    check.get_by_label('سررسید (شمسی)').fill('۱۴۰۵/۱۰/۰۱')
+    check.get_by_label('مبلغ به تومان').fill('۳۰۰۰۰')
+    bounds = check.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-check-create-dialog.png', animations='disabled')
+    check.get_by_role('button', name='ثبت چک', exact=True).click()
+    check.wait_for(state='detached')
+    assert len(writes) == 15
+    check_id = writes[-1]['id']
+    card = page.locator(f'[data-check-record="{check_id}"]')
+    card.locator('summary').click()
+    assert 'دریافت مستقل، بدون صورتحساب' in card.inner_text()
+    card.locator('[data-page=check_clear]').click()
+    clear = page.get_by_role('dialog')
+    assert 'دریافت مستقل در صندوق' in clear.inner_text()
+    bounds = clear.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-check-clear-dialog.png', animations='disabled')
+    clear.get_by_role('button', name='تأیید نهایی وصول / پرداخت').click()
+    clear.get_by_text('اینترنت', exact=False).wait_for()
+    assert len(writes) == 16 and 'در انتظار وصول' in card.inner_text()
+    clear.get_by_role('button', name='تأیید نهایی وصول / پرداخت').click()
+    clear.wait_for(state='detached')
+    assert len(writes) == 16 and 'وصول شده' in card.inner_text()
+    assert card.locator('[data-page=check_return]').count() == 0
+    assert page.evaluate("(id)=>document.activeElement===Array.from(document.querySelectorAll('[data-check-record]')).find(n=>n.dataset.checkRecord===id).querySelector('summary')",check_id)
+    old = page.locator('[data-check-record=check-old]')
+    assert old.get_attribute('open') is not None
+    old.locator('[data-page=check_return]').click()
+    returned = page.get_by_role('dialog')
+    page.screenshot(path=output / f'{width}-check-return-dialog.png', animations='disabled')
+    returned.get_by_role('button', name='تأیید نهایی برگشت').click()
+    returned.wait_for(state='detached')
+    assert len(writes) == 17 and 'برگشت خورده' in old.inner_text()
+    assert page.evaluate("window.checkList===document.querySelector('[data-check-list]') && window.checkSettings===document.querySelector('.ideal-check-reminder-settings') && window.checkHeader===document.querySelector('.ideal-workspace-header')")
+    if not page.locator('[data-page=funds]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=funds]').first.click()
+    assert '۱۰۵٬۰۰۰' in page.locator('[data-fund-total]').inner_text()
     page.close()
     print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; live unit choice, message, receipt, fund, setup and access/tenancy updates; one-time invite and lost-response recovery without replay')
 
