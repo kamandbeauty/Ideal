@@ -11,6 +11,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  floors:[{id:'f',name:'طبقه اول'}],
  units:Array.from({length:size},(_,i)=>({id:'u'+(i+1),number:String(i+1),floor:'f',area:80,occupants:1,people:[]})),
  events:[] as Record<string,unknown>[],structure_receipts:[] as Record<string,unknown>[],
+ tenancy_periods:[{id:'period-old',unit:'u1',role:'resident',start:'2026-01-01',end:'',phone:'09000000003'}],
  payment_receipts:[{id:'r1',unit:'u1',target:'i1',amount:50000,reference:'12345',at:'2026-12-21T09:00:00Z',status:'pending'},{id:'r2',unit:'u2',target:'i2',amount:70000,reference:'54321',at:'2026-12-21T09:00:00Z',status:'pending'}],
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
@@ -40,10 +41,14 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
    else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer,address:payload.address,registration:payload.registration,phone:payload.phone,footer:payload.footer}});
    else if(payload.type==='fund_reconcile')building.events.push({id:payload.id,type:'fund_reconcile',fund:payload.fund,actual:payload.actual,expected:0,difference:payload.actual,reason:payload.reason,at:'2026-12-21T09:00:00Z',number:1});
+   else if(payload.type==='tenancy_change'){
+    for(const period of building.tenancy_periods)if(period.unit===payload.unit&&period.role===payload.role&&!period.end)period.end='2026-12-22';
+    if(payload.member)building.tenancy_periods.push({id:payload.id,unit:payload.unit,role:payload.role,start:'2026-12-22',end:'',phone:payload.member});
+   }
    else if(payload.type==='message_send')building.messages[0].messages.push({id:payload.id,body:payload.body,side:'manager',at:'2026-12-21T10:00:00Z'});
    if(mode!=='lost-no-ack')building.structure_receipts.push({id:payload.id,type:payload.type,target:mode==='lost-wrong-target'?'other':payload.target||payload.id});
    if(mode.startsWith('lost'))throw new TypeError('response lost');
-   return {ok:true,json:async()=>({saved:true})};
+   return {ok:true,json:async()=>({saved:true,...((payload.type==='membership'&&payload.grant||payload.type==='tenancy_change'&&payload.member)?{invite:'https://example.test/?ideal_app=1#invite=private-test-token'}:{})})};
   }
   reads++;if(mode==='lost-read'&&reads===2)throw new TypeError('read lost');
   if(mode==='stale-create'&&reads===2){
@@ -498,4 +503,138 @@ it('renames the building without replacing the directory, losing filters, or cha
  expect(document.querySelector('[data-directory-query]')).toBe(query);
  expect(query.value).toBe('1');
  expect(document.activeElement).toBe(document.querySelector('[data-page=building_save]'));
+});
+
+it('grants access from a searched unit, keeps the directory and shows the one-time invite only inside the dialog',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('units');
+ const list=document.querySelector('[data-directory-list]'),header=document.querySelector('.ideal-workspace-header');
+ const trigger=document.querySelector<HTMLButtonElement>('[data-page=membership][data-target=""]')!;
+ fireEvent.click(trigger);
+ const dialog=screen.getByRole('dialog');
+ fireEvent.input(within(dialog).getByLabelText('جست‌وجوی واحد'),{target:{value:'۲ طبقه اول'}});
+ const choices=within(dialog).getByRole('group',{name:'نتایج جست‌وجوی واحد'});
+ expect(within(choices).getAllByRole('button')).toHaveLength(1);
+ fireEvent.click(within(choices).getByRole('button'));
+ expect(within(dialog).getByLabelText<HTMLSelectElement>('واحد').value).toBe('u2');
+ const phone=within(dialog).getByLabelText<HTMLInputElement>('شماره موبایل');
+ fireEvent.input(phone,{target:{value:'۰۹۰۰۰۰۰۰۰۰۵'}});
+ fireEvent.submit(phone.form!);
+ const link=await within(dialog).findByLabelText<HTMLInputElement>('پیوند دعوت');
+ expect(link.value).toBe('https://example.test/?ideal_app=1#invite=private-test-token');
+ expect(link.readOnly).toBe(true);
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'membership',unit:'u2',role:'owner',member:'09000000005',grant:true});
+ expect(document.querySelector('[data-directory-list]')).toBe(list);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('[role=alert]')?.textContent).not.toContain('private-test-token');
+ expect(b.structure_receipts[0]).toEqual({id:writes[0].id,type:'membership',target:writes[0].id});
+ expect(dialog.querySelector('form')).toBeNull();
+ fireEvent.click(dialog.querySelector('[data-dialog-close]')!);
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(document.activeElement).toBe(trigger);
+ expect(document.body.innerHTML).not.toContain('private-test-token');
+});
+it('pins a unit-specific access form, confirms revocation, and reconciles a lost response without a second write',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-read');
+ navigate('units');
+ const trigger=document.querySelector<HTMLButtonElement>('[data-page=membership][data-target=u1]')!;
+ trigger.closest('details')!.open=true;fireEvent.click(trigger);
+ const dialog=screen.getByRole('dialog');
+ const select=within(dialog).getByLabelText<HTMLSelectElement>('واحد');
+ expect([...select.options].map(o=>o.value)).toEqual(['u1']);
+ const form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('شماره موبایل'),{target:{value:'09000000003'}});
+ fireEvent.change(within(dialog).getByLabelText('عملیات'),{target:{value:'no'}});
+ select.append(new Option('واحد دیگر','u2'));select.value='u2';
+ fireEvent.submit(form);expect(writes).toHaveLength(0);
+ select.value='u1';
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(false);
+ fireEvent.submit(form);expect(writes).toHaveLength(0);
+ confirm.mockReturnValue(true);
+ fireEvent.submit(form);
+ await within(dialog).findByText(/نتیجهٔ ثبت مشخص نیست/);
+ expect(writes).toHaveLength(1);
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(confirm).toHaveBeenCalledTimes(2);
+ expect(writes[0]).toMatchObject({type:'membership',unit:'u1',grant:false});
+ expect(screen.queryByLabelText('پیوند دعوت')).toBeNull();
+ expect(document.activeElement).toBe(document.querySelector('[data-page=membership][data-target=u1]'));
+});
+it('changes a tenancy in place, retains its filtered history and displays the actual returned invite',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('units');
+ const card=document.querySelector<HTMLDetailsElement>('[data-directory-unit=u1]')!;
+ card.open=true;fireEvent.click(card.querySelector('[data-page=tenancies]')!);
+ const list=document.querySelector('[data-tenancy-list]')!,header=document.querySelector('.ideal-workspace-header');
+ const row=list.querySelector<HTMLDetailsElement>('[data-tenancy-period=period-old]')!;row.open=true;
+ const trigger=document.querySelector<HTMLButtonElement>('[data-page=tenancy_change][data-target=u1]')!;
+ fireEvent.click(trigger);
+ const dialog=screen.getByRole('dialog');
+ expect(within(dialog).getByLabelText<HTMLSelectElement>('واحد').value).toBe('u1');
+ const phone=within(dialog).getByLabelText<HTMLInputElement>(/شماره موبایل شخص جدید/);
+ fireEvent.input(phone,{target:{value:'09000000005'}});
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+ fireEvent.submit(phone.form!);
+ await within(dialog).findByLabelText('پیوند دعوت');
+ expect(confirm).toHaveBeenCalledTimes(1);
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'tenancy_change',unit:'u1',role:'resident',member:'09000000005'});
+ expect(document.querySelector('[data-tenancy-list]')).toBe(list);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(list.getAttribute('data-tenancy-unit')).toBe('u1');
+ expect(list.querySelector('[data-tenancy-period=period-old]')?.hasAttribute('open')).toBe(true);
+ expect(list.querySelector('[data-tenancy-period=period-old] summary')?.textContent).toContain('پایان‌یافته');
+ expect(list.querySelector('[data-tenancy-period="'+writes[0].id+'"] summary')?.textContent).toContain('جاری');
+ expect(b.events).toHaveLength(0);
+ fireEvent.click(dialog.querySelector('[data-dialog-close]')!);
+ expect(document.activeElement).toBe(trigger);
+ expect(document.body.innerHTML).not.toContain('private-test-token');
+});
+it('blocks missing acknowledgments for access changes and never replays an ambiguous POST',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-no-ack');
+ navigate('units');const dialog=openEdit('[data-page=membership][data-target=u1]');
+ const phone=within(dialog).getByLabelText<HTMLInputElement>('شماره موبایل');
+ fireEvent.input(phone,{target:{value:'09000000005'}});
+ fireEvent.submit(phone.form!);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(phone.value).toBe('09000000005');
+ fireEvent.submit(phone.form!);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(writes).toHaveLength(1);
+ expect(within(dialog).queryByLabelText('پیوند دعوت')).toBeNull();
+});
+
+it('acknowledges a lost tenancy invite without inventing or replaying the private link',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('tenancies');
+ const dialog=openEdit('[data-page=tenancy_change]');
+ fireEvent.change(within(dialog).getByLabelText('واحد'),{target:{value:'u1'}});
+ const confirm=vi.spyOn(window,'confirm').mockReturnValue(true);
+ const phone=within(dialog).getByLabelText<HTMLInputElement>(/شماره موبایل شخص جدید/);
+ fireEvent.input(phone,{target:{value:'09000000005'}});
+ fireEvent.submit(phone.form!);
+ await within(dialog).findByText(/امکان بازیابی همان پیوند وجود ندارد/);
+ expect(writes).toHaveLength(1);
+ expect(confirm).toHaveBeenCalledTimes(1);
+ expect(within(dialog).queryByLabelText('پیوند دعوت')).toBeNull();
+ expect(document.querySelector('[data-tenancy-period="'+writes[0].id+'"]')).toBeTruthy();
+ expect(dialog.querySelector('form')).toBeNull();
+});
+
+it('keeps occupancy history readable but blocks both access and tenancy changes when membership expires',async()=>{
+ const b=Object.assign(fixture(),{plan:{read_only:true,status:'expired',name:'آزمایشی',units:2,balance:0,rate:0,total:0,period:'ماه'}});
+ const {writes}=await mount(b);
+ navigate('units');
+ const access=document.querySelector<HTMLButtonElement>('[data-page=membership][data-target=u1]')!;
+ expect(access.disabled).toBe(true);
+ fireEvent.click(access);expect(screen.queryByRole('dialog')).toBeNull();
+ navigate('tenancies');
+ const change=document.querySelector<HTMLButtonElement>('[data-page=tenancy_change]')!;
+ expect(change.disabled).toBe(true);
+ expect(document.querySelector('[data-tenancy-period=period-old]')).toBeTruthy();
+ fireEvent.click(change);expect(screen.queryByRole('dialog')).toBeNull();
+ expect(writes).toHaveLength(0);
 });

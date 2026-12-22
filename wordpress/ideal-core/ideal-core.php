@@ -841,7 +841,7 @@ function ideal_workspace( $request ) {
 			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
 			$receipted       = $manager && in_array(
 				$p['type'],
-				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'notice_read', 'message_read' ),
+				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
 				true
 			);
 			if ( $receipted ) {
@@ -1240,6 +1240,7 @@ function ideal_workspace( $request ) {
 				if ( empty( $building['members'][ $member ] ) ) {
 					unset( $building['members'][ $member ] );
 				}
+				$building = ideal_record_structure_receipt( $building, $p, $structure_actor );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
@@ -1307,7 +1308,7 @@ function ideal_workspace( $request ) {
 					return $changed;
 				}
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
-				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $changed['building'] ) ), array( 'id' => $id ) ) === false || $wpdb->query( 'COMMIT' ) === false ) {
+				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( ideal_record_structure_receipt( $changed['building'], $p, $structure_actor ) ) ), array( 'id' => $id ) ) === false || $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ثبت دوره ناموفق بود.', 500 );
 				}
 				return array(

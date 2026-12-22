@@ -961,6 +961,7 @@ def workspace_dialog_acceptance(browser, width, height):
                'floors': [{'id': 'f', 'name': 'اول'}],
                'units': [{'id': 'u1', 'number': '12', 'area': 80, 'floor': 'f', 'occupants': 1}],
                'events': [], 'structure_receipts': [],
+               'tenancy_periods': [{'id':'period-old','unit':'u1','role':'resident','start':'2026-01-01','end':'','phone':'09000000003'}],
                'notifications': [{'id':'notice','title':'اعلان تست','at':'2026-12-21T08:00:00Z','page':'home','target':'','read':False}],
                'payment_receipts': [{'id':'r1','unit':'u1','target':'i1','amount':50000,'reference':'1200','at':'2026-12-21T08:00:00Z','status':'pending'}, {'id':'r2','unit':'u1','target':'i2','amount':70000,'reference':'1300','at':'2026-12-21T08:00:00Z','status':'pending'}],
                'messages': [{'id': 'thread', 'unit': 'u1', 'role': 'owner', 'member': '09000000003', 'active': True, 'unread': 0,
@@ -1024,6 +1025,17 @@ def workspace_dialog_acceptance(browser, width, height):
                     'at':'2026-12-21T09:00:00Z', 'number':1})
                 fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
                 # Exact acknowledgment and event in the next authorized read prove that the write was accepted.
+                return route.abort('failed')
+            elif entry['type'] == 'membership':
+                assert entry['unit'] == 'u1' and entry['role'] == 'owner' and entry['grant'] is True
+                fixture['structure_receipts'].append({'id':entry['id'], 'type':entry['type'], 'target':entry['id']})
+                return route.fulfill(json={'saved':True,'invite':'http://localhost/?ideal_app=1#invite=synthetic-fixture'})
+            elif entry['type'] == 'tenancy_change':
+                assert entry['unit'] == 'u1' and entry['role'] == 'resident'
+                fixture['tenancy_periods'][0]['end'] = '2026-12-22'
+                fixture['tenancy_periods'].append({'id':entry['id'],'unit':'u1','role':'resident','start':'2026-12-22','end':'','phone':entry['member']})
+                fixture['structure_receipts'].append({'id':entry['id'], 'type':entry['type'], 'target':entry['id']})
+                # An acknowledged lost response cannot recover the one-time invite.
                 return route.abort('failed')
             else:
                 assert entry['type'] == 'message_send' and entry['target'] == 'thread'
@@ -1245,8 +1257,57 @@ def workspace_dialog_acceptance(browser, width, height):
     page.locator('[data-directory-query]').fill('13')
     assert page.locator(f'[data-directory-unit="{writes[-1]["id"]}"]').count() == 1
     assert page.locator('[data-directory-floor] option').filter(has_text='طبقه دوم').count() == 1
+    page.locator('[data-page=membership][data-target=""]').click()
+    access = page.get_by_role('dialog')
+    access.locator('[data-direct-unit-search]').fill('۱۲ اول')
+    choices = access.get_by_role('group', name='نتایج جست‌وجوی واحد')
+    assert choices.get_by_role('button').count() == 1
+    choices.get_by_role('button').click()
+    assert access.locator('[name=unit]').input_value() == 'u1'
+    access.get_by_label('شماره موبایل').fill('۰۹۰۰۰۰۰۰۰۰۵')
+    bounds = access.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-access-dialog.png', animations='disabled')
+    access.get_by_role('button', name='ثبت',exact=True).click()
+    field = access.get_by_label('پیوند دعوت')
+    field.wait_for()
+    assert field.input_value() == 'http://localhost/?ideal_app=1#invite=synthetic-fixture'
+    assert len(writes) == 11
+    assert page.locator('[data-directory-query]').input_value() == '13'
+    assert page.evaluate("window.structureList===document.querySelector('[data-directory-list]') && window.structureHeader===document.querySelector('.ideal-workspace-header')")
+    assert 'synthetic-fixture' not in page.locator('[role=alert]').inner_text()
+    access.locator('[data-dialog-close]').first.click()
+    access.wait_for(state='detached')
+    assert page.locator('[value*="synthetic-fixture"]').count() == 0
+    assert page.evaluate("document.activeElement.dataset.page==='membership' && document.activeElement.dataset.target===''")
+    page.locator('[data-directory-query]').fill('12')
+    card = page.locator('[data-directory-unit=u1]')
+    card.locator(':scope > summary').click()
+    card.locator('[data-page=tenancies]').click()
+    periods = page.locator('[data-tenancy-list]')
+    periods.locator('[data-tenancy-period=period-old] > summary').click()
+    page.evaluate("window.tenancyList=document.querySelector('[data-tenancy-list]');window.tenancyHeader=document.querySelector('.ideal-workspace-header')")
+    page.locator('[data-page=tenancy_change][data-target=u1]').click()
+    tenancy = page.get_by_role('dialog')
+    assert tenancy.locator('[name=unit]').input_value() == 'u1'
+    tenancy.locator('[name=member]').fill('09000000006')
+    bounds = tenancy.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-tenancy-dialog.png', animations='disabled')
+    page.once('dialog', lambda d: d.accept())
+    tenancy.get_by_role('button', name='ثبت نهایی تغییر دوره').click()
+    tenancy.get_by_text('امکان بازیابی همان پیوند وجود ندارد', exact=False).wait_for()
+    assert len(writes) == 12
+    assert tenancy.get_by_label('پیوند دعوت').count() == 0
+    assert periods.locator('[data-tenancy-period=period-old]').get_attribute('open') is not None
+    assert 'پایان‌یافته' in periods.locator('[data-tenancy-period=period-old] > summary').inner_text()
+    assert periods.locator(f'[data-tenancy-period="{writes[-1]["id"]}"]').count() == 1
+    assert page.evaluate("window.tenancyList===document.querySelector('[data-tenancy-list]') && window.tenancyHeader===document.querySelector('.ideal-workspace-header')")
+    tenancy.locator('[data-dialog-close]').first.click()
+    tenancy.wait_for(state='detached')
+    assert page.evaluate("document.activeElement.dataset.page==='tenancy_change' && document.activeElement.dataset.target==='u1'")
     page.close()
-    print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; instant unit choice, message and receipt updates, print profile, fund reconciliation and floor/unit creation without replay')
+    print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; live unit choice, message, receipt, fund, setup and access/tenancy updates; one-time invite and lost-response recovery without replay')
 
 
 with sync_playwright() as runtime:

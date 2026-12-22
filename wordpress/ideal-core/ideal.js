@@ -325,7 +325,7 @@ function propertyIndex(b){
 const unit=id=>{const p=propertyIndex(current()),u=p.byUnit.get(id);return esc(unitLocation(u,p.byFloor.get(u?.floor)));};
 const unitSetupPages=new Set(['building_save','floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','invoice_payment','payment','expense','unit_receipt','unit_payout','receipt_batch']);
-const managerWriteDestinations={print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
+const managerWriteDestinations={tenancy_change:'tenancies',print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
 const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))&&canManage()&&readOnly();
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
@@ -528,13 +528,23 @@ function tenancyView(b,target){
  const periods=(b.tenancy_periods||[]).filter(p=>!selected||p.unit===selected);
  return (canManage()?button('tenancy_change','ثبت تغییر مالک یا مستأجر',selected)+(selected?'<p>'+unit(selected)+'</p>'+button('tenancies','همه دوره‌ها'):''):'')+
  '<p>تغییر دوره از امروز اعمال می‌شود. بدهی و اعتبار دوره قبلی منتقل نمی‌شود؛ مدیر سوابق قبلی را نگه می‌دارد.</p>'+
- (periods.map(p=>row(unit(p.unit)+' · '+(p.role==='owner'?'مالک':'مستأجر')+' · '+(p.end?'پایان‌یافته':'جاری'),
+ '<section data-tenancy-list data-tenancy-unit="'+esc(selected)+'">'+tenancyRows(b,periods)+'</section>';
+}
+function tenancyRows(b,periods){
+ return periods.map(p=>row(unit(p.unit)+' · '+(p.role==='owner'?'مالک':'مستأجر')+' · '+(p.end?'پایان‌یافته':'جاری'),
  '<p>شروع: '+jalaliDisplay(p.start)+' · پایان: '+(p.end?jalaliDisplay(p.end):'ادامه دارد')+'</p>'+
  (canManage()?'<p>شماره: '+esc(p.phone||'')+'</p>':'')+
- '<p>مانده بدهی دوره: '+money(b.events.filter(e=>e.type==='invoice'&&e.tenancy===p.id).reduce((sum,e)=>sum+left(e),0))+' · اعتبار '+money(advanceBalance(b,p.unit,p.role,p.id))+'</p>')).join('')||'<p>هنوز دوره مشخصی ثبت نشده است.</p>');
+ '<p>مانده بدهی دوره: '+money(b.events.filter(e=>e.type==='invoice'&&e.tenancy===p.id).reduce((sum,e)=>sum+left(e),0))+' · اعتبار '+money(advanceBalance(b,p.unit,p.role,p.id))+'</p>').replace('<details','<details data-tenancy-period="'+esc(p.id)+'"')).join('')||'<p>هنوز دوره مشخصی ثبت نشده است.</p>';
+}
+function accessUnitField(b,target){
+ const units=target?b.units.filter(u=>u.id===target):b.units;
+ return unitLiveSearchMarkup({...b,units})+'<label>واحد<select name="unit" required>'+(!target?'<option value="">انتخاب واحد</option>':'')+units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>';
+}
+function membershipForm(b,target){
+ return '<form>'+accessUnitField(b,target)+'<label>شماره موبایل<input required name="member" type="tel" maxlength="20" autocomplete="off"></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><p>برای حساب دارای دوره سکونت، تغییر مالک یا مستأجر را از بخش دوره‌های سکونت انجام دهید. این عملیات دفترچه تماس یا مانده حساب را تغییر نمی‌دهد.</p><button>ثبت</button></form>';
 }
 function tenancyForm(b,target){
- return '<form>'+unitLiveSearchMarkup(b)+'<label>واحد<select name="unit" required>'+b.units.map(u=>'<option value="'+esc(u.id)+'" '+(u.id===target?'selected':'')+'>'+unit(u.id)+'</option>').join('')+'</select></label><label>حساب<select name="role"><option value="resident">مستأجر / ساکن</option><option value="owner">مالک</option></select></label><label>شماره موبایل شخص جدید (برای پایان دوره، خالی بگذارید)<input name="member" type="tel" maxlength="20"></label><p>از امروز دسترسی دوره قبلی لغو می‌شود. اسناد قبلی نزد مدیر باقی می‌مانند. شخص جدید باید دعوت را بپذیرد. قبل از تغییر، اجاره و رزروهای باز باید تعیین تکلیف شوند.</p><button>ثبت نهایی تغییر دوره</button></form>';
+ return '<form>'+accessUnitField(b,target)+'<label>حساب<select name="role"><option value="resident">مستأجر / ساکن</option><option value="owner">مالک</option></select></label><label>شماره موبایل شخص جدید (برای پایان دوره، خالی بگذارید)<input name="member" type="tel" maxlength="20"></label><p>از امروز دسترسی دوره قبلی لغو می‌شود. اسناد قبلی نزد مدیر باقی می‌مانند. شخص جدید باید دعوت را بپذیرد. قبل از تغییر، اجاره و رزروهای باز باید تعیین تکلیف شوند.</p><button>ثبت نهایی تغییر دوره</button></form>';
 }
 function advanceView(b){
  const accounts=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).flatMap(role=>{const periods=(b.tenancy_periods||[]).filter(p=>p.unit===u.id&&p.role===role);return [...(canManage()||!periods.length?[{unit:u.id,role,tenancy:''}]:[]),...periods.map(p=>({unit:u.id,role,tenancy:p.id}))];}));
@@ -2932,7 +2942,7 @@ function unitDirectoryMatches(u,{query='',block='',floor='',occupancy=''},manage
 }
 const directoryPageSize=50,directoryViewStates=new WeakMap();
 function directoryUnitCard(b,u,invoicesByUnit){
- return row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(propertyIndex(b).byFloor.get(u.floor)):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join('')+unitContactHistory(u):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+(invoicesByUnit.get(u.id)||[]).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+(receiptUnitsFor(b).has(u.id)?button('receipt_history','دریافت‌های این واحد',u.id):'')+button('tenancies','دوره‌های سکونت واحد',u.id)+button('unit_save','ویرایش واحد',u.id):'')).replace('<details','<details data-directory-unit="'+esc(u.id)+'"');
+ return row(unit(u.id)+' · '+esc(u.area)+' متر مربع'+(u.floor?' · '+esc(propertyIndex(b).byFloor.get(u.floor)):''),(canManage()?'<p>تعداد ساکنان: '+esc(u.occupants??'تعیین نشده')+' · پارکینگ: '+esc(u.parking??'تعیین نشده')+' · انباری: '+esc(u.storage??'تعیین نشده')+'</p>'+[['owner','مالک'],['tenant','مستأجر']].map(([k,label])=>u[k+'_name']||u[k+'_phone']?'<p>'+label+' · '+esc(u[k+'_name']||'')+' · '+esc(u[k+'_phone']||'')+'</p>':'').join('')+unitContactHistory(u):'')+(u.people||[]).map(p=>'<p>'+(p.kind==='owner'?'مالک':'مستأجر')+' · '+esc(p.name)+'</p>').join('')+(invoicesByUnit.get(u.id)||[]).map(card).join('')+(canManage()?button('unit_statement','کارت حساب',u.id)+(receiptUnitsFor(b).has(u.id)?button('receipt_history','دریافت‌های این واحد',u.id):'')+button('tenancies','دوره‌های سکونت واحد',u.id)+button('membership','دسترسی این واحد',u.id)+button('unit_save','ویرایش واحد',u.id):'')).replace('<details','<details data-directory-unit="'+esc(u.id)+'"');
 }
 function filterUnitDirectory(clearStatus=false,step=0,preservePage=false){
  const directory=root.querySelector('[data-unit-directory]'),list=root.querySelector('[data-directory-list]'),b=current();
@@ -3143,15 +3153,16 @@ function openWorkspaceDialog(kind,target,trigger){
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
  const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isUntargeted=isPrintProfile||isReconcile;
  const isStructuralCreate=['floor_save','unit_save'].includes(kind)&&target==='';
- const entry=isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
- if((!entry&&!isStructuralCreate)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
+ const isAccess=['membership','tenancy_change'].includes(kind);
+ const entry=isAccess?(target?b.units.find(u=>u.id===target):b):isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
+ if((!entry&&!isStructuralCreate)||(isAccess&&!b.units.length)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
+ const title=isAccess?(kind==='membership'?'مدیریت دسترسی واحد':'ثبت تغییر مالک یا مستأجر'):isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
+  (isAccess?(kind==='membership'?membershipForm(b,target):tenancyForm(b,target)):isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
@@ -3227,6 +3238,8 @@ function submitWorkspaceDialog(form,data,submitter){
   if(!['message_send','message_read'].includes(type)||data.target!==state.target)return;
  }else if(state.kind==='notice_detail'){
   if(type!=='notice_read'||data.target!==state.target||!current().notifications?.some(n=>n.id===state.target&&!n.read))return;
+ }else if(['membership','tenancy_change'].includes(state.kind)){
+  if(type!==state.kind||data.target!==undefined||!canManage()||(!guest&&readOnly())||!current().units.some(u=>u.id===data.unit)||(state.target&&data.unit!==state.target)||!['owner','resident'].includes(data.role)||(type==='membership'&&!['yes','no'].includes(data.grant)))return;
  }else{
   const untargeted=['print_profile_save','fund_reconcile'].includes(state.kind);
   if(type!==state.kind||(untargeted?data.target!==undefined:data.target!==state.target)||!canManage()||(!guest&&readOnly()))return;
@@ -3324,9 +3337,36 @@ function refreshPrintProfileBackground(){
  if(!summary||!current())throw Error('به‌روزرسانی سربرگ چاپ ناموفق بود.');
  summary.textContent='صادرکننده: '+(current().print_profile?.issuer||'تنظیم نشده');
 }
-function finishDialogSave(e,form){
+function refreshTenancyDialogBackground(){
+ const b=current(),list=root.querySelector('[data-tenancy-list]');
+ if(!b||!list)throw Error('به‌روزرسانی دوره‌های سکونت ناموفق بود.');
+ const selected=list.dataset.tenancyUnit;
+ const expanded=new Set(Array.from(list.querySelectorAll('[data-tenancy-period][open]'),node=>node.dataset.tenancyPeriod));
+ list.innerHTML=tenancyRows(b,(b.tenancy_periods||[]).filter(p=>!selected||p.unit===selected));
+ for(const node of list.querySelectorAll('[data-tenancy-period]'))node.open=expanded.has(node.dataset.tenancyPeriod);
+}
+function finishAccessDialog(state,e,invite,recovered){
+ if(!current()?.structure_receipts?.some(r=>r.id===requestId&&r.type===e.type&&r.target===requestId))throw Error('تأیید تازه ثبت هنوز دریافت نشده است.');
+ if(state.kind==='tenancy_change')refreshTenancyDialogBackground();
+ else refreshUnitDialogBackground(state);
+ if(invite||(recovered&&e.invitePossible)){
+  const body=state.dialog.querySelector('.ideal-dialog-body');
+  body.innerHTML='<p role="status" data-form-status="success">اطلاعات شما ثبت شد.</p>'+
+   (invite?'<p>این پیوند را خصوصی برای فرد دعوت‌شده بفرستید. اعتبار آن ۴۸ ساعت است.</p><label>پیوند دعوت<input dir="ltr" readonly autocomplete="off" value="'+esc(invite)+'"></label>':'<p>ثبت تأیید شد، اما پاسخ اولیه دریافت نشد. اگر پیوند دعوت صادر شده باشد، امکان بازیابی همان پیوند وجود ندارد. قبل از اقدام مجدد، وضعیت دسترسی را بررسی کنید.</p>')+
+   '<button type="button" data-dialog-close>بستن</button>';
+  state.initial=new Map();state.pendingForm=null;pendingLedgerWrite=null;
+  const field=body.querySelector('input');if(field){field.focus({preventScroll:true});field.select();}
+  else state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
+  return;
+ }
+ destroyWorkspaceDialog(true);
+ const status=root.querySelector('[role=alert]');
+ if(status){status.dataset.formStatus='success';status.textContent='ثبت شد';}
+}
+function finishDialogSave(e,form,invite='',recovered=false){
  const state=workspaceDialog;
  if(!state)return;
+ if(['membership','tenancy_change'].includes(state.kind))return finishAccessDialog(state,e,invite,recovered);
  if(state.kind==='message_thread'){
   refreshDialogMessageList();
   updateMessageDialog(e.type!=='message_send');
@@ -3543,7 +3583,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
   else if(page==='settlement'&&central())html+='<form><input name="target" type="hidden" value="'+esc(target)+'"><label>کد رهگیری واریز انجام‌شده<input required name="reference" maxlength="100"></label><button>ثبت واریز</button></form>';
   else if(page==='manager_access'&&central())html+='<form>'+accountFields()+'<label>عملیات<select name="grant"><option value="yes">افزودن مدیر</option><option value="no">لغو دسترسی</option></select></label><button>ذخیره دسترسی مدیر</button></form>';
   else if(page==='manager'&&central())html+='<form><p>'+esc(b.name)+' · مدیر فعلی '+esc(b.app_manager||'تعیین نشده')+'</p>'+accountFields()+'<button>'+(b.app_manager?'انتقال مدیریت':'تعیین مدیر')+'</button></form>'+ (b.manager_history||[]).slice().reverse().map(h=>'<p>'+esc(jalaliDisplay(h.at.slice(0,10)))+' · از '+esc(h.previous||'بدون مدیر')+' به '+esc(h.next)+'</p>').join('');
-  else if(page==='membership'&&canManage())html+='<form><label>شماره موبایل<input required name="member" type="tel"></label>'+unitLiveSearchMarkup(b)+'<label>واحد<select name="unit" required>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><button>ثبت</button></form>';
+  else if(page==='membership'&&canManage())html+=membershipForm(b,target);
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
  if(readOnly())html+='<p id="ideal-membership-readonly" role="status" aria-label="وضعیت عضویت">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
@@ -3781,7 +3821,7 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','notice_read','message_read'].includes(entry.type);
+ const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','notice_read','message_read','membership','tenancy_change'].includes(entry.type);
  if(managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
   if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
@@ -3808,7 +3848,7 @@ async function saveWorkspaceEntry(entry){
    :building?.structure_receipts?.find(r=>r.id===entry.id&&r.type===entry.type&&r.target===(entry.target||entry.id));
   if(!receipt)throw Error('ثبت هنوز تأیید نشده است؛ برای جلوگیری از ثبت تکراری، وضعیت اطلاعات را بررسی کنید.');
   pendingLedgerWrite=null;
-  return {saved:{saved:true,id:entry.id},workspace};
+  return {saved:{saved:true,id:entry.id,recovered:true},workspace};
  }
  if(!['invoice','payment','expense','advance_deposit','unit_payout','block_register','block_assign','block_payment','block_expense','block_topup','block_topup_request'].includes(entry.type)){
   // Without a type-specific reconciliation contract, never replay an ambiguous write.
@@ -3990,7 +4030,8 @@ async function save(e,form=null,submitter=null){
     if(!e.title)delete e.title;
    }
   }
-  if(e.type==='tenancy_change'&&!window.confirm('تغییر دوره سکونت و لغو دسترسی قبلی را تأیید می‌کنید؟'))return;
+  if(e.type==='tenancy_change'&&pendingLedgerWrite?.id!==e.id&&!window.confirm('تغییر دوره سکونت و لغو دسترسی قبلی را تأیید می‌کنید؟'))return;
+  if(e.type==='membership'&&activeForm?.dataset.dialogOperation==='membership'&&!e.grant&&pendingLedgerWrite?.id!==e.id&&!window.confirm('لغو دسترسی این حساب به واحد انتخاب‌شده را تأیید می‌کنید؟'))return;
   if(e.type==='fund_reconcile'){const raw=digits(e.actual.trim());if(!/^-?\d+$/.test(raw)||Math.abs(Number(raw))>1e12)throw Error('موجودی واقعی نامعتبر است.');e.actual=Number(raw);}
   if(e.type==='block_assign')e.member=digits(e.member.trim());
   if(e.type==='block_payment'){e.reference=e.method==='bank'?digits(e.reference.trim()):'';if(e.method==='bank'&&!e.reference)throw Error('رهگیری لازم است');}
@@ -4004,7 +4045,7 @@ async function save(e,form=null,submitter=null){
    if(!e.image||!e.reference)throw Error('تصویر و شماره رهگیری لازم است.');
   }
   const {saved,workspace}=await saveWorkspaceEntry(e);
-  const completion={e:{type:e.type,target:e.target,role:e.role,method:e.method},invite:saved.invite||'',workspace,buildingId:e.type==='building_create'?saved.id:b?.id};
+  const completion={e:{type:e.type,target:e.target,role:e.role,method:e.method,invitePossible:(e.type==='membership'&&e.grant===true)||(e.type==='tenancy_change'&&!!e.member)},invite:saved.invite||'',recovered:!!saved.recovered,workspace,buildingId:e.type==='building_create'?saved.id:b?.id};
   await continueSavedForm(activeForm,submitter,completion);
 
  }catch(err){
@@ -4016,7 +4057,7 @@ async function save(e,form=null,submitter=null){
 }
 // Once a write is acknowledged, retrying continuation may only read; never POST again.
 async function continueSavedForm(form,submitter,completion){
- const {e,invite,workspace,buildingId}=completion;
+ const {e,invite,recovered,workspace,buildingId}=completion;
  if(form)confirmedForms.set(form,completion);
  const visible=formSuccess(form,submitter,'اطلاعات شما ثبت شد. در حال آماده‌سازی صفحهٔ بعد…');
  try{
@@ -4024,8 +4065,8 @@ async function continueSavedForm(form,submitter,completion){
   const authorized=workspace??await api();
   await visible;
   if(!adoptWorkspace(authorized,buildingId,true))return;
-  if(workspaceDialog?.dialog.contains(form))finishDialogSave(e,form);
-  else finishSavedNavigation(e,invite);
+  if(workspaceDialog?.dialog.contains(form))finishDialogSave(e,form,invite,recovered);
+  else finishSavedNavigation(e,invite,recovered);
   if(form)confirmedForms.delete(form);
  }catch(err){
   if(workspaceAccessLost(err,true))return;
@@ -4040,7 +4081,7 @@ async function continueSavedForm(form,submitter,completion){
   return;
  }
 }
-function finishSavedNavigation(e,invite){
+function finishSavedNavigation(e,invite,recovered=false){
  page=({charge_settings_save:'charge_batch',block_register:'units',block_assign:'units',block_topup:'units',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',tenancy_change:'tenancies',fund_reconcile:'funds',financial_reverse:'reversals',invoice_adjust:'list',installment_save:'list',advance_apply:'list',advance_deposit:'advances',repair_assign:'staff',staff_done:'staff',guard_arrival:'staff',receipt_submit:'payment_receipts',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',print_profile_save:'reports',notice_read:'notifications',notice_preference:'notifications',debt_reminder:'notifications',message_send:'message_thread',message_read:'message_thread',poll_create:'polls',poll_vote:'polls',poll_publish:'polls',units_bulk:'units',manager_access:'units',announcement:'community',rule:'community',building_create:'units',building_save:'units',floor_save:'units',unit_save:'units',settlement:'settlements',settlement_account:'settlements',collected_payment:'settlements',charge_issue:'list',receipt_batch_issue:'cash_documents',unit_payout:'cash_documents',fund_create:'funds',fund_transfer:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',rental_asset:'rentals',rental_request:'rentals',rental_approve:'rentals',rental_reject:'rentals',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',space_save:'spaces',space_book:'spaces',space_approve:'spaces',space_reject:'spaces',space_cancel:'spaces',invoice:'list',payment:'list',expense:'ledger',repair:'repairs',done:'repairs'})[e.type]||'home';
  if(e.type==='advance_deposit'&&e.method)page='cash_documents';
  if(e.type==='membership'&&['accountant','guard','technician'].includes(e.role))page='staff';
@@ -4050,7 +4091,7 @@ function finishSavedNavigation(e,invite){
   root.querySelector('[role=alert] input').select();
   return;
  }
- const status=root.querySelector('[role=alert]');status.dataset.formStatus='success';status.textContent='ثبت شد';
+ const status=root.querySelector('[role=alert]');status.dataset.formStatus='success';status.textContent=recovered&&e.invitePossible?'ثبت تأیید شد، اما پاسخ اولیه دریافت نشد. اگر پیوند دعوت صادر شده باشد، امکان بازیابی همان پیوند وجود ندارد. قبل از اقدام مجدد، وضعیت دسترسی را بررسی کنید.':'ثبت شد';
 }
 async function resumeConfirmedForm(form,submitter){
  if(busy)return;
@@ -4581,6 +4622,7 @@ root.addEventListener('click',ev=>{
  if(page==='units'&&canManage()&&['building_save','floor_save','unit_save'].includes(next)){
   return openWorkspaceDialog(next,target,btn);
  }
+ if(canManage()&&((page==='units'&&next==='membership')||(page==='tenancies'&&next==='tenancy_change')))return openWorkspaceDialog(next,target,btn);
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='notifications'&&next==='notice_detail'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='payment_receipts'&&canManage()&&['receipt_approve','receipt_reject'].includes(next)&&target)return openWorkspaceDialog(next,target,btn);

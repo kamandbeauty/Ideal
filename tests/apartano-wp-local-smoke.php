@@ -690,3 +690,62 @@ if ( $fixture_path ) {
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Write a local disposable CI receipt fixture for the upgrade/restore comparison.
 	check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
 }
+
+/* Access mutations are acknowledged without ever returning a previously issued invite. */
+as_manager_qa( 1 );
+$access_before = rest_qa( 'GET' )->get_data()[0];
+$grant         = array(
+	'type'     => 'membership',
+	'building' => $ids[1],
+	'id'       => wp_generate_uuid4(),
+	'member'   => '09000000009',
+	'unit'     => $units[1][1],
+	'role'     => 'owner',
+	'grant'    => true,
+);
+$grant_response = rest_qa( 'POST', $grant );
+check_qa( 200 === $grant_response->get_status() && ! empty( $grant_response->get_data()['invite'] ), 'fresh access grant issues a private invite once' );
+$private_invite = $grant_response->get_data()['invite'];
+$grant_replay   = rest_qa( 'POST', $grant );
+check_qa( 200 === $grant_replay->get_status() && empty( $grant_replay->get_data()['invite'] ), 'exact grant replay acknowledged without issuing the private token again' );
+$grant_conflict          = $grant;
+$grant_conflict['grant'] = false;
+check_qa( 409 === rest_qa( 'POST', $grant_conflict )->get_status(), 'changed grant with same request ID denied' );
+$revoke          = $grant_conflict;
+$revoke['id']    = wp_generate_uuid4();
+ok_qa( $revoke );
+ok_qa( $grant );
+ok_qa( $revoke );
+// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Disposable integration test of the actual locked snapshot; never expose this data via REST.
+$revoked_snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $apartano_smoke_buildings, $ids[1] ) ), true );
+check_qa( ! isset( $revoked_snapshot['members']['app:09000000009'][ $units[1][1] ] ) && ! isset( $revoked_snapshot['invites']['app:09000000009'][ $units[1][1] ]['owner'] ), 'delayed grant replay does not restore revoked access or invitation' );
+$tenancy = array(
+	'type'     => 'tenancy_change',
+	'building' => $ids[1],
+	'id'       => wp_generate_uuid4(),
+	'member'   => '09000000008',
+	'unit'     => $units[1][2],
+	'role'     => 'resident',
+);
+$tenancy_response = rest_qa( 'POST', $tenancy );
+check_qa( 200 === $tenancy_response->get_status() && ! empty( $tenancy_response->get_data()['invite'] ), 'new occupancy period produces a private invite' );
+$tenancy_invite = $tenancy_response->get_data()['invite'];
+$tenancy_replay = rest_qa( 'POST', $tenancy );
+check_qa( 200 === $tenancy_replay->get_status() && empty( $tenancy_replay->get_data()['invite'] ), 'exact tenancy replay does not issue another invite or period' );
+$tenancy_conflict           = $tenancy;
+$tenancy_conflict['member'] = '09000000007';
+check_qa( 409 === rest_qa( 'POST', $tenancy_conflict )->get_status(), 'changed tenancy payload with same request ID denied' );
+$access_after = rest_qa( 'GET' )->get_data()[0];
+$access_acks  = array_column( $access_after['structure_receipts'], null, 'id' );
+foreach ( array( $grant, $revoke, $tenancy ) as $access_request ) {
+	check_qa( array( 'id' => $access_request['id'], 'type' => $access_request['type'], 'target' => $access_request['id'] ) === $access_acks[ $access_request['id'] ], 'manager gets only non-secret exact access acknowledgment' );
+}
+$periods_created = array_values( array_filter( $access_after['tenancy_periods'], static fn( $period ) => $period['id'] === $tenancy['id'] ) );
+check_qa( 1 === count( $periods_created ) && $access_after['events'] === $access_before['events'], 'one occupancy period and unchanged financial history' );
+check_qa( ! str_contains( wp_json_encode( $access_after ), substr( $private_invite, -64 ) ) && ! str_contains( wp_json_encode( $access_after ), substr( $tenancy_invite, -64 ) ) && ! isset( $access_after['members'] ) && ! isset( $access_after['invites'] ), 'manager workspace does not return private invite tokens or membership maps' );
+as_manager_qa( 2 );
+check_qa( in_array( rest_qa( 'POST', $tenancy )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot replay occupancy change' );
+as_manager_qa( 3 );
+check_qa( 403 === rest_qa( 'POST', $grant )->get_status(), 'owner cannot grant access' );
+check_qa( ! isset( rest_qa( 'GET' )->get_data()[0]['structure_receipts'] ), 'owner sees no access receipts' );
+echo 'Access and occupancy acknowledgments, private invite non-replay and manager scope passed.', PHP_EOL;
