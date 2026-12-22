@@ -984,7 +984,7 @@ def workspace_dialog_acceptance(browser, width, height):
     page.locator('[data-directory-query]').fill('12')
     page.evaluate("window.dialogList=document.querySelector('[data-directory-list]');window.dialogHeader=document.querySelector('.ideal-workspace-header')")
     card = page.locator('[data-directory-unit=u1]')
-    card.locator('summary').click()
+    card.locator(':scope > summary').click()
     card.locator('[data-page=unit_save]').click()
     dialog = page.get_by_role('dialog')
     dialog.wait_for()
@@ -1019,7 +1019,7 @@ def workspace_dialog_acceptance(browser, width, height):
     assert len(writes) == 1 and writes[0]['area'] == 95
     assert page.evaluate("window.dialogList===document.querySelector('[data-directory-list]') && window.dialogHeader===document.querySelector('.ideal-workspace-header')")
     assert page.locator('[data-directory-query]').input_value() == '12'
-    assert '95' in card.locator('summary').inner_text()
+    assert '95' in card.locator(':scope > summary').inner_text()
     assert card.get_attribute('open') is not None
     assert page.evaluate("document.activeElement.dataset.page === 'unit_save' && !window.dialogHeader.hasAttribute('inert')")
     assert page.locator('[role=alert]').inner_text() == 'ثبت شد'
@@ -1037,7 +1037,7 @@ def workspace_dialog_acceptance(browser, width, height):
         page.locator('[data-page=menu_toggle]').click()
     page.locator('[data-page=messages]').first.click()
     thread = page.locator('[data-message-list] details').first
-    thread.locator('summary').click()
+    thread.locator(':scope > summary').click()
     page.evaluate("window.dialogMessageList=document.querySelector('[data-message-list]')")
     thread.locator('[data-page=message_thread]').click()
     chat = page.get_by_role('dialog')
