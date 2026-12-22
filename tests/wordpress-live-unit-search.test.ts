@@ -51,3 +51,30 @@ it('opens the correct account and detailed account by instant name/floor results
  expect(document.querySelector<HTMLSelectElement>('[data-unit-statement]')?.value).toBe('a');
  expect(api).toHaveBeenCalledTimes(1);
 });
+it('lets the block manager search only open invoices of authorized units without posting or fetching on each key',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={id:'b',name:'ساختمان',canManage:false,block_scope:{id:'block-a',name:'A',balance:0},
+  floors:[{id:'f1',name:'طبقه اول'},{id:'f2',name:'طبقه دوم'}],
+  units:[{id:'a',number:'12',block:'A',floor:'f1',area:80,owner_name:'احمد رضایی'},{id:'b2',number:'12',block:'A',floor:'f2',area:91,tenant_name:'مریم احمدی'}],
+  block_invoices:[{id:'i1',unit:'a',title:'شارژ آذر',role:'owner',due:100000},{id:'i2',unit:'b2',title:'شارژ آبان',role:'resident',due:200000},{id:'settled',unit:'a',title:'تسویه شده',role:'owner',due:0},{id:'foreign',unit:'outside',title:'خارج از بلوک',role:'owner',due:90000}],events:[]};
+ const api=vi.fn(async()=>({ok:true,json:async()=>[structuredClone(building)]}));
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false,name:'مدیر بلوک'});vi.stubGlobal('fetch',api);
+ await import('../wordpress/ideal-core/ideal.js');
+ const input=await screen.findByLabelText<HTMLInputElement>('جست‌وجوی واحد');
+ const select=input.form!.elements.namedItem('target') as HTMLSelectElement;
+ expect(Array.from(select.options).map(o=>o.value)).toEqual(['','i1','i2']);
+ fireEvent.input(input,{target:{value:'۱۲ دوم'}});
+ expect(within(panel()).getAllByRole('button')).toHaveLength(1);
+ expect(fireEvent.keyDown(input,{key:'Enter'})).toBe(false);
+ expect(api).toHaveBeenCalledTimes(1);
+ fireEvent.click(within(panel()).getByRole('button'));
+ expect(select.value).toBe('i2');
+ fireEvent.input(input,{target:{value:'رضایی'}});
+ expect(within(panel()).getAllByRole('button')).toHaveLength(1);
+ fireEvent.click(within(panel()).getByRole('button'));
+ expect(select.value).toBe('i1');
+ fireEvent.input(input,{target:{value:'خارج از بلوک'}});
+ expect(select.value).toBe('');
+ expect(screen.queryByRole('group',{name:'نتایج جست‌وجوی واحد'})).toBeNull();
+ expect(api).toHaveBeenCalledTimes(1);
+});

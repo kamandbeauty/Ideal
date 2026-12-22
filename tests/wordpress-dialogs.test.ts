@@ -252,3 +252,10 @@ it('does not replay ambiguous receipt approval and never marks it successful wit
  expect(writes).toHaveLength(1);
  expect(document.querySelector('[data-payment-receipt=r1] [data-status=pending]')).not.toBeNull();
 });
+it('explains unavailable receipt review before opening a dialog when membership is read-only',async()=>{
+ const b=Object.assign(fixture(),{plan:{read_only:true,status:'expired',name:'آزمایشی',units:2,balance:0,rate:0,total:0,period:'ماه'}}),{writes}=await mount(b);
+ navigate('payment_receipts');
+ expect(screen.queryByRole('button',{name:'تأیید و ثبت دریافت'})).toBeNull();
+ expect(document.querySelector('[data-payment-receipt=r1]')?.textContent).toContain('برای بررسی رسید، عضویت ساختمان را تمدید کنید.');
+ expect(writes).toHaveLength(0);
+});

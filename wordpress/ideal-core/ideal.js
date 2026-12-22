@@ -645,7 +645,7 @@ function receiptInboxRows(b){
  const cards=(b.payment_receipts||[]).slice().reverse().map(r=>{
   const status=Object.hasOwn(labels,r.status)?'<span class="ideal-receipt-status" data-status="'+r.status+'">'+labels[r.status]+'</span>':'';
   const review=canManage()&&r.status==='pending'
-   ?button('receipt_approve','تأیید و ثبت دریافت',r.id)+button('receipt_reject','رد رسید',r.id):'';
+   ?(readOnly()?'<p>برای بررسی رسید، عضویت ساختمان را تمدید کنید.</p>':button('receipt_approve','تأیید و ثبت دریافت',r.id)+button('receipt_reject','رد رسید',r.id)):'';
   return row(unit(r.unit)+' · '+money(r.amount)+status,
    '<p>رهگیری '+esc(r.reference)+' · '+date(r.at)+'</p>'+button('attachment_view','مشاهده تصویر',r.id)+review).replace('<details','<details data-payment-receipt="'+esc(r.id)+'"');
  }).join('');
@@ -3107,14 +3107,15 @@ function blockAdminView(b){
  return html+'</section>';
 }
 function blockManagerScreen(b){
- const scope=b.block_scope,open=b.block_invoices.filter(i=>i.due>0);
+ const scope=b.block_scope,unitIndex=new Map(directReceiptIndex(b).map(u=>[u.id,u])),open=b.block_invoices.filter(i=>i.due>0&&unitIndex.has(i.unit)),dueByUnit=new Map();
+ for(const invoice of b.block_invoices)if(unitIndex.has(invoice.unit))dueByUnit.set(invoice.unit,(dueByUnit.get(invoice.unit)||0)+invoice.due);
  let html='<header class="ideal-workspace-header"><strong>آپارتانو | مدیر بلوک</strong>'+button('role_picker','انتخاب ساختمان یا نقش')+button('signout','خروج از حساب')+'</header><div class="ideal-building-context"><strong>'+esc(b.name)+' · '+esc(scope.name)+'</strong></div><section class="ideal-block-panel"><h2>تنخواه بلوک</h2><div class="ideal-block-balance">'+blockAmount(scope.balance)+'</div><p>دریافت شارژ به صندوق اصلی ساختمان واریز می‌شود. هزینه‌ها فقط از تنخواه این بلوک ثبت می‌شوند.</p>'+(scope.balance<0?'<p class="ideal-block-negative">مانده تنخواه منفی است.</p>':'')+'</section>';
  if(b.plan?.read_only)html+='<p>عضویت ساختمان نیاز به تمدید دارد؛ ثبت اطلاعات غیرفعال است.</p>';
  else{
-  if(open.length)html+='<section class="ideal-block-panel"><h2>دریافت شارژ</h2>'+blockForm('block_payment',scope.id,'<label>صورتحساب<select name="target" required>'+open.map(i=>'<option value="'+esc(i.id)+'">واحد '+esc(b.units.find(u=>u.id===i.unit)?.number||'')+' · '+esc(i.title)+' · '+(i.role==='owner'?'مالک':'ساکن')+' · '+money(i.due)+'</option>').join('')+'</select></label>'+blockAmountInput+'<label>روش دریافت<select name="method"><option value="bank">واریز بانکی</option><option value="cash">نقدی</option></select></label><label>کد رهگیری (برای واریز بانکی الزامی)<input name="reference"></label>','ثبت دریافت به صندوق اصلی')+'</section>';
+  if(open.length)html+='<section class="ideal-block-panel"><h2>دریافت شارژ</h2>'+blockForm('block_payment',scope.id,'<label>جست‌وجوی واحد<input type="search" data-block-unit-search autocomplete="off" placeholder="شماره، طبقه یا نام" aria-describedby="ideal-block-unit-status"></label><p id="ideal-block-unit-status" aria-live="polite">'+fmt(open.length)+' صورتحساب باز</p><label>صورتحساب<select name="target" required><option value="">انتخاب صورتحساب</option>'+open.map((i,k)=>'<option value="'+esc(i.id)+'"'+(k===0?' selected':'')+'>'+esc(unitIndex.get(i.unit).label)+' · '+esc(i.title)+' · '+(i.role==='owner'?'مالک':'ساکن')+' · '+money(i.due)+'</option>').join('')+'</select></label>'+blockAmountInput+'<label>روش دریافت<select name="method"><option value="bank">واریز بانکی</option><option value="cash">نقدی</option></select></label><label>کد رهگیری (برای واریز بانکی الزامی)<input name="reference"></label>','ثبت دریافت به صندوق اصلی')+'</section>';
   html+='<section class="ideal-block-panel"><h2>ثبت هزینه تنخواه</h2>'+blockForm('block_expense',scope.id,'<label>شرح هزینه<input required name="title"></label>'+blockAmountInput+imageInput(false)+'<p>ثبت هزینه بیش از مانده، تنخواه را منفی می‌کند.</p>','ثبت هزینه')+'</section><section class="ideal-block-panel"><h2>درخواست شارژ تنخواه</h2>'+blockForm('block_topup_request',scope.id,blockAmountInput+'<label>شرح درخواست<input name="title" required></label>','ارسال درخواست به مدیر ساختمان')+'</section>';
  }
- html+='<section class="ideal-block-panel"><h2>واحدها و بدهی‌ها</h2>'+b.units.map(u=>row('واحد '+esc(u.number),'<p>بدهی: '+money(b.block_invoices.filter(i=>i.unit===u.id).reduce((sum,i)=>sum+i.due,0))+'</p>')).join('')+'</section><section class="ideal-block-panel"><h2>گردش بلوک</h2>'+blockHistory(b.events)+'</section>';
+ html+='<section class="ideal-block-panel"><h2>واحدها و بدهی‌ها</h2>'+b.units.map(u=>row('واحد '+esc(u.number),'<p>بدهی: '+money(dueByUnit.get(u.id)||0)+'</p>')).join('')+'</section><section class="ideal-block-panel"><h2>گردش بلوک</h2>'+blockHistory(b.events)+'</section>';
  root.innerHTML=html+'<p role="alert" aria-live="assertive"></p>';
 }
 
@@ -3145,7 +3146,7 @@ function openWorkspaceDialog(kind,target,trigger){
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'تأیید رسید و ثبت دریافت':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
+ const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
   (isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
@@ -4076,10 +4077,30 @@ function selectLiveUnitChoice(button){
  select.dispatchEvent(new Event('change',{bubbles:true}));
  if(select.isConnected)select.focus({preventScroll:true});
 }
-const unitSearchOptions=new WeakMap(), directReceiptSearchOptions=new WeakMap();
+const unitSearchOptions=new WeakMap(), directReceiptSearchOptions=new WeakMap(),blockInvoiceSearchOptions=new WeakMap();
 const normalizeUnitSearch=value=>digits(value).replace(/ي/g,'ی').replace(/ك/g,'ک').trim().toLowerCase();
+function filterBlockInvoiceUnits(input){
+ const b=current(),form=input.form,select=form?.elements.target,status=form?.querySelector('#ideal-block-unit-status');
+ if(!b?.block_scope||!form?.matches('[data-block-op=block_payment]')||!select||!status)return;
+ let state=blockInvoiceSearchOptions.get(select);
+ if(!state){
+  const search=new Map(directReceiptIndex(b).map(u=>[u.id,u.search])),invoices=new Map(b.block_invoices.map(i=>[i.id,i.unit]));
+  const visible=Array.from(select.options);
+  state={all:visible.map(option=>({option,label:normalizeUnitSearch(option.textContent+' '+(search.get(invoices.get(option.value))||''))})),visible};
+  blockInvoiceSearchOptions.set(select,state);
+ }
+ const terms=normalizeUnitSearch(input.value).split(/\s+/).filter(Boolean),selected=select.value;
+ const visible=state.all.filter(({option,label})=>!option.value||terms.every(term=>label.includes(term))).map(({option})=>option);
+ if(visible.length!==state.visible.length||visible.some((o,i)=>o!==state.visible[i])){
+  select.replaceChildren(...visible);select.value=visible.some(o=>o.value===selected)?selected:'';state.visible=visible;
+ }
+ const matches=visible.filter(o=>o.value),message=matches.length?fmt(matches.length)+' صورتحساب پیدا شد.':'صورتحسابی با این جست‌وجو پیدا نشد.';
+ if(status.textContent!==message)status.textContent=message;
+ showLiveUnitChoices(input,select,matches,status,terms.length>0);
+}
 root.addEventListener('input',ev=>{
  if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
+ if(ev.target.dataset?.blockUnitSearch!==undefined)return filterBlockInvoiceUnits(ev.target);
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
  if(ev.target.dataset?.paymentUnitSearch!==undefined)return filterPaymentUnits(ev.target);
@@ -4165,7 +4186,7 @@ root.addEventListener('input',ev=>{
 });
 // Enter in a unit search narrows the selection, never submits a financial form.
 root.addEventListener('keydown',ev=>{
- if(ev.isComposing||!ev.target.matches('[data-direct-unit-search],[data-payment-unit-search],[data-direct-receipt-search],[data-unit-statement-search],[data-unit-search]'))return;
+ if(ev.isComposing||!ev.target.matches('[data-direct-unit-search],[data-payment-unit-search],[data-direct-receipt-search],[data-unit-statement-search],[data-unit-search],[data-block-unit-search]'))return;
  const live=liveUnitChoiceStates.get(ev.target);
  if(ev.key==='Escape'&&live){live.panel.hidden=true;return;}
  if(ev.key==='ArrowDown'&&live&&!live.panel.hidden){ev.preventDefault();live.panel.querySelector('button')?.focus();return;}

@@ -1,7 +1,14 @@
+## 0.17.0 — Scoped block manager instant search and receipt compatibility (2026-12-22)
+
+- [x] Extend live unit search to the block manager charge collection form. Index authorized unit labels, available names/floors and open invoices; show direct results, normalize Persian/Arabic/Latin numbers, exclude settled and non-scoped invoice records, keep the current selection when still valid and block Enter from submitting. No requests per keystroke, no additional rights or backend changes. Calculate block due totals with one indexed pass.
+- [x] Keep the established receipt review heading, do not offer unusable receipt review actions in a read-only membership, and explain renewal instead. Previous full visual check passed; the original mobile review access test now passes without alteration.
+- [x] Local regression on this checkpoint: 75/75 tests across six WordPress suites, including 10 dialog cases and 6 live-search cases, JS and Python syntax passed. Extended the isolated Chromium block-manager scenario with search, explicit invoice selection and zero-write/Enter checks. Full independent CI pending.
+- [ ] Finish the remaining compact edit/confirmation audit, durable operation outcome lookup, financial and report stages, physical-device and production acceptance. No live deployment.
+
 ## 0.17.0 — Receipt review overlay (2026-12-22)
 
 - [x] Manager's receipt inbox now opens approval and rejection as separate explicit confirmation dialogs. Display the unit, amount and tracking number; choose the destination fund for approval. No write when opening or dismissing. After acknowledgement and verified refreshed receipt state, replace only receipt cards in the existing list, preserve expansion, restore focus to the updated receipt summary. Do not replay uncertain financial writes.
-- [x] Local regression: 69/69 tests in five WordPress UI suites (nine shared dialog cases); JS/Python syntax passed. Added four-viewport Chromium fixture checks for approval/rejection, list identity, exact write count and focus. Full CI pending; mock/fixture tests are not independent proof of ledger integrity or production readiness.
+- [x] Local regression: 69/69 tests in five WordPress UI suites (nine shared dialog cases); JS/Python syntax passed. Added four-viewport Chromium fixture checks for approval/rejection, list identity, exact write count and focus. Visual baseline 50991341939 succeeded on all four viewports. WordPress quality run 50991341941 passed the live-lineage upgrade, but 198/199 UI tests passed because the existing mobile review heading contract expected “بررسی رسید”. Restore that exact heading (the test is unchanged); the next checkpoint verifies that regression. Mock/fixture tests are not independent proof of ledger integrity or production readiness.
 - [ ] Continue compact edit/confirmation inventory and remaining stages; exact outcome recovery for receipt review and all other uncovered operations remains open. No live deployment.
 
 ## 0.17.0 — Notification details and desktop overlay follow-up (2026-12-22)

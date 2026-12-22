@@ -398,6 +398,17 @@ def block_manager_acceptance(browser, width, height):
       return a.getBoundingClientRect().left < b.getBoundingClientRect().left && getComputedStyle(e).direction==='ltr';
     }""")
     assert page.locator('[data-block-op=block_topup], [data-page=invoice], [data-page=unit_save]').count() == 0
+    search = page.locator('[data-block-unit-search]')
+    search.fill('۹۹۹')
+    assert page.locator('[data-block-op=block_payment] select[name=target]').input_value() == ''
+    search.fill('۱')
+    choices = page.get_by_role('group', name='نتایج جست‌وجوی واحد')
+    assert choices.get_by_role('button').count() == 1
+    search.press('Enter')
+    assert not attempts and not writes
+    choices.get_by_role('button').click()
+    assert page.locator('[data-block-op=block_payment] select[name=target]').input_value() == 'inv'
+    assert not attempts and not writes
     capture(page, 'block-manager-negative', width)
     form = page.locator('[data-block-op=block_expense]')
     form.locator('[name=title]').fill('تعمیر بلوک')
