@@ -3142,13 +3142,14 @@ function openWorkspaceDialog(kind,target,trigger){
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
  const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isUntargeted=isPrintProfile||isReconcile;
+ const isStructuralCreate=['floor_save','unit_save'].includes(kind)&&target==='';
  const entry=isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
- if(!entry||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
+ if((!entry&&!isStructuralCreate)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
+ const title=isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
   (isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
@@ -3235,9 +3236,13 @@ function submitWorkspaceDialog(form,data,submitter){
  state.pendingForm=form;
  return save({...data,type},form,submitter);
 }
-function refreshUnitDialogBackground(){
+function refreshUnitDialogBackground(state){
  const b=current(),setup=root.querySelector('[data-property-setup]'),directory=root.querySelector('[data-unit-directory]'),list=root.querySelector('[data-directory-list]');
  if(!b||!setup||!directory||!list)throw Error('به‌روزرسانی فهرست واحدها ناموفق بود.');
+ if(['floor_save','unit_save'].includes(state.kind)){
+  const records=state.kind==='floor_save'?b.floors:b.units;
+  if(!records?.some(item=>item.id===(state.target||requestId)))throw Error('رکورد تازه هنوز دریافت نشده است.');
+ }
  const expandedUnits=new Set(Array.from(list.querySelectorAll('[data-directory-unit][open]'),node=>node.dataset.directoryUnit));
  const expandedFloors=new Set(Array.from(setup.querySelectorAll('[data-property-floor][open]'),node=>node.dataset.propertyFloor));
  const template=document.createElement('template');template.innerHTML=unitDirectoryFilters(b);
@@ -3341,7 +3346,7 @@ function finishDialogSave(e,form){
   if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
   else if(state.kind==='print_profile_save')refreshPrintProfileBackground();
   else if(state.kind==='fund_reconcile')refreshFundDialogBackground();
-  else refreshUnitDialogBackground();
+  else refreshUnitDialogBackground(state);
   destroyWorkspaceDialog(true);
   const status=root.querySelector('[role=alert]');
   if(status){status.dataset.formStatus='success';status.textContent='ثبت شد';}
@@ -4573,7 +4578,7 @@ root.addEventListener('click',ev=>{
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
- if(page==='units'&&canManage()&&['building_save','floor_save','unit_save'].includes(next)&&(next==='building_save'||target)){
+ if(page==='units'&&canManage()&&['building_save','floor_save','unit_save'].includes(next)){
   return openWorkspaceDialog(next,target,btn);
  }
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);

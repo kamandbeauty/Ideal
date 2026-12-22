@@ -984,9 +984,22 @@ def workspace_dialog_acceptance(browser, width, height):
             entry = route.request.post_data_json
             writes.append(entry)
             if entry['type'] == 'unit_save':
-                assert entry['target'] == 'u1'
-                fixture['units'][0]['area'] = entry['area']
-                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['target']})
+                if entry['target'] == 'u1':
+                    fixture['units'][0]['area'] = entry['area']
+                else:
+                    assert entry['target'] == ''
+                    fixture['units'].append({'id':entry['id'], 'number':entry['title'], 'area':entry['area'], 'floor':entry['floor'], 'occupants':entry.get('occupants',0)})
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['target'] or entry['id']})
+            elif entry['type'] == 'building_save':
+                assert entry['target'] == fixture['id'] and entry['previous_title'] == fixture['name']
+                fixture['name'] = entry['title']
+                fixture['structure_receipts'].append({'id':entry['id'], 'type':entry['type'], 'target':entry['target']})
+            elif entry['type'] == 'floor_save':
+                assert entry['target'] == ''
+                fixture['floors'].append({'id':entry['id'], 'name':entry['title']})
+                fixture['structure_receipts'].append({'id':entry['id'], 'type':entry['type'], 'target':entry['id']})
+                # Simulate the write completing before a lost response.
+                return route.abort('failed')
             elif entry['type'] == 'notice_read':
                 assert entry['target'] == 'notice'
                 fixture['notifications'][0]['read'] = True
@@ -1182,8 +1195,53 @@ def workspace_dialog_acceptance(browser, width, height):
     history.locator('summary').click()
     assert 'بررسی بانک' in history.inner_text()
     assert page.evaluate("window.fundBalances===document.querySelector('[data-fund-section=balances]') && window.fundHistory===document.querySelector('[data-fund-section=reconciliations]') && window.fundHeader===document.querySelector('.ideal-workspace-header')")
+    if not page.locator('[data-page=units]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=units]').first.click()
+    page.locator('[data-directory-query]').fill('12')
+    page.locator('[data-property-floor=f] > summary').click()
+    page.evaluate("window.structureList=document.querySelector('[data-directory-list]');window.structureSetup=document.querySelector('[data-property-setup]');window.structureHeader=document.querySelector('.ideal-workspace-header');window.structureContext=document.querySelector('.ideal-building-context > strong')")
+    page.locator('[data-page=building_save]').click()
+    rename = page.get_by_role('dialog')
+    rename.get_by_label('نام ساختمان').fill('ساختمان به‌روز')
+    rename.get_by_role('button', name='ذخیره').click()
+    rename.wait_for(state='detached')
+    assert len(writes) == 8
+    assert page.locator('.ideal-building-context > strong').inner_text() == 'ساختمان به‌روز'
+    page.locator('[data-page=floor_save][data-target=""]').click()
+    floor = page.get_by_role('dialog')
+    floor.get_by_role('heading', name='افزودن طبقه').wait_for()
+    floor.get_by_label('عنوان طبقه').fill('طبقه دوم')
+    bounds = floor.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-add-floor-dialog.png', animations='disabled')
+    floor.get_by_role('button', name='ذخیره').click()
+    floor.wait_for(state='detached')
+    assert len(writes) == 9
+    floor_id = writes[-1]['id']
+    assert page.locator(f'[data-property-floor="{floor_id}"] > summary').inner_text() == 'طبقه دوم'
+    assert page.locator('[data-property-floor=f]').get_attribute('open') is not None
+    assert page.evaluate("document.activeElement.dataset.page==='floor_save' && document.activeElement.dataset.target===''")
+    page.locator('[data-page=unit_save][data-target=""]').click()
+    unit = page.get_by_role('dialog')
+    unit.get_by_role('heading', name='افزودن واحد').wait_for()
+    unit.get_by_label('شماره واحد').fill('۱۳')
+    unit.get_by_label('طبقه').select_option(floor_id)
+    unit.get_by_label('متراژ').fill('۹۰')
+    bounds = unit.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-add-unit-dialog.png', animations='disabled')
+    unit.get_by_role('button', name='ذخیره').click()
+    unit.wait_for(state='detached')
+    assert len(writes) == 10 and writes[-1]['floor'] == floor_id
+    assert page.locator('[data-directory-query]').input_value() == '12'
+    assert page.evaluate("window.structureList===document.querySelector('[data-directory-list]') && window.structureSetup===document.querySelector('[data-property-setup]') && window.structureHeader===document.querySelector('.ideal-workspace-header') && window.structureContext===document.querySelector('.ideal-building-context > strong')")
+    assert page.evaluate("document.activeElement.dataset.page==='unit_save' && document.activeElement.dataset.target===''")
+    page.locator('[data-directory-query]').fill('13')
+    assert page.locator(f'[data-directory-unit="{writes[-1]["id"]}"]').count() == 1
+    assert page.locator('[data-directory-floor] option').filter(has_text='طبقه دوم').count() == 1
     page.close()
-    print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; instant unit choice, message and receipt updates, print profile and exact fund reconciliation recovery without replay')
+    print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; instant unit choice, message and receipt updates, print profile, fund reconciliation and floor/unit creation without replay')
 
 
 with sync_playwright() as runtime:

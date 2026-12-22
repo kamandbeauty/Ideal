@@ -1,3 +1,11 @@
+## 0.17+ — Complete compact building/floor/unit setup (2026-12-22)
+
+- [x] Existing building rename, floor edit and unit edit already use the shared native workspace dialog. Complete the missing short add-floor and single-unit setup flows with the same modal (new-building onboarding and bulk import remain separate workflows).
+- [x] Explicit create vs edit intent: a blank target creates a record identified by the one request ID; reject a tampered target and reject single-unit creation without an existing floor. Existing authorization, membership, guest and server-side validation are preserved.
+- [x] After a confirmed write, require the exact floor/unit record in the fresh authorized workspace before closing the dialog; if the read is stale or lost, "continue" only reads and cannot repeat the POST. Keep the underlying directory, filter state, page and expanded cards; return focus to the originating action. Guest create remains open with a no-write message and discard confirmation.
+- [x] Local JS/Python syntax and 90/90 UI tests in six suites (25 shared dialog cases). Added successful building rename, new floor with acknowledged but stale read, target tampering and lost-response new unit regressions; updated the guest journey for modal semantics and bounded its full-fixture test timeout. Extended four-viewport Chromium acceptance with exact floor creation recovery, unit creation, directory state, focus and context identity. Independent CI pending.
+- [ ] Next: compact member/role forms where appropriate, sensitive invitation/tenancy handling, and remaining financial editors. No production deployment.
+
 ## 0.17+ — Compact print profile and fund reconciliation dialogs (2026-12-22)
 
 - [x] Open print profile from Reports and fund reconciliation from Funds in the shared accessible native modal; retain the desktop centered / narrow viewport bottom-sheet standard, manual retry, offline draft and server-acknowledged success. Do not trigger a page reload or navigate away from the original view.

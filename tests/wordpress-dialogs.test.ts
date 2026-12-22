@@ -15,7 +15,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
 });
-async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'lost-no-ack'|'lost-wrong-target'|'lost-read'|'reject'='normal'){
+async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'lost-no-ack'|'lost-wrong-target'|'lost-read'|'reject'|'stale-create'='normal'){
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  const writes:Record<string,unknown>[]=[];let reads=0;
@@ -24,10 +24,15 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    const payload=JSON.parse(String(options.body));writes.push(payload);
    if(mode==='reject')return {ok:false,status:400,json:async()=>({message:'اطلاعات رد شد'})};
    if(payload.type==='unit_save'){
-    const unit=building.units.find(u=>u.id===payload.target)!;
-    Object.assign(unit,{number:payload.title,area:payload.area,occupants:payload.occupants,owner_name:payload.owner_name});
+    const unit=building.units.find(u=>u.id===payload.target);
+    if(unit)Object.assign(unit,{number:payload.title,area:payload.area,occupants:payload.occupants,owner_name:payload.owner_name,floor:payload.floor});
+    else if(!payload.target)building.units.push({id:payload.id,number:payload.title,area:payload.area,occupants:payload.occupants,floor:payload.floor,people:[]});
+    else throw Error('wrong unit target');
    }else if(payload.type==='floor_save'){
-    building.floors.find(f=>f.id===payload.target)!.name=payload.title;
+    const floor=building.floors.find(f=>f.id===payload.target);
+    if(floor)floor.name=payload.title;
+    else if(!payload.target)building.floors.push({id:payload.id,name:payload.title});
+    else throw Error('wrong floor target');
    }else if(payload.type==='building_save')building.name=payload.title;
    else if(['receipt_approve','receipt_reject'].includes(payload.type))building.payment_receipts.find(r=>r.id===payload.target)!.status=payload.type==='receipt_approve'?'approved':'rejected';
    else if(payload.type==='notice_read')building.notifications.find(n=>n.id===payload.target)!.read=true;
@@ -41,6 +46,10 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    return {ok:true,json:async()=>({saved:true})};
   }
   reads++;if(mode==='lost-read'&&reads===2)throw new TypeError('read lost');
+  if(mode==='stale-create'&&reads===2){
+   const stale=structuredClone(building);stale.floors=stale.floors.filter(f=>f.id!==writes[0]?.id);
+   return {ok:true,json:async()=>[stale]};
+  }
   return {ok:true,json:async()=>structuredClone([building])};
  });
  vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
@@ -408,4 +417,85 @@ it('blocks both compact manager settings on expired membership before a dialog o
  fireEvent.click(reconcile);
  expect(screen.queryByRole('dialog')).toBeNull();
  expect(writes).toHaveLength(0);
+});
+
+it('adds a floor in the current directory and waits for the exact newly created record before closing',async()=>{
+ const b=fixture(61),{writes}=await mount(b,'stale-create');
+ navigate('units');
+ const header=document.querySelector('.ideal-workspace-header'),directory=document.querySelector('[data-unit-directory]'),list=document.querySelector('[data-directory-list]'),setup=document.querySelector('[data-property-setup]');
+ fireEvent.change(document.querySelector('[data-directory-floor]')!,{target:{value:'f'}});
+ fireEvent.click(screen.getByRole('button',{name:'صفحه بعد'}));
+ setup?.querySelector('[data-property-floor=f]')?.setAttribute('open','');
+ list?.querySelector('[data-directory-unit=u51]')?.setAttribute('open','');
+ const dialog=openEdit('[data-page=floor_save][data-target=""]');
+ expect(within(dialog).getByRole('heading',{name:'افزودن طبقه'})).toBeTruthy();
+ const field=within(dialog).getByLabelText<HTMLInputElement>('عنوان طبقه');
+ fireEvent.input(field,{target:{value:'طبقه دوم'}});
+ const form=field.form!;
+ // A tampered hidden target must not convert create into edit.
+ const target=form.elements.namedItem('target') as HTMLInputElement;
+ target.value='f';fireEvent.submit(form);expect(writes).toHaveLength(0);
+ target.value='';fireEvent.submit(form);
+ await within(dialog).findByRole('button',{name:'ادامه'});
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'floor_save',title:'طبقه دوم',target:''});
+ expect(field.disabled).toBe(true);
+ expect(setup?.textContent).not.toContain('طبقه دوم');
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('[data-unit-directory]')).toBe(directory);
+ expect(document.querySelector('[data-directory-list]')).toBe(list);
+ expect(document.querySelector('[data-property-setup]')).toBe(setup);
+ expect(directory?.querySelector<HTMLSelectElement>('[data-directory-floor]')?.value).toBe('f');
+ expect(document.querySelector('[data-directory-page]')?.textContent).toContain('۲');
+ expect(setup?.querySelector('[data-property-floor=f]')?.hasAttribute('open')).toBe(true);
+ expect(list?.querySelector('[data-directory-unit=u51]')?.hasAttribute('open')).toBe(true);
+ expect(setup?.querySelector('[data-property-floor="'+writes[0].id+'"] summary')?.textContent).toBe('طبقه دوم');
+ expect(document.activeElement).toBe(setup?.querySelector('[data-page=floor_save][data-target=""]'));
+});
+it('adds one unit from an empty directory, preserving the original page and recovering an ambiguous write once',async()=>{
+ const b=fixture(0),{writes}=await mount(b,'lost-read');
+ navigate('units');
+ const header=document.querySelector('.ideal-workspace-header'),list=document.querySelector('[data-directory-list]'),filter=document.querySelector<HTMLSelectElement>('[data-directory-floor]');
+ const dialog=openEdit('[data-page=unit_save][data-target=""]');
+ expect(within(dialog).getByRole('heading',{name:'افزودن واحد'})).toBeTruthy();
+ const number=within(dialog).getByLabelText<HTMLInputElement>('شماره واحد');
+ const area=within(dialog).getByLabelText<HTMLInputElement>('متراژ');
+ fireEvent.input(number,{target:{value:'۱۲'}});
+ fireEvent.input(area,{target:{value:'۹۵'}});
+ fireEvent.submit(number.form!);
+ await within(dialog).findByText(/نتیجهٔ ثبت مشخص نیست/);
+ expect(writes).toHaveLength(1);expect(number.value).toBe('۱۲');expect(area.value).toBe('۹۵');
+ fireEvent.submit(number.form!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'unit_save',target:'',title:'۱۲',floor:'f',area:95});
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('[data-directory-list]')).toBe(list);
+ expect(document.querySelector('[data-directory-floor]')).toBe(filter);
+ expect(Array.from(filter!.options).some(o=>o.value==='f')).toBe(true);
+ expect(list?.querySelector('[data-directory-unit="'+writes[0].id+'"]')).toBeTruthy();
+ expect(document.activeElement).toBe(document.querySelector('[data-page=unit_save][data-target=""]'));
+});
+it('renames the building without replacing the directory, losing filters, or changing the active building',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('units');
+ const header=document.querySelector('.ideal-workspace-header'),context=document.querySelector('.ideal-building-context > strong'),list=document.querySelector('[data-directory-list]');
+ const query=document.querySelector<HTMLInputElement>('[data-directory-query]')!;
+ fireEvent.input(query,{target:{value:'1'}});
+ const dialog=openEdit('[data-page=building_save]');
+ fireEvent.input(within(dialog).getByLabelText('نام ساختمان'),{target:{value:'ساختمان جدید <آزمون>'}});
+ fireEvent.submit(dialog.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'building_save',target:'b',building:'b',previous_title:'ساختمان نمونه',title:'ساختمان جدید <آزمون>'});
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('.ideal-building-context > strong')).toBe(context);
+ expect(context?.textContent).toBe('ساختمان جدید <آزمون>');
+ expect(document.querySelector('[data-directory-list]')).toBe(list);
+ expect(document.querySelector('[data-directory-query]')).toBe(query);
+ expect(query.value).toBe('1');
+ expect(document.activeElement).toBe(document.querySelector('[data-page=building_save]'));
 });

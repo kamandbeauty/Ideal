@@ -25,10 +25,16 @@ it('opens guest manager forms without making any writes or changing sample data'
    expect(document.querySelector('form')).toBeNull();
   }
   click('واحدها');
-  click('افزودن طبقه');
-  fill('عنوان طبقه','طبقه جدید');
-  submit();
-  expect(screen.getByRole('alert').textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  fireEvent.click(document.querySelector('[data-page=floor_save][data-target=""]')!);
+  const guestDialog=screen.getByRole('dialog'),floor=guestDialog.querySelector<HTMLInputElement>('[name=title]')!;
+  fireEvent.input(floor,{target:{value:'طبقه جدید'}});
+  fireEvent.submit(floor.form!);
+  expect(guestDialog.textContent).toContain('نمی‌توانید چیزی ذخیره کنید');
+  expect(floor.value).toBe('طبقه جدید');
+  const discard=vi.spyOn(window,'confirm').mockReturnValue(true);
+  fireEvent.click(guestDialog.querySelector('[data-dialog-close]')!);
+  expect(discard).toHaveBeenCalledTimes(1);discard.mockRestore();
+  expect(document.querySelector('dialog')).toBeNull();
   click('نظرخواهی');
   expect(screen.getByText('زمان جلسه ساختمان')).toBeTruthy();
   submit();
@@ -43,7 +49,7 @@ it('opens guest manager forms without making any writes or changing sample data'
   click('خروج از مهمان');
   await waitFor(()=>expect(screen.getByText('ورود مهمان')).toBeTruthy());
  }finally{vi.unstubAllGlobals()}
-});
+},15000);
 
 it('lets a member submit a repair and see status without manager completion controls',async()=>{
  vi.resetModules();
