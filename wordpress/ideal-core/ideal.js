@@ -3749,7 +3749,8 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- if(['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
+ const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','notice_read','message_read'].includes(entry.type);
+ if(managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
   if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
   if(!sameForm){

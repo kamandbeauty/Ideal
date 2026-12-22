@@ -131,7 +131,7 @@ add_action(
 );
 
 /**
- * Save a bounded, actor-scoped acknowledgment in the same snapshot as a structure mutation.
+ * Save a bounded, actor-scoped acknowledgment in the same transaction as a supported mutation.
  * No contact details or form contents are stored in the acknowledgment.
  *
  * @param array  $building Building snapshot.
@@ -145,11 +145,10 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 	$receipts[ $payload['id'] ] = array(
 		'id'        => $payload['id'],
 		'type'      => $payload['type'],
-		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
+		'target'    => ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
 		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
 		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
 	);
-
 	$building['_structure_receipts'] = array_slice( $receipts, -128, null, true );
 	return $building;
 }
@@ -165,7 +164,7 @@ function ideal_structure_receipt_view( $receipts, $actor ) {
 	$actor_key = wp_hash( 'apartano-structure-actor:' . $actor );
 	$result    = array();
 	foreach ( $receipts as $receipt ) {
-		if ( is_string( $receipt['actor'] ?? null ) && hash_equals( $actor_key, $receipt['actor'] ) ) {
+		if ( $actor_key === ( $receipt['actor'] ?? null ) ) {
 			$result[] = array_intersect_key( $receipt, array_flip( array( 'id', 'type', 'target' ) ) );
 		}
 	}
@@ -835,6 +834,25 @@ function ideal_workspace( $request ) {
 			if ( ! $admin && ( $p['type'] ?? '' ) !== 'attachment_read' && ideal_plan_summary( $building )['read_only'] ) {
 				return ideal_fail( 'برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.', 403 );
 			}
+			// Acknowledgments are readable only by the authenticated manager who wrote them.
+			// Check the original actor and exact request under the building lock, before
+			// validating mutable balances or settings that may have changed since that write.
+			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
+			$receipted       = $manager && in_array(
+				$p['type'],
+				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'notice_read', 'message_read' ),
+				true
+			);
+			if ( $receipted ) {
+				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
+				if ( null !== $previous_receipt ) {
+					$signature = wp_hash( 'apartano-structure-request:' . $structure_actor . ':' . wp_json_encode( $p ) );
+					if ( $signature !== ( $previous_receipt['signature'] ?? null ) ) {
+						return ideal_fail( 'شناسه درخواست قبلاً با اطلاعات دیگری ثبت شده است.', 409 );
+					}
+					return array( 'saved' => true );
+				}
+			}
 			if ( ( $p['type'] ?? '' ) === 'print_profile_save' ) {
 				$profile = array();
 				foreach ( array( 'issuer', 'address', 'registration', 'phone', 'footer' ) as $key ) {
@@ -845,6 +863,9 @@ function ideal_workspace( $request ) {
 					$profile[ $key ] = sanitize_text_field( $raw );
 				}
 				$building['print_profile'] = $profile;
+				if ( $receipted ) {
+					$building = ideal_record_structure_receipt( $building, $p, $structure_actor );
+				}
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false || $wpdb->query( 'COMMIT' ) === false ) {
 					return ideal_fail( 'ذخیره تنظیمات چاپ ناموفق بود.', 500 );
@@ -857,6 +878,9 @@ function ideal_workspace( $request ) {
 					return $settings;
 				}
 				$building['charge_settings'] = $settings;
+				if ( $receipted ) {
+					$building = ideal_record_structure_receipt( $building, $p, $structure_actor );
+				}
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist saved formula under the building lock.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
@@ -995,19 +1019,6 @@ function ideal_workspace( $request ) {
 					'saved' => true,
 					'count' => $count,
 				);
-			}
-			// These snapshot writes share the building lock. A retained request ID may
-			// only be acknowledged again for the exact same actor and payload.
-			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
-			if ( $manager && in_array( $p['type'], array( 'building_save', 'floor_save', 'unit_save', 'units_bulk' ), true ) ) {
-				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
-				if ( null !== $previous_receipt ) {
-					$signature = wp_hash( 'apartano-structure-request:' . $structure_actor . ':' . wp_json_encode( $p ) );
-					if ( ! is_string( $previous_receipt['signature'] ?? null ) || ! hash_equals( $signature, $previous_receipt['signature'] ) ) {
-						return ideal_fail( 'شناسه درخواست قبلاً با اطلاعات دیگری ثبت شده است.', 409 );
-					}
-					return array( 'saved' => true );
-				}
 			}
 			if ( ( $p['type'] ?? '' ) === 'building_save' ) {
 				$name     = trim( sanitize_text_field( $p['title'] ?? '' ) );
@@ -1492,6 +1503,13 @@ function ideal_workspace( $request ) {
 				)
 			) ) {
 				return ideal_fail( 'ثبت تکراری یا ناموفق', 409 );
+			}
+			if ( $receipted ) {
+				$building = ideal_record_structure_receipt( $building, $p, $structure_actor );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the receipt in the same locked transaction as its ledger event.
+				if ( 1 !== $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) ) {
+					return ideal_fail( 'ثبت تأیید عملیات ناموفق بود.', 500 );
+				}
 			}
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Transaction control must run on the live database connection.

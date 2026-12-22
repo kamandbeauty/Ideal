@@ -538,6 +538,21 @@ $approval    = array(
 	'fund'     => 'default',
 );
 ok_qa( $approval );
+ok_qa( $approval ); // An identical request is acknowledged, not executed again.
+$changed_approval         = $approval;
+$changed_approval['fund'] = 'another-fund';
+check_qa( 409 === rest_qa( 'POST', $changed_approval )->get_status(), 'a retained approval ID cannot be rebound to another fund' );
+$approval_receipts = array_column( rest_qa( 'GET' )->get_data()[0]['structure_receipts'], null, 'id' );
+check_qa(
+	array( 'id' => $approval_id, 'type' => 'receipt_approve', 'target' => $group_claim ) === $approval_receipts[ $approval_id ],
+	'manager receives only approval acknowledgment fields'
+);
+as_manager_qa( 2 );
+check_qa( 403 === rest_qa( 'POST', $approval )->get_status(), 'foreign manager cannot replay approval' );
+as_manager_qa( 3 );
+check_qa( 403 === rest_qa( 'POST', $approval )->get_status(), 'owner cannot replay approval' );
+check_qa( ! isset( rest_qa( 'GET' )->get_data()[0]['structure_receipts'] ), 'owner cannot read manager approval acknowledgments' );
+as_manager_qa( 1 );
 $approval['id'] = wp_generate_uuid4();
 check_qa( 409 === rest_qa( 'POST', $approval )->get_status(), 'receipt cannot be posted twice' );
 $after    = rest_qa( 'GET' )->get_data()[0]['events'];
@@ -550,3 +565,83 @@ $statement = rest_qa( 'GET' )->get_data()[0]['events'];
 $visible   = array_column( $statement, null, 'id' );
 check_qa( isset( $visible[ $approval_id ] ) && 90000 === ideal_notice_debt( $statement, $visible[ $batch_id ] ), 'owner statement shows the linked payment and 90000 remaining' );
 echo 'Group charge, receipt approval, fund balance and owner statement reconcile.', PHP_EOL;
+
+
+// A separate claim proves that rejection replay never creates a ledger receipt.
+as_manager_qa( 3 );
+$reject_claim = wp_generate_uuid4();
+ok_qa(
+	array(
+		'type'      => 'receipt_submit',
+		'building'  => $ids[1],
+		'id'        => $reject_claim,
+		'target'    => $batch_id,
+		'amount'    => 10000,
+		'reference' => 'QA-REJECT-REPLAY',
+		'image'     => $png,
+	)
+);
+as_manager_qa( 1 );
+$rejection = array(
+	'type'     => 'receipt_reject',
+	'building' => $ids[1],
+	'id'       => wp_generate_uuid4(),
+	'target'   => $reject_claim,
+);
+ok_qa( $rejection );
+ok_qa( $rejection );
+$rejected_workspace = rest_qa( 'GET' )->get_data()[0];
+$rejected_receipts  = array_column( $rejected_workspace['payment_receipts'], null, 'id' );
+check_qa( 'rejected' === $rejected_receipts[ $reject_claim ]['status'], 'rejected receipt is finalized once' );
+check_qa( ideal_fund_state( $rejected_workspace['events'] )['default']['balance'] === $fund_before + 30000, 'rejection never moves money' );
+$replayed_events = array_filter( $rejected_workspace['events'], static fn( $event ) => $rejection['id'] === $event['id'] );
+check_qa( 1 === count( $replayed_events ), 'a rejection replay creates one event only' );
+
+// A read-only balance comparison stores its exact outcome alongside the event.
+$reconcile = array(
+	'type'     => 'fund_reconcile',
+	'building' => $ids[1],
+	'id'       => wp_generate_uuid4(),
+	'fund'     => 'default',
+	'actual'   => $fund_before + 30000,
+	'reason'   => 'QA balance review',
+);
+ok_qa( $reconcile );
+ok_qa( $reconcile );
+$changed_reconcile           = $reconcile;
+$changed_reconcile['actual'] += 100;
+check_qa( 409 === rest_qa( 'POST', $changed_reconcile )->get_status(), 'reconciliation replay with changed balance is denied' );
+$reconciled_workspace = rest_qa( 'GET' )->get_data()[0];
+check_qa( 1 === count( array_filter( $reconciled_workspace['events'], static fn( $event ) => $reconcile['id'] === $event['id'] ) ), 'balance review saves only one document' );
+check_qa( ideal_fund_state( $reconciled_workspace['events'] )['default']['balance'] === $fund_before + 30000, 'balance review does not modify funds' );
+
+// A delayed exact retry must not overwrite newer building settings.
+$profile = array(
+	'type'     => 'print_profile_save',
+	'id'       => wp_generate_uuid4(),
+	'building' => $ids[1],
+	'issuer'   => 'QA initial issuer',
+);
+ok_qa( $profile );
+$new_profile           = $profile;
+$new_profile['id']     = wp_generate_uuid4();
+$new_profile['issuer'] = 'QA latest issuer';
+ok_qa( $new_profile );
+ok_qa( $profile );
+check_qa( 'QA latest issuer' === rest_qa( 'GET' )->get_data()[0]['print_profile']['issuer'], 'old print profile replay does not overwrite new settings' );
+$settings = array(
+	'type'          => 'charge_settings_save',
+	'id'            => wp_generate_uuid4(),
+	'building'      => $ids[1],
+	'charge_method' => 'fixed',
+	'rates'         => array( 'fixed' => 100000 ),
+	'vacancy'       => 'include',
+);
+ok_qa( $settings );
+$new_settings          = $settings;
+$new_settings['id']    = wp_generate_uuid4();
+$new_settings['rates'] = array( 'fixed' => 110000 );
+ok_qa( $new_settings );
+ok_qa( $settings );
+check_qa( 110000 === rest_qa( 'GET' )->get_data()[0]['charge_settings']['rates']['fixed'], 'old charge formula replay does not overwrite new settings' );
+echo 'Manager operation acknowledgments: exact replay, changed payload rejection, isolated receipt visibility, no duplicate ledger effects, and newer settings preserved.', PHP_EOL;

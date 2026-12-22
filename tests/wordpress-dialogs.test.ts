@@ -15,10 +15,10 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
 });
-async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'reject'='normal'){
+async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'lost-no-ack'|'lost-wrong-target'|'lost-read'|'reject'='normal'){
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
- const writes:Record<string,unknown>[]=[];
+ const writes:Record<string,unknown>[]=[];let reads=0;
  const fetcher=vi.fn(async(_url:string,options:RequestInit)=>{
   if(options.method==='POST'){
    const payload=JSON.parse(String(options.body));writes.push(payload);
@@ -31,11 +31,15 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'r
    }else if(payload.type==='building_save')building.name=payload.title;
    else if(['receipt_approve','receipt_reject'].includes(payload.type))building.payment_receipts.find(r=>r.id===payload.target)!.status=payload.type==='receipt_approve'?'approved':'rejected';
    else if(payload.type==='notice_read')building.notifications.find(n=>n.id===payload.target)!.read=true;
+   else if(payload.type==='message_read')building.messages.find(t=>t.id===payload.target)!.unread=0;
+   else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
+   else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer}});
    else if(payload.type==='message_send')building.messages[0].messages.push({id:payload.id,body:payload.body,side:'manager',at:'2026-12-21T10:00:00Z'});
-   building.structure_receipts.push({id:payload.id,type:payload.type,target:payload.target});
-   if(mode==='lost')throw new TypeError('response lost');
+   if(mode!=='lost-no-ack')building.structure_receipts.push({id:payload.id,type:payload.type,target:mode==='lost-wrong-target'?'other':payload.target||payload.id});
+   if(mode.startsWith('lost'))throw new TypeError('response lost');
    return {ok:true,json:async()=>({saved:true})};
   }
+  reads++;if(mode==='lost-read'&&reads===2)throw new TypeError('read lost');
   return {ok:true,json:async()=>structuredClone([building])};
  });
  vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
@@ -196,18 +200,18 @@ it('opens notice details, keeps unrelated expanded cards and header mounted, and
  expect(screen.getByRole('heading',{name:'تابلو اعلانات و قوانین'})).toBeTruthy();
  expect(writes).toHaveLength(1);
 });
-it('does not show successful notice read after an ambiguous response or replay the request',async()=>{
- const b=fixture(),{writes}=await mount(b,'lost');
+it('does not show successful notice read without an exact acknowledgement or replay the request',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-no-ack');
  navigate('notifications');
  await waitFor(()=>expect(document.querySelector('[data-notice-list]')).not.toBeNull());
  const dialog=openEdit('[data-page=notice_detail][data-target=notice-1]');
  const form=dialog.querySelector('form')!;
  fireEvent.submit(form);
- await within(dialog).findByText(/وضعیت ثبت|نتیجه|اینترنت/);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  expect(writes).toHaveLength(1);
  expect(within(dialog).queryByText('وضعیت خواندن ثبت شد.')).toBeNull();
  fireEvent.submit(form);
- await waitFor(()=>expect(within(dialog).getByText(/نتیجهٔ ثبت قبلی نامشخص/)).toBeTruthy());
+ await waitFor(()=>expect(within(dialog).getByText(/ثبت هنوز تأیید نشده است/)).toBeTruthy());
  expect(writes).toHaveLength(1);
 });
 
@@ -240,15 +244,15 @@ it('reviews a receipt only after explicit confirmation and preserves the mounted
  expect(list?.querySelector('[data-payment-receipt=r2] [data-status=rejected]')).not.toBeNull();
 });
 it('does not replay ambiguous receipt approval and never marks it successful without acknowledgement',async()=>{
- const b=fixture(),{writes}=await mount(b,'lost');
+ const b=fixture(),{writes}=await mount(b,'lost-no-ack');
  navigate('payment_receipts');
  const dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
  const form=dialog.querySelector('form')!;
  fireEvent.submit(form);
- await within(dialog).findByText(/وضعیت ثبت|نتیجه|اینترنت/);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  expect(writes).toHaveLength(1);
  fireEvent.submit(form);
- await within(dialog).findByText(/نتیجهٔ ثبت قبلی نامشخص/);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  expect(writes).toHaveLength(1);
  expect(document.querySelector('[data-payment-receipt=r1] [data-status=pending]')).not.toBeNull();
 });
@@ -258,4 +262,72 @@ it('explains unavailable receipt review before opening a dialog when membership 
  expect(screen.queryByRole('button',{name:'تأیید و ثبت دریافت'})).toBeNull();
  expect(document.querySelector('[data-payment-receipt=r1]')?.textContent).toContain('برای بررسی رسید، عضویت ساختمان را تمدید کنید.');
  expect(writes).toHaveLength(0);
+});
+
+it.each(['receipt_approve','receipt_reject'] as const)('recovers %s by exact manager acknowledgement with no repeat write',async op=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('payment_receipts');
+ const list=document.querySelector('[data-payment-receipt-list]');
+ const dialog=openEdit('[data-page='+op+'][data-target=r1]');
+ fireEvent.submit(dialog.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(list).toBe(document.querySelector('[data-payment-receipt-list]'));
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:op,target:'r1'});
+ expect(list?.querySelector('[data-payment-receipt=r1] [data-status='+(op==='receipt_approve'?'approved':'rejected')+']')).not.toBeNull();
+});
+it('recovers an acknowledged review after the first read also loses its response, and never resends',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-read');
+ navigate('payment_receipts');
+ const dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
+ const form=dialog.querySelector('form')!;
+ fireEvent.submit(form);
+ await within(dialog).findByText(/اینترنت/);
+ expect(writes).toHaveLength(1);
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+});
+it('rejects a wrong-target acknowledgement even when the receipt status matches',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-wrong-target');
+ navigate('payment_receipts');
+ const dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
+ fireEvent.submit(dialog.querySelector('form')!);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(document.querySelector('[data-payment-receipt=r1] [data-status=pending]')).not.toBeNull();
+ expect(writes).toHaveLength(1);
+});
+it('recovers a manager notice read and updates its unread count once',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('notifications');
+ await waitFor(()=>expect(document.querySelector('[data-notice-list]')).not.toBeNull());
+ const dialog=openEdit('[data-page=notice_detail][data-target=notice-1]');
+ fireEvent.submit(dialog.querySelector('form')!);
+ await within(dialog).findByText('وضعیت خواندن ثبت شد.');
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-notice-count]')?.textContent).toContain('۱');
+});
+it('recovers manager message read without losing a composed draft',async()=>{
+ const b=fixture();b.messages[0].unread=1;
+ const {writes}=await mount(b,'lost');navigate('messages');
+ await waitFor(()=>expect(document.querySelector('[data-message-list]')).not.toBeNull());
+ const dialog=openEdit('[data-page=message_thread][data-target=thread]');
+ fireEvent.input(within(dialog).getByLabelText('متن پیام'),{target:{value:'پیش‌نویس نگه داشته شود'}});
+ fireEvent.submit(dialog.querySelector('[data-dialog-operation=message_read]')!);
+ await within(dialog).findByText('وضعیت خواندن ثبت شد.');
+ expect(within(dialog).getByLabelText<HTMLTextAreaElement>('متن پیام').value).toBe('پیش‌نویس نگه داشته شود');
+ expect(writes).toHaveLength(1);
+});
+it.each(['charge_settings_save','print_profile_save','fund_reconcile'] as const)('recovers %s only through the exact acknowledgement',async op=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ if(op==='charge_settings_save')navigate('charge_settings');
+ else if(op==='print_profile_save'){navigate('reports');fireEvent.click(document.querySelector('[data-page=print_profile_save]')!);}
+ else{navigate('funds');fireEvent.click(document.querySelector('[data-page=fund_reconcile]')!);}
+ const form=document.querySelector<HTMLFormElement>(op==='charge_settings_save'?'[data-charge-settings]':'#ideal-app form')!;
+ const field=op==='charge_settings_save'?form.elements.namedItem('rate_fixed'):op==='print_profile_save'?form.elements.namedItem('issuer'):form.elements.namedItem('actual');
+ fireEvent.input(field!,{target:{value:op==='print_profile_save'?'عنوان آزمون':'۱۰۰۰۰'}});
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.getByRole('alert').textContent).toBe('ثبت شد'));
+ expect(writes).toHaveLength(1);
+ expect(writes[0].type).toBe(op);
 });
