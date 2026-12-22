@@ -1222,7 +1222,12 @@ def workspace_dialog_acceptance(browser, width, height):
     assert page.locator(f'[data-property-floor="{floor_id}"] > summary').inner_text() == 'طبقه دوم'
     assert page.locator('[data-property-floor=f]').get_attribute('open') is not None
     assert page.evaluate("document.activeElement.dataset.page==='floor_save' && document.activeElement.dataset.target===''")
-    page.locator('[data-page=unit_save][data-target=""]').click()
+    add_unit = page.locator('[data-page=unit_save][data-target=""]')
+    if width >= 1050:
+        nav_bounds = page.locator('#ideal-feature-menu').bounding_box()
+        button_bounds = add_unit.bounding_box()
+        assert button_bounds['x'] + button_bounds['width'] <= nav_bounds['x'] + 1, (nav_bounds, button_bounds)
+    add_unit.click()
     unit = page.get_by_role('dialog')
     unit.get_by_role('heading', name='افزودن واحد').wait_for()
     unit.get_by_label('شماره واحد').fill('۱۳')

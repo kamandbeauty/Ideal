@@ -817,6 +817,11 @@
 
 /* Shared lightweight workspace dialog: centered desktop, mobile bottom sheet. */
 #ideal-app [data-property-setup],#ideal-app [data-message-list]{display:contents}
+/* Keep these stable refresh containers in the desktop content column.
+   display:contents discards the sidebar offset and lets controls overlap the sticky nav. */
+@media(min-width:1050px){
+ #ideal-app [data-property-setup],#ideal-app [data-message-list]{display:flow-root}
+}
 #ideal-app .ideal-workspace-dialog{
  position:fixed;inset:0;margin:auto;padding:0;border:1px solid #d5e6df;
  border-radius:20px;background:#fff;color:#153a30;direction:rtl;
