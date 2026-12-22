@@ -544,7 +544,11 @@ $changed_approval['fund'] = 'another-fund';
 check_qa( 409 === rest_qa( 'POST', $changed_approval )->get_status(), 'a retained approval ID cannot be rebound to another fund' );
 $approval_receipts = array_column( rest_qa( 'GET' )->get_data()[0]['structure_receipts'], null, 'id' );
 check_qa(
-	array( 'id' => $approval_id, 'type' => 'receipt_approve', 'target' => $group_claim ) === $approval_receipts[ $approval_id ],
+	array(
+		'id'     => $approval_id,
+		'type'   => 'receipt_approve',
+		'target' => $group_claim,
+	) === $approval_receipts[ $approval_id ],
 	'manager receives only approval acknowledgment fields'
 );
 as_manager_qa( 2 );
@@ -608,7 +612,7 @@ $reconcile = array(
 );
 ok_qa( $reconcile );
 ok_qa( $reconcile );
-$changed_reconcile           = $reconcile;
+$changed_reconcile            = $reconcile;
 $changed_reconcile['actual'] += 100;
 check_qa( 409 === rest_qa( 'POST', $changed_reconcile )->get_status(), 'reconciliation replay with changed balance is denied' );
 $reconciled_workspace = rest_qa( 'GET' )->get_data()[0];

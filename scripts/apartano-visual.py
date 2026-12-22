@@ -966,6 +966,7 @@ def workspace_dialog_acceptance(browser, width, height):
                'messages': [{'id': 'thread', 'unit': 'u1', 'role': 'owner', 'member': '09000000003', 'active': True, 'unread': 0,
                              'messages': [{'id':'old','body':'پیام نمونه','side':'manager','at':'2026-12-21T08:00:00Z'}]}]}
     writes = []
+    recovery = {'fail_next_read': False, 'failed_reads': 0}
     page = browser.new_page(viewport={'width': width, 'height': height}, locale='fa-IR', timezone_id='Asia/Tehran')
     page.on('pageerror', lambda error: issues.append(str(error)))
 
@@ -975,6 +976,10 @@ def workspace_dialog_acceptance(browser, width, height):
                 "requestCode:'/otp'", "url:'/test',manager:true,requestCode:'/otp'"))
         if route.request.url == 'http://localhost/test':
             if route.request.method == 'GET':
+                if recovery['fail_next_read']:
+                    recovery['fail_next_read'] = False
+                    recovery['failed_reads'] += 1
+                    return route.abort('failed')
                 return route.fulfill(json=[fixture])
             entry = route.request.post_data_json
             writes.append(entry)
@@ -989,6 +994,12 @@ def workspace_dialog_acceptance(browser, width, height):
                 receipt = next(r for r in fixture['payment_receipts'] if r['id'] == entry['target'])
                 assert receipt['status'] == 'pending'
                 receipt['status'] = 'approved' if entry['type'] == 'receipt_approve' else 'rejected'
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['target']})
+                if entry['type'] == 'receipt_approve':
+                    # Server committed the operation but the browser receives neither
+                    # the write response nor the first authorized read.
+                    recovery['fail_next_read'] = True
+                    return route.abort('failed')
             else:
                 assert entry['type'] == 'message_send' and entry['target'] == 'thread'
                 fixture['messages'][0]['messages'].append({'id':entry['id'],'body':entry['body'],'side':'manager','at':'2026-12-21T09:00:00Z'})
@@ -1099,7 +1110,13 @@ def workspace_dialog_acceptance(browser, width, height):
     assert len(writes) == 3
     page.screenshot(path=output / f'{width}-receipt-dialog.png', animations='disabled')
     review.get_by_role('button', name='تأیید نهایی و ثبت دریافت').click()
+    review.get_by_text('اینترنت', exact=False).wait_for()
+    assert len(writes) == 4 and recovery['failed_reads'] == 1
+    assert first_receipt.locator('[data-status=pending]').count() == 1
+    assert review.get_by_label('صندوق دریافت').input_value() == 'default'
+    review.get_by_role('button', name='تأیید نهایی و ثبت دریافت').click()
     review.wait_for(state='detached')
+    assert len(writes) == 4
     assert first_receipt.locator('[data-status=approved]').count() == 1
     assert page.evaluate("window.receiptList===document.querySelector('[data-payment-receipt-list]')")
     assert page.evaluate("document.activeElement===document.querySelector('[data-payment-receipt=r1] > summary')")
@@ -1111,7 +1128,7 @@ def workspace_dialog_acceptance(browser, width, height):
     assert second_receipt.locator('[data-status=rejected]').count() == 1
     assert len(writes) == 5
     page.close()
-    print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice and one in-place message')
+    print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice, in-place message and exact receipt recovery without replay')
 
 
 with sync_playwright() as runtime:
