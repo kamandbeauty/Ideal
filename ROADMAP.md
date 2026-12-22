@@ -1,3 +1,11 @@
+## 0.17+ — Legacy installation and branch retirement (2026-12-22)
+
+- Active development remains on `feat/apartano-unified-0.17.0`. Retain the old commit history for audit, reproducible upgrade fixtures, and potential recovery; do not merge legacy file contents into the active source tree.
+- Retired-branch history reference: `feat/apartano-emerald-redesign` — `233df5c1533622b2df856d40384e8225812dbabd` (already an ancestor).
+- Retired-branch history reference: `feat/apartano-wordpress-parity-20261214` — `6ed9733b99c2bc62841f1c083464b42216e2af5a` (retained as a history-only parent).
+- Retired-branch history reference: `qa/apartano-stage1-format-2295412` — `56d55e5a06f02cd667ea46710fdaa266393c8c81` (retained as a history-only parent).
+- Old installation ZIPs were moved to Library trash. Data backups and design resources were preserved. GitHub branch deletion is tracked separately after verifying the history has been retained. No production deployment or database deletion.
+
 ## 0.17.0 — Manager operation acknowledgment and safe continuation (2026-12-22)
 
 - [x] Extend the existing bounded actor-scoped acknowledgment contract to seven manager operations: approve/reject a receipt, save charge calculation and print settings, reconcile fund balance, mark a notice or conversation read. Persist the acknowledgment atomically with the settings or event under the building lock, not as a separate success flag; exact same-actor/payload replay is acknowledged without repeating the mutation. Changed-payload or foreign-actor replay is denied. Retain the existing 128-entry bound and manager-only view; credentials or private payload contents are not returned.
