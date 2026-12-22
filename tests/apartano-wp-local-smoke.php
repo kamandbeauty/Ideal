@@ -350,9 +350,9 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	echo 'Manager operation acknowledgments: exact replay, changed payload rejection, isolated receipt visibility, no duplicate ledger effects, and newer settings preserved.', PHP_EOL;
 	/* Access mutations are acknowledged without ever returning a previously issued invite. */
 	as_manager_qa( 1 );
-	$access_before = rest_qa( 'GET' )->get_data()[0];
-	$access_units  = array_column( $access_before['units'], 'id' );
-	$grant         = array(
+	$access_before  = rest_qa( 'GET' )->get_data()[0];
+	$access_units   = array_column( $access_before['units'], 'id' );
+	$grant          = array(
 		'type'     => 'membership',
 		'building' => $fixture['building'],
 		'id'       => wp_generate_uuid4(),
