@@ -11,6 +11,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  floors:[{id:'f',name:'طبقه اول'}],
  units:Array.from({length:size},(_,i)=>({id:'u'+(i+1),number:String(i+1),floor:'f',area:80,occupants:1,people:[]})),
  events:[] as Record<string,unknown>[],structure_receipts:[] as Record<string,unknown>[],
+ payment_receipts:[{id:'r1',unit:'u1',target:'i1',amount:50000,reference:'12345',at:'2026-12-21T09:00:00Z',status:'pending'},{id:'r2',unit:'u2',target:'i2',amount:70000,reference:'54321',at:'2026-12-21T09:00:00Z',status:'pending'}],
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
 });
@@ -28,6 +29,7 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'r
    }else if(payload.type==='floor_save'){
     building.floors.find(f=>f.id===payload.target)!.name=payload.title;
    }else if(payload.type==='building_save')building.name=payload.title;
+   else if(['receipt_approve','receipt_reject'].includes(payload.type))building.payment_receipts.find(r=>r.id===payload.target)!.status=payload.type==='receipt_approve'?'approved':'rejected';
    else if(payload.type==='notice_read')building.notifications.find(n=>n.id===payload.target)!.read=true;
    else if(payload.type==='message_send')building.messages[0].messages.push({id:payload.id,body:payload.body,side:'manager',at:'2026-12-21T10:00:00Z'});
    building.structure_receipts.push({id:payload.id,type:payload.type,target:payload.target});
@@ -207,4 +209,46 @@ it('does not show successful notice read after an ambiguous response or replay t
  fireEvent.submit(form);
  await waitFor(()=>expect(within(dialog).getByText(/نتیجهٔ ثبت قبلی نامشخص/)).toBeTruthy());
  expect(writes).toHaveLength(1);
+});
+
+it('reviews a receipt only after explicit confirmation and preserves the mounted inbox',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('payment_receipts');
+ const list=document.querySelector('[data-payment-receipt-list]'),header=document.querySelector('.ideal-workspace-header');
+ list?.querySelector('[data-payment-receipt=r2]')?.setAttribute('open','');
+ let dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
+ expect(within(dialog).getByLabelText('صندوق دریافت')).toBeTruthy();
+ expect(writes).toHaveLength(0);
+ fireEvent.click(within(dialog).getByRole('button',{name:'بستن پنجره'}));
+ expect(writes).toHaveLength(0);
+ dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
+ fireEvent.submit(dialog.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'receipt_approve',target:'r1'});
+ expect(document.querySelector('[data-payment-receipt-list]')).toBe(list);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(list?.querySelector('[data-payment-receipt=r1] [data-status=approved]')).not.toBeNull();
+ expect(list?.querySelector('[data-payment-receipt=r2]')?.hasAttribute('open')).toBe(true);
+ expect(document.activeElement).toBe(list?.querySelector('[data-payment-receipt=r1] > summary'));
+ dialog=openEdit('[data-page=receipt_reject][data-target=r2]');
+ expect(within(dialog).getByText(/آیا از رد رسید مطمئن هستید/)).toBeTruthy();
+ fireEvent.submit(dialog.querySelector('form')!);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(2);
+ expect(writes[1]).toMatchObject({type:'receipt_reject',target:'r2'});
+ expect(list?.querySelector('[data-payment-receipt=r2] [data-status=rejected]')).not.toBeNull();
+});
+it('does not replay ambiguous receipt approval and never marks it successful without acknowledgement',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('payment_receipts');
+ const dialog=openEdit('[data-page=receipt_approve][data-target=r1]');
+ const form=dialog.querySelector('form')!;
+ fireEvent.submit(form);
+ await within(dialog).findByText(/وضعیت ثبت|نتیجه|اینترنت/);
+ expect(writes).toHaveLength(1);
+ fireEvent.submit(form);
+ await within(dialog).findByText(/نتیجهٔ ثبت قبلی نامشخص/);
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-payment-receipt=r1] [data-status=pending]')).not.toBeNull();
 });

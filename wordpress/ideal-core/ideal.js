@@ -640,17 +640,25 @@ function receiptSubmitForm(b,target){
  if(!invoice||left(invoice)<=0)return '<p>صورتحساب قابل پرداخت نیست.</p>';
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+unit(invoice.unit)+' · '+esc(invoice.title)+' · مانده '+money(left(invoice))+'</p><label>مبلغ واریز (تومان)<input name="amount" inputmode="numeric" required></label><label>شماره رهگیری<input name="reference" maxlength="100" required></label>'+imageInput(true)+'<p>اعلام پرداخت به معنی تسویه نیست؛ مدیر باید رسید را بررسی کند.</p><button>ارسال رسید برای مدیر</button></form>';
 }
-function receiptInbox(b){
+function receiptInboxRows(b){
  const labels={pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',reversed:'برگشت‌خورده'};
  const cards=(b.payment_receipts||[]).slice().reverse().map(r=>{
   const status=Object.hasOwn(labels,r.status)?'<span class="ideal-receipt-status" data-status="'+r.status+'">'+labels[r.status]+'</span>':'';
   const review=canManage()&&r.status==='pending'
    ?button('receipt_approve','تأیید و ثبت دریافت',r.id)+button('receipt_reject','رد رسید',r.id):'';
   return row(unit(r.unit)+' · '+money(r.amount)+status,
-   '<p>رهگیری '+esc(r.reference)+' · '+date(r.at)+'</p>'+button('attachment_view','مشاهده تصویر',r.id)+review);
+   '<p>رهگیری '+esc(r.reference)+' · '+date(r.at)+'</p>'+button('attachment_view','مشاهده تصویر',r.id)+review).replace('<details','<details data-payment-receipt="'+esc(r.id)+'"');
  }).join('');
+ return cards||'<p>هنوز رسیدی ثبت نشده است.</p>';
+}
+function receiptInbox(b){
  return '<p>رسیدهای بانکی پس از تأیید مدیر در حساب ثبت می‌شوند.</p>'+button('list','انتخاب صورتحساب')+
-  '<section class="ideal-record-grid" aria-label="فهرست رسیدهای واریز">'+(cards||'<p>هنوز رسیدی ثبت نشده است.</p>')+'</section>';
+  '<section class="ideal-record-grid" data-payment-receipt-list aria-label="فهرست رسیدهای واریز">'+receiptInboxRows(b)+'</section>';
+}
+function receiptRejectForm(b,target){
+ const r=(b.payment_receipts||[]).find(e=>e.id===target&&e.status==='pending');
+ if(!r)return '<p>رسید در انتظار بررسی پیدا نشد.</p>';
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+unit(r.unit)+' · '+money(r.amount)+' · '+esc(r.reference)+'</p><p>با رد این رسید، مبلغ آن در حساب واحد ثبت نمی‌شود. آیا از رد رسید مطمئن هستید؟</p><button type="submit">رد نهایی رسید</button></form>';
 }
 function receiptApproveForm(b,target){
  const r=(b.payment_receipts||[]).find(e=>e.id===target&&e.status==='pending');
@@ -3130,16 +3138,16 @@ function dialogSubmitFooter(form){
 function openWorkspaceDialog(kind,target,trigger){
  if(workspaceDialog||busy||!current())return;
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
- const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail';
- const entry=isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
+ const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
+ const entry=isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
  if(!entry||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
+ const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'تأیید رسید و ثبت دریافت':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):propertyForm(kind,entry,b.floors||[]))+'</div>';
+  (isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
@@ -3188,7 +3196,8 @@ function destroyWorkspaceDialog(restoreFocus=true){
  if(restoreFocus){
   const candidates=Array.from(root.querySelectorAll('[data-page]'));
   const fallback=candidates.find(btn=>btn.dataset.page===state.kind&&((state.kind==='building_save')||btn.dataset.target===state.target));
-  const focus=state.trigger.isConnected?state.trigger:fallback||root.querySelector('[data-directory-query],h2');
+  const receiptSummary=['receipt_approve','receipt_reject'].includes(state.kind)?Array.from(root.querySelectorAll('[data-payment-receipt]')).find(n=>n.dataset.paymentReceipt===state.target)?.querySelector('summary'):null;
+  const focus=state.trigger.isConnected?state.trigger:fallback||receiptSummary||root.querySelector('[data-directory-query],h2');
   focus?.focus({preventScroll:true});
  }
 }
@@ -3217,6 +3226,7 @@ function submitWorkspaceDialog(form,data,submitter){
  }else{
   if(type!==state.kind||data.target!==state.target||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
+  if(['receipt_approve','receipt_reject'].includes(type)&&!current().payment_receipts?.some(r=>r.id===state.target&&r.status==='pending'))return;
  }
  state.pendingForm=form;
  return save({...data,type},form,submitter);
@@ -3273,6 +3283,16 @@ function refreshNotificationBackground(){
  const nav=root.querySelector('#ideal-feature-menu [data-page=notifications]');
  if(nav)nav.textContent=names.notifications+(count?' · '+fmt(count):'');
 }
+function refreshReceiptDialogBackground(state){
+ const b=current(),list=root.querySelector('[data-payment-receipt-list]');
+ if(!b||!list)throw Error('به‌روزرسانی فهرست رسیدها ناموفق بود.');
+ const receipt=b.payment_receipts?.find(r=>r.id===state.target);
+ const expected=state.kind==='receipt_approve'?['approved','reversed']:['rejected'];
+ if(!receipt||!expected.includes(receipt.status))throw Error('وضعیت تازه رسید هنوز دریافت نشده است.');
+ const expanded=new Set(Array.from(list.querySelectorAll('[data-payment-receipt][open]'),node=>node.dataset.paymentReceipt));
+ list.innerHTML=receiptInboxRows(b);
+ for(const node of list.querySelectorAll('[data-payment-receipt]'))node.open=expanded.has(node.dataset.paymentReceipt);
+}
 function finishDialogSave(e,form){
  const state=workspaceDialog;
  if(!state)return;
@@ -3292,7 +3312,8 @@ function finishDialogSave(e,form){
   state.initial=new Map();state.pendingForm=null;pendingLedgerWrite=null;requestId=crypto.randomUUID();
   state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
  }else{
-  refreshUnitDialogBackground();
+  if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
+  else refreshUnitDialogBackground();
   destroyWorkspaceDialog(true);
   const status=root.querySelector('[role=alert]');
   if(status){status.dataset.formStatus='success';status.textContent='ثبت شد';}
@@ -3760,7 +3781,7 @@ async function saveWorkspaceEntry(entry){
   if(sameForm)throw Error('نتیجهٔ ثبت قبلی نامشخص است. برای جلوگیری از ثبت تکراری، ابتدا وضعیت اطلاعات را بررسی کنید.');
   try{
    const saved=await api(entry);
-   if(['message_read','notice_read'].includes(entry.type)&&saved?.saved!==true)throw Error('پاسخ ثبت تأیید نشد.');
+   if(['message_read','notice_read','receipt_approve','receipt_reject'].includes(entry.type)&&saved?.saved!==true)throw Error('پاسخ ثبت تأیید نشد.');
    return {saved,workspace:null};
   }
   catch(err){
@@ -4508,6 +4529,7 @@ root.addEventListener('click',ev=>{
  }
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='notifications'&&next==='notice_detail'&&target)return openWorkspaceDialog(next,target,btn);
+ if(page==='payment_receipts'&&canManage()&&['receipt_approve','receipt_reject'].includes(next)&&target)return openWorkspaceDialog(next,target,btn);
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
  if(page==='agenda'&&next==='agenda_day'){
   const details=root.querySelector('#ideal-agenda-day-'+Number(target));

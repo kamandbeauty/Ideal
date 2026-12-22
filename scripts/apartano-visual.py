@@ -951,6 +951,7 @@ def workspace_dialog_acceptance(browser, width, height):
                'units': [{'id': 'u1', 'number': '12', 'area': 80, 'floor': 'f', 'occupants': 1}],
                'events': [], 'structure_receipts': [],
                'notifications': [{'id':'notice','title':'اعلان تست','at':'2026-12-21T08:00:00Z','page':'home','target':'','read':False}],
+               'payment_receipts': [{'id':'r1','unit':'u1','target':'i1','amount':50000,'reference':'1200','at':'2026-12-21T08:00:00Z','status':'pending'}, {'id':'r2','unit':'u1','target':'i2','amount':70000,'reference':'1300','at':'2026-12-21T08:00:00Z','status':'pending'}],
                'messages': [{'id': 'thread', 'unit': 'u1', 'role': 'owner', 'member': '09000000003', 'active': True, 'unread': 0,
                              'messages': [{'id':'old','body':'پیام نمونه','side':'manager','at':'2026-12-21T08:00:00Z'}]}]}
     writes = []
@@ -973,6 +974,10 @@ def workspace_dialog_acceptance(browser, width, height):
             elif entry['type'] == 'notice_read':
                 assert entry['target'] == 'notice'
                 fixture['notifications'][0]['read'] = True
+            elif entry['type'] in ('receipt_approve','receipt_reject'):
+                receipt = next(r for r in fixture['payment_receipts'] if r['id'] == entry['target'])
+                assert receipt['status'] == 'pending'
+                receipt['status'] = 'approved' if entry['type'] == 'receipt_approve' else 'rejected'
             else:
                 assert entry['type'] == 'message_send' and entry['target'] == 'thread'
                 fixture['messages'][0]['messages'].append({'id':entry['id'],'body':entry['body'],'side':'manager','at':'2026-12-21T09:00:00Z'})
@@ -1071,6 +1076,29 @@ def workspace_dialog_acceptance(browser, width, height):
     page.screenshot(path=output / f'{width}-notice-dialog.png', animations='disabled')
     notice_dialog.get_by_role('button', name='رفتن به بخش مرتبط').click()
     notice_dialog.wait_for(state='detached')
+    if not page.locator('[data-page=payment_receipts]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=payment_receipts]').first.click()
+    first_receipt = page.locator('[data-payment-receipt=r1]')
+    first_receipt.locator(':scope > summary').click()
+    page.evaluate("window.receiptList=document.querySelector('[data-payment-receipt-list]')")
+    first_receipt.locator('[data-page=receipt_approve]').click()
+    review = page.get_by_role('dialog')
+    review.get_by_label('صندوق دریافت').wait_for()
+    assert len(writes) == 3
+    page.screenshot(path=output / f'{width}-receipt-dialog.png', animations='disabled')
+    review.get_by_role('button', name='تأیید نهایی و ثبت دریافت').click()
+    review.wait_for(state='detached')
+    assert first_receipt.locator('[data-status=approved]').count() == 1
+    assert page.evaluate("window.receiptList===document.querySelector('[data-payment-receipt-list]')")
+    assert page.evaluate("document.activeElement===document.querySelector('[data-payment-receipt=r1] > summary')")
+    second_receipt = page.locator('[data-payment-receipt=r2]')
+    second_receipt.locator(':scope > summary').click()
+    second_receipt.locator('[data-page=receipt_reject]').click()
+    page.get_by_role('dialog').get_by_role('button', name='رد نهایی رسید').click()
+    page.get_by_role('dialog').wait_for(state='detached')
+    assert second_receipt.locator('[data-status=rejected]').count() == 1
+    assert len(writes) == 5
     page.close()
     print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice and one in-place message')
 

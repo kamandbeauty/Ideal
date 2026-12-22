@@ -1,8 +1,14 @@
+## 0.17.0 — Receipt review overlay (2026-12-22)
+
+- [x] Manager's receipt inbox now opens approval and rejection as separate explicit confirmation dialogs. Display the unit, amount and tracking number; choose the destination fund for approval. No write when opening or dismissing. After acknowledgement and verified refreshed receipt state, replace only receipt cards in the existing list, preserve expansion, restore focus to the updated receipt summary. Do not replay uncertain financial writes.
+- [x] Local regression: 69/69 tests in five WordPress UI suites (nine shared dialog cases); JS/Python syntax passed. Added four-viewport Chromium fixture checks for approval/rejection, list identity, exact write count and focus. Full CI pending; mock/fixture tests are not independent proof of ledger integrity or production readiness.
+- [ ] Continue compact edit/confirmation inventory and remaining stages; exact outcome recovery for receipt review and all other uncovered operations remains open. No live deployment.
+
 ## 0.17.0 — Notification details and desktop overlay follow-up (2026-12-22)
 
 - [x] Open notification details in the common responsive overlay, with explicitly selected read marking, server-confirmed success, updated unread counts in header/navigation/list without replacing the page, and explicit navigation to the related section. Preserve expanded cards and focus; retain fail-closed behavior on uncertain writes. This does not implement delivery or background notifications.
 - [x] Visual run 50990290214 exposed a desktop centering regression after the earlier direct-summary selector fix: the expanded sidebar's 226px sibling margin also affected the dialog. Exclude workspace and private-image dialogs from that page-content margin. Keep the geometry assertions unchanged and add bounds diagnostics.
-- [x] Local regression: 67/67 tests in five WordPress UI suites, including seven shared-dialog tests; JavaScript and Python syntax passed. Add actual Chromium notification read and in-place DOM checks to the four-viewport visual workflow. Full independent quality and visual acceptance pending.
+- [x] Local regression: 67/67 tests in five WordPress UI suites, including seven shared-dialog tests; JavaScript and Python syntax passed. Add actual Chromium notification read and in-place DOM checks to the four-viewport visual workflow. Independent WordPress quality run 50990868455 and visual baseline run 50990868172 both succeeded; the four explicit 320/390/768/1440 viewport scenarios passed (native geometry, offline draft, preserved directory + focus, live search, message and notification). Actual hardware acceptance still open.
 - [ ] Remaining compact action migrations, form inventory/complete retry contracts, physical mobile access and cross-role acceptance, finance/reporting and remaining roadmap stages. No production deployment.
 
 ## 0.17.0 — Global responsive edit-dialog and instant unit-search standard (2026-12-22)
