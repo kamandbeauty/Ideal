@@ -462,7 +462,14 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 		$fund_id     = $fund_request['id'];
 		$fund_events = array_filter( $final_fund_workspace['events'], static fn( $event ) => $fund_id === $event['id'] );
 		check_qa( 1 === count( $fund_events ), 'fund operation persisted exactly once' );
-		check_qa( array( 'id' => $fund_id, 'type' => $fund_request['type'], 'target' => $fund_id ) === $fund_receipts[ $fund_id ], 'exact actor-scoped fund acknowledgment' );
+		check_qa(
+			array(
+				'id'     => $fund_id,
+				'type'   => $fund_request['type'],
+				'target' => $fund_id,
+			) === $fund_receipts[ $fund_id ],
+			'exact actor-scoped fund acknowledgment'
+		);
 	}
 	check_qa( 50000 === $final_funds[ $fund_create['id'] ]['balance'] && $initial_funds['default']['balance'] + 25000 === $final_funds['default']['balance'], 'transfer changes both balances once' );
 	check_qa( array_sum( array_column( $initial_funds, 'balance' ) ) + 75000 === array_sum( array_column( $final_funds, 'balance' ) ), 'transfer preserves total; opening balance added once' );
