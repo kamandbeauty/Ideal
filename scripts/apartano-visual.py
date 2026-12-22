@@ -950,6 +950,7 @@ def workspace_dialog_acceptance(browser, width, height):
                'floors': [{'id': 'f', 'name': 'اول'}],
                'units': [{'id': 'u1', 'number': '12', 'area': 80, 'floor': 'f', 'occupants': 1}],
                'events': [], 'structure_receipts': [],
+               'notifications': [{'id':'notice','title':'اعلان تست','at':'2026-12-21T08:00:00Z','page':'home','target':'','read':False}],
                'messages': [{'id': 'thread', 'unit': 'u1', 'role': 'owner', 'member': '09000000003', 'active': True, 'unread': 0,
                              'messages': [{'id':'old','body':'پیام نمونه','side':'manager','at':'2026-12-21T08:00:00Z'}]}]}
     writes = []
@@ -969,6 +970,9 @@ def workspace_dialog_acceptance(browser, width, height):
                 assert entry['target'] == 'u1'
                 fixture['units'][0]['area'] = entry['area']
                 fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['target']})
+            elif entry['type'] == 'notice_read':
+                assert entry['target'] == 'notice'
+                fixture['notifications'][0]['read'] = True
             else:
                 assert entry['type'] == 'message_send' and entry['target'] == 'thread'
                 fixture['messages'][0]['messages'].append({'id':entry['id'],'body':entry['body'],'side':'manager','at':'2026-12-21T09:00:00Z'})
@@ -998,7 +1002,7 @@ def workspace_dialog_acceptance(browser, width, height):
         assert abs(bounds['y'] + bounds['height'] - height) <= 2
         assert abs(bounds['width'] - width) <= 2
     else:
-        assert abs(bounds['x'] + bounds['width']/2 - width/2) <= 2
+        assert abs(bounds['x'] + bounds['width']/2 - width/2) <= 2, (width, bounds)
     assert dialog.evaluate("(d)=>d.scrollWidth <= d.clientWidth + 1")
     assert dialog.locator('[data-dialog-close]').bounding_box()['height'] >= 44
     assert dialog.locator('.ideal-dialog-body').evaluate("(el)=>el.scrollHeight >= el.clientHeight")
@@ -1051,6 +1055,22 @@ def workspace_dialog_acceptance(browser, width, height):
     page.screenshot(path=output / f'{width}-message-dialog.png', animations='disabled')
     chat.get_by_role('button', name='بستن پنجره').click()
     chat.wait_for(state='detached')
+    page.locator('.ideal-header-alerts').click()
+    notice = page.locator('[data-notice-id=notice]')
+    notice.wait_for()
+    notice.locator(':scope > summary').click()
+    page.evaluate("window.noticeList=document.querySelector('[data-notice-list]');window.noticeHeader=document.querySelector('.ideal-header-alerts')")
+    notice.locator('[data-page=notice_detail]').click()
+    notice_dialog = page.get_by_role('dialog')
+    notice_dialog.get_by_role('button', name='علامت‌گذاری خوانده‌شده').click()
+    notice_dialog.get_by_text('وضعیت خواندن ثبت شد.').wait_for()
+    assert len(writes) == 3
+    assert page.evaluate("window.noticeList===document.querySelector('[data-notice-list]') && window.noticeHeader===document.querySelector('.ideal-header-alerts')")
+    assert page.locator('[data-notice-count]').inner_text().endswith('۰')
+    assert notice_dialog.get_by_role('button', name='علامت‌گذاری خوانده‌شده').count() == 0
+    page.screenshot(path=output / f'{width}-notice-dialog.png', animations='disabled')
+    notice_dialog.get_by_role('button', name='رفتن به بخش مرتبط').click()
+    notice_dialog.wait_for(state='detached')
     page.close()
     print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice and one in-place message')
 

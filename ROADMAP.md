@@ -1,3 +1,10 @@
+## 0.17.0 — Notification details and desktop overlay follow-up (2026-12-22)
+
+- [x] Open notification details in the common responsive overlay, with explicitly selected read marking, server-confirmed success, updated unread counts in header/navigation/list without replacing the page, and explicit navigation to the related section. Preserve expanded cards and focus; retain fail-closed behavior on uncertain writes. This does not implement delivery or background notifications.
+- [x] Visual run 50990290214 exposed a desktop centering regression after the earlier direct-summary selector fix: the expanded sidebar's 226px sibling margin also affected the dialog. Exclude workspace and private-image dialogs from that page-content margin. Keep the geometry assertions unchanged and add bounds diagnostics.
+- [x] Local regression: 67/67 tests in five WordPress UI suites, including seven shared-dialog tests; JavaScript and Python syntax passed. Add actual Chromium notification read and in-place DOM checks to the four-viewport visual workflow. Full independent quality and visual acceptance pending.
+- [ ] Remaining compact action migrations, form inventory/complete retry contracts, physical mobile access and cross-role acceptance, finance/reporting and remaining roadmap stages. No production deployment.
+
 ## 0.17.0 — Global responsive edit-dialog and instant unit-search standard (2026-12-22)
 
 - User-approved interface standard: short edits, approvals and compact messages open in a single accessible overlay, never a new full page; long multi-step, financial and bulk-entry forms retain dedicated screens. Use a centered lightweight dialog on desktop and a bottom sheet on phones, clear labels, 44px touch targets, independent scrolling, a visible save/close action, keyboard/focus handling, safe-area support, and reduced-motion support. Maintain RTL, the existing Persian font and emerald palette.

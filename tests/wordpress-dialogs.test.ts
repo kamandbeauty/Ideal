@@ -11,6 +11,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  floors:[{id:'f',name:'طبقه اول'}],
  units:Array.from({length:size},(_,i)=>({id:'u'+(i+1),number:String(i+1),floor:'f',area:80,occupants:1,people:[]})),
  events:[] as Record<string,unknown>[],structure_receipts:[] as Record<string,unknown>[],
+ notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
 });
 async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'reject'='normal'){
@@ -27,6 +28,7 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'r
    }else if(payload.type==='floor_save'){
     building.floors.find(f=>f.id===payload.target)!.name=payload.title;
    }else if(payload.type==='building_save')building.name=payload.title;
+   else if(payload.type==='notice_read')building.notifications.find(n=>n.id===payload.target)!.read=true;
    else if(payload.type==='message_send')building.messages[0].messages.push({id:payload.id,body:payload.body,side:'manager',at:'2026-12-21T10:00:00Z'});
    building.structure_receipts.push({id:payload.id,type:payload.type,target:payload.target});
    if(mode==='lost')throw new TypeError('response lost');
@@ -156,4 +158,53 @@ it('recovers a committed message by its exact private thread and ID with only on
  expect(b.messages[0].messages.filter(m=>m.body==='پیام یکتا')).toHaveLength(1);
  expect(writes).toHaveLength(1);
  expect(within(dialog).getByLabelText<HTMLTextAreaElement>('متن پیام').value).toBe('');
+});
+
+it('opens notice details, keeps unrelated expanded cards and header mounted, and updates unread badges after acknowledgement',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('notifications');
+ await waitFor(()=>expect(document.querySelector('[data-notice-list]')).not.toBeNull());
+ const list=document.querySelector('[data-notice-list]'),header=document.querySelector('.ideal-header-alerts'),nav=document.querySelector('#ideal-feature-menu');
+ const other=list?.querySelector<HTMLDetailsElement>('[data-notice-id=notice-2]');other!.open=true;
+ const dialog=openEdit('[data-page=notice_detail][data-target=notice-1]');
+ expect(within(dialog).getByText('اعلان آزمون')).toBeTruthy();
+ expect(writes).toHaveLength(0);
+ let online=false;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(dialog.querySelector('form')!);
+ expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();
+ expect(writes).toHaveLength(0);
+ online=true;window.dispatchEvent(new Event('online'));
+ fireEvent.submit(dialog.querySelector('form')!);
+ await within(dialog).findByText('وضعیت خواندن ثبت شد.');
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'notice_read',target:'notice-1'});
+ expect(within(dialog).queryByRole('button',{name:'علامت‌گذاری خوانده‌شده'})).toBeNull();
+ expect(document.querySelector('[data-notice-list]')).toBe(list);
+ expect(document.querySelector('.ideal-header-alerts')).toBe(header);
+ expect(document.querySelector('#ideal-feature-menu')).toBe(nav);
+ expect(header?.getAttribute('aria-label')).toContain('۱ خوانده‌نشده');
+ expect(nav?.querySelector('[data-page=notifications]')?.textContent).toContain('۱');
+ expect(list?.querySelector('[data-notice-id=notice-2]')?.hasAttribute('open')).toBe(true);
+ fireEvent.click(within(dialog).getByRole('button',{name:'بستن پنجره'}));
+ expect(document.activeElement).toBe(list?.querySelector('[data-page=notice_detail][data-target=notice-1]'));
+ const again=openEdit('[data-page=notice_detail][data-target=notice-1]');
+ fireEvent.click(within(again).getByRole('button',{name:'رفتن به بخش مرتبط'}));
+ expect(screen.queryByRole('dialog')).toBeNull();
+ expect(screen.getByRole('heading',{name:'تابلو اعلانات و قوانین'})).toBeTruthy();
+ expect(writes).toHaveLength(1);
+});
+it('does not show successful notice read after an ambiguous response or replay the request',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');
+ navigate('notifications');
+ await waitFor(()=>expect(document.querySelector('[data-notice-list]')).not.toBeNull());
+ const dialog=openEdit('[data-page=notice_detail][data-target=notice-1]');
+ const form=dialog.querySelector('form')!;
+ fireEvent.submit(form);
+ await within(dialog).findByText(/وضعیت ثبت|نتیجه|اینترنت/);
+ expect(writes).toHaveLength(1);
+ expect(within(dialog).queryByText('وضعیت خواندن ثبت شد.')).toBeNull();
+ fireEvent.submit(form);
+ await waitFor(()=>expect(within(dialog).getByText(/نتیجهٔ ثبت قبلی نامشخص/)).toBeTruthy());
+ expect(writes).toHaveLength(1);
 });

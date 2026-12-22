@@ -341,7 +341,7 @@
   box-shadow:var(--ap-shadow);margin-block:0;
  }
  .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=true] {display:none}
- .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=false]~:not(.ideal-mobile-nav) {margin-inline-start:226px}
+ .ideal-shell #ideal-app nav.ideal-grouped-nav[data-desktop-collapsed=false]~:not(.ideal-mobile-nav,.ideal-workspace-dialog,.ideal-private-image) {margin-inline-start:226px}
  .ideal-shell #ideal-app .ideal-nav-group div {display:grid;gap:3px}
  .ideal-shell #ideal-app .ideal-nav-group button {text-align:start;margin:0}
 }

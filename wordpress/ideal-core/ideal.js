@@ -1668,12 +1668,22 @@ function spaceForm(b,type,target){
  if(!options)return '<p>حساب واحد برای رزرو در دسترس نیست.</p>';
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+esc(s.title)+' · '+money(s.fee)+' برای هر رزرو</p><label>حساب واحد<select name="booking_account" required>'+options+'</select></label><label>تاریخ رزرو (شمسی)<input name="on" type="date" required></label><label>ساعت شروع (تهران)<input name="start" type="time" required value="'+esc(s.opens)+'"></label><label>ساعت پایان (تهران)<input name="end" type="time" required></label><label>تعداد نفرات<input name="guests" inputmode="numeric" required value="1"></label><p>رزرو پس از تأیید مدیر قطعی می‌شود. در صورت پولی بودن، هزینه در حساب واحد ثبت می‌شود و پرداخت آنلاین لازم نیست.</p><button>ارسال درخواست رزرو</button></form>';
 }
+function notificationRows(b){
+ return (b.notifications||[]).map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button('notice_detail','مشاهده جزئیات',n.id)).replace('<details','<details data-notice-id="'+esc(n.id)+'"')).join('')||'<p>اعلانی وجود ندارد.</p>';
+}
+function notificationDetail(b,target){
+ const n=(b.notifications||[]).find(item=>item.id===target);
+ if(!n)return '<p>اعلان در دسترس نیست.</p>';
+ const destinations=new Set(['home','list','payment_receipts','messages','message_thread','repairs','community','polls','rentals','spaces','checks','staff','agenda','notifications','unit_statement','unit_statement_detail','invoice_detail']);
+ return '<article><h3>'+esc(n.title)+'</h3><p>'+date(n.at)+'</p><p>'+ (n.read?'خوانده‌شده':'خوانده‌نشده')+'</p></article>'+
+  (!n.read?'<form data-dialog-operation="notice_read"><input type="hidden" name="target" value="'+esc(n.id)+'"><button type="submit">علامت‌گذاری خوانده‌شده</button></form>':'')+
+  (destinations.has(n.page)?'<button type="button" data-notice-destination data-page="'+n.page+'" data-target="'+esc(n.target||'')+'">رفتن به بخش مرتبط</button>':'');
+}
 function notificationView(b){
  const notices=b.notifications||[];
- return '<p>اعلان‌های خوانده‌نشده: '+fmt(notices.filter(n=>!n.read).length)+'</p>'+button('notifications','بازخوانی اعلان‌ها')+
+ return '<p data-notice-count>اعلان‌های خوانده‌نشده: '+fmt(notices.filter(n=>!n.read).length)+'</p>'+button('notifications','بازخوانی اعلان‌ها')+
  (canManage()?button('debt_reminder','یادآوری بدهی شارژ'):'<form><input type="hidden" name="kind" value="notice_preference"><label><input type="checkbox" name="sms" '+(b.sms_consent?'checked':'')+'>رضایت دریافت پیامک یادآوری بدهی</label><button>ذخیره تنظیمات پیامک</button></form>')+
- '<section class="ideal-record-grid" aria-label="فهرست اعلان‌ها">'+
- (notices.map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button(n.page,'مشاهده جزئیات',n.target||'')+(!n.read?button('notice_read','علامت‌گذاری خوانده‌شده',n.id):''))).join('')||'<p>اعلانی وجود ندارد.</p>')+'</section>'+
+ '<section class="ideal-record-grid" data-notice-list aria-label="فهرست اعلان‌ها">'+notificationRows(b)+'</section>'+
  (canManage()?'<h3>صف آماده‌سازی پیامک</h3><p>سرویس ارسال هنوز متصل نیست؛ هیچ پیامکی ارسال نشده و اعتباری کسر نمی‌شود.</p>'+((b.sms_outbox||[]).map(x=>'<p>'+date(x.at)+' · '+fmt(x.count)+' گیرنده مجاز · در انتظار اتصال سرویس</p>').join('')||'<p>درخواستی ثبت نشده است.</p>'):'');
 }
 function debtReminderForm(b){
@@ -3120,17 +3130,17 @@ function dialogSubmitFooter(form){
 function openWorkspaceDialog(kind,target,trigger){
  if(workspaceDialog||busy||!current())return;
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
- const b=current(),isMessage=kind==='message_thread';
- const entry=isMessage?b.messages?.find(t=>t.id===target):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
- if(!entry||(!isMessage&&(!canManage()||(!guest&&readOnly()))))return;
+ const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail';
+ const entry=isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
+ if(!entry||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isMessage?'گفتگوی خصوصی':kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
+ const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isMessage?messageThread(b,target,true):propertyForm(kind,entry,b.floors||[]))+'</div>';
- if(!isMessage){
+  (isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):propertyForm(kind,entry,b.floors||[]))+'</div>';
+ if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
   dialogSubmitFooter(form);
@@ -3202,6 +3212,8 @@ function submitWorkspaceDialog(form,data,submitter){
  }
  if(state.kind==='message_thread'){
   if(!['message_send','message_read'].includes(type)||data.target!==state.target)return;
+ }else if(state.kind==='notice_detail'){
+  if(type!=='notice_read'||data.target!==state.target||!current().notifications?.some(n=>n.id===state.target&&!n.read))return;
  }else{
   if(type!==state.kind||data.target!==state.target||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
@@ -3244,6 +3256,23 @@ function updateMessageDialog(preserveDraft){
  body.scrollTop=preserveDraft?oldScroll:body.scrollHeight;
  state.pendingForm=null;pendingLedgerWrite=null;requestId=crypto.randomUUID();
 }
+function refreshNotificationBackground(){
+ const b=current(),list=root.querySelector('[data-notice-list]');
+ if(!b||!list)throw Error('به‌روزرسانی اعلان‌ها ناموفق بود.');
+ const expanded=new Set(Array.from(list.querySelectorAll('[data-notice-id][open]'),node=>node.dataset.noticeId));
+ list.innerHTML=notificationRows(b);
+ for(const node of list.querySelectorAll('[data-notice-id]'))node.open=expanded.has(node.dataset.noticeId);
+ const count=(b.notifications||[]).filter(n=>!n.read).length,number=root.querySelector('[data-notice-count]');
+ if(number)number.textContent='اعلان‌های خوانده‌نشده: '+fmt(count);
+ const header=root.querySelector('.ideal-header-alerts');
+ if(header){
+  header.setAttribute('aria-label','مرکز اعلان‌ها'+(count?'، '+fmt(count)+' خوانده‌نشده':''));
+  header.querySelector('span')?.remove();
+  if(count){const badge=document.createElement('span');badge.setAttribute('aria-hidden','true');badge.textContent=fmt(count);header.append(badge);}
+ }
+ const nav=root.querySelector('#ideal-feature-menu [data-page=notifications]');
+ if(nav)nav.textContent=names.notifications+(count?' · '+fmt(count):'');
+}
 function finishDialogSave(e,form){
  const state=workspaceDialog;
  if(!state)return;
@@ -3253,6 +3282,14 @@ function finishDialogSave(e,form){
   const body=state.dialog.querySelector('.ideal-dialog-body');
   const nextForm=body.querySelector('[data-dialog-operation=message_send]');
   if(nextForm)showFormStatus(nextForm,e.type==='message_send'?'پیام شما ارسال شد.':'وضعیت خواندن ثبت شد.','success');
+  state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
+ }else if(state.kind==='notice_detail'){
+  if(current().notifications?.some(n=>n.id===state.target&&!n.read))throw Error('وضعیت تازه اعلان هنوز دریافت نشده است.');
+  refreshNotificationBackground();
+  const body=state.dialog.querySelector('.ideal-dialog-body');
+  body.innerHTML=notificationDetail(current(),state.target);
+  const status=document.createElement('p');status.setAttribute('role','status');status.dataset.formStatus='success';status.textContent='وضعیت خواندن ثبت شد.';body.append(status);
+  state.initial=new Map();state.pendingForm=null;pendingLedgerWrite=null;requestId=crypto.randomUUID();
   state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
  }else{
   refreshUnitDialogBackground();
@@ -3723,7 +3760,7 @@ async function saveWorkspaceEntry(entry){
   if(sameForm)throw Error('نتیجهٔ ثبت قبلی نامشخص است. برای جلوگیری از ثبت تکراری، ابتدا وضعیت اطلاعات را بررسی کنید.');
   try{
    const saved=await api(entry);
-   if(entry.type==='message_read'&&saved?.saved!==true)throw Error('پاسخ ثبت تأیید نشد.');
+   if(['message_read','notice_read'].includes(entry.type)&&saved?.saved!==true)throw Error('پاسخ ثبت تأیید نشد.');
    return {saved,workspace:null};
   }
   catch(err){
@@ -4445,6 +4482,10 @@ root.addEventListener('click',ev=>{
   if(ev.target.closest?.('[data-dialog-close]')){dismissWorkspaceDialog();return;}
   if(ev.target.closest?.('[data-dialog-refresh]')){refreshDialogMessages();return;}
   if(!workspaceDialog.dialog.contains(ev.target))return;
+  if(ev.target.closest?.('[data-notice-destination]')){
+   if(busy||workspaceDialog.kind!=='notice_detail'||pendingLedgerWrite||workspaceDialog.pendingForm&&confirmedForms.has(workspaceDialog.pendingForm))return;
+   destroyWorkspaceDialog(false);
+  }
  }
  const choice=ev.target.closest?.('[data-unit-choice]');
  if(choice){selectLiveUnitChoice(choice);return;}
@@ -4466,6 +4507,7 @@ root.addEventListener('click',ev=>{
   return openWorkspaceDialog(next,target,btn);
  }
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);
+ if(page==='notifications'&&next==='notice_detail'&&target)return openWorkspaceDialog(next,target,btn);
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
  if(page==='agenda'&&next==='agenda_day'){
   const details=root.querySelector('#ideal-agenda-day-'+Number(target));
