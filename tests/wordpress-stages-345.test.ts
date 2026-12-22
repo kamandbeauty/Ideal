@@ -161,6 +161,9 @@ it('shows manager-only contact edits and applies a unit charge suggestion only o
   fireEvent.click(first.querySelector('[data-page="tenancies"]')!);
   click('ثبت تغییر مالک یا مستأجر');
   expect((screen.getByLabelText('واحد') as HTMLSelectElement).value).toBe('one');
+  expect(screen.getByRole('dialog')).toBeTruthy();
+  click('بستن پنجره');
+  expect(screen.queryByRole('dialog')).toBeNull();
   choose('invoice');
   const amount=screen.getByLabelText('مبلغ به تومان') as HTMLInputElement;
   expect(amount.value).toBe('');
