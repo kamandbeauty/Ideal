@@ -1378,7 +1378,7 @@ def workspace_dialog_acceptance(browser, width, height):
     check = page.get_by_role('dialog')
     assert check.locator('[name=target]').input_value() == '' and check.locator('[name=target]').get_attribute('required') is None
     check.get_by_label('شماره چک').fill('QA-INDEPENDENT')
-    check.get_by_label('بانک').fill('بانک آزمون')
+    check.locator('[name=bank]').fill('بانک آزمون')
     check.get_by_label('طرف حساب').fill('حامی ساختمان')
     check.get_by_label('سررسید (شمسی)').fill('۱۴۰۵/۱۰/۰۱')
     check.get_by_label('مبلغ به تومان').fill('۳۰۰۰۰')

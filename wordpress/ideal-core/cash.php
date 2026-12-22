@@ -226,7 +226,7 @@ function ideal_cash_entry( $p, $building, $history, $actor ) {
 	if ( 'received' === $check['direction'] && '' === ( $check['target'] ?? '' ) ) {
 		$reference = 'CHECK-' . $id;
 		foreach ( $history as $event ) {
-			if ( $reference === ( $event['reference'] ?? '' ) ) {
+			if ( ( $event['reference'] ?? '' ) === $reference ) {
 				return ideal_fail( 'رهگیری تکراری', 409 );
 			}
 		}

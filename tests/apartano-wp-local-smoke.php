@@ -518,7 +518,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$issued_check['amount']    = 5000;
 	ok_qa( $issued_check );
 	$pending_workspace = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
-	check_qa( $check_funds === ideal_fund_state( $pending_workspace['events'] ), 'registering pending checks does not change fund balances' );
+	check_qa( ideal_fund_state( $pending_workspace['events'] ) === $check_funds, 'registering pending checks does not change fund balances' );
 	$clear_request = array(
 		'type'     => 'check_clear',
 		'building' => $fixture['building'],
@@ -563,8 +563,8 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 'payment' === $check_events[ $allocated_clear['id'] ]['type'] && $batch_id === $check_events[ $allocated_clear['id'] ]['target'], 'allocated clearance retains invoice' );
 	check_qa( 'expense' === $check_events[ $issued_clear['id'] ]['type'] && 'check_return' === $check_events[ $return_request['id'] ]['type'], 'issued and returned check events retain their types' );
 	check_qa( 'cleared' === $check_status[ $check_create['id'] ]['status'] && 'returned' === $check_status[ $return_check['id'] ]['status'], 'check status is finalized' );
-	check_qa( $original_due - 10000 === ideal_invoice_balance( $check_after['events'], $check_events[ $batch_id ] )['due'], 'only the allocated receipt reduces invoice debt' );
-	check_qa( $check_funds['default']['balance'] + 25000 === ideal_fund_state( $check_after['events'] )['default']['balance'], 'independent and allocated receipts and issued check change funds exactly once; return has no cash effect' );
+	check_qa( ideal_invoice_balance( $check_after['events'], $check_events[ $batch_id ] )['due'] === $original_due - 10000, 'only the allocated receipt reduces invoice debt' );
+	check_qa( ideal_fund_state( $check_after['events'] )['default']['balance'] === $check_funds['default']['balance'] + 25000, 'independent and allocated receipts and issued check change funds exactly once; return has no cash effect' );
 	check_qa( count( array_filter( $check_before['events'], static fn( $event ) => 'invoice' === $event['type'] ) ) === count( array_filter( $check_after['events'], static fn( $event ) => 'invoice' === $event['type'] ) ), 'no artificial invoice created' );
 	as_manager_qa( 2 );
 	check_qa( in_array( rest_qa( 'POST', $clear_request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot replay clearance' );
