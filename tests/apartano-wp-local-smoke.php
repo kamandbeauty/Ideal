@@ -690,4 +690,3 @@ if ( $fixture_path ) {
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Write a local disposable CI receipt fixture for the upgrade/restore comparison.
 	check_qa( false !== file_put_contents( $fixture_path, wp_json_encode( $fixture ) ), 'receipt fixture was saved' );
 }
-
