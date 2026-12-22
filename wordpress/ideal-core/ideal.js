@@ -325,7 +325,7 @@ function propertyIndex(b){
 const unit=id=>{const p=propertyIndex(current()),u=p.byUnit.get(id);return esc(unitLocation(u,p.byFloor.get(u?.floor)));};
 const unitSetupPages=new Set(['building_save','floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','invoice_payment','payment','expense','unit_receipt','unit_payout','receipt_batch']);
-const managerWriteDestinations={charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
+const managerWriteDestinations={print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
 const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))&&canManage()&&readOnly();
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
@@ -794,7 +794,7 @@ function downloadWorkbook(b,period=''){
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
  return '<p>خروجی فقط شامل اطلاعات مجاز همین ساختمان است. مبالغ به تومان و سلول‌های مبلغ عددی هستند.</p>'+button('export_xlsx','دانلود فایل Excel (.xlsx)')+
- (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ'):'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
+ (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ')+'<p data-print-profile-summary>'+printProfileSummary(b)+'</p>':'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
 }
 function invoiceQrLookupView(){
  return '<section aria-labelledby="ideal-qr-lookup-title"><h3 id="ideal-qr-lookup-title">یافتن صورتحساب با QR</h3><p>QR روی صورتحساب را با دوربین گوشی بخوانید و متن کد را اینجا جای‌گذاری کنید. فقط صورتحساب‌های مجاز ساختمان انتخابی نمایش داده می‌شوند.</p>'+
@@ -843,6 +843,7 @@ async function submitInvoiceQr(form){
   clearFormLoading(form);busy=false;submit.disabled=false;field.readOnly=false;form.removeAttribute('aria-busy');
  }
 }
+const printProfileSummary=b=>'صادرکننده: '+esc(b.print_profile?.issuer||'تنظیم نشده');
 function printProfileForm(b){
  const p=b.print_profile||{};
  return '<form>'+[['issuer','نام مدیر یا صادرکننده'],['address','نشانی ساختمان'],['registration','شناسه ثبتی (اختیاری)'],['phone','تلفن تماس'],['footer','توضیحات پایین برگه']].map(([key,label])=>'<label>'+label+'<input name="'+key+'" maxlength="250" value="'+esc(p[key]||'')+'"></label>').join('')+'<button>ذخیره تنظیمات چاپ</button></form>';
@@ -1355,19 +1356,19 @@ function submitBankCompare(form){
 function fundView(b){
  const funds=Array.from(fundState(b).values());
  const balances=funds.map(f=>row(esc(f.title)+' · '+money(f.balance),
-  '<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>')).join('');
+  '<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>').replace('<details','<details data-fund-record="'+esc(f.id)+'"')).join('');
  const reconciliations=b.events.filter(e=>e.type==='fund_reconcile').reverse().map(e=>
   row(esc(fundName(b,e.fund))+' · مغایرت '+money(e.difference),
-   '<p>ثبت‌شده: '+money(e.expected)+' · واقعی: '+money(e.actual)+'</p><p>'+esc(e.reason)+' · '+date(e.at)+'</p>')).join('');
+   '<p>ثبت‌شده: '+money(e.expected)+' · واقعی: '+money(e.actual)+'</p><p>'+esc(e.reason)+' · '+date(e.at)+'</p>').replace('<details','<details data-fund-record="'+esc(e.id)+'"')).join('');
  const transfers=b.events.filter(e=>e.type==='fund_transfer').reverse().map(e=>
   row(esc(fundName(b,e.from))+' به '+esc(fundName(b,e.to))+' · '+money(e.amount),
-   '<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>')).join('');
- return '<div class="ideal-fund-overview"><span>مانده کل صندوق‌ها</span><strong>'+money(funds.reduce((sum,f)=>sum+f.balance,0))+'</strong></div>'+
+   '<p>'+esc(e.title||'')+'</p><p>'+date(e.at)+'</p>').replace('<details','<details data-fund-record="'+esc(e.id)+'"')).join('');
+ return '<div class="ideal-fund-overview"><span>مانده کل صندوق‌ها</span><strong data-fund-total>'+money(funds.reduce((sum,f)=>sum+f.balance,0))+'</strong></div>'+
   button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+button('bank_compare','تطبیق گردش بانک')+
-  '<section class="ideal-record-grid" aria-label="مانده صندوق‌ها">'+balances+'</section>'+
-  '<h3 id="ideal-fund-reconciliation-title">سوابق تطبیق</h3><section class="ideal-record-grid" aria-labelledby="ideal-fund-reconciliation-title">'+
+  '<section class="ideal-record-grid" data-fund-section="balances" aria-label="مانده صندوق‌ها">'+balances+'</section>'+
+  '<h3 id="ideal-fund-reconciliation-title">سوابق تطبیق</h3><section class="ideal-record-grid" data-fund-section="reconciliations" aria-labelledby="ideal-fund-reconciliation-title">'+
   (reconciliations||'<p>تطبیقی ثبت نشده است.</p>')+'</section>'+
-  '<h3 id="ideal-fund-transfers-title">انتقال‌های ثبت‌شده</h3><section class="ideal-record-grid" aria-labelledby="ideal-fund-transfers-title">'+
+  '<h3 id="ideal-fund-transfers-title">انتقال‌های ثبت‌شده</h3><section class="ideal-record-grid" data-fund-section="transfers" aria-labelledby="ideal-fund-transfers-title">'+
   (transfers||'<p>انتقالی ثبت نشده است.</p>')+'</section>';
 }
 const financeCategories={utilities:'آب، برق و گاز',maintenance:'تعمیرات',cleaning:'نظافت',staff:'حقوق و دستمزد',insurance:'بیمه',supplies:'ملزومات',other:'سایر'};
@@ -3140,15 +3141,16 @@ function openWorkspaceDialog(kind,target,trigger){
  if(workspaceDialog||busy||!current())return;
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
- const entry=isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
+ const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isUntargeted=isPrintProfile||isReconcile;
+ const entry=isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
  if(!entry||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
+ const title=isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?'ویرایش طبقه':'ویرایش واحد';
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
+  (isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
@@ -3225,7 +3227,8 @@ function submitWorkspaceDialog(form,data,submitter){
  }else if(state.kind==='notice_detail'){
   if(type!=='notice_read'||data.target!==state.target||!current().notifications?.some(n=>n.id===state.target&&!n.read))return;
  }else{
-  if(type!==state.kind||data.target!==state.target||!canManage()||(!guest&&readOnly()))return;
+  const untargeted=['print_profile_save','fund_reconcile'].includes(state.kind);
+  if(type!==state.kind||(untargeted?data.target!==undefined:data.target!==state.target)||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
   if(['receipt_approve','receipt_reject'].includes(type)&&!current().payment_receipts?.some(r=>r.id===state.target&&r.status==='pending'))return;
  }
@@ -3294,6 +3297,28 @@ function refreshReceiptDialogBackground(state){
  list.innerHTML=receiptInboxRows(b);
  for(const node of list.querySelectorAll('[data-payment-receipt]'))node.open=expanded.has(node.dataset.paymentReceipt);
 }
+function refreshFundDialogBackground(){
+ const b=current();
+ if(!b?.events.some(e=>e.type==='fund_reconcile'&&e.id===requestId))throw Error('نتیجه تازه تطبیق هنوز دریافت نشده است.');
+ const fresh=document.createElement('template');fresh.innerHTML=fundView(b);
+ const total=root.querySelector('[data-fund-total]'),newTotal=fresh.content.querySelector('[data-fund-total]');
+ const pairs=['balances','reconciliations','transfers'].map(key=>{
+  const selector='[data-fund-section="'+key+'"]';
+  return [root.querySelector(selector),fresh.content.querySelector(selector)];
+ });
+ if(!total||!newTotal||pairs.some(([before,after])=>!before||!after))throw Error('به‌روزرسانی صندوق‌ها ناموفق بود.');
+ total.textContent=newTotal.textContent;
+ for(const [before,after] of pairs){
+  const expanded=new Set(Array.from(before.querySelectorAll('[data-fund-record][open]'),node=>node.dataset.fundRecord));
+  before.replaceChildren(...after.childNodes);
+  for(const node of before.querySelectorAll('[data-fund-record]'))node.open=expanded.has(node.dataset.fundRecord);
+ }
+}
+function refreshPrintProfileBackground(){
+ const summary=root.querySelector('[data-print-profile-summary]');
+ if(!summary||!current())throw Error('به‌روزرسانی سربرگ چاپ ناموفق بود.');
+ summary.textContent='صادرکننده: '+(current().print_profile?.issuer||'تنظیم نشده');
+}
 function finishDialogSave(e,form){
  const state=workspaceDialog;
  if(!state)return;
@@ -3314,6 +3339,8 @@ function finishDialogSave(e,form){
   state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
  }else{
   if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
+  else if(state.kind==='print_profile_save')refreshPrintProfileBackground();
+  else if(state.kind==='fund_reconcile')refreshFundDialogBackground();
   else refreshUnitDialogBackground();
   destroyWorkspaceDialog(true);
   const status=root.querySelector('[role=alert]');
@@ -4552,6 +4579,7 @@ root.addEventListener('click',ev=>{
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='notifications'&&next==='notice_detail'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='payment_receipts'&&canManage()&&['receipt_approve','receipt_reject'].includes(next)&&target)return openWorkspaceDialog(next,target,btn);
+ if(canManage()&&((page==='reports'&&next==='print_profile_save')||(page==='funds'&&next==='fund_reconcile')))return openWorkspaceDialog(next,target,btn);
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
  if(page==='agenda'&&next==='agenda_day'){
   const details=root.querySelector('#ideal-agenda-day-'+Number(target));

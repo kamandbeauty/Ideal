@@ -1000,6 +1000,18 @@ def workspace_dialog_acceptance(browser, width, height):
                     # the write response nor the first authorized read.
                     recovery['fail_next_read'] = True
                     return route.abort('failed')
+            elif entry['type'] == 'print_profile_save':
+                assert 'target' not in entry
+                fixture['print_profile'] = {key: entry[key] for key in ('issuer', 'address', 'registration', 'phone', 'footer')}
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
+            elif entry['type'] == 'fund_reconcile':
+                assert 'target' not in entry and entry['fund'] == 'default'
+                fixture['events'].append({'id':entry['id'], 'type':entry['type'], 'fund':entry['fund'],
+                    'actual':entry['actual'], 'expected':0, 'difference':entry['actual'], 'reason':entry['reason'],
+                    'at':'2026-12-21T09:00:00Z', 'number':1})
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
+                # Exact acknowledgment and event in the next authorized read prove that the write was accepted.
+                return route.abort('failed')
             else:
                 assert entry['type'] == 'message_send' and entry['target'] == 'thread'
                 fixture['messages'][0]['messages'].append({'id':entry['id'],'body':entry['body'],'side':'manager','at':'2026-12-21T09:00:00Z'})
@@ -1127,8 +1139,51 @@ def workspace_dialog_acceptance(browser, width, height):
     page.get_by_role('dialog').wait_for(state='detached')
     assert second_receipt.locator('[data-status=rejected]').count() == 1
     assert len(writes) == 5
+    if not page.locator('[data-page=reports]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=reports]').first.click()
+    qr = page.locator('[name=qr]')
+    qr.fill('APARTANO:example')
+    page.evaluate("window.profileSummary=document.querySelector('[data-print-profile-summary]');window.qrField=document.querySelector('[name=qr]');window.profileHeader=document.querySelector('.ideal-workspace-header')")
+    page.locator('[data-page=print_profile_save]').click()
+    profile = page.get_by_role('dialog')
+    profile.get_by_label('نام مدیر یا صادرکننده').fill('مدیر آزمون')
+    bounds = profile.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-print-profile-dialog.png', animations='disabled')
+    profile.get_by_role('button', name='ذخیره تنظیمات چاپ').click()
+    profile.wait_for(state='detached')
+    assert len(writes) == 6 and writes[-1]['issuer'] == 'مدیر آزمون'
+    assert page.locator('[data-print-profile-summary]').inner_text() == 'صادرکننده: مدیر آزمون'
+    assert qr.input_value() == 'APARTANO:example'
+    assert page.evaluate("window.profileSummary===document.querySelector('[data-print-profile-summary]') && window.qrField===document.querySelector('[name=qr]') && window.profileHeader===document.querySelector('.ideal-workspace-header') && document.activeElement===document.querySelector('[data-page=print_profile_save]')")
+    if not page.locator('[data-page=funds]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=funds]').first.click()
+    balances = page.locator('[data-fund-section=balances]')
+    balances.locator('details').first.locator('summary').click()
+    total_before = page.locator('[data-fund-total]').inner_text()
+    page.evaluate("window.fundBalances=document.querySelector('[data-fund-section=balances]');window.fundHistory=document.querySelector('[data-fund-section=reconciliations]');window.fundHeader=document.querySelector('.ideal-workspace-header')")
+    page.locator('[data-page=fund_reconcile]').click()
+    fund = page.get_by_role('dialog')
+    fund.get_by_label('موجودی واقعی به تومان').fill('-۱۰۰۰')
+    fund.get_by_label('توضیح مغایرت').fill('بررسی بانک')
+    bounds = fund.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-fund-reconciliation-dialog.png', animations='disabled')
+    fund.get_by_role('button', name='ثبت تطبیق حساب').click()
+    fund.wait_for(state='detached')
+    assert len(writes) == 7 and writes[-1]['actual'] == -1000
+    assert page.locator('[data-fund-total]').inner_text() == total_before
+    assert balances.locator('details').first.get_attribute('open') is not None
+    history = page.locator('[data-fund-section=reconciliations]')
+    assert history.locator('[data-fund-record]').count() == 1
+    assert page.evaluate("document.activeElement===document.querySelector('[data-page=fund_reconcile]')")
+    history.locator('summary').click()
+    assert 'بررسی بانک' in history.inner_text()
+    assert page.evaluate("window.fundBalances===document.querySelector('[data-fund-section=balances]') && window.fundHistory===document.querySelector('[data-fund-section=reconciliations]') && window.fundHeader===document.querySelector('.ideal-workspace-header')")
     page.close()
-    print(f'{width}: native dialog fits viewport, retained draft offline, same directory and focus after one edit; instant unit choice, in-place message and exact receipt recovery without replay')
+    print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; instant unit choice, message and receipt updates, print profile and exact fund reconciliation recovery without replay')
 
 
 with sync_playwright() as runtime:

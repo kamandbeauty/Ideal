@@ -1,3 +1,10 @@
+## 0.17+ — Compact print profile and fund reconciliation dialogs (2026-12-22)
+
+- [x] Open print profile from Reports and fund reconciliation from Funds in the shared accessible native modal; retain the desktop centered / narrow viewport bottom-sheet standard, manual retry, offline draft and server-acknowledged success. Do not trigger a page reload or navigate away from the original view.
+- [x] Apply only the fresh authorized workspace result to the original report issuer summary (retain QR lookup draft and form identity) and fund balance/reconciliation/transfer containers (retain expanded records and section identity, and require the exact reconciliation event). Reconciliation does not mutate the recorded ledger balance. Restore focus to the originating button after successful close; disable write controls on read-only memberships. No new server endpoints or financial rules.
+- [x] Local JS syntax, Python visual-test syntax and 87/87 UI tests across six suites (22 dialog tests) pass. Added regressions for targetless settings payload, preserved QR input, escaped issuer, fund offline input and lost acknowledgment recovery without a second POST, unchanged balance, section identity, expanded records, focus and expired membership. Added real Chromium acceptance cases for both dialogs across the existing four viewports; CI execution pending at this revision.
+- [ ] Continue inventory of other short edits, especially remaining building/floor and member forms, without changing larger multi-step workflows into modals. Verify real browser CI and retain WordPress integration coverage; no live deployment.
+
 ## 0.17+ — Legacy installation and branch retirement (2026-12-22)
 
 - Active development remains on `feat/apartano-unified-0.17.0`. Retain the old commit history for audit, reproducible upgrade fixtures, and potential recovery; do not merge legacy file contents into the active source tree.
