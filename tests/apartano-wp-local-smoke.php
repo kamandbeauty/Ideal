@@ -415,6 +415,63 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 403 === rest_qa( 'POST', $grant )->get_status(), 'owner cannot grant access' );
 	check_qa( ! isset( rest_qa( 'GET' )->get_data()[0]['structure_receipts'] ), 'owner sees no access receipts' );
 	echo 'Access and occupancy acknowledgments, private invite non-replay and manager scope passed.', PHP_EOL;
+
+	// Keep fund writes in the candidate-only upgrade/restore checks.
+	as_manager_qa( 1 );
+	$fund_scope    = array(
+		'view_building' => $fixture['building'],
+		'view_role'     => 'manager',
+	);
+	$fund_initial  = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
+	$initial_funds = ideal_fund_state( $fund_initial['events'] );
+	$fund_create   = array(
+		'type'     => 'fund_create',
+		'building' => $fixture['building'],
+		'id'       => wp_generate_uuid4(),
+		'title'    => 'QA new bank fund',
+		'kind'     => 'bank',
+		'amount'   => 75000,
+	);
+	ok_qa( $fund_create );
+	ok_qa( $fund_create );
+	$fund_transfer = array(
+		'type'     => 'fund_transfer',
+		'building' => $fixture['building'],
+		'id'       => wp_generate_uuid4(),
+		'from'     => $fund_create['id'],
+		'to'       => 'default',
+		'amount'   => 25000,
+		'title'    => 'QA internal transfer',
+	);
+	ok_qa( $fund_transfer );
+	ok_qa( $fund_transfer );
+	$changed_transfer           = $fund_transfer;
+	$changed_transfer['amount'] = 30000;
+	check_qa( 409 === rest_qa( 'POST', $changed_transfer )->get_status(), 'changed fund transfer replay rejected' );
+	$changed_create          = $fund_create;
+	$changed_create['title'] = 'QA wrong fund';
+	check_qa( 409 === rest_qa( 'POST', $changed_create )->get_status(), 'changed fund creation replay rejected' );
+	$invalid_transfer       = $fund_transfer;
+	$invalid_transfer['id'] = wp_generate_uuid4();
+	$invalid_transfer['to'] = $invalid_transfer['from'];
+	check_qa( 400 === rest_qa( 'POST', $invalid_transfer )->get_status(), 'same-fund transfer rejected' );
+	$final_fund_workspace = rest_qa( 'GET', null, $fund_scope )->get_data()[0];
+	$final_funds          = ideal_fund_state( $final_fund_workspace['events'] );
+	$fund_receipts        = array_column( $final_fund_workspace['structure_receipts'], null, 'id' );
+	foreach ( array( $fund_create, $fund_transfer ) as $fund_request ) {
+		$fund_id     = $fund_request['id'];
+		$fund_events = array_filter( $final_fund_workspace['events'], static fn( $event ) => $fund_id === $event['id'] );
+		check_qa( 1 === count( $fund_events ), 'fund operation persisted exactly once' );
+		check_qa( array( 'id' => $fund_id, 'type' => $fund_request['type'], 'target' => $fund_id ) === $fund_receipts[ $fund_id ], 'exact actor-scoped fund acknowledgment' );
+	}
+	check_qa( 50000 === $final_funds[ $fund_create['id'] ]['balance'] && $initial_funds['default']['balance'] + 25000 === $final_funds['default']['balance'], 'transfer changes both balances once' );
+	check_qa( array_sum( array_column( $initial_funds, 'balance' ) ) + 75000 === array_sum( array_column( $final_funds, 'balance' ) ), 'transfer preserves total; opening balance added once' );
+	as_manager_qa( 2 );
+	check_qa( in_array( rest_qa( 'POST', $fund_transfer )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot replay transfer' );
+	as_manager_qa( 3 );
+	check_qa( 403 === rest_qa( 'POST', $fund_create )->get_status(), 'owner cannot create fund' );
+	check_qa( ! isset( rest_qa( 'GET' )->get_data()[0]['structure_receipts'] ), 'owner sees no fund receipts' );
+	echo 'Fund creation and transfer acknowledgments, exact replay, ledger balances and manager access passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();

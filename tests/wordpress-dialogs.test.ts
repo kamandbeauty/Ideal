@@ -16,7 +16,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
  messages:[{id:'thread',unit:'u1',role:'owner',active:true,unread:0,member:'09000000003',messages:[{id:'old',body:'پیام قبلی',side:'manager',at:'2026-12-21T09:00:00Z'}]}]
 });
-async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'lost-no-ack'|'lost-wrong-target'|'lost-read'|'reject'|'stale-create'='normal'){
+async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'lost-no-ack'|'lost-wrong-target'|'lost-read'|'reject'|'stale-create'|'lost-stale-fund'='normal'){
  vi.resetModules();
  document.body.innerHTML='<div id="ideal-app"></div>';
  const writes:Record<string,unknown>[]=[];let reads=0;
@@ -40,6 +40,7 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    else if(payload.type==='message_read')building.messages.find(t=>t.id===payload.target)!.unread=0;
    else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
    else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer,address:payload.address,registration:payload.registration,phone:payload.phone,footer:payload.footer}});
+   else if(['fund_create','fund_transfer'].includes(payload.type))building.events.push({...payload,at:'2026-12-21T09:00:00Z',number:building.events.length+1});
    else if(payload.type==='fund_reconcile')building.events.push({id:payload.id,type:'fund_reconcile',fund:payload.fund,actual:payload.actual,expected:0,difference:payload.actual,reason:payload.reason,at:'2026-12-21T09:00:00Z',number:1});
    else if(payload.type==='tenancy_change'){
     for(const period of building.tenancy_periods)if(period.unit===payload.unit&&period.role===payload.role&&!period.end)period.end='2026-12-22';
@@ -51,6 +52,10 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    return {ok:true,json:async()=>({saved:true,...((payload.type==='membership'&&payload.grant||payload.type==='tenancy_change'&&payload.member)?{invite:'https://example.test/?ideal_app=1#invite=private-test-token'}:{})})};
   }
   reads++;if(mode==='lost-read'&&reads===2)throw new TypeError('read lost');
+  if(mode==='lost-stale-fund'&&reads===2){
+   const stale=structuredClone(building);stale.events=stale.events.filter(e=>e.id!==writes[0]?.id);
+   return {ok:true,json:async()=>[stale]};
+  }
   if(mode==='stale-create'&&reads===2){
    const stale=structuredClone(building);stale.floors=stale.floors.filter(f=>f.id!==writes[0]?.id);
    return {ok:true,json:async()=>[stale]};
@@ -637,4 +642,91 @@ it('keeps occupancy history readable but blocks both access and tenancy changes 
  expect(document.querySelector('[data-tenancy-period=period-old]')).toBeTruthy();
  fireEvent.click(change);expect(screen.queryByRole('dialog')).toBeNull();
  expect(writes).toHaveLength(0);
+});
+
+it('creates a fund in place, including a zero opening balance and duplicate-name validation',async()=>{
+ const b=fixture(),{writes}=await mount(b);
+ navigate('funds');
+ const header=document.querySelector('.ideal-workspace-header'),balances=document.querySelector('[data-fund-section=balances]'),total=document.querySelector('[data-fund-total]');
+ const trigger=document.querySelector<HTMLButtonElement>('[data-page=fund_create]')!;
+ balances?.querySelector('details')?.setAttribute('open','');
+ fireEvent.click(trigger);
+ const dialog=screen.getByRole('dialog'),form=dialog.querySelector('form')!;
+ const title=within(dialog).getByLabelText('نام صندوق');
+ fireEvent.input(title,{target:{value:'صندوق اصلی'}});
+ fireEvent.submit(form);
+ await within(dialog).findByText('نام صندوق تکراری است.');
+ expect(writes).toHaveLength(0);
+ fireEvent.input(title,{target:{value:'حساب جدید'}});
+ fireEvent.change(within(dialog).getByLabelText('نوع'),{target:{value:'bank'}});
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'fund_create',title:'حساب جدید',kind:'bank',amount:0});
+ expect(writes[0]).not.toHaveProperty('target');
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(document.querySelector('[data-fund-section=balances]')).toBe(balances);
+ expect(document.querySelector('[data-fund-total]')).toBe(total);
+ expect(balances?.querySelector('[data-fund-record=default]')?.hasAttribute('open')).toBe(true);
+ expect(balances?.querySelector('[data-fund-record="'+writes[0].id+'"]')?.textContent).toContain('حساب جدید');
+ expect(document.activeElement).toBe(trigger);
+});
+it('transfers exactly once after offline and lost response; changes both balances, not total',async()=>{
+ const b=fixture(),at='2026-12-21T09:00:00Z';
+ b.events.push({id:'bank',type:'fund_create',title:'بانک آزمون',kind:'bank',amount:80000,at});
+ const {writes}=await mount(b,'lost-read');navigate('funds');
+ const balances=document.querySelector('[data-fund-section=balances]')!,history=document.querySelector('[data-fund-section=transfers]')!,total=document.querySelector('[data-fund-total]')!,before=total.textContent;
+ balances.querySelector('[data-fund-record=bank]')?.setAttribute('open','');
+ const dialog=openEdit('[data-page=fund_transfer]'),form=dialog.querySelector('form')!;
+ fireEvent.change(within(dialog).getByLabelText('صندوق مبدا'),{target:{value:'bank'}});
+ fireEvent.change(within(dialog).getByLabelText('صندوق مقصد'),{target:{value:'bank'}});
+ const amount=within(dialog).getByLabelText<HTMLInputElement>('مبلغ به تومان');
+ fireEvent.input(amount,{target:{value:'۲۵٬۰۰۰'}});
+ fireEvent.input(within(dialog).getByLabelText('توضیح'),{target:{value:'انتقال آزمون'}});
+ fireEvent.submit(form);
+ await within(dialog).findByText('صندوق مبدأ و مقصد باید متفاوت و معتبر باشند.');
+ expect(writes).toHaveLength(0);
+ fireEvent.change(within(dialog).getByLabelText('صندوق مقصد'),{target:{value:'default'}});
+ let online=false;vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(form);expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();expect(writes).toHaveLength(0);
+ online=true;window.dispatchEvent(new Event('online'));
+ fireEvent.submit(form);await within(dialog).findByText(/اینترنت/);expect(writes).toHaveLength(1);
+ expect(amount.value).toBe('۲۵٬۰۰۰');expect(history.querySelectorAll('[data-fund-record]')).toHaveLength(0);
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'fund_transfer',from:'bank',to:'default',amount:25000,title:'انتقال آزمون'});
+ expect(document.querySelector('[data-fund-section=balances]')).toBe(balances);
+ expect(document.querySelector('[data-fund-section=transfers]')).toBe(history);
+ expect(total.textContent).toBe(before);
+ expect(balances.querySelector('[data-fund-record=bank] summary')?.textContent).toContain('۵۵٬۰۰۰');
+ expect(balances.querySelector('[data-fund-record=default] summary')?.textContent).toContain('۲۵٬۰۰۰');
+ expect(balances.querySelector('[data-fund-record=bank]')?.hasAttribute('open')).toBe(true);
+ expect(history.querySelectorAll('[data-fund-record]')).toHaveLength(1);
+ expect(history.textContent).toContain('انتقال آزمون');
+ expect(document.activeElement).toBe(document.querySelector('[data-page=fund_transfer]'));
+});
+it('does not close on a recovered but stale fund snapshot; continuation reads fresh without sending again',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-stale-fund');navigate('funds');
+ const dialog=openEdit('[data-page=fund_create]'),form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('نام صندوق'),{target:{value:'صندوق بازیابی'}});
+ fireEvent.submit(form);
+ await within(dialog).findByRole('button',{name:'ادامه'});
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-fund-section=balances]')?.textContent).not.toContain('صندوق بازیابی');
+ fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-fund-section=balances]')?.textContent).toContain('صندوق بازیابی');
+});
+it.each(['lost-no-ack','lost-wrong-target'] as const)('does not claim or replay a fund write with %s',async mode=>{
+ const b=fixture(),{writes}=await mount(b,mode);navigate('funds');
+ const dialog=openEdit('[data-page=fund_create]'),form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('نام صندوق'),{target:{value:'صندوق نامشخص'}});
+ fireEvent.submit(form);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(dialog.querySelector('[data-form-status=success]')).toBeNull();
+ fireEvent.submit(form);
+ await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(writes).toHaveLength(1);
+ expect(document.querySelector('[data-fund-section=balances]')?.textContent).not.toContain('صندوق نامشخص');
 });

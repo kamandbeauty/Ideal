@@ -1,3 +1,12 @@
+## 0.17+ — Compact fund creation and internal transfers (2026-12-22)
+
+- [x] Open fund creation and internal transfers from the current Funds screen in the native responsive dialog. Preserve the surrounding workspace, expanded records, focus and scroll. Update the fund balance, total and transfer/reconciliation histories from the authorized response without a page reload or optimistic ledger modifications.
+- [x] Validate opening balance (including zero), transfer amount, distinct existing funds and duplicate fund name. Preserve the existing ledger's balance policy; internal transfer is not a new receipt or expense and does not change the total.
+- [x] Extend the existing bounded actor- and exact-payload-scoped acknowledgement contract to both operations, atomically with the ledger event. Read only on ambiguous response, require matching event and receipt, keep the same form locked for an acknowledged but stale read, and refresh rather than replay. Consume a recovered snapshot once so a continuation can fetch fresh state.
+- [x] Local dialog regression suite: 36/36 passed, including validation, zero opening amount, offline and lost response, exact acknowledgement, stale snapshot with read-only continuation and preserved balances. JS and Python syntax checks passed.
+- [ ] Candidate CI: run the full UI suite, four-viewport Chromium acceptance, WordPress integration after upgrade and restore, and PHP static audits. No live deployment.
+- [ ] Next: compact check lifecycle forms and the remaining short financial editors.
+
 ## 0.17+ — Compact unit access and occupancy changes (2026-12-22)
 
 - [x] Open owner/resident access grant/revocation from Units (general or fixed unit) and tenancy changes from the periods page in the shared native dialog. Use the existing immediate building-scoped unit search; the fixed-unit dialog cannot be redirected to another unit. Preserve the directory, filters, selected tenancy view, expanded history and originating focus. Existing unit contact fields remain independent of account access and ledger. Block writes when membership has expired; confirm sensitive revocation and occupancy changes.

@@ -1185,7 +1185,7 @@ const fundOptions=b=>Array.from(fundState(b).values(),f=>'<option value="'+esc(f
 const fundName=(b,id)=>fundState(b).get(id||'default')?.title||'صندوق نامشخص';
 function fundForm(b,type){
  if(type==='fund_create')return '<form><label>نام صندوق<input name="title" required maxlength="160"></label><label>نوع<select name="kind"><option value="cash">نقدی</option><option value="bank">بانکی</option></select></label><label>مانده اولیه (تومان)<input name="amount" inputmode="numeric" value="0" required></label><button>ایجاد صندوق</button></form>';
- return '<form><label>صندوق مبدا<select name="from">'+fundOptions(b)+'</select></label><label>صندوق مقصد<select name="to">'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت انتقال وجه</button></form>';
+ return '<form><label>صندوق مبدا<select name="from">'+fundOptions(b)+'</select></label><label>صندوق مقصد<select name="to" required><option value="">انتخاب صندوق مقصد</option>'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت انتقال وجه</button></form>';
 }
 function fundReconcileForm(b){
  return '<form><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>موجودی واقعی به تومان<input name="actual" inputmode="numeric" required></label><label>توضیح مغایرت<textarea name="reason" maxlength="500"></textarea></label><p>این گزارش موجودی ثبت‌شده را تغییر نمی‌دهد.</p><button>ثبت تطبیق حساب</button></form>';
@@ -3151,7 +3151,7 @@ function openWorkspaceDialog(kind,target,trigger){
  if(workspaceDialog||busy||!current())return;
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
- const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isUntargeted=isPrintProfile||isReconcile;
+ const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isFundWrite=['fund_create','fund_transfer'].includes(kind),isUntargeted=isPrintProfile||isReconcile||isFundWrite;
  const isStructuralCreate=['floor_save','unit_save'].includes(kind)&&target==='';
  const isAccess=['membership','tenancy_change'].includes(kind);
  const entry=isAccess?(target?b.units.find(u=>u.id===target):b):isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
@@ -3160,9 +3160,9 @@ function openWorkspaceDialog(kind,target,trigger){
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isAccess?(kind==='membership'?'مدیریت دسترسی واحد':'ثبت تغییر مالک یا مستأجر'):isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
+ const title=isAccess?(kind==='membership'?'مدیریت دسترسی واحد':'ثبت تغییر مالک یا مستأجر'):isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isFundWrite?(kind==='fund_create'?'ایجاد صندوق':'انتقال بین صندوق‌ها'):isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isAccess?(kind==='membership'?membershipForm(b,target):tenancyForm(b,target)):isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
+  (isAccess?(kind==='membership'?membershipForm(b,target):tenancyForm(b,target)):isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isFundWrite?fundForm(b,kind):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
@@ -3241,7 +3241,7 @@ function submitWorkspaceDialog(form,data,submitter){
  }else if(['membership','tenancy_change'].includes(state.kind)){
   if(type!==state.kind||data.target!==undefined||!canManage()||(!guest&&readOnly())||!current().units.some(u=>u.id===data.unit)||(state.target&&data.unit!==state.target)||!['owner','resident'].includes(data.role)||(type==='membership'&&!['yes','no'].includes(data.grant)))return;
  }else{
-  const untargeted=['print_profile_save','fund_reconcile'].includes(state.kind);
+  const untargeted=['print_profile_save','fund_reconcile','fund_create','fund_transfer'].includes(state.kind);
   if(type!==state.kind||(untargeted?data.target!==undefined:data.target!==state.target)||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
   if(['receipt_approve','receipt_reject'].includes(type)&&!current().payment_receipts?.some(r=>r.id===state.target&&r.status==='pending'))return;
@@ -3315,9 +3315,10 @@ function refreshReceiptDialogBackground(state){
  list.innerHTML=receiptInboxRows(b);
  for(const node of list.querySelectorAll('[data-payment-receipt]'))node.open=expanded.has(node.dataset.paymentReceipt);
 }
-function refreshFundDialogBackground(){
+function refreshFundDialogBackground(state){
  const b=current();
- if(!b?.events.some(e=>e.type==='fund_reconcile'&&e.id===requestId))throw Error('نتیجه تازه تطبیق هنوز دریافت نشده است.');
+ if(!b?.events.some(e=>e.type===state.kind&&e.id===requestId))throw Error('نتیجه تازه عملیات صندوق هنوز دریافت نشده است.');
+ if(['fund_create','fund_transfer'].includes(state.kind)&&!b.structure_receipts?.some(r=>r.id===requestId&&r.type===state.kind&&r.target===requestId))throw Error('تأیید تازه ثبت هنوز دریافت نشده است.');
  const fresh=document.createElement('template');fresh.innerHTML=fundView(b);
  const total=root.querySelector('[data-fund-total]'),newTotal=fresh.content.querySelector('[data-fund-total]');
  const pairs=['balances','reconciliations','transfers'].map(key=>{
@@ -3385,7 +3386,7 @@ function finishDialogSave(e,form,invite='',recovered=false){
  }else{
   if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
   else if(state.kind==='print_profile_save')refreshPrintProfileBackground();
-  else if(state.kind==='fund_reconcile')refreshFundDialogBackground();
+  else if(['fund_reconcile','fund_create','fund_transfer'].includes(state.kind))refreshFundDialogBackground(state);
   else refreshUnitDialogBackground(state);
   destroyWorkspaceDialog(true);
   const status=root.querySelector('[role=alert]');
@@ -3821,7 +3822,7 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','notice_read','message_read','membership','tenancy_change'].includes(entry.type);
+ const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','fund_create','fund_transfer','notice_read','message_read','membership','tenancy_change'].includes(entry.type);
  if(managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
   if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
@@ -3954,6 +3955,17 @@ async function save(e,form=null,submitter=null){
     if(readOnly()&&e.type!=='poll_vote')throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
     e.building=b.id;
    }
+   if(['fund_create','fund_transfer'].includes(e.type)){
+    const raw=String(e.amount??'').trim();
+    if(!/^[0-9۰-۹٠-٩]+$/.test(raw)&&!(/^[0-9۰-۹٠-٩]{1,3}([,٬])[0-9۰-۹٠-٩]{3}(?:\1[0-9۰-۹٠-٩]{3})*$/.test(raw)))throw Error('مبلغ نامعتبر است');
+    const funds=fundState(b);
+    if(e.type==='fund_transfer'&&(!funds.has(e.from)||!funds.has(e.to)||e.from===e.to))throw Error('صندوق مبدأ و مقصد باید متفاوت و معتبر باشند.');
+    if(e.type==='fund_create'){
+     e.title=String(e.title??'').trim();
+     if(!e.title||!['cash','bank'].includes(e.kind))throw Error('نام یا نوع صندوق نامعتبر است.');
+     if(pendingLedgerWrite?.id!==e.id&&Array.from(funds.values()).some(f=>f.title===e.title))throw Error('نام صندوق تکراری است.');
+    }
+   }
    if(e.amount!==undefined){
     e.amount=Number(digits(e.amount));
     if(!Number.isSafeInteger(e.amount)||e.amount<(['fund_create','budget_save'].includes(e.type)?0:1)||e.amount>1e12)throw Error('مبلغ نامعتبر است');
@@ -4063,6 +4075,8 @@ async function continueSavedForm(form,submitter,completion){
  try{
   if(!workspace&&isOffline())throw formConnectionError(false);
   const authorized=workspace??await api();
+  // Consume the recovered snapshot once; a continuation after a stale read must fetch again.
+  completion.workspace=null;
   await visible;
   if(!adoptWorkspace(authorized,buildingId,true))return;
   if(workspaceDialog?.dialog.contains(form))finishDialogSave(e,form,invite,recovered);
@@ -4626,7 +4640,7 @@ root.addEventListener('click',ev=>{
  if(page==='messages'&&next==='message_thread'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='notifications'&&next==='notice_detail'&&target)return openWorkspaceDialog(next,target,btn);
  if(page==='payment_receipts'&&canManage()&&['receipt_approve','receipt_reject'].includes(next)&&target)return openWorkspaceDialog(next,target,btn);
- if(canManage()&&((page==='reports'&&next==='print_profile_save')||(page==='funds'&&next==='fund_reconcile')))return openWorkspaceDialog(next,target,btn);
+ if(canManage()&&((page==='reports'&&next==='print_profile_save')||(page==='funds'&&['fund_reconcile','fund_create','fund_transfer'].includes(next))))return openWorkspaceDialog(next,target,btn);
  const mobileShortcut=Boolean(btn.closest('.ideal-mobile-nav'));
  if(page==='agenda'&&next==='agenda_day'){
   const details=root.querySelector('#ideal-agenda-day-'+Number(target));

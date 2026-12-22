@@ -1018,6 +1018,13 @@ def workspace_dialog_acceptance(browser, width, height):
                 assert 'target' not in entry
                 fixture['print_profile'] = {key: entry[key] for key in ('issuer', 'address', 'registration', 'phone', 'footer')}
                 fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
+            elif entry['type'] in ('fund_create','fund_transfer'):
+                assert 'target' not in entry
+                fixture['events'].append(dict(entry, at='2026-12-21T09:00:00Z', number=len(fixture['events'])+1))
+                fixture['structure_receipts'].append({'id': entry['id'], 'type': entry['type'], 'target': entry['id']})
+                if entry['type'] == 'fund_transfer':
+                    recovery['fail_next_read'] = True
+                    return route.abort('failed')
             elif entry['type'] == 'fund_reconcile':
                 assert 'target' not in entry and entry['fund'] == 'default'
                 fixture['events'].append({'id':entry['id'], 'type':entry['type'], 'fund':entry['fund'],
@@ -1306,6 +1313,48 @@ def workspace_dialog_acceptance(browser, width, height):
     tenancy.locator('[data-dialog-close]').first.click()
     tenancy.wait_for(state='detached')
     assert page.evaluate("document.activeElement.dataset.page==='tenancy_change' && document.activeElement.dataset.target==='u1'")
+    if not page.locator('[data-page=funds]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('[data-page=funds]').first.click()
+    page.evaluate("window.fundBase=document.querySelector('[data-fund-section=balances]');window.transferHistory=document.querySelector('[data-fund-section=transfers]');window.fundHeader=document.querySelector('.ideal-workspace-header')")
+    page.locator('[data-fund-record=default] > summary').click()
+    page.locator('[data-page=fund_create]').click()
+    create = page.get_by_role('dialog')
+    create.get_by_label('نام صندوق').fill('بانک آزمون')
+    create.get_by_label('نوع').select_option('bank')
+    create.get_by_label('مانده اولیه (تومان)').fill('۷۵۰۰۰')
+    bounds = create.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-fund-create-dialog.png', animations='disabled')
+    create.get_by_role('button', name='ایجاد صندوق').click()
+    create.wait_for(state='detached')
+    assert len(writes) == 13 and writes[-1]['amount'] == 75000
+    bank_id = writes[-1]['id']
+    assert '۷۵٬۰۰۰' in page.locator(f'[data-fund-record="{bank_id}"] > summary').inner_text()
+    assert page.locator('[data-fund-record=default]').get_attribute('open') is not None
+    assert page.evaluate("document.activeElement.dataset.page==='fund_create'")
+    before_total = page.locator('[data-fund-total]').inner_text()
+    page.locator('[data-page=fund_transfer]').click()
+    transfer = page.get_by_role('dialog')
+    transfer.get_by_label('صندوق مبدا').select_option(bank_id)
+    transfer.get_by_label('صندوق مقصد').select_option('default')
+    transfer.get_by_label('مبلغ به تومان').fill('۲۵۰۰۰')
+    transfer.get_by_label('توضیح').fill('انتقال آزمون')
+    bounds = transfer.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    page.screenshot(path=output / f'{width}-fund-transfer-dialog.png', animations='disabled')
+    transfer.get_by_role('button', name='ثبت انتقال وجه').click()
+    transfer.get_by_text('اینترنت', exact=False).wait_for()
+    assert len(writes) == 14 and transfer.get_by_label('مبلغ به تومان').input_value() == '۲۵۰۰۰'
+    assert page.locator('[data-fund-section=transfers] [data-fund-record]').count() == 0
+    transfer.get_by_role('button', name='ثبت انتقال وجه').click()
+    transfer.wait_for(state='detached')
+    assert len(writes) == 14
+    assert page.locator('[data-fund-total]').inner_text() == before_total
+    assert '۵۰٬۰۰۰' in page.locator(f'[data-fund-record="{bank_id}"] > summary').inner_text()
+    assert page.locator('[data-fund-record=default]').get_attribute('open') is not None
+    assert page.locator('[data-fund-section=transfers] [data-fund-record]').count() == 1
+    assert page.evaluate("window.fundBase===document.querySelector('[data-fund-section=balances]') && window.transferHistory===document.querySelector('[data-fund-section=transfers]') && window.fundHeader===document.querySelector('.ideal-workspace-header') && document.activeElement.dataset.page==='fund_transfer'")
     page.close()
     print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; live unit choice, message, receipt, fund, setup and access/tenancy updates; one-time invite and lost-response recovery without replay')
 
