@@ -453,6 +453,8 @@ it('keeps funds and check history readable but blocks writes until membership is
   expect(control('صندوق جدید').disabled).toBe(false);
   fireEvent.click(control('صندوق جدید'));
   expect(screen.getByLabelText('نام صندوق')).toBeTruthy();
+  fireEvent.click(document.querySelector('dialog [data-dialog-close]')!);
+  expect(screen.queryByRole('dialog')).toBeNull();
   open('checks');
   expect(control('ثبت چک جدید').disabled).toBe(false);
  }finally{vi.unstubAllGlobals()}
