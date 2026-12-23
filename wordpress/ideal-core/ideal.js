@@ -1691,11 +1691,11 @@ function spaceForm(b,type,target){
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+esc(s.title)+' · '+money(s.fee)+' برای هر رزرو</p><label>حساب واحد<select name="booking_account" required>'+options+'</select></label><label>تاریخ رزرو (شمسی)<input name="on" type="date" required></label><label>ساعت شروع (تهران)<input name="start" type="time" required value="'+esc(s.opens)+'"></label><label>ساعت پایان (تهران)<input name="end" type="time" required></label><label>تعداد نفرات<input name="guests" inputmode="numeric" required value="1"></label><p>ارسال درخواست به معنی رزرو قطعی نیست. رزرو پس از تأیید مدیر قطعی می‌شود. در صورت پولی بودن، هزینه در حساب واحد ثبت می‌شود و پرداخت آنلاین لازم نیست.</p><button>ارسال درخواست رزرو</button></form>';
 }
 function notificationRows(b){
- return (b.notifications||[]).map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button('notice_detail','مشاهده جزئیات',n.id)).replace('<details','<details data-notice-id="'+esc(n.id)+'"')).join('')||'<p>اعلانی وجود ندارد.</p>';
+ return (b.notifications||[]).map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button('notice_detail','مشاهده جزئیات',n.id)).replace('<details','<details data-notice-id="'+esc(n.id)+'"')).join('')||'<p>هنوز اعلانی برای شما در این ساختمان ثبت نشده است.</p>';
 }
 function notificationDetail(b,target){
  const n=(b.notifications||[]).find(item=>item.id===target);
- if(!n)return '<p>اعلان در دسترس نیست.</p>';
+ if(!n)return '<p>این اعلان در دسترس نیست. به فهرست اعلان‌ها بازگردید.</p>';
  const destinations=new Set(['home','list','payment_receipts','messages','message_thread','repairs','community','polls','rentals','spaces','checks','staff','agenda','notifications','unit_statement','unit_statement_detail','invoice_detail']);
  return '<article><h3>'+esc(n.title)+'</h3><p>'+date(n.at)+'</p><p>'+ (n.read?'خوانده‌شده':'خوانده‌نشده')+'</p></article>'+
   (!n.read?'<form data-dialog-operation="notice_read"><input type="hidden" name="target" value="'+esc(n.id)+'"><button type="submit">علامت‌گذاری خوانده‌شده</button></form>':'')+
@@ -1711,7 +1711,7 @@ function notificationView(b){
 function debtReminderForm(b){
  const invoices=b.events.filter(e=>e.type==='invoice'&&left(e)>0);
  if(!invoices.length)return '<p>صورتحساب بدهکار وجود ندارد.</p>';
- return '<form><label>صورتحساب بدهکار<select name="target" required>'+invoices.map(e=>'<option value="'+esc(e.id)+'">'+unit(e.unit)+' · '+esc(e.title)+' · '+money(left(e))+'</option>').join('')+'</select></label><label><input type="checkbox" name="sms">آماده‌سازی پیامک برای گیرندگان دارای رضایت</label><p>اعلان داخلی فوراً ثبت می‌شود. پیامک تا اتصال سرویس ارسال نخواهد شد.</p><button>ثبت یادآوری بدهی</button></form>';
+ return '<form><label>صورتحساب بدهکار<select name="target" required>'+invoices.map(e=>'<option value="'+esc(e.id)+'">'+unit(e.unit)+' · '+esc(e.title)+' · '+money(left(e))+'</option>').join('')+'</select></label><label><input type="checkbox" name="sms">آماده‌سازی پیامک فقط برای گیرندگانی که رضایت داده‌اند</label><p>پس از ثبت موفق، اعلان داخلی ایجاد می‌شود. پیامک تا اتصال سرویس ارسال نخواهد شد و این درخواست به معنی ارسال پیامک نیست.</p><button>ثبت یادآوری بدهی</button></form>';
 }
 function messageLabel(thread){
  return unit(thread.unit)+' · '+(thread.role==='owner'?'مالک':'ساکن')+(canManage()&&thread.member?' · '+thread.member:' · مدیریت ساختمان');
