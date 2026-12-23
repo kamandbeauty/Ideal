@@ -806,8 +806,8 @@ function downloadWorkbook(b,period=''){
 }
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
- return '<p>خروجی فقط شامل اطلاعات مجاز همین ساختمان است. مبالغ به تومان و سلول‌های مبلغ عددی هستند.</p>'+button('export_xlsx','دانلود فایل Excel (.xlsx)')+
- (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ')+'<p data-print-profile-summary>'+printProfileSummary(b)+'</p>':'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
+ return '<p>خروجی فقط شامل اطلاعات مجاز ساختمان انتخاب‌شده است. مبالغ به تومان و سلول‌های مبلغ در اکسل عددی و قابل محاسبه هستند.</p>'+button('export_xlsx','دانلود فایل Excel (.xlsx)')+
+ (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ')+'<p data-print-profile-summary>'+printProfileSummary(b)+'</p>':'')+button('report_print','چاپ گزارش یا ذخیره به‌صورت PDF')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
 }
 function invoiceQrLookupView(){
  return '<section aria-labelledby="ideal-qr-lookup-title"><h3 id="ideal-qr-lookup-title">یافتن صورتحساب با QR</h3><p>QR روی صورتحساب را با دوربین گوشی بخوانید و متن کد را اینجا جای‌گذاری کنید. فقط صورتحساب‌های مجاز ساختمان انتخابی نمایش داده می‌شوند.</p>'+
@@ -1606,7 +1606,7 @@ function financeForm(b,type){
   const controls=!guest&&financeCalendar==='legacy'?'<label>روز در بازهٔ بودجهٔ قبلی (شمسی)<input name="legacy_budget_day" type="date" value="'+esc(financeMonth)+'-01" aria-describedby="ideal-legacy-budget-range" required></label>'+
    '<p id="ideal-legacy-budget-range">بازهٔ بودجهٔ قبلی: <bdi data-legacy-budget-range aria-live="polite">'+historicalPeriodLabel(financeMonth)+'</bdi></p>':
    '<label>سال بودجهٔ شمسی<select name="budget_year">'+financeYearOptions()+'</select></label><label>ماه بودجهٔ شمسی<select name="budget_month">'+financeMonthOptions()+'</select></label>';
-  return '<form>'+controls+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد همان ماه و دسته، بودجه جاری را تغییر می‌دهد و سابقه قبلی حفظ می‌شود.</p><button>ذخیره بودجه</button></form>';
+  return '<form>'+controls+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>سقف بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد برای همان ماه و دسته هزینه، جایگزین بودجه جاری می‌شود و سابقه قبلی حفظ خواهد شد. بودجه به‌تنهایی سند پرداخت ایجاد نمی‌کند.</p><button>ذخیره بودجه</button></form>';
  }
 
  return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (میلادی)<input name="on" type="date" value="'+tehranIsoDate()+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
