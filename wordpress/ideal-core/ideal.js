@@ -707,7 +707,7 @@ function staffView(b){
   html+='<h3>کارهای تعمیراتی</h3>'+(repairs.map(r=>row(staffUnit(b,r.unit)+' · '+esc(r.title),'<p>'+esc(r.body||'')+'</p><p>'+(r.done?'تکمیل شده':'در انتظار تکمیل')+'</p>'+
    (r.has_image?button('attachment_view','تصویر تعمیر',r.id):'')+
    (canManage()&&!r.done?'<p>تعمیرکار: '+esc(r.assigned||'تعیین نشده')+'</p>'+button('repair_assign','تعیین تعمیرکار',r.id):'')+
-   (!r.done?button('staff_done','ثبت تکمیل کار',r.id):''))).join('')||'<p>کار تعمیراتی در دسترس نیست.</p>');
+   (!r.done?button('staff_done','ثبت تکمیل کار',r.id):''))).join('')||'<p>در حال حاضر کار تعمیراتی قابل نمایش وجود ندارد.</p>');
  }
  if(roles.includes('guard')){
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
@@ -725,8 +725,8 @@ function staffMembershipForm(b){
 function repairAssignForm(b,target){
  const directory=guest?[{role:'technician',active:true,member:'09120000000'}]:(b.staff?.directory||[]);
  const people=directory.filter(d=>d.role==='technician'&&d.active);
- if(!people.length)return '<p>ابتدا تعمیرکار فعال اضافه کنید.</p>'+button('staff_membership','افزودن تعمیرکار');
- return '<form><input type="hidden" name="target" value="'+esc(target)+'"><label>تعمیرکار<select name="member" required>'+people.map(d=>'<option value="'+esc(d.member)+'">'+esc(d.member)+'</option>').join('')+'</select></label><button>واگذاری تعمیر</button></form>';
+ if(!people.length)return '<p>برای واگذاری این درخواست، ابتدا یک تعمیرکار فعال به ساختمان اضافه کنید.</p>'+button('staff_membership','افزودن تعمیرکار');
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><label>تعمیرکار<select name="member" required>'+people.map(d=>'<option value="'+esc(d.member)+'">'+esc(d.member)+'</option>').join('')+'</select></label><button>تأیید و واگذاری تعمیر</button></form>';
 }
 function idealXlsx(sheets){
  const encoder=new TextEncoder(),files=[];
@@ -1577,7 +1577,7 @@ function recurringForm(b){
  return '<form><input type="hidden" name="calendar" value="persian"><p>سررسید ماهانه بر اساس تقویم شمسی است. تعریف برنامه به‌تنهایی سند مالی ایجاد نمی‌کند؛ ثبت هر دوره نیازمند تأیید مدیر است.</p><label>عنوان<input name="title" maxlength="160" required></label><label>نوع برنامه<select name="kind" data-recurring-kind><option value="charge">صدور شارژ</option><option value="expense">هزینه پرداخت‌شده دوره‌ای</option><option value="repair">درخواست سرویس</option></select></label><label>تاریخ اولین سررسید<input type="date" name="on" value="'+tehranIsoDate()+'" required></label>'+
  '<section data-recurring-panel="charge"><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label><label>روش<select name="charge_method">'+Object.entries(chargeMethods).map(([k,v])=>'<option value="'+k+'">'+esc(v)+'</option>').join('')+'</select></label><label>واحد خالی<select name="vacancy"><option value="include">طبق فرمول</option><option value="exclude">معاف</option></select></label>'+Object.entries(rateLabels).map(([k,v])=>'<label data-charge-rate="'+k+'" '+(k==='fixed'?'':'hidden')+'>'+esc(v)+'<input name="rate_'+k+'" inputmode="numeric" value="0"></label>').join('')+'</section>'+
  '<section data-recurring-panel="expense" hidden><label>مبلغ (تومان)<input name="amount" inputmode="numeric" disabled></label><label>صندوق پرداخت<select name="fund" disabled>'+fundOptions(b)+'</select></label><label>دسته<select name="category" disabled>'+categoryOptions()+'</select></label></section>'+
- '<section data-recurring-panel="repair" hidden><label>واحد مرتبط<select name="unit" disabled>'+options+'</select></label><label>شرح سرویس<textarea name="body" disabled></textarea></label></section><button>ثبت برنامه</button></form>';
+ '<section data-recurring-panel="repair" hidden><label>واحد مرتبط<select name="unit" disabled>'+options+'</select></label><label>شرح سرویس<textarea name="body" placeholder="مثلاً بازدید دوره‌ای آسانسور و بررسی تجهیزات" disabled></textarea></label></section><button>ثبت برنامه</button></form>';
 }
 const financeOption=(value,title,current)=>'<option value="'+value+'"'+(value===current?' selected':'')+'>'+title+'</option>';
 function financeYearOptions(){
