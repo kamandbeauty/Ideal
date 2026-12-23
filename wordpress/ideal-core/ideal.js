@@ -807,7 +807,7 @@ function downloadWorkbook(b,period=''){
 function reportView(b){
  const invoices=b.events.filter(e=>e.type==='invoice');
  return '<p>خروجی فقط شامل اطلاعات مجاز ساختمان انتخاب‌شده است. مبالغ به تومان و سلول‌های مبلغ در اکسل عددی و قابل محاسبه هستند.</p>'+button('export_xlsx','دانلود فایل Excel (.xlsx)')+
- (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ')+'<p data-print-profile-summary>'+printProfileSummary(b)+'</p>':'')+button('report_print','چاپ گزارش یا ذخیره به‌صورت PDF')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
+ (canManage()?button('print_profile_save','تنظیمات سربرگ چاپ')+'<p data-print-profile-summary>'+printProfileSummary(b)+'</p>':'')+button('report_print','چاپ یا ذخیره PDF گزارش')+'<p>تعداد صورتحساب: '+fmt(invoices.length)+' · مانده: '+money(invoices.reduce((sum,e)=>sum+left(e),0))+'</p>'+(!guest&&!staffOnly()&&config.url?invoiceQrLookupView():'');
 }
 function invoiceQrLookupView(){
  return '<section aria-labelledby="ideal-qr-lookup-title"><h3 id="ideal-qr-lookup-title">یافتن صورتحساب با QR</h3><p>QR روی صورتحساب را با دوربین گوشی بخوانید و متن کد را اینجا جای‌گذاری کنید. فقط صورتحساب‌های مجاز ساختمان انتخابی نمایش داده می‌شوند.</p>'+
