@@ -1632,20 +1632,20 @@ function meterView(b){
   const bill=bills.get(r.id);
   return row(jalaliDisplay(r.on)+' · مصرف '+fmt(r.consumption),'<p>از '+fmt(r.previous)+' تا '+fmt(r.reading)+'</p>'+(bill?'<p>قبض صادر شد: '+money(bill.amount)+'</p>':button('meter_bill','صدور قبض',r.id)));
  }).join('')+b.events.filter(r=>r.type==='meter_replace'&&r.target===m.id).map(r=>'<p>تعویض در '+jalaliDisplay(r.on)+' · '+esc(r.title)+' · عدد جدید '+fmt(r.reading)+'</p>').join('')
- )).join('')||'<p>کنتوری تعریف نشده است.</p>');
+ )).join('')||'<p>هنوز کنتوری تعریف نشده است. برای شروع، «تعریف کنتور جدید» را انتخاب کنید.</p>');
 }
 function meterForm(b,type,target){
  const state=meterState(b),today=tehranIsoDate();
  const reading='<label>عدد کنتور<input name="reading" inputmode="numeric" required></label><label>تاریخ (شمسی)<input name="on" type="date" required value="'+today+'"></label>';
- if(type==='meter_create')return '<form><label>نام کنتور<input name="title" maxlength="160" required></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>دامنه<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
+ if(type==='meter_create')return '<form><label>نام کنتور<input name="title" maxlength="160" required></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>محل مصرف<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
  if(type==='meter_bill'){
   const r=state.reads.get(target);
-  if(!r||state.bills.has(target))return '<p>قرائت قابل صدور نیست.</p>';
-  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>مصرف ثبت‌شده: '+fmt(r.consumption)+'</p><label>روش صدور<select name="billing_mode"><option value="actual">مبلغ کل قبض واقعی</option><option value="rate">نرخ هر واحد مصرف</option></select></label><label>مبلغ یا نرخ (تومان)<input name="amount" inputmode="numeric" required></label><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label><p>قبض اختصاصی برای همان واحد و قبض مشترک به‌صورت مساوی بین واحدهای ساختمان صادر می‌شود.</p><button>تأیید و صدور قبض</button></form>';
+  if(!r||state.bills.has(target))return '<p>این قرائت پیدا نشد یا قبض آن قبلاً صادر شده است.</p>';
+  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>مصرف ثبت‌شده: '+fmt(r.consumption)+'</p><label>روش صدور<select name="billing_mode"><option value="actual">مبلغ کل قبض واقعی</option><option value="rate">نرخ هر واحد مصرف</option></select></label><label>مبلغ یا نرخ (تومان)<input name="amount" inputmode="numeric" required></label><label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label><p>قبض اختصاصی برای همان واحد و قبض مشترک به‌صورت مساوی بین واحدهای ساختمان صادر می‌شود. قبل از تأیید، روش صدور و مبلغ یا نرخ را بررسی کنید.</p><button>تأیید و صدور قبض</button></form>';
  }
  const m=state.meters.get(target);
  if(!m)return '<p>کنتور پیدا نشد.</p>';
- return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>عدد قبلی: '+fmt(m.current)+' · '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input name="title" required maxlength="160"></label>':'')+'<button>ثبت</button></form>';
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>آخرین عدد ثبت‌شده: '+fmt(m.current)+' · تاریخ: '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input name="title" required maxlength="160"></label>':'')+'<button>'+(type==='meter_replace'?'ثبت تعویض کنتور':'ثبت قرائت کنتور')+'</button></form>';
 }
 const weekDays=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
 function spaceState(b){
