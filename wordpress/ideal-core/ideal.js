@@ -1669,7 +1669,7 @@ function spaceView(b){
   return row(esc(s.title)+' · '+(s.fee?money(s.fee):'رایگان')+' · '+(s.active?'فعال':'غیرفعال'),
    '<p>ساعت '+esc(s.opens)+' تا '+esc(s.closes)+' · ظرفیت '+fmt(s.capacity)+' نفر · سقف رزرو فعال '+fmt(s.limit)+'</p><p>'+s.days.map(d=>weekDays[d]).join('، ')+'</p>'+
    (manager?button('space_save','ویرایش فضا',s.space_id):'')+(s.active?button('space_book','درخواست رزرو',s.space_id):'')+
-   '<h4>بازه‌های رزرو شده</h4>'+(busy.map(r=>'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+'</p>').join('')||'<p>هنوز بازه رزروشده‌ای برای این فضا ثبت نشده است.</p>'));
+   '<h4>بازه‌های رزرو شده</h4>'+(busy.map(r=>'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+'</p>').join('')||'<p>هنوز بازه رزروشده‌ای برای این فضا ثبت نشده است. برای بررسی زمان‌های قابل رزرو، تقویم همین فضا را مشاهده کنید.</p>'));
  }).join('')||'<p>فضایی تعریف نشده است.</p>')+
  '<h3>درخواست‌های رزرو</h3>'+(state.bookings.slice().reverse().map(r=>row(esc(r.title)+' · '+jalaliDisplay(r.on)+' · '+({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',reversed:'برگشت‌خورده',cancelled:'لغو شده'}[r.status]),
  '<p>'+esc(r.start)+' تا '+esc(r.end)+' · '+fmt(r.guests)+' نفر · '+money(r.fee)+'</p><p>'+unit(r.unit)+' · '+(r.role==='owner'?'مالک':'ساکن')+'</p>'+
@@ -1691,7 +1691,7 @@ function spaceForm(b,type,target){
  return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>'+esc(s.title)+' · '+money(s.fee)+' برای هر رزرو</p><label>حساب واحد<select name="booking_account" required>'+options+'</select></label><label>تاریخ رزرو (شمسی)<input name="on" type="date" required></label><label>ساعت شروع (تهران)<input name="start" type="time" required value="'+esc(s.opens)+'"></label><label>ساعت پایان (تهران)<input name="end" type="time" required></label><label>تعداد نفرات<input name="guests" inputmode="numeric" required value="1"></label><p>ارسال درخواست به معنی رزرو قطعی نیست. رزرو پس از تأیید مدیر قطعی می‌شود. در صورت پولی بودن، هزینه در حساب واحد ثبت می‌شود و پرداخت آنلاین لازم نیست.</p><button>ارسال درخواست رزرو</button></form>';
 }
 function notificationRows(b){
- return (b.notifications||[]).map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button('notice_detail','مشاهده جزئیات',n.id)).replace('<details','<details data-notice-id="'+esc(n.id)+'"')).join('')||'<p>هنوز اعلانی برای شما در این ساختمان ثبت نشده است.</p>';
+ return (b.notifications||[]).map(n=>row(esc(n.title)+(!n.read?'<span class="ideal-receipt-status" data-status="pending">خوانده‌نشده</span>':''),'<p>'+date(n.at)+'</p>'+button('notice_detail','مشاهده جزئیات',n.id)).replace('<details','<details data-notice-id="'+esc(n.id)+'"')).join('')||'<p>هنوز اعلانی برای شما در این ساختمان ثبت نشده است. اعلان‌های جدید این ساختمان در همین بخش نمایش داده می‌شوند.</p>';
 }
 function notificationDetail(b,target){
  const n=(b.notifications||[]).find(item=>item.id===target);
