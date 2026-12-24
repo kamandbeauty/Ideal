@@ -1636,8 +1636,8 @@ function meterView(b){
 }
 function meterForm(b,type,target){
  const state=meterState(b),today=tehranIsoDate();
- const reading='<label>عدد کنتور<input name="reading" inputmode="numeric" required></label><label>تاریخ (شمسی)<input name="on" type="date" required value="'+today+'"></label>';
- if(type==='meter_create')return '<form><label>نام کنتور<input name="title" maxlength="160" required></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>محل مصرف<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
+ const reading='<label>عدد کنتور<input name="reading" inputmode="numeric" required placeholder="عدد فعلی روی کنتور"></label><label>تاریخ (شمسی)<input name="on" type="date" required value="'+today+'"></label>';
+ if(type==='meter_create')return '<form><label>نام کنتور<input name="title" maxlength="160" required placeholder="مثلاً کنتور آب مشاعات"></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>محل مصرف<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
  if(type==='meter_bill'){
   const r=state.reads.get(target);
   if(!r||state.bills.has(target))return '<p>این قرائت پیدا نشد یا قبض آن قبلاً صادر شده است.</p>';
@@ -1645,7 +1645,7 @@ function meterForm(b,type,target){
  }
  const m=state.meters.get(target);
  if(!m)return '<p>کنتور پیدا نشد.</p>';
- return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>آخرین عدد ثبت‌شده: '+fmt(m.current)+' · تاریخ: '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input name="title" required maxlength="160"></label>':'')+'<button>'+(type==='meter_replace'?'ثبت تعویض کنتور':'ثبت قرائت کنتور')+'</button></form>';
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>آخرین عدد ثبت‌شده: '+fmt(m.current)+' · تاریخ: '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input name="title" required maxlength="160" placeholder="مثلاً خرابی کنتور قبلی"></label>':'')+'<button>'+(type==='meter_replace'?'ثبت تعویض کنتور':'ثبت قرائت کنتور')+'</button></form>';
 }
 const weekDays=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
 function spaceState(b){
