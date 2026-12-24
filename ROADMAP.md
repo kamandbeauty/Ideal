@@ -1,3 +1,11 @@
+## 0.17+ — Small workspace usability corrections (2026-12-24)
+
+- [x] Clarified recurring plan setup, payment fund, currency and empty state; meter reading/replacement actions and billing guidance; budget replacement and Excel guidance; maintenance assignment; shared-space capacity and reservation approval; notification empty states and SMS consent. These are copy-level improvements, not completed feature modules.
+- [x] Restored the existing report print accessible label after five regression tests failed on the changed label. Corrected candidate `a0eb30f76d69cb50f5faeff6c38a96a20f44bbf4`: [WordPress quality](https://github.com/kamandbeauty/Ideal/actions/runs/51421228264) and [visual baseline](https://github.com/kamandbeauty/Ideal/actions/runs/51421228378) both completed successfully.
+- [ ] Next: recurring plan dialogs and exact write acknowledgment, offline draft retention and manual recovery; then meter and budget dialogs. Verify guest restrictions and responsive behavior before marking complete.
+- [ ] Inventory/equipment and subscription administration require a repository-wide gap review before implementation; do not infer missing backend functionality from UI text searches alone.
+- No live deployment.
+
 ## 0.17+ — Check lifecycle dialogs and independent received checks (2026-12-23)
 
 - [x] Open check creation, clearance/payment and return as responsive native dialogs over the Checks workspace. Preserve reminder preferences, expanded check records, current list and focus; replace only the list following an authorized read. Finalization displays the exact check identity, fund, amount, consequences and explicit final confirmation.
