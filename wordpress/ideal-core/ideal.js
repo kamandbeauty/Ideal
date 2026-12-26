@@ -1693,13 +1693,14 @@ function spaceState(b){
 function spaceView(b){
  const state=spaceState(b),manager=canManage();
  const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
- return (manager?button('space_save','تعریف مشاعات'):'')+'<h3>فضاها و زمان‌بندی</h3>'+(state.spaces.map(s=>{
+ const pending=state.bookings.filter(r=>r.status==='pending').length,approved=state.bookings.filter(r=>r.status==='approved'&&r.on>=today).length;
+ return (manager?button('space_save','تعریف مشاعات'):'')+'<h3>فضاها و زمان‌بندی</h3><p>فضاهای فعال: '+fmt(state.spaces.filter(s=>s.active).length)+' · درخواست‌های در انتظار بررسی: '+fmt(pending)+' · رزروهای تأییدشده پیش رو: '+fmt(approved)+'</p>'+(state.spaces.map(s=>{
   const busy=state.busy.filter(r=>r.space===s.space_id&&r.on>=today).sort((a,b)=>(a.on+a.start).localeCompare(b.on+b.start));
   return row(esc(s.title)+' · '+(s.fee?money(s.fee):'رایگان')+' · '+(s.active?'فعال':'غیرفعال'),
    '<p>ساعت '+esc(s.opens)+' تا '+esc(s.closes)+' · ظرفیت '+fmt(s.capacity)+' نفر · سقف رزرو فعال '+fmt(s.limit)+'</p><p>'+s.days.map(d=>weekDays[d]).join('، ')+'</p>'+
    (manager?button('space_save','ویرایش فضا',s.space_id):'')+(s.active?button('space_book','درخواست رزرو',s.space_id):'')+
-   '<h4>بازه‌های رزرو شده</h4>'+(busy.map(r=>'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+'</p>').join('')||'<p>هنوز بازه رزروشده‌ای برای این فضا ثبت نشده است. برای بررسی زمان‌های قابل رزرو، تقویم همین فضا را مشاهده کنید.</p>'));
- }).join('')||'<p>فضایی تعریف نشده است.</p>')+
+   '<h4>بازه‌های رزرو شده</h4><p>این فهرست شامل درخواست‌های در انتظار و رزروهای تأییدشده است.</p>'+(busy.map(r=>'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+'</p>').join('')||'<p>هنوز بازه رزروشده‌ای برای این فضا ثبت نشده است. برای بررسی زمان‌های قابل رزرو، تقویم همین فضا را مشاهده کنید.</p>'));
+ }).join('')||'<p>هنوز فضایی برای رزرو تعریف نشده است.</p>')+
  '<h3>درخواست‌های رزرو</h3>'+(state.bookings.slice().reverse().map(r=>row(esc(r.title)+' · '+jalaliDisplay(r.on)+' · '+({pending:'در انتظار بررسی',approved:'تأیید شده',rejected:'رد شده',reversed:'برگشت‌خورده',cancelled:'لغو شده'}[r.status]),
  '<p>'+esc(r.start)+' تا '+esc(r.end)+' · '+fmt(r.guests)+' نفر · '+money(r.fee)+'</p><p>'+unit(r.unit)+' · '+(r.role==='owner'?'مالک':'ساکن')+'</p>'+
  (r.invoice?'<p>هزینه در صورتحساب واحد ثبت شده است.</p>'+button('list','مشاهده صورتحساب‌ها'):'')+
