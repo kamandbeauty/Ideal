@@ -903,3 +903,27 @@ it('scopes equipment service to the selected asset and rejects an invalid next d
  expect(writes[0]).toMatchObject({type:'equipment_service',building:'b',target:'pump',title:'تعویض واشر'});
  expect(form.querySelector('textarea')?.value).toBe('تعویض واشر');
 });
+
+it('shows due equipment, excludes reversals and selects the requested device on expense entry',async()=>{
+ const b=fixture(),at='2025-01-01T10:00:00Z';
+ b.events.push(
+  {type:'equipment_create',id:'pump',title:'پمپ اصلی',location:'بام',next_service:'2020-01-01'},
+  {type:'equipment_create',id:'lift',title:'آسانسور',location:'ورودی',next_service:'2090-01-01'},
+  {type:'expense',id:'old',at,title:'قبلی',amount:700,equipment_id:'pump'},
+  {type:'financial_reverse',id:'rev',at,reverses:'old',source_type:'expense',amount:700},
+  {type:'expense',id:'new',at,title:'قطعه',amount:1234,equipment_id:'pump'},
+  {type:'expense',id:'other',at,title:'روغن',amount:600,equipment_id:'lift'}
+ );
+ await mount(b);
+ const reminder=document.querySelector('[data-service-reminder]')!;
+ expect(reminder.textContent).toContain('پمپ اصلی');
+ expect(reminder.textContent).not.toContain('آسانسور');
+ fireEvent.click(reminder.querySelector('button')!);
+ const pump=document.querySelector('[data-compact-origin="repairs"] details')!;
+ fireEvent.click(pump.querySelector('summary')!);
+ expect(pump.querySelector('h4')?.textContent).toContain('۱٬۲۳۴');
+ expect(pump.textContent).toContain('برگشتی');
+ expect(pump.textContent).not.toContain('روغن');
+ fireEvent.click(pump.querySelector('[data-page="expense"]')!);
+ expect(document.querySelector<HTMLSelectElement>('[data-expense-form] [name=equipment_id]')?.value).toBe('pump');
+});
