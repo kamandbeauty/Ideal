@@ -1854,9 +1854,10 @@ function checkView(b){
 function checkRows(b){
  const state=checkState(b.events);
  return Array.from(state.values()).reverse().map(e=>{
-  const status={pending:'در انتظار وصول',cleared:'وصول شده',returned:'برگشت خورده'}[e.status];
+  const status={pending:e.direction==='received'?'در انتظار وصول':'در انتظار پرداخت',cleared:e.direction==='received'?'وصول شده':'پرداخت شده',returned:'برگشت خورده'}[e.status];
+  const today=tehranIsoDate(),dueNote=e.status==='pending'?(e.due<today?' · سررسید گذشته':e.due===today?' · سررسید امروز':' · سررسید آینده'):'';
   return row(esc(e.reference)+' · '+(e.direction==='received'?'دریافتی':'پرداختی')+' · '+money(e.amount)+' · '+status,
-   '<p>بانک: '+esc(e.bank)+' · طرف حساب: '+esc(e.party)+'</p><p>صندوق: '+esc(fundName(b,e.fund))+'</p><p>سررسید: '+jalaliDisplay(e.due)+'</p>'+(e.direction==='received'?'<p>'+(e.target?'مرتبط با صورتحساب':'دریافت مستقل، بدون صورتحساب')+'</p>':'')+'<p>'+esc(e.title||'')+'</p>'+
+   '<p>بانک: '+esc(e.bank)+' · طرف حساب: '+esc(e.party)+'</p><p>صندوق: '+esc(fundName(b,e.fund))+'</p><p>سررسید: '+jalaliDisplay(e.due)+dueNote+'</p>'+(e.direction==='received'?'<p>'+(e.target?'مرتبط با صورتحساب':'دریافت مستقل، بدون صورتحساب')+'</p>':'')+'<p>'+esc(e.title||'')+'</p>'+
    (e.status==='pending'?button('check_clear','ثبت وصول / پرداخت',e.id)+button('check_return','ثبت برگشت',e.id):'')).replace('<details','<details data-check-record="'+esc(e.id)+'"');
  }).join('')||'<p>چکی ثبت نشده است.</p>';
 }
@@ -1864,7 +1865,7 @@ function checkForm(b,invoices){
  const due=invoices.filter(i=>left(i)>0);
  return '<form><label>نوع چک<select name="direction"><option value="received">دریافتی</option><option value="issued">پرداختی</option></select></label>'+
  '<div data-check-invoice><p>اتصال به صورتحساب اختیاری است؛ برای دریافت مستقل، آن را انتخاب نکنید.</p><label>جست‌وجوی واحد<input type="search" data-payment-unit-search placeholder="شماره واحد، بلوک یا نام" autocomplete="off" aria-describedby="ideal-check-search-status"></label><p id="ideal-check-search-status" data-payment-search-status aria-live="polite">'+fmt(due.length)+' صورتحساب باز</p><label>صورتحساب مرتبط (اختیاری)<select name="target">'+paymentInvoiceOptions(b,due,'',true).replace('انتخاب صورتحساب','بدون صورتحساب')+'</select></label></div>'+
- '<label>شماره چک<input name="reference" required maxlength="100"></label><label>بانک<input name="bank" required maxlength="100"></label><label>طرف حساب<input name="party" maxlength="160"></label><label>سررسید (شمسی)<input name="due" type="date" required></label>'+
+ '<label>شماره چک<input name="reference" required maxlength="100" placeholder="شماره درج‌شده روی چک"></label><label>بانک<input name="bank" required maxlength="100"></label><label>طرف حساب<input name="party" maxlength="160"></label><label>سررسید (شمسی)<input name="due" type="date" required></label>'+
  '<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><label>توضیح<input name="title" maxlength="160"></label><button>ثبت چک</button></form>';
 }
 function checkFinalizeForm(b,check,kind){
