@@ -1461,6 +1461,55 @@ function ideal_workspace( $request ) {
 				}
 				$bill['number'] = count( $history ) + 1;
 				$entry          = $bill;
+			} elseif ( in_array( $p['type'] ?? '', array( 'equipment_create', 'equipment_service' ), true ) ) {
+				if ( ! $manager ) {
+					return ideal_fail( 'دسترسی ندارید', 403 );
+				}
+				$create = 'equipment_create' === $p['type'];
+				$title  = sanitize_text_field( $p['title'] ?? '' );
+				$next   = $p['next_service'] ?? '';
+				if ( '' === $title || ! preg_match( $create ? '/^.{1,120}$/u' : '/^.{1,500}$/u', $title ) || ! is_string( $next ) || ! ideal_check_date( $next ) ) {
+					return ideal_fail( 'عنوان یا موعد سرویس نامعتبر است.' );
+				}
+				$entry = array(
+					'id'           => $p['id'],
+					'type'         => $p['type'],
+					'actor'        => $actor,
+					'at'           => gmdate( 'c' ),
+					'number'       => count( $history ) + 1,
+					'title'        => $title,
+					'next_service' => $next,
+				);
+				$location = sanitize_text_field( $p['location'] ?? '' );
+				$target   = $p['target'] ?? '';
+				$found    = false;
+				$last     = '';
+				foreach ( $history as $past ) {
+					if ( 'equipment_create' === $past['type'] ) {
+						if ( $create && $title === $past['title'] && $location === $past['location'] ) {
+							return ideal_fail( 'این تجهیز در همین محل ثبت شده است.' );
+						}
+						if ( $target === $past['id'] ) {
+							$found = true;
+						}
+					} elseif ( 'equipment_service' === $past['type'] && $target === $past['target'] ) {
+						$last = $past['on'];
+					}
+				}
+				if ( $create ) {
+					if ( '' === $location || ! preg_match( '/^.{1,120}$/u', $location ) ) {
+						return ideal_fail( 'محل نصب نامعتبر است.' );
+					}
+					$entry['location'] = $location;
+				} else {
+					$on    = $p['on'] ?? '';
+					$today = wp_date( 'Y-m-d', null, new DateTimeZone( 'Asia/Tehran' ) );
+					if ( ! $found || ! is_string( $on ) || ! ideal_check_date( $on ) || $on < $last || $on > $today || $next <= $on ) {
+						return ideal_fail( 'تجهیز یا تاریخ سرویس نامعتبر است. تاریخ انجام نباید قبل از آخرین سرویس یا بعد از امروز باشد.' );
+					}
+					$entry['target'] = $target;
+					$entry['on']     = $on;
+				}
 			} elseif ( in_array( $p['type'] ?? '', array( 'meter_create', 'meter_read', 'meter_replace' ), true ) ) {
 				$entry = ideal_meter_entry( $p, $building, $history, $actor );
 			} elseif ( in_array( $p['type'] ?? '', array( 'rental_asset', 'rental_request', 'rental_approve', 'rental_reject' ), true ) ) {
