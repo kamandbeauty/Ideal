@@ -2790,7 +2790,8 @@ function unitStatement(b,target){
 function debtorView(b){
  const m=dashboardMetrics(b.events);
  return '<div class="ideal-kpis">'+dashTile('کل مطالبات',money(m.due),'list')+dashTile('حساب‌های بدهکار',fmt(m.groups.length),'debtors')+'</div><p class="ideal-muted">مرتب‌شده بر اساس بیشترین مانده. حساب‌های دوره‌های مختلف جدا هستند. مانده بدهی به معنی سررسید گذشته نیست.</p>'+
- (m.groups.map(g=>row(debtAccountLabel(b,g)+' · '+money(g.amount),g.invoices.map(card).join(''))).join('')||'<p>بدهی ثبت‌شده‌ای وجود ندارد.</p>')+button('reports','گزارش و خروجی Excel');
+ (m.groups.length?'<p>تعداد صورتحساب‌های دارای مانده: '+fmt(m.groups.reduce((sum,g)=>sum+g.invoices.length,0))+'</p>':'')+
+ (m.groups.map(g=>row(debtAccountLabel(b,g)+' · '+money(g.amount),'<p>تعداد صورتحساب‌های دارای مانده: '+fmt(g.invoices.length)+'</p>'+g.invoices.map(card).join(''))).join('')||'<p>در حال حاضر هیچ حسابی با مانده بدهی وجود ندارد.</p>')+button('reports','گزارش و خروجی Excel');
 }
 const activityClock=new Intl.DateTimeFormat('fa-IR',{timeZone:'Asia/Tehran',hour:'2-digit',minute:'2-digit',hourCycle:'h23'});
 function activityTime(at,today){
