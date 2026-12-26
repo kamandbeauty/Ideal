@@ -1,3 +1,10 @@
+## 0.17+ — Building equipment and maintenance expenses
+
+- Manager view under repairs: equipment location, dated service history and next appointment. The dashboard lists up to five overdue or upcoming items through seven days ahead, recalculated on render in Tehran time. No external message is sent.
+- An optional equipment ID on an ordinary expense links the existing ledger document to one device within the same building. Equipment totals exclude reversals; the two-sheet Excel report retains reversed entries in detail.
+- Local Chromium at 360 and 1280 pixels with simulated API responses: service date validation, equipment selection, lost response recovery, reversal-aware totals and downloaded XLSX contents. Regression tests in tests/wordpress-dialogs.test.ts. No production deployment.
+- [ ] Verify authorized writes, foreign-device rejection and a reversal on disposable WordPress, as well as physical mobile testing. Continue the separate review of subscription administration and inventory beyond serviceable equipment.
+
 ## 0.17+ — Compact recurring, budget and meter editors
 
 - Implemented recurring plan creation, monthly budget entry, meter creation, reading, replacement and bill issuance in shared dialogs. On completion, refresh only the originating section. Match the authorized building event by request ID, operation and applicable target before showing success. Retry an ambiguous write by reading history without another POST.
