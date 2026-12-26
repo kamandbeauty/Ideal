@@ -532,20 +532,20 @@ function tenancyView(b,target){
  '<section data-tenancy-list data-tenancy-unit="'+esc(selected)+'">'+tenancyRows(b,periods)+'</section>';
 }
 function tenancyRows(b,periods){
- return periods.map(p=>row(unit(p.unit)+' · '+(p.role==='owner'?'مالک':'مستأجر')+' · '+(p.end?'پایان‌یافته':'جاری'),
+ return (periods.length?'<p>دوره‌های جاری: '+fmt(periods.filter(p=>!p.end).length)+' · دوره‌های پایان‌یافته: '+fmt(periods.filter(p=>p.end).length)+'</p>':'')+(periods.map(p=>row(unit(p.unit)+' · '+(p.role==='owner'?'مالک':'مستأجر')+' · '+(p.end?'پایان‌یافته':'جاری'),
  '<p>شروع: '+jalaliDisplay(p.start)+' · پایان: '+(p.end?jalaliDisplay(p.end):'ادامه دارد')+'</p>'+
  (canManage()?'<p>شماره: '+esc(p.phone||'')+'</p>':'')+
- '<p>مانده بدهی دوره: '+money(b.events.filter(e=>e.type==='invoice'&&e.tenancy===p.id).reduce((sum,e)=>sum+left(e),0))+' · اعتبار '+money(advanceBalance(b,p.unit,p.role,p.id))+'</p>').replace('<details','<details data-tenancy-period="'+esc(p.id)+'"')).join('')||'<p>هنوز دوره مشخصی ثبت نشده است.</p>';
+ '<p>مانده بدهی دوره: '+money(b.events.filter(e=>e.type==='invoice'&&e.tenancy===p.id).reduce((sum,e)=>sum+left(e),0))+' · اعتبار '+money(advanceBalance(b,p.unit,p.role,p.id))+'</p>').replace('<details','<details data-tenancy-period="'+esc(p.id)+'"')).join('')||'<p>هنوز دوره مشخصی ثبت نشده است.</p>');
 }
 function accessUnitField(b,target){
  const units=target?b.units.filter(u=>u.id===target):b.units;
  return unitLiveSearchMarkup({...b,units})+'<label>واحد<select name="unit" required>'+(!target?'<option value="">انتخاب واحد</option>':'')+units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>';
 }
 function membershipForm(b,target){
- return '<form>'+accessUnitField(b,target)+'<label>شماره موبایل<input required name="member" type="tel" maxlength="20" autocomplete="off"></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><p>برای حساب دارای دوره سکونت، تغییر مالک یا مستأجر را از بخش دوره‌های سکونت انجام دهید. این عملیات دفترچه تماس یا مانده حساب را تغییر نمی‌دهد.</p><button>ثبت</button></form>';
+ return '<form>'+accessUnitField(b,target)+'<label>شماره موبایل<input required name="member" type="tel" maxlength="20" autocomplete="off" placeholder="شماره موبایل شخص موردنظر"></label><label>نقش<select name="role"><option value="owner">مالک</option><option value="resident">ساکن / مستأجر</option></select></label><label>عملیات<select name="grant"><option value="yes">افزودن دسترسی</option><option value="no">حذف دسترسی</option></select></label><p>برای حساب دارای دوره سکونت، تغییر مالک یا مستأجر را از بخش دوره‌های سکونت انجام دهید. این عملیات دفترچه تماس یا مانده حساب را تغییر نمی‌دهد.</p><button>ثبت</button></form>';
 }
 function tenancyForm(b,target){
- return '<form>'+accessUnitField(b,target)+'<label>حساب<select name="role"><option value="resident">مستأجر / ساکن</option><option value="owner">مالک</option></select></label><label>شماره موبایل شخص جدید (برای پایان دوره، خالی بگذارید)<input name="member" type="tel" maxlength="20"></label><p>از امروز دسترسی دوره قبلی لغو می‌شود. اسناد قبلی نزد مدیر باقی می‌مانند. شخص جدید باید دعوت را بپذیرد. قبل از تغییر، اجاره و رزروهای باز باید تعیین تکلیف شوند.</p><button>ثبت نهایی تغییر دوره</button></form>';
+ return '<form>'+accessUnitField(b,target)+'<label>حساب<select name="role"><option value="resident">مستأجر / ساکن</option><option value="owner">مالک</option></select></label><label>شماره موبایل شخص جدید (برای پایان دوره، خالی بگذارید)<input name="member" type="tel" maxlength="20" placeholder="شماره موبایل مالک یا ساکن جدید"></label><p>از امروز دسترسی دوره قبلی لغو می‌شود. اسناد قبلی نزد مدیر باقی می‌مانند. شخص جدید باید دعوت را بپذیرد. قبل از تغییر، اجاره و رزروهای باز باید تعیین تکلیف شوند.</p><button>ثبت نهایی تغییر دوره</button></form>';
 }
 function advanceView(b){
  const accounts=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).flatMap(role=>{const periods=(b.tenancy_periods||[]).filter(p=>p.unit===u.id&&p.role===role);return [...(canManage()||!periods.length?[{unit:u.id,role,tenancy:''}]:[]),...periods.map(p=>({unit:u.id,role,tenancy:p.id}))];}));
