@@ -40,6 +40,7 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    else if(payload.type==='message_read')building.messages.find(t=>t.id===payload.target)!.unread=0;
    else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
    else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer,address:payload.address,registration:payload.registration,phone:payload.phone,footer:payload.footer}});
+   else if(payload.type==='meter_create'&&mode!=='lost-no-ack')building.events.push({...payload});
    else if(payload.type==='check_create')building.events.push({...payload,target:payload.target||'',at:'2026-12-21T09:00:00Z',number:building.events.length+1});
    else if(['check_clear','check_return'].includes(payload.type)){
     const check=building.events.find(e=>e.id===payload.target&&e.type==='check_create')!;
@@ -850,4 +851,31 @@ it('registers a received check without any invoice and clears only a building re
  expect(b.events[1]).not.toHaveProperty('unit');
  navigate('funds');expect(document.querySelector('[data-fund-total]')?.textContent).toContain('۲۵٬۰۰۰');
  navigate('cash_documents');expect(screen.getByText(/دریافت مستقل چک ·/)).toBeTruthy();
+});
+
+it('retains the meter draft offline and reads back a lost response without reposting',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost-no-ack');
+ navigate('meters');
+ const panel=document.querySelector('[data-compact-origin="meters"]')!;
+ fireEvent.click(panel.querySelector('[data-page="meter_create"]')!);
+ const dialog=screen.getByRole('dialog'),form=dialog.querySelector('form')!;
+ const title=within(dialog).getByLabelText('نام کنتور') as HTMLInputElement;
+ fireEvent.input(title,{target:{value:'آب حیاط'}});
+ fireEvent.input(within(dialog).getByLabelText('عدد کنتور'),{target:{value:'۱۵۰'}});
+ let online=false;
+ vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(form);
+ expect(writes).toHaveLength(0);
+ expect(title.value).toBe('آب حیاط');
+ online=true;
+ fireEvent.submit(form);
+ await waitFor(()=>expect(dialog.textContent).toContain('ثبت هنوز تأیید نشده است'));
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'meter_create',reading:150,building:'b'});
+ b.events.push({...writes[0]});
+ fireEvent.submit(form);
+ await waitFor(()=>expect(dialog.isConnected).toBe(false),{timeout:3000});
+ expect(writes).toHaveLength(1);
+ expect(panel.isConnected).toBe(true);
+ expect(panel.textContent).toContain('آب حیاط');
 });
