@@ -573,6 +573,81 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$member_events = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
 	check_qa( ! isset( $member_events[ $clear_request['id'] ] ), 'independent building receipt is not exposed to a resident account' );
 	echo 'Independent and allocated check receipts, clearance, return, replay, fund balances and scope passed.', PHP_EOL;
+	// Equipment was introduced after the baseline; exercise it on the candidate only.
+	as_manager_qa( 1 );
+	$asset_id = wp_generate_uuid4();
+	ok_qa(
+		array(
+			'type'         => 'equipment_create',
+			'building'     => $fixture['building'],
+			'id'           => $asset_id,
+			'title'        => 'QA elevator',
+			'location'     => 'QA lobby',
+			'next_service' => '2025-01-01',
+		)
+	);
+	$service_id = wp_generate_uuid4();
+	$service    = array(
+		'type'         => 'equipment_service',
+		'building'     => $fixture['building'],
+		'id'           => $service_id,
+		'target'       => $asset_id,
+		'title'        => 'QA maintenance',
+		'on'           => '2025-01-01',
+		'next_service' => '2025-03-01',
+	);
+	ok_qa( $service );
+	$service['id']           = wp_generate_uuid4();
+	$service['next_service'] = $service['on'];
+	check_qa( 400 === rest_qa( 'POST', $service )->get_status(), 'service requires later next appointment' );
+	$service['next_service'] = '2025-03-01';
+	as_manager_qa( 3 );
+	check_qa( 403 === rest_qa( 'POST', $service )->get_status(), 'resident cannot record service' );
+	check_qa( ! in_array( $asset_id, array_column( rest_qa( 'GET' )->get_data()[0]['events'], 'id' ), true ), 'resident cannot see equipment register' );
+	as_manager_qa( 2 );
+	$foreign_building    = rest_qa( 'GET' )->get_data()[0]['id'];
+	$service['building'] = $foreign_building;
+	check_qa( 400 === rest_qa( 'POST', $service )->get_status(), 'other building cannot service foreign equipment' );
+	$foreign_cost = array(
+		'type'         => 'expense',
+		'building'     => $foreign_building,
+		'id'           => wp_generate_uuid4(),
+		'equipment_id' => $asset_id,
+		'amount'       => 4500,
+		'title'        => 'QA foreign cost',
+	);
+	check_qa( 400 === rest_qa( 'POST', $foreign_cost )->get_status(), 'foreign equipment cannot receive an expense' );
+	as_manager_qa( 1 );
+	$expense_id  = wp_generate_uuid4();
+	$new_expense = array(
+		'type'     => 'expense',
+		'building' => $fixture['building'],
+		'id'       => $expense_id,
+		'amount'   => 4500,
+		'title'    => 'QA elevator expense',
+		'category' => 'maintenance',
+	);
+	$new_expense['equipment_id'] = $asset_id;
+	ok_qa( $new_expense );
+	check_qa( 409 === rest_qa( 'POST', $new_expense )->get_status(), 'a retry with the same request ID cannot insert a duplicate expense' );
+	$workspace = rest_qa( 'GET' )->get_data()[0];
+	$matching  = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
+	check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
+	check_qa( $asset_id === $matching[0]['equipment_id'], 'equipment link persisted' );
+	$reverse_id = wp_generate_uuid4();
+	ok_qa(
+		array(
+			'type'      => 'financial_reverse',
+			'id'        => $reverse_id,
+			'building'  => $fixture['building'],
+			'target'    => $expense_id,
+			'reference' => 'QA-EQUIPMENT-REV',
+			'reason'    => 'QA reverse equipment cost',
+		)
+	);
+	$records = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
+	check_qa( $asset_id === $records[ $service_id ]['target'] && $expense_id === $records[ $reverse_id ]['reverses'] && 4500 === $records[ $reverse_id ]['amount'], 'service and reversal remain traceable' );
+	echo 'Equipment registration, service chronology, role isolation, cost linkage, retry and reversal passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
@@ -782,80 +857,6 @@ check_qa(
 	'new invoice uses edited unit labels'
 );
 echo 'Invoice unit labels stay unchanged after unit and floor edits; newly issued documents use the updated labels.', PHP_EOL;
-
-as_manager_qa( 1 );
-$asset_id = wp_generate_uuid4();
-ok_qa(
-	array(
-		'type'         => 'equipment_create',
-		'building'     => $ids[1],
-		'id'           => $asset_id,
-		'title'        => 'QA elevator',
-		'location'     => 'QA lobby',
-		'next_service' => '2025-01-01',
-	)
-);
-$service_id = wp_generate_uuid4();
-$service    = array(
-	'type'         => 'equipment_service',
-	'building'     => $ids[1],
-	'id'           => $service_id,
-	'target'       => $asset_id,
-	'title'        => 'QA maintenance',
-	'on'           => '2025-01-01',
-	'next_service' => '2025-03-01',
-);
-ok_qa( $service );
-$service['id']           = wp_generate_uuid4();
-$service['next_service'] = $service['on'];
-check_qa( 400 === rest_qa( 'POST', $service )->get_status(), 'service requires later next appointment' );
-$service['next_service'] = '2025-03-01';
-as_manager_qa( 3 );
-check_qa( 403 === rest_qa( 'POST', $service )->get_status(), 'resident cannot record service' );
-check_qa( ! in_array( $asset_id, array_column( rest_qa( 'GET' )->get_data()[0]['events'], 'id' ), true ), 'resident cannot see equipment register' );
-as_manager_qa( 2 );
-$service['building'] = $ids[2];
-check_qa( 400 === rest_qa( 'POST', $service )->get_status(), 'other building cannot service foreign equipment' );
-$foreign_cost = array(
-	'type'         => 'expense',
-	'building'     => $ids[2],
-	'id'           => wp_generate_uuid4(),
-	'equipment_id' => $asset_id,
-	'amount'       => 4500,
-	'title'        => 'QA foreign cost',
-);
-check_qa( 400 === rest_qa( 'POST', $foreign_cost )->get_status(), 'foreign equipment cannot receive an expense' );
-as_manager_qa( 1 );
-$expense_id  = wp_generate_uuid4();
-$new_expense = array(
-	'type'     => 'expense',
-	'building' => $ids[1],
-	'id'       => $expense_id,
-	'amount'   => 4500,
-	'title'    => 'QA elevator expense',
-	'category' => 'maintenance',
-);
-$new_expense['equipment_id'] = $asset_id;
-ok_qa( $new_expense );
-check_qa( 409 === rest_qa( 'POST', $new_expense )->get_status(), 'a retry with the same request ID cannot insert a duplicate expense' );
-$workspace = rest_qa( 'GET' )->get_data()[0];
-$matching  = array_values( array_filter( $workspace['events'], static fn( $event ) => $event['id'] === $expense_id ) );
-check_qa( 1 === count( $matching ) && 4500 === $matching[0]['amount'], 'the workspace confirms exactly one expense after retry' );
-check_qa( $asset_id === $matching[0]['equipment_id'], 'equipment link persisted' );
-$reverse_id = wp_generate_uuid4();
-ok_qa(
-	array(
-		'type'      => 'financial_reverse',
-		'id'        => $reverse_id,
-		'building'  => $ids[1],
-		'target'    => $expense_id,
-		'reference' => 'QA-EQUIPMENT-REV',
-		'reason'    => 'QA reverse equipment cost',
-	)
-);
-$records = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
-check_qa( $asset_id === $records[ $service_id ]['target'] && $expense_id === $records[ $reverse_id ]['reverses'] && 4500 === $records[ $reverse_id ]['amount'], 'service and reversal remain traceable' );
-echo 'Expense retry keeps exactly one persisted document and the workspace confirms its amount.', PHP_EOL;
 
 as_manager_qa( 3 );
 $claim_id = wp_generate_uuid4();
