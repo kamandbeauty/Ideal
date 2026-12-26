@@ -1,3 +1,10 @@
+## 0.17+ — Navigation and direct actions (2026-12-26)
+
+- Candidate 4a3064bba11aa008341851e5038d177d679550d5 restores the exact meter label while retaining a required indicator, adds a return to the selected unit, corrects the document date label, and confirms repair completion.
+- Local headless Chromium at 360 and 1280 CSS pixels: exercised 38 guest navigation targets, checked heading changes on transitions, page width and script errors, and verified the meter label and selected-unit round trip. Direct-action offline, double-click and cleanup checks used a simulated save.
+- [ ] Verify authorized writes, permissions, actual network interruption and device-specific printing separately. These smoke checks do not certify every button, role or module. No live deployment.
+- [Quality run](https://github.com/kamandbeauty/Ideal/actions/runs/51986681378) · [Visual run](https://github.com/kamandbeauty/Ideal/actions/runs/51986681254)
+
 ## 0.17+ — Small workspace usability corrections (2026-12-24)
 
 - [x] Clarified recurring plan setup, payment fund, currency and empty state; meter reading/replacement actions and billing guidance; budget replacement and Excel guidance; maintenance assignment; shared-space capacity and reservation approval; notification empty states and SMS consent. These are copy-level improvements, not completed feature modules.
