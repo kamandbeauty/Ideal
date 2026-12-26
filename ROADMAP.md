@@ -1,3 +1,9 @@
+## 0.17+ — Compact recurring, budget and meter editors
+
+- Implemented recurring plan creation, monthly budget entry, meter creation, reading, replacement and bill issuance in shared dialogs. On completion, refresh only the originating section. Match the authorized building event by request ID, operation and applicable target before showing success. Retry an ambiguous write by reading history without another POST.
+- Local Chromium at 360 and 1280 CSS pixels with simulated manager responses: exercised all six editors after a lost response. Also checked offline meter drafts and stale history followed by manual recovery. [Implementation](https://github.com/kamandbeauty/Ideal/commit/244892dabc159ee3bf0c8a788256e2f2d445a31f) and [regression test](https://github.com/kamandbeauty/Ideal/commit/1b4ab0c5f2a8e3fcb74876d1c7a6e674f195628a).
+- [ ] Verify on a disposable WordPress site with actual role permissions, real network interruptions, legacy periods, and physical devices. No live deployment.
+
 ## 0.17+ — Navigation and direct actions (2026-12-26)
 
 - Candidate 4a3064bba11aa008341851e5038d177d679550d5 restores the exact meter label while retaining a required indicator, adds a return to the selected unit, corrects the document date label, and confirms repair completion.
@@ -9,7 +15,7 @@
 
 - [x] Clarified recurring plan setup, payment fund, currency and empty state; meter reading/replacement actions and billing guidance; budget replacement and Excel guidance; maintenance assignment; shared-space capacity and reservation approval; notification empty states and SMS consent. These are copy-level improvements, not completed feature modules.
 - [x] Restored the existing report print accessible label after five regression tests failed on the changed label. Corrected candidate `a0eb30f76d69cb50f5faeff6c38a96a20f44bbf4`: [WordPress quality](https://github.com/kamandbeauty/Ideal/actions/runs/51421228264) and [visual baseline](https://github.com/kamandbeauty/Ideal/actions/runs/51421228378) both completed successfully.
-- [ ] Next: recurring plan dialogs and exact write acknowledgment, offline draft retention and manual recovery; then meter and budget dialogs. Verify guest restrictions and responsive behavior before marking complete.
+- [ ] Follow up on compact editor acceptance checks above for all supported roles and devices.
 - [ ] Inventory/equipment and subscription administration require a repository-wide gap review before implementation; do not infer missing backend functionality from UI text searches alone.
 - No live deployment.
 
