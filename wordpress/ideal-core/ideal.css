@@ -881,3 +881,12 @@
 #ideal-app .ideal-account-period dl>div[data-balance-kind="credit"] {background:#dbeafe;color:#1e40af;border-radius:10px}
 #ideal-app .ideal-account-state[data-account-state="empty"],
 #ideal-app .ideal-account-period dl>div[data-balance-kind="neutral"] {background:#f1f5f9;color:#334155;border-radius:10px}
+
+#ideal-app label:has(>input[data-required-meter])::before {content:"الزامی";float:inline-end;font-size:.8em;color:#991b1b}
+#ideal-app [data-action-status] {display:block;margin-block:6px;overflow-wrap:anywhere}
+@media screen and (max-width:600px){
+ #ideal-app .ideal-workspace-dialog form {row-gap:12px}
+ #ideal-app .ideal-workspace-dialog :is(label,fieldset,select,textarea) {min-width:0;max-width:100%;box-sizing:border-box}
+ #ideal-app :is(.ideal-ledger-table,.ideal-batch-table,.ideal-statement-ledger) {overscroll-behavior-inline:contain;max-width:100%}
+ #ideal-app :is(.ideal-ledger-table,.ideal-batch-table,.ideal-statement-ledger) td {overflow-wrap:anywhere}
+}
