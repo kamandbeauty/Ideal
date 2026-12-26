@@ -326,7 +326,7 @@ function propertyIndex(b){
 const unit=id=>{const p=propertyIndex(current()),u=p.byUnit.get(id);return esc(unitLocation(u,p.byFloor.get(u?.floor)));};
 const unitSetupPages=new Set(['building_save','floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','invoice_payment','payment','expense','unit_receipt','unit_payout','receipt_batch']);
-const managerWriteDestinations={tenancy_change:'tenancies',print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
+const managerWriteDestinations={equipment_create:'repairs',equipment_service:'repairs',tenancy_change:'tenancies',print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
 const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))&&canManage()&&readOnly();
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
@@ -3192,7 +3192,36 @@ function dialogSubmitFooter(form){
  footer.className='ideal-dialog-actions';
  button.before(footer);footer.append(button);
 }
+function equipmentView(b){
+ const items=new Map(),today=tehranIsoDate();
+ for(const event of b.events){
+  if(event.type==='equipment_create')items.set(event.id,{...event,history:[]});
+  if(event.type==='equipment_service'&&items.has(event.target)){
+   const item=items.get(event.target);
+   item.history.push(event);item.next_service=event.next_service;
+  }
+ }
+ const ordered=Array.from(items.values()).sort((a,b)=>a.next_service.localeCompare(b.next_service));
+ return '<h3>تجهیزات ساختمان</h3>'+button('equipment_create','افزودن تجهیز')+
+ (ordered.map(item=>{
+  const due=item.next_service;
+  const label=due<today?'موعد گذشته':due===today?'موعد امروز':'سرویس بعدی';
+  const heading=esc(item.title)+' · '+esc(item.location)+' · '+label+' '+jalaliDisplay(due);
+  const logs=item.history.reverse().map(e=>'<p>'+jalaliDisplay(e.on)+' · '+esc(e.title)+' · موعد بعدی '+jalaliDisplay(e.next_service)+'</p>').join('');
+  return row(heading,button('equipment_service','ثبت سرویس یا تعمیر',item.id)+'<h4>سوابق سرویس و تعمیر</h4>'+(logs||'<p>هنوز سرویسی ثبت نشده است.</p>'));
+ }).join('')||'<p>برای ثبت موعد سرویس، ابتدا تجهیز را اضافه کنید.</p>');
+}
+function equipmentForm(b,kind,target){
+ const create=kind==='equipment_create';
+ const item=create?null:b.events.find(e=>e.type==='equipment_create'&&e.id===target);
+ if(!create&&!item)return '';
+ return '<form>'+(create?'<label>نام تجهیز<input name="title" required maxlength="120" placeholder="مثلاً آسانسور شماره ۱"></label><label>محل نصب<input name="location" required maxlength="120"></label>':
+  '<p>'+esc(item.title)+' · '+esc(item.location)+'</p><input type="hidden" name="target" value="'+esc(target)+'"><label>تاریخ انجام (شمسی)<input type="date" name="on" value="'+tehranIsoDate()+'" required></label><label>شرح سرویس یا تعمیر<textarea name="title" maxlength="500" required></textarea></label>')+
+  '<label>موعد سرویس بعدی (شمسی)<input type="date" name="next_service" required></label><button type="submit">'+(create?'ثبت تجهیز':'ثبت سابقه')+'</button></form>';
+}
 const compactEditors=new Map([
+ ['equipment_create',['repairs','افزودن تجهیز']],
+ ['equipment_service',['repairs','ثبت سرویس یا تعمیر']],
  ['recurring_save',['recurring','تعریف برنامه ماهانه']],
  ['budget_save',['finance','تعیین بودجه']],
  ['meter_create',['meters','تعریف کنتور جدید']],
@@ -3201,6 +3230,7 @@ const compactEditors=new Map([
  ['meter_bill',['meters','صدور قبض']]
 ]);
 function compactEditorBody(b,kind,target){
+ if(kind==='equipment_create'||kind==='equipment_service')return equipmentForm(b,kind,target);
  if(kind==='recurring_save')return recurringForm(b);
  if(kind==='budget_save')return financeForm(b,kind);
  return meterForm(b,kind,target);
@@ -3212,6 +3242,7 @@ function openWorkspaceDialog(kind,target,trigger){
  const editor=compactEditors.get(kind);
  if(editor&&(page!==editor[0]||!canManage()||(!guest&&readOnly())))return;
  const editorBody=editor?compactEditorBody(b,kind,target):'';
+ if(editor&&!editorBody&&kind==='equipment_service'){error(Error('تجهیز پیدا نشد.'));return;}
  if(editor&&!editorBody.includes('<form')){error(Error('اطلاعات این کنتور یا قرائت دیگر در دسترس نیست.'));return;}
  const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isFundWrite=['fund_create','fund_transfer'].includes(kind),isUntargeted=isPrintProfile||isReconcile||isFundWrite;
  const isCheckCreate=kind==='check_create',isCheckFinal=['check_clear','check_return'].includes(kind);
@@ -3309,7 +3340,7 @@ function submitWorkspaceDialog(form,data,submitter){
  }else if(['membership','tenancy_change'].includes(state.kind)){
   if(type!==state.kind||data.target!==undefined||!canManage()||(!guest&&readOnly())||!current().units.some(u=>u.id===data.unit)||(state.target&&data.unit!==state.target)||!['owner','resident'].includes(data.role)||(type==='membership'&&!['yes','no'].includes(data.grant)))return;
  }else{
-  const untargeted=['recurring_save','budget_save','meter_create','print_profile_save','fund_reconcile','fund_create','fund_transfer'].includes(state.kind);
+  const untargeted=['equipment_create','recurring_save','budget_save','meter_create','print_profile_save','fund_reconcile','fund_create','fund_transfer'].includes(state.kind);
   if(type!==state.kind||(untargeted?data.target!==undefined:data.target!==state.target)||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
   if(['receipt_approve','receipt_reject'].includes(type)&&!current().payment_receipts?.some(r=>r.id===state.target&&r.status==='pending'))return;
@@ -3472,7 +3503,7 @@ function finishDialogSave(e,form,invite='',recovered=false){
    const opened=Array.from(view.querySelectorAll('details[open]'),el=>el.querySelector('summary')?.textContent);
    const search=view.querySelector('[data-meter-search]')?.value||'';
    const pending=view.querySelector('[data-meter-pending]')?.checked||false;
-   view.innerHTML=state.originPage==='meters'?meterView(current()):state.originPage==='finance'?financeView(current()):recurringView(current());
+   view.innerHTML=state.originPage==='repairs'?equipmentView(current()):state.originPage==='meters'?meterView(current()):state.originPage==='finance'?financeView(current()):recurringView(current());
    if(state.originPage==='meters'&&view.querySelector('[data-meter-search]')){
     view.querySelector('[data-meter-search]').value=search;
     view.querySelector('[data-meter-pending]').checked=pending;
@@ -3665,6 +3696,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
   else if(page==='charge_batch'&&canManage())html+=chargeForm(b);
   else if(page==='repair')html+=b.units.length?form(b,invoices,target):'<p>واحدی در دسترس نیست.</p>';
   else if(page==='repairs'){
+   if(canManage())html+='<section tabindex="-1" data-compact-origin="repairs">'+equipmentView(b)+'</section>';
    const completed=new Set(b.events.filter(e=>e.type==='done').map(e=>e.target));
    const cards=b.events.filter(e=>e.type==='repair').reverse().map(e=>{
     const done=completed.has(e.id);
@@ -4116,6 +4148,7 @@ async function save(e,form=null,submitter=null){
    }
   }
   if(!canManage()&&!((b?.block_scope)&&['block_payment','block_expense','block_topup_request'].includes(e.type))&&!['building_create','poll_vote','repair','rental_request','space_book','space_cancel','message_send','message_read','notice_read','notice_preference','receipt_submit'].includes(e.type)&&!(e.type==='staff_done'&&staffRoles().includes('technician'))&&!(e.type==='guard_arrival'&&staffRoles().includes('guard')))throw Error('دسترسی به این عملیات ندارید');
+  if(e.type==='equipment_service'&&(e.on>tehranIsoDate()||e.next_service<=e.on))throw Error('تاریخ انجام نباید در آینده باشد و موعد بعدی باید پس از آن باشد.');
   if(e.type==='recurring_save'&&e.kind==='charge'){
    const keys=chargeKeys[e.charge_method];if(!keys)throw Error('روش نامعتبر است.');
    e.rates=Object.fromEntries(keys.map(k=>{const n=digits(e['rate_'+k]);if(!/^\d+$/.test(n)||Number(n)>1e9)throw Error('نرخ نامعتبر است.');return [k,Number(n)];}));
