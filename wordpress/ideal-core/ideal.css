@@ -873,3 +873,11 @@
 }
 #ideal-app .ideal-live-unit-choices button:hover,#ideal-app .ideal-live-unit-choices button:focus-visible{background:#e5f5ed;border-color:#16845c}
 #ideal-app .ideal-live-unit-choices p{font-size:13px;margin:2px 8px;color:#496b60}
+
+/* Account status and independent balances: labels remain visible without color. */
+#ideal-app .ideal-account-state[data-account-state="debt"],
+#ideal-app .ideal-account-period dl>div[data-balance-kind="debt"] {background:#fee2e2;color:#991b1b;border-radius:10px}
+#ideal-app .ideal-account-state[data-account-state="credit"],
+#ideal-app .ideal-account-period dl>div[data-balance-kind="credit"] {background:#dbeafe;color:#1e40af;border-radius:10px}
+#ideal-app .ideal-account-state[data-account-state="empty"],
+#ideal-app .ideal-account-period dl>div[data-balance-kind="neutral"] {background:#f1f5f9;color:#334155;border-radius:10px}
