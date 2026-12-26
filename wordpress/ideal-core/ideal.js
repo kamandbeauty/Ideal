@@ -1625,15 +1625,43 @@ function meterState(b){
  return {meters,reads,bills};
 }
 const meterKind={water:'آب',gas:'گاز',electricity:'برق'};
+function filterMeters(view){
+ const field=view.querySelector('[data-meter-search]');
+ if(!field)return;
+ const query=normalizeUnitSearch(field.value);
+ const pending=view.querySelector('[data-meter-pending]').checked;
+ let count=0,unbilled=0;
+ for(const item of view.querySelectorAll('[data-meter-record]')){
+  const amount=Number(item.dataset.unbilled);
+  item.hidden=(pending&&!amount)||!normalizeUnitSearch(item.dataset.meterRecord).includes(query);
+  if(!item.hidden){count++;unbilled+=amount;}
+ }
+ view.querySelector('[data-meter-result]').textContent=count?fmt(count)+' کنتور · '+fmt(unbilled)+' قرائت بدون قبض':'کنتوری با این شرایط پیدا نشد.';
+}
 function meterView(b){
  const {meters,reads,bills}=meterState(b);
- return button('meter_create','تعریف کنتور جدید')+(Array.from(meters.values()).map(m=>row(esc(m.title)+' · '+(m.scope==='shared'?'مشترک':unit(m.unit)),
+ const histories=new Map(Array.from(meters.keys(),id=>[id,{reads:[],changes:[],pending:0}]));
+ let pending=0;
+ for(const r of reads.values()){
+  const history=histories.get(r.target);
+  if(!history)continue;
+  history.reads.push(r);
+  if(!bills.has(r.id)){history.pending++;pending++;}
+ }
+ for(const e of b.events)if(e.type==='meter_replace')histories.get(e.target)?.changes.push(e);
+ const filters=meters.size?'<label>جست‌وجوی نام کنتور، نوع مصرف یا واحد<input type="search" data-meter-search></label>'+
+  '<label><input type="checkbox" data-meter-pending> فقط کنتورهای دارای قرائت بدون قبض</label>'+
+  '<p role="status" data-meter-result>'+fmt(meters.size)+' کنتور · '+fmt(pending)+' قرائت بدون قبض</p>':'';
+ return button('meter_create','تعریف کنتور جدید')+filters+(Array.from(meters.values()).map(m=>{
+ const history=histories.get(m.id);
+ const location=m.scope==='shared'?'مشترک':unit(m.unit);
+ return '<div data-meter-record="'+esc(m.title+' '+meterKind[m.kind]+' ')+location+'" data-unbilled="'+history.pending+'">'+row(esc(m.title)+' · '+location,
  '<p>'+esc(meterKind[m.kind])+' · عدد فعلی '+fmt(m.current)+' · تاریخ '+jalaliDisplay(m.date)+'</p>'+button('meter_read','ثبت قرائت',m.id)+button('meter_replace','تعویض کنتور',m.id)+
- '<h3>سوابق قرائت و قبض</h3>'+Array.from(reads.values()).filter(r=>r.target===m.id).reverse().map(r=>{
+ '<h3>سوابق قرائت و قبض</h3>'+history.reads.reverse().map(r=>{
   const bill=bills.get(r.id);
   return row(jalaliDisplay(r.on)+' · مصرف '+fmt(r.consumption),'<p>از '+fmt(r.previous)+' تا '+fmt(r.reading)+'</p>'+(bill?'<p>قبض صادر شد: '+money(bill.amount)+'</p>':button('meter_bill','صدور قبض',r.id)));
- }).join('')+b.events.filter(r=>r.type==='meter_replace'&&r.target===m.id).map(r=>'<p>تعویض در '+jalaliDisplay(r.on)+' · '+esc(r.title)+' · عدد جدید '+fmt(r.reading)+'</p>').join('')
- )).join('')||'<p>هنوز کنتوری تعریف نشده است. برای شروع، «تعریف کنتور جدید» را انتخاب کنید.</p>');
+ }).join('')+history.changes.map(r=>'<p>تعویض در '+jalaliDisplay(r.on)+' · '+esc(r.title)+' · عدد جدید '+fmt(r.reading)+'</p>').join('')
+ )+'</div>';}).join('')||'<p>هنوز کنتوری تعریف نشده است. برای شروع، «تعریف کنتور جدید» را انتخاب کنید.</p>');
 }
 function meterForm(b,type,target){
  const state=meterState(b),today=tehranIsoDate();
@@ -3442,10 +3470,17 @@ function finishDialogSave(e,form,invite='',recovered=false){
    const view=root.querySelector('[data-compact-origin="'+state.originPage+'"]');
    if(!view||!current()?.events.some(row=>row.id===requestId&&row.type===state.kind))throw Error('نتیجهٔ ثبت هنوز در دسترس نیست.');
    const opened=Array.from(view.querySelectorAll('details[open]'),el=>el.querySelector('summary')?.textContent);
+   const search=view.querySelector('[data-meter-search]')?.value||'';
+   const pending=view.querySelector('[data-meter-pending]')?.checked||false;
    view.innerHTML=state.originPage==='meters'?meterView(current()):state.originPage==='finance'?financeView(current()):recurringView(current());
+   if(state.originPage==='meters'&&view.querySelector('[data-meter-search]')){
+    view.querySelector('[data-meter-search]').value=search;
+    view.querySelector('[data-meter-pending]').checked=pending;
+    filterMeters(view);
+   }
    enhanceDateFields(view);
    for(const el of view.querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true;
-   state.trigger=Array.from(view.querySelectorAll('[data-page]')).find(btn=>btn.dataset.page===state.kind&&btn.dataset.target===state.target)||view;
+   state.trigger=Array.from(view.querySelectorAll('[data-page]')).find(btn=>btn.dataset.page===state.kind&&btn.dataset.target===state.target&&!btn.closest('[hidden]'))||view;
   }
   else if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
   else if(state.kind==='print_profile_save')refreshPrintProfileBackground();
@@ -4287,6 +4322,7 @@ function filterBlockInvoiceUnits(input){
 }
 root.addEventListener('input',ev=>{
  if(clearBankComparison(ev)||invalidateUnitImport(ev))return;
+ if(ev.target.dataset?.meterSearch!==undefined||ev.target.dataset?.meterPending!==undefined)return filterMeters(ev.target.closest('[data-compact-origin]'));
  if(ev.target.dataset?.blockUnitSearch!==undefined)return filterBlockInvoiceUnits(ev.target);
  if(ev.target.dataset?.directUnitSearch!==undefined)return filterDirectReceiptUnits(ev.target);
  if(ev.target.form?.matches('[data-unit-payout]'))updatePayoutBalance(ev.target.form);
