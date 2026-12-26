@@ -2026,7 +2026,7 @@ function form(b,invoices,target){
  page==='invoice'?'<label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label>':'',
  pay?'<label>جست‌وجوی واحد<input type="search" data-payment-unit-search placeholder="شماره واحد، بلوک یا نام" autocomplete="off" aria-describedby="ideal-payment-search-status"></label><p id="ideal-payment-search-status" data-payment-search-status aria-live="polite">'+fmt(due.length)+' صورتحساب باز</p><label>فاکتور<select name="target" required>'+paymentInvoiceOptions(b,due,target)+'</select></label>':'<label>عنوان<input name="title" maxlength="160" required></label>',
  ['payment','invoice_payment'].includes(page)?'<label>توضیحات (اختیاری)<input name="title" maxlength="160" placeholder="مثلاً بابت شارژ آذرماه"></label>':'',
- page==='expense'?'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label>':'',
+ page==='expense'?equipmentExpenseField(b,target)+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label>':'',
  (pay||page==='expense')?'<label>صندوق<select name="fund">'+fundOptions(b)+'</select></label>':'',
  page!=='repair'?'<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>'+(page==='invoice'?'<div data-unit-charge-suggestion aria-live="polite">'+invoiceSuggestion(b,b.units[0]?.id)+'</div>':''):'<label>توضیحات درخواست<textarea name="body" maxlength="3000" rows="4"></textarea></label>',
  ['repair','expense'].includes(page)?imageInput(false):'',
@@ -2831,6 +2831,7 @@ function dashboardView(b){
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
   dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
  let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(!guest?'<div class="ideal-quick">'+button('dashboard_refresh','به‌روزرسانی داشبورد')+'</div><p data-dashboard-refresh-status role="status" aria-live="polite"></p>':'')+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
+ if(manager)html+=equipmentReminder(b);
  if(manager)html+='<section class="ideal-dash-panel ideal-unit-summary"><h3>حساب واحدها</h3>'+
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
   dashTile('رسیدهای در انتظار',fmt(pending),'payment_receipts')+'</div><div class="ideal-quick ideal-occupancy-summary">'+[['occupied','واحد دارای ساکن'],['vacant','واحد خالی'],['unknown','سکونت تعیین نشده']].map(([key,label])=>'<button type="button" class="ideal-kpi" data-page="units_occupancy" data-target="'+key+'"><span>'+label+'</span><strong>'+fmt(occupancy[key])+'</strong></button>').join('')+'</div>'+
@@ -3192,23 +3193,56 @@ function dialogSubmitFooter(form){
  footer.className='ideal-dialog-actions';
  button.before(footer);footer.append(button);
 }
-function equipmentView(b){
- const items=new Map(),today=tehranIsoDate();
+function equipmentItems(b){
+ const items=new Map();
  for(const event of b.events){
-  if(event.type==='equipment_create')items.set(event.id,{...event,history:[]});
+  if(event.type==='equipment_create')items.set(event.id,{...event,history:[],expenses:[],cost:0});
   if(event.type==='equipment_service'&&items.has(event.target)){
    const item=items.get(event.target);
    item.history.push(event);item.next_service=event.next_service;
   }
  }
- const ordered=Array.from(items.values()).sort((a,b)=>a.next_service.localeCompare(b.next_service));
- return '<h3>تجهیزات ساختمان</h3>'+button('equipment_create','افزودن تجهیز')+
+ const reversed=eventIndex(b.events).reversals;
+ for(const e of b.events){
+  if(e.type!=='expense'||!items.has(e.equipment_id))continue;
+  const item=items.get(e.equipment_id),voided=reversed.has(e.id);
+  item.expenses.push({e,voided});
+  if(!voided)item.cost+=e.amount;
+ }
+ return Array.from(items.values()).sort((a,b)=>a.next_service.localeCompare(b.next_service));
+}
+function equipmentReminder(b){
+ const today=tehranIsoDate(),limit=new Date(Date.parse(today)+7*86400000).toISOString().slice(0,10);
+ const upcoming=equipmentItems(b).filter(item=>item.next_service<=limit);
+ if(!upcoming.length)return '';
+ return '<section class="ideal-dash-panel" data-service-reminder><h3>یادآوری سرویس تجهیزات</h3>'+
+  upcoming.slice(0,5).map(item=>'<p>'+esc(item.title)+' · '+esc(item.location)+' · '+(item.next_service<today?'عقب‌افتاده':item.next_service===today?'امروز':'تا هفت روز آینده')+' · '+jalaliDisplay(item.next_service)+'</p>').join('')+
+  button('repairs','بررسی تجهیزات ('+fmt(upcoming.length)+')')+'</section>';
+}
+function equipmentExpenseField(b,target){
+ const items=b.events.filter(e=>e.type==='equipment_create');
+ return items.length?'<label>تجهیز مرتبط (اختیاری)<select name="equipment_id"><option value="">بدون تجهیز</option>'+
+ items.map(e=>'<option value="'+esc(e.id)+'"'+(target===e.id?' selected':'')+'>'+esc(e.title)+' · '+esc(e.location)+'</option>').join('')+'</select></label>':'';
+}
+function equipmentExpenseDate(e){return jalaliDisplay(e.on||tehranIsoDate(new Date(e.at)));}
+function equipmentWorkbook(b){
+ const items=equipmentItems(b);
+ saveWorkbook([
+  {name:'تجهیزات',rows:[['ساختمان','تجهیز','محل نصب','موعد سرویس','جمع معتبر (تومان)'],...items.map(i=>[b.name,i.title,i.location,jalaliDisplay(i.next_service),i.cost])]},
+  {name:'ریز هزینه‌ها',rows:[['تجهیز','محل نصب','شماره سند','تاریخ','عنوان','مبلغ (تومان)','وضعیت'],...items.flatMap(i=>i.expenses.map(({e,voided})=>[i.title,i.location,e.number||'',equipmentExpenseDate(e),e.title,e.amount,voided?'برگشتی':'معتبر']))]}
+ ],'apartano-equipment-'+reportFileDate('')+'.xlsx');
+}
+function equipmentView(b){
+ const ordered=equipmentItems(b),today=tehranIsoDate();
+ return '<h3>تجهیزات ساختمان</h3>'+button('equipment_create','افزودن تجهیز')+(ordered.length?button('equipment_xlsx','اکسل هزینه تجهیزات'):'')+
  (ordered.map(item=>{
   const due=item.next_service;
   const label=due<today?'موعد گذشته':due===today?'موعد امروز':'سرویس بعدی';
   const heading=esc(item.title)+' · '+esc(item.location)+' · '+label+' '+jalaliDisplay(due);
   const logs=item.history.reverse().map(e=>'<p>'+jalaliDisplay(e.on)+' · '+esc(e.title)+' · موعد بعدی '+jalaliDisplay(e.next_service)+'</p>').join('');
-  return row(heading,button('equipment_service','ثبت سرویس یا تعمیر',item.id)+'<h4>سوابق سرویس و تعمیر</h4>'+(logs||'<p>هنوز سرویسی ثبت نشده است.</p>'));
+  const costs=item.expenses.slice().reverse().map(({e,voided})=>'<p>'+equipmentExpenseDate(e)+' · '+esc(e.title)+' · '+money(e.amount)+(voided?' · برگشتی':'')+'</p>').join('');
+  return row(heading,button('equipment_service','ثبت سرویس یا تعمیر',item.id)+button('expense','ثبت هزینه تجهیز',item.id)+
+   '<h4>مجموع هزینه معتبر: '+money(item.cost)+'</h4>'+(costs||'<p>هنوز هزینه‌ای به این تجهیز مرتبط نشده است.</p>')+'<h4>سوابق سرویس و تعمیر</h4>'+(logs||'<p>هنوز سرویسی ثبت نشده است.</p>'));
  }).join('')||'<p>برای ثبت موعد سرویس، ابتدا تجهیز را اضافه کنید.</p>');
 }
 function equipmentForm(b,kind,target){
@@ -4038,7 +4072,7 @@ async function saveWorkspaceEntry(entry){
    if(!matches)throw Error('اطلاعات ثبت قبلی متفاوت است؛ گردش بلوک را بررسی کنید.');
    pendingLedgerWrite=null;return {saved:{saved:true},workspace};
   }
-  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category'],advance_deposit:['unit','role','fund','method','reference','title'],unit_payout:['unit','role','tenancy','fund','method','reference','title','party','category','on','payout_kind']}[entry.type];
+  const fields={invoice:['unit','role','title'],payment:['target','method','reference','fund','title'],expense:['title','fund','category','equipment_id'],advance_deposit:['unit','role','fund','method','reference','title'],unit_payout:['unit','role','tenancy','fund','method','reference','title','party','category','on','payout_kind']}[entry.type];
   const matches=document.type===(entry.type==='unit_payout'?'expense':entry.type)&&document.amount===entry.amount&&fields.every(key=>key==='title'?(document[key]??'')===(entry[key]??'').trim():(document[key]??'')===(entry[key]??''))
    &&(!['expense','advance_deposit','unit_payout'].includes(entry.type)||!!document.has_image===!!entry.image);
   if(!matches)throw Error('سند قبلی با همین شناسه ثبت شده، اما با اطلاعات فعلی فرق دارد. قبل از ثبت سند جدید، دفتر مالی را بررسی کنید.');
@@ -4890,6 +4924,7 @@ root.addEventListener('click',ev=>{
   return;
  }
  if(next==='bank_file_import')return importBankFile(btn.form,btn);
+ if(next==='equipment_xlsx'&&page==='repairs'&&canManage()){try{equipmentWorkbook(current());}catch(err){error(err)}return;}
  if(next==='bank_template'&&page==='bank_compare'&&canManage()){try{saveWorkbook([{name:'گردش بانک',rows:[bankHeaders]}],'apartano-bank-template.xlsx');}catch(err){error(err)}return;}
  if(next==='bank_report_export'){try{exportBankComparison();}catch(err){error(err)}return;}
  if(next==='unit_import_preview')return previewUnitImport(btn.form,btn);
