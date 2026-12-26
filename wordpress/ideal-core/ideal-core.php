@@ -1471,7 +1471,7 @@ function ideal_workspace( $request ) {
 				if ( '' === $title || ! preg_match( $create ? '/^.{1,120}$/u' : '/^.{1,500}$/u', $title ) || ! is_string( $next ) || ! ideal_check_date( $next ) ) {
 					return ideal_fail( 'عنوان یا موعد سرویس نامعتبر است.' );
 				}
-				$entry = array(
+				$entry    = array(
 					'id'           => $p['id'],
 					'type'         => $p['type'],
 					'actor'        => $actor,
