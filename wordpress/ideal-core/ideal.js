@@ -1,5 +1,6 @@
 (()=>{
 'use strict';
+const guestWriteMessage='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
 const root=document.querySelector('#ideal-app');
 if(!root)return;
 // Decorative dashboard artwork is optional on a metered or very slow link.
@@ -473,7 +474,7 @@ function unitStatementView(b,invoices,target,period,range){
     '<p>در محدودهٔ انتخابی صورتحسابی برای این حساب نیست.</p>')+
     unitStatementCreditHistory(b,creditEvents.filter(e=>hasRole(e,role)),reversed,funds)+'</section>';
  };
- return header+periodControl+dateControl+button('export_unit_statement_xlsx','اکسل کارت حساب')+button('unit_statement_print','پیش‌نمایش چاپ کارت حساب')+rangeNote+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
+ return header+button('unit_statement','بازگشت به کارت حساب همین واحد',selected.id)+periodControl+dateControl+button('export_unit_statement_xlsx','اکسل کارت حساب')+button('unit_statement_print','پیش‌نمایش چاپ کارت حساب')+rangeNote+'<h3>صورتحساب‌های '+unit(selected.id)+'</h3><p>صورتحساب‌ها و سوابق پیش‌پرداخت جدا نمایش داده می‌شوند. اعتبار مصرف‌نشده از ماندهٔ صورتحساب کم نمی‌شود.</p>'+
   group('owner','حساب مالک')+group('resident','حساب ساکن');
 }
 function unitStatementSelection(){
@@ -1609,7 +1610,7 @@ function financeForm(b,type){
   return '<form>'+controls+'<label>دسته هزینه<select name="category">'+categoryOptions()+'</select></label><label>سقف بودجه (تومان)<input name="amount" inputmode="numeric" required></label><p>ثبت مجدد برای همان ماه و دسته هزینه، جایگزین بودجه جاری می‌شود و سابقه قبلی حفظ خواهد شد. بودجه به‌تنهایی سند پرداخت ایجاد نمی‌کند.</p><button>ذخیره بودجه</button></form>';
  }
 
- return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (میلادی)<input name="on" type="date" value="'+tehranIsoDate()+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
+ return '<form><label>عنوان سند<input name="title" maxlength="160" required></label><label>طرف حساب<input name="party" maxlength="160" required></label><label>شماره سند<input name="reference" maxlength="100" required></label><label>تاریخ سند (شمسی)<input name="on" type="date" value="'+tehranIsoDate()+'" required></label><label>دسته<select name="category">'+categoryOptions()+'</select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label><label>اقلام (عنوان | تعداد | قیمت واحد به تومان)<textarea name="items" rows="5" required placeholder="لامپ | ۲ | ۵۰۰۰۰"></textarea></label><p>هر قلم در یک سطر. ثبت سند به معنای تسویه نقدی/بانکی است و موجودی صندوق را تغییر می‌دهد.</p>'+(type==='purchase_doc'?imageInput(false):'')+'<button>ثبت سند تسویه‌شده</button></form>';
 }
 function meterState(b){
  const meters=new Map(),reads=new Map(),bills=new Map();
@@ -1637,7 +1638,7 @@ function meterView(b){
 function meterForm(b,type,target){
  const state=meterState(b),today=tehranIsoDate();
  const reading='<label>عدد کنتور<input name="reading" inputmode="numeric" required placeholder="عدد فعلی روی کنتور"></label><label>تاریخ (شمسی)<input name="on" type="date" required value="'+today+'"></label>';
- if(type==='meter_create')return '<form><label>نام کنتور (الزامی)<input name="title" maxlength="160" required placeholder="مثلاً کنتور آب مشاعات"></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>محل مصرف<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
+ if(type==='meter_create')return '<form><label>نام کنتور<input data-required-meter name="title" maxlength="160" required placeholder="مثلاً کنتور آب مشاعات"></label><label>نوع مصرف<select name="kind">'+Object.entries(meterKind).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><label>محل مصرف<select name="scope"><option value="shared">مشترک ساختمان</option><option value="unit">اختصاصی واحد</option></select></label><label data-meter-unit hidden>واحد<select name="unit" disabled>'+b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('')+'</select></label>'+reading+'<button>ثبت کنتور</button></form>';
  if(type==='meter_bill'){
   const r=state.reads.get(target);
   if(!r||state.bills.has(target))return '<p>این قرائت پیدا نشد یا قبض آن قبلاً صادر شده است.</p>';
@@ -1645,7 +1646,7 @@ function meterForm(b,type,target){
  }
  const m=state.meters.get(target);
  if(!m)return '<p>کنتور پیدا نشد.</p>';
- return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>آخرین عدد ثبت‌شده: '+fmt(m.current)+' · تاریخ: '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض (الزامی)<input name="title" required maxlength="160" placeholder="مثلاً خرابی کنتور قبلی"></label>':'')+'<button>'+(type==='meter_replace'?'ثبت تعویض کنتور':'ثبت قرائت کنتور')+'</button></form>';
+ return '<form><input type="hidden" name="target" value="'+esc(target)+'"><p>آخرین عدد ثبت‌شده: '+fmt(m.current)+' · تاریخ: '+jalaliDisplay(m.date)+'</p>'+reading+(type==='meter_replace'?'<label>علت تعویض<input data-required-meter name="title" required maxlength="160" placeholder="مثلاً خرابی کنتور قبلی"></label>':'')+'<button>'+(type==='meter_replace'?'ثبت تعویض کنتور':'ثبت قرائت کنتور')+'</button></form>';
 }
 const weekDays=['یکشنبه','دوشنبه','سه‌شنبه','چهارشنبه','پنجشنبه','جمعه','شنبه'];
 function spaceState(b){
@@ -3690,7 +3691,7 @@ async function openAccountProfile(){
 }
 async function saveAccountProfile(form){
  if(page!=='account_profile')return;
- if(guest){renderAccountProfile({name:'آقای فلاحی',phone:'09000000000'});error(Error('شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.'));return;}
+ if(guest){renderAccountProfile({name:'آقای فلاحی',phone:'09000000000'});error(Error(guestWriteMessage));return;}
  if(!config.profile)return;
  const field=form.elements.name,name=field.value.trim();
  if(!name||Array.from(name).length>80){field.setAttribute('aria-invalid','true');field.setAttribute('aria-describedby','ideal-profile-status');field.focus();error(Error('نام باید بین ۱ تا ۸۰ نویسه باشد.'));return;}
@@ -3969,12 +3970,36 @@ async function saveReceiptBatchEntry(entry){
   return {saved:{saved:true},workspace};
  }
 }
+async function saveButtonAction(btn,event){
+ if(busy||btn.disabled)return;
+ if(guest)return save(event);
+ let status=btn.nextElementSibling;
+ if(!status?.matches('[data-action-status]')){
+  status=document.createElement('span');
+  status.dataset.actionStatus='';
+  status.setAttribute('role','status');
+  btn.after(status);
+ }
+ if(isOffline()){
+  status.textContent='اینترنت قطع است. بعد از اتصال دوباره دکمه را بزنید.';
+  return;
+ }
+ btn.disabled=true;
+ btn.setAttribute('aria-busy','true');
+ status.textContent='در حال ثبت و دریافت تأیید…';
+ try{await save(event);}
+ finally{
+  btn.disabled=false;
+  btn.removeAttribute('aria-busy');
+  status.remove();
+ }
+}
 async function save(e,form=null,submitter=null){
  if(busy)return;
  if(guest){
-  if(workspaceDialog?.dialog.contains(form)){showFormStatus(form,'شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.','connection',submitter);return;}
+  if(workspaceDialog?.dialog.contains(form)){showFormStatus(form,guestWriteMessage,'connection',submitter);return;}
   page='home';render();
-  root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';
+  root.querySelector('[role=alert]').textContent=guestWriteMessage;
   return;
  }
  busy=true;
@@ -4417,7 +4442,7 @@ root.addEventListener('submit',async ev=>{
   return;
  }
  if(ev.target.matches('[data-online-payment]')){
-  if(guest){page='home';render();root.querySelector('[role=alert]').textContent='شما در حالت مهمان هستید و نمی‌توانید چیزی ذخیره کنید.';return;}
+  if(guest){page='home';render();root.querySelector('[role=alert]').textContent=guestWriteMessage;return;}
   busy=true;ev.target.setAttribute('aria-busy','true');if(submitter)submitter.disabled=true;
   formProgress(ev.target,submitter,'در حال آماده‌سازی انتقال به درگاه… لطفاً منتظر بمانید.');
   try{
@@ -4754,8 +4779,8 @@ root.addEventListener('click',ev=>{
  if(next==='signout')return signOutAccount(btn);
  if(next==='dashboard_refresh')return refreshDashboard(btn);
  if(next==='attachment_view')return showPrivateImage(target);
- if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد بازهٔ '+financePeriodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return save({type:next,target,...(next==='recurring_run'?{period}:{})});}
- if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return save({type:next,target});}
+ if(['recurring_run','recurring_stop'].includes(next)){const period=btn.dataset.period;if(!guest&&!window.confirm(next==='recurring_run'?'اسناد بازهٔ '+financePeriodLabel(period)+' ثبت شوند؟ هزینه به معنی ثبت پرداخت انجام‌شده است.':'برنامه متوقف شود؟'))return;return saveButtonAction(btn,{type:next,target,...(next==='recurring_run'?{period}:{})});}
+ if(next==='receipt_reject'){if(!guest&&!window.confirm('رسید رد شود؟'))return;return saveButtonAction(btn,{type:next,target});}
  if(next==='receipt_batch_template'&&page==='receipt_batch'&&canManage()){try{downloadReceiptBatchTemplate();}catch(err){error(err)}return;}
  if(next==='receipt_batch_edit'&&page==='receipt_batch'&&canManage()){
   const form=btn.form;
@@ -4849,10 +4874,10 @@ root.addEventListener('click',ev=>{
   }
   return;
  }
- if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return save({type:next,target});}
- if(['rental_approve','rental_reject'].includes(next)){if(!guest&&!window.confirm('وضعیت درخواست نهایی شود؟'))return;return save({type:next,target});}
- if(['space_approve','space_reject','space_cancel'].includes(next)){if(!guest&&!window.confirm('وضعیت رزرو تغییر کند؟'))return;return save({type:next,target});}
- if(['message_read','notice_read'].includes(next))return save({type:next,target});
+ if(['check_clear','check_return'].includes(next)){if(!guest&&!window.confirm('این عملیات وضعیت چک را نهایی می‌کند. ادامه می‌دهید؟'))return;return saveButtonAction(btn,{type:next,target});}
+ if(['rental_approve','rental_reject'].includes(next)){if(!guest&&!window.confirm('وضعیت درخواست نهایی شود؟'))return;return saveButtonAction(btn,{type:next,target});}
+ if(['space_approve','space_reject','space_cancel'].includes(next)){if(!guest&&!window.confirm('وضعیت رزرو تغییر کند؟'))return;return saveButtonAction(btn,{type:next,target});}
+ if(['message_read','notice_read'].includes(next))return saveButtonAction(btn,{type:next,target});
  if(next==='message_refresh'||next==='messages'||next==='notifications'){
   page=next==='message_refresh'?'message_thread':next;
   if(guest){render(target);return;}
@@ -4864,8 +4889,9 @@ root.addEventListener('click',ev=>{
    finally{busy=false;}
   })();
  }
- if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return save({type:next,target});}
- if(next==='import'||next==='done')return save({type:next,target});
+ if(['staff_done','guard_arrival'].includes(next)){if(!guest&&!window.confirm('ثبت نهایی شود؟'))return;return saveButtonAction(btn,{type:next,target});}
+ if(next==='done'&&!guest&&!window.confirm('درخواست تعمیر به‌عنوان تکمیل‌شده ثبت شود؟'))return;
+ if(next==='import'||next==='done')return saveButtonAction(btn,{type:next,target});
  page=next;render(target);if(mobileShortcut||next==='unit_statement'||(['ledger','receipt_history','unit_statement_detail'].includes(next)&&target))focusWorkspaceHeading();
 });
 load();
