@@ -405,7 +405,7 @@ it('keeps reconciliation offline, recovers the lost acknowledgment and updates t
  fireEvent.submit(form);
  await within(dialog).findByText(/اینترنت/);
  expect(writes).toHaveLength(1);
- expect(history?.textContent).toContain('تطبیقی ثبت نشده است');
+ expect(history?.textContent).toContain('هنوز سابقه تطبیق موجودی ثبت نشده است.');
  expect(field.value).toBe('-۱۰۰۰');
  fireEvent.submit(form);
  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
@@ -803,12 +803,12 @@ it.each(['received','issued'])('finalizes %s check after offline and lost respon
  fireEvent.submit(form);expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();expect(writes).toHaveLength(0);
  online=true;window.dispatchEvent(new Event('online'));
  fireEvent.submit(form);await within(dialog).findByText(/اینترنت/);expect(writes).toHaveLength(1);
- expect(list.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+ expect(list.querySelector('[data-check-record=one]')?.textContent).toContain(direction==='received'?'در انتظار وصول':'در انتظار پرداخت');
  fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
  expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'check_clear',target:'one'});
  expect(document.querySelector('[data-check-list]')).toBe(list);expect(document.querySelector('.ideal-workspace-header')).toBe(header);
  const card=list.querySelector('[data-check-record=one]')!;
- expect(card.textContent).toContain('وصول شده');expect(card.querySelector('[data-page=check_return]')).toBeNull();
+ expect(card.textContent).toContain(direction==='received'?'وصول شده':'پرداخت شده');expect(card.querySelector('[data-page=check_return]')).toBeNull();
  expect(card.hasAttribute('open')).toBe(true);expect(list.querySelector('[data-check-record=two]')?.hasAttribute('open')).toBe(true);
  expect(document.activeElement).toBe(card.querySelector('summary'));
 });
@@ -817,7 +817,7 @@ it('returns a check without posting a cash event, and retries stale acknowledged
  const {writes}=await mount(b,'lost-stale-fund');navigate('checks');
  const dialog=openEdit('[data-page=check_return][data-target=one]'),form=dialog.querySelector('form')!;
  fireEvent.submit(form);await within(dialog).findByRole('button',{name:'ادامه'});
- expect(writes).toHaveLength(1);expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+ expect(writes).toHaveLength(1);expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار پرداخت');
  fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
  expect(writes).toHaveLength(1);
  expect(b.events.filter(e=>e.type==='payment'||e.type==='expense')).toHaveLength(0);
@@ -830,7 +830,7 @@ it('keeps a check unsettled in the UI when the recovery receipt has the wrong ta
  fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
  expect(writes).toHaveLength(1);expect(dialog.querySelector('[data-form-status=success]')).toBeNull();
- expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار وصول');
+ expect(document.querySelector('[data-check-record=one]')?.textContent).toContain('در انتظار پرداخت');
 });
 it('registers a received check without any invoice and clears only a building receipt, not a fictional invoice',async()=>{
  const b=fixture(),{writes}=await mount(b);navigate('checks');
