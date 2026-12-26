@@ -3234,7 +3234,8 @@ function equipmentWorkbook(b){
 }
 function equipmentView(b){
  const ordered=equipmentItems(b),today=tehranIsoDate();
- return '<h3>تجهیزات ساختمان</h3>'+button('equipment_create','افزودن تجهیز')+(ordered.length?button('equipment_xlsx','اکسل هزینه تجهیزات'):'')+
+ const overdue=ordered.filter(item=>item.next_service<today).length,dueToday=ordered.filter(item=>item.next_service===today).length;
+ return '<h3>تجهیزات ساختمان</h3><p>تعداد تجهیزات: '+fmt(ordered.length)+' · سرویس عقب‌افتاده: '+fmt(overdue)+' · سرویس امروز: '+fmt(dueToday)+'</p>'+button('equipment_create','افزودن تجهیز')+(ordered.length?button('equipment_xlsx','اکسل هزینه تجهیزات'):'')+
  (ordered.map(item=>{
   const due=item.next_service;
   const label=due<today?'موعد گذشته':due===today?'موعد امروز':'سرویس بعدی';
@@ -3249,9 +3250,9 @@ function equipmentForm(b,kind,target){
  const create=kind==='equipment_create';
  const item=create?null:b.events.find(e=>e.type==='equipment_create'&&e.id===target);
  if(!create&&!item)return '';
- return '<form>'+(create?'<label>نام تجهیز<input name="title" required maxlength="120" placeholder="مثلاً آسانسور شماره ۱"></label><label>محل نصب<input name="location" required maxlength="120"></label>':
+ return '<form>'+(create?'<label>نام تجهیز<input name="title" required maxlength="120" placeholder="مثلاً آسانسور شماره ۱"></label><label>محل نصب<input name="location" required maxlength="120" placeholder="مثلاً موتورخانه یا پشت‌بام"></label>':
   '<p>'+esc(item.title)+' · '+esc(item.location)+'</p><input type="hidden" name="target" value="'+esc(target)+'"><label>تاریخ انجام (شمسی)<input type="date" name="on" value="'+tehranIsoDate()+'" required></label><label>شرح سرویس یا تعمیر<textarea name="title" maxlength="500" required></textarea></label>')+
-  '<label>موعد سرویس بعدی (شمسی)<input type="date" name="next_service" required></label><button type="submit">'+(create?'ثبت تجهیز':'ثبت سابقه')+'</button></form>';
+  '<label>موعد سرویس بعدی (شمسی)<input type="date" name="next_service" required></label><p>یادآوری این موعد از هفت روز قبل در داشبورد نمایش داده می‌شود.</p><button type="submit">'+(create?'ثبت تجهیز':'ثبت سابقه')+'</button></form>';
 }
 const compactEditors=new Map([
  ['equipment_create',['repairs','افزودن تجهیز']],
