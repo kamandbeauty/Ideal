@@ -1711,6 +1711,20 @@ function ideal_entry( $p, $building, $history, $actor = null ) {
 			break;
 		}
 	}
+	if ( 'expense' === $type && '' !== ( $p['equipment_id'] ?? '' ) ) {
+		$equipment_id = $p['equipment_id'];
+		$found        = false;
+		foreach ( $history as $past ) {
+			if ( 'equipment_create' === $past['type'] && $past['id'] === $equipment_id ) {
+				$found = true;
+				break;
+			}
+		}
+		if ( ! $found ) {
+			return ideal_fail( 'تجهیز انتخاب‌شده در این ساختمان پیدا نشد.' );
+		}
+		$entry['equipment_id'] = $equipment_id;
+	}
 	if ( 'expense' === $type && isset( $p['category'] ) ) {
 		if ( ! in_array( $p['category'], ideal_finance_categories(), true ) ) {
 			return ideal_fail( 'دسته هزینه نامعتبر است.' );
