@@ -549,9 +549,9 @@ function tenancyForm(b,target){
 }
 function advanceView(b){
  const accounts=b.units.flatMap(u=>(canManage()?['owner','resident']:(u.roles||[])).flatMap(role=>{const periods=(b.tenancy_periods||[]).filter(p=>p.unit===u.id&&p.role===role);return [...(canManage()||!periods.length?[{unit:u.id,role,tenancy:''}]:[]),...periods.map(p=>({unit:u.id,role,tenancy:p.id}))];}));
- return (canManage()?button('advance_deposit','ثبت دریافت پیش‌پرداخت'):'')+'<p>پیش‌پرداخت از شارژ کیف پیامک جداست و فقط برای حساب همان واحد و نقش قابل مصرف است.</p>'+
+ return (canManage()?button('advance_deposit','ثبت دریافت پیش‌پرداخت'):'')+'<p>پیش‌پرداخت از شارژ کیف پیامک جداست و فقط برای حساب همان واحد و نقش قابل مصرف است. اعتبار مصرف‌نشده به‌صورت خودکار از بدهی صورتحساب کم نمی‌شود.</p>'+
  (accounts.map(a=>row(unit(a.unit)+' · '+(a.role==='owner'?'مالک':'ساکن')+' · '+money(advanceBalance(b,a.unit,a.role,a.tenancy))+' · '+esc(tenancyLabel(b,a.tenancy)),
- b.events.filter(e=>(['advance_deposit','advance_apply'].includes(e.type)||e.type==='financial_reverse'&&['advance_deposit','advance_apply'].includes(e.source_type))&&e.unit===a.unit&&e.role===a.role&&(e.tenancy||'')===a.tenancy).map(e=>'<p>'+date(e.at)+' · '+(e.type==='financial_reverse'?'برگشت':e.type==='advance_deposit'?'دریافت':'مصرف')+' · '+money(e.amount)+directReceiptDescription(e)+'</p>').join('')||'<p>گردشی ثبت نشده است.</p>')).join('')||'<p>حساب واحدی وجود ندارد.</p>')+
+ b.events.filter(e=>(['advance_deposit','advance_apply'].includes(e.type)||e.type==='financial_reverse'&&['advance_deposit','advance_apply'].includes(e.source_type))&&e.unit===a.unit&&e.role===a.role&&(e.tenancy||'')===a.tenancy).map(e=>'<p>'+date(e.at)+' · '+(e.type==='financial_reverse'?'برگشت':e.type==='advance_deposit'?'دریافت':'مصرف')+' · '+money(e.amount)+directReceiptDescription(e)+'</p>').join('')||'<p>هنوز دریافت، مصرف یا برگشت پیش‌پرداخت برای این حساب ثبت نشده است.</p>')).join('')||'<p>حساب واحدی وجود ندارد.</p>')+
  (!canManage()?'<h3>پرداخت‌های انجام‌شده به حساب شما</h3><p>این پرداخت‌ها از اعتبار پیش‌پرداخت و بدهی شارژ مستقل‌اند.</p>'+
  (b.events.filter(e=>isUnitPayout(e)||isPayoutReverse(e)).slice().reverse().map(e=>row(unit(e.unit)+' · '+(isPayoutReverse(e)?'برگشت پرداخت':'پرداخت به شما')+' · '+money(e.amount),'<p>'+esc(payoutLabel(e))+' · '+jalaliDisplay(financeEventDay(e))+' · سند '+fmt(e.number)+'</p>')).join('')||'<p>پرداخت مستقلی ثبت نشده است.</p>'):'');
 }
@@ -584,7 +584,7 @@ function unitReceiptForm(b){
  '<label>حساب<select name="role"><option value="resident">ساکن</option><option value="owner">مالک</option></select></label><label>صندوق<select name="fund">'+fundOptions(b)+'</select></label>'+
  '<label>مبلغ به تومان<input name="amount" inputmode="numeric" required></label><p id="ideal-ledger-amount-error" role="status"></p>'+
  '<label>روش دریافت<select name="method" required><option value="">انتخاب روش</option>'+Object.entries(unitReceiptMethods).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label>'+
- '<label>کد رهگیری (اختیاری)<input name="reference" maxlength="100"></label><label>توضیحات (اختیاری)<input name="title" maxlength="160" placeholder="مثلاً بابت شارژ آذرماه"></label>'+imageInput(false)+
+ '<label>کد رهگیری (اختیاری)<input name="reference" maxlength="100" placeholder="شماره پیگیری تراکنش"></label><label>توضیحات (اختیاری)<input name="title" maxlength="160" placeholder="مثلاً بابت شارژ آذرماه"></label>'+imageInput(false)+
  '<p>وجه به صندوق و اعتبار همان حساب اضافه می‌شود. برای تسویهٔ صورتحساب، اعتبار را روی صورتحساب مصرف کنید.</p><button>ثبت دریافت مستقل</button></form>';
 }
 const payoutKinds={reimbursement:'بازپرداخت هزینه',other:'سایر پرداخت‌های هزینه‌ای'};
