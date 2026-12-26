@@ -2705,6 +2705,11 @@ function statementPeriodLabel(b,id){
  const period=(b.tenancy_periods||[]).find(p=>p.id===id);
  return period?tenancyLabel(b,id)+(period.end?' تا '+jalaliDisplay(period.end):' · تا امروز'):tenancyLabel(b,id);
 }
+function statementBalancePresentation(due,credit,hasBills){
+ if(due>0)return {kind:'debt',label:credit>0?'بدهکار · دارای اعتبار مصرف‌نشده':'بدهکار'};
+ if(credit>0)return {kind:'credit',label:'دارای اعتبار پیش‌پرداخت'};
+ return hasBills?{kind:'settled',label:'تسویه شده'}:{kind:'empty',label:'بدون صورتحساب'};
+}
 function unitStatement(b,target){
  const selected=propertyIndex(b).byUnit.get(target);
  const blocks=[...new Set(b.units.map(u=>u.block).filter(Boolean))];
@@ -2731,15 +2736,15 @@ function unitStatement(b,target){
    const history=records.filter(e=>(e.tenancy||'')===period);
    const bills=history.filter(e=>e.type==='invoice');
    const sum=fn=>bills.reduce((amount,bill)=>amount+fn(bill),0);
+   const due=sum(left),credit=advanceBalance(b,target,role,period);
    const stats=[['جمع صورتحساب‌ها پس از اصلاح',sum(invoiceGross)],['دریافت قطعی',sum(e=>total(activePayments(e.id)))],
-    ['پیش‌پرداخت مصرف‌شده',sum(e=>appliedAdvance(e.id))],['مانده بدهی',sum(left)],['اعتبار پیش‌پرداخت',advanceBalance(b,target,role,period)]];
+    ['پیش‌پرداخت مصرف‌شده',sum(e=>appliedAdvance(e.id))],['مانده بدهی',due,due>0?'debt':'neutral'],['اعتبار پیش‌پرداخت',credit,credit>0?'credit':'neutral']];
    const advances=advanceStatementLedger(history),payouts=payoutStatementLedger(history);
    const pending=(b.payment_receipts||[]).filter(r=>r.status==='pending'&&bills.some(e=>e.id===r.target)).map(r=>
     '<p>در انتظار تأیید · '+money(r.amount)+' · '+esc(r.reference)+'</p>').join('');
-   const due=sum(left);
-   const state=due>0?'بدهکار':bills.length?'تسویه شده':'بدون صورتحساب';
-   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(statementPeriodLabel(b,period))+'</h4><p class="ideal-account-state">'+state+'</p><dl>'+
-    stats.map(([title,value])=>'<div><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
+   const state=statementBalancePresentation(due,credit,bills.length>0);
+   return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(statementPeriodLabel(b,period))+'</h4><p class="ideal-account-state" data-account-state="'+state.kind+'">'+state.label+'</p><dl>'+
+    stats.map(([title,value,kind])=>'<div'+(kind?' data-balance-kind="'+kind+'"':'')+'><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
     pending+(bills.length||advances||payouts?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+advances+payouts+bills.reverse().map(card).join('')+'</div>';
   }).join('');
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · نام فعلی: '+esc(name):'')+'</h3>'+
