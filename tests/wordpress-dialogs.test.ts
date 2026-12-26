@@ -879,3 +879,27 @@ it('retains the meter draft offline and reads back a lost response without repos
  expect(panel.isConnected).toBe(true);
  expect(panel.textContent).toContain('آب حیاط');
 });
+
+it('scopes equipment service to the selected asset and rejects an invalid next date',async()=>{
+ const b=fixture();
+ b.events.push({id:'pump',type:'equipment_create',title:'پمپ اصلی',location:'زیرزمین',next_service:'2025-01-01'});
+ const {writes}=await mount(b,'reject');
+ navigate('repairs');
+ const item=document.querySelector('[data-compact-origin="repairs"] details')!;
+ fireEvent.click(item.querySelector('summary')!);
+ fireEvent.click(item.querySelector('[data-page="equipment_service"]')!);
+ const form=screen.getByRole('dialog').querySelector('form')!;
+ const input=(name:string,value:string)=>fireEvent.input(form.elements.namedItem(name) as HTMLElement,{target:{value}});
+ input('title','تعویض واشر');
+ input('on','۱۴۰۳/۰۱/۰۲');
+ input('next_service','۱۴۰۳/۰۱/۰۱');
+ fireEvent.submit(form);
+ await waitFor(()=>expect(form.textContent).toContain('موعد بعدی'));
+ expect(writes).toHaveLength(0);
+ input('next_service','۱۴۰۳/۰۲/۰۱');
+ fireEvent.submit(form);
+ await waitFor(()=>expect(form.textContent).toContain('اطلاعات رد شد'));
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'equipment_service',building:'b',target:'pump',title:'تعویض واشر'});
+ expect(form.querySelector('textarea')?.value).toBe('تعویض واشر');
+});
