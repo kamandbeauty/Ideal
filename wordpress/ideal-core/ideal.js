@@ -705,17 +705,17 @@ function staffView(b){
  if(canManage())html+=button('staff_membership','افزودن یا لغو نقش کارکنان')+'<h3>کارکنان ساختمان</h3>'+(directory.map(d=>row(esc(staffLabels[d.role])+' · '+esc(d.member),'<p>'+(d.active?'فعال':'در انتظار پذیرش دعوت')+'</p>')).join('')||'<p>هنوز کارمندی ثبت نشده است.</p>');
  if(roles.includes('technician')){
   const repairs=guest?b.events.filter(e=>e.type==='repair').map(e=>({...e,done:false})):state.repairs||[];
-  html+='<h3>کارهای تعمیراتی</h3>'+(repairs.map(r=>row(staffUnit(b,r.unit)+' · '+esc(r.title),'<p>'+esc(r.body||'')+'</p><p>'+(r.done?'تکمیل شده':'در انتظار تکمیل')+'</p>'+
+  html+='<h3>کارهای تعمیراتی</h3><p>در انتظار تکمیل: '+fmt(repairs.filter(r=>!r.done).length)+' · تکمیل‌شده: '+fmt(repairs.filter(r=>r.done).length)+'</p>'+(repairs.map(r=>row(staffUnit(b,r.unit)+' · '+esc(r.title),'<p>'+esc(r.body||'')+'</p><p>'+(r.done?'تکمیل شده':'در انتظار تکمیل')+'</p>'+
    (r.has_image?button('attachment_view','تصویر تعمیر',r.id):'')+
    (canManage()&&!r.done?'<p>تعمیرکار: '+esc(r.assigned||'تعیین نشده')+'</p>'+button('repair_assign','تعیین تعمیرکار',r.id):'')+
    (!r.done?button('staff_done','ثبت تکمیل کار',r.id):''))).join('')||'<p>در حال حاضر کار تعمیراتی قابل نمایش وجود ندارد.</p>');
  }
  if(roles.includes('guard')){
   const today=new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Tehran',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
-  html+='<h3>رزروهای تأییدشده</h3>'+((state.bookings||[]).map(r=>row(esc(r.title)+' · '+staffUnit(b,r.unit),'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+' · '+fmt(r.guests)+' نفر</p>'+(r.arrived?'<p>ورود ثبت شد</p>':r.on===today?button('guard_arrival','ثبت ورود',r.id):''))).join('')||'<p>رزروی ثبت نشده است.</p>');
+  html+='<h3>رزروهای تأییدشده</h3><p>رزروهای امروز: '+fmt((state.bookings||[]).filter(r=>r.on===today).length)+' · ثبت ورود فقط در روز رزرو امکان‌پذیر است.</p>'+((state.bookings||[]).map(r=>row(esc(r.title)+' · '+staffUnit(b,r.unit),'<p>'+jalaliDisplay(r.on)+' · '+esc(r.start)+' تا '+esc(r.end)+' · '+fmt(r.guests)+' نفر</p>'+(r.arrived?'<p>ورود ثبت شد</p>':r.on===today?button('guard_arrival','ثبت ورود',r.id):''))).join('')||'<p>رزروی ثبت نشده است.</p>');
  }
  if(roles.includes('accountant')){
-  html+='<h3>نمای مالی حسابدار (فقط خواندنی)</h3>'+((state.finance?.funds||[]).map(f=>row(esc(f.title),'<p>مانده '+money(f.balance)+'</p>')).join('')||'<p>صندوقی برای نمایش وجود ندارد.</p>')+
+  html+='<h3>نمای مالی حسابدار (فقط خواندنی)</h3><p>در این نما امکان مشاهده اسناد و موجودی صندوق‌ها وجود دارد؛ ثبت یا تغییر سند از این بخش انجام نمی‌شود.</p>'+((state.finance?.funds||[]).map(f=>row(esc(f.title),'<p>مانده '+money(f.balance)+'</p>')).join('')||'<p>صندوقی برای نمایش وجود ندارد.</p>')+
   '<h4>اسناد مالی</h4>'+((state.finance?.events||[]).slice().reverse().map(e=>row(esc(({invoice:'صورتحساب',payment:'دریافت',expense:'هزینه',purchase_doc:'خرید',sale_doc:'فروش',fund_transfer:'انتقال'})[e.type])+' · '+money(e.amount),'<p>'+esc(e.title||'')+' · '+date(e.at)+'</p>'+(e.unit?'<p>'+staffUnit(b,e.unit)+'</p>':''))).join('')||'<p>سندی وجود ندارد.</p>');
  }
  return html;
