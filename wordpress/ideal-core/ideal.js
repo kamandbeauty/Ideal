@@ -1370,7 +1370,7 @@ function submitBankCompare(form){
 function fundView(b){
  const funds=Array.from(fundState(b).values());
  const balances=funds.map(f=>row(esc(f.title)+' · '+money(f.balance),
-  '<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p>').replace('<details','<details data-fund-record="'+esc(f.id)+'"')).join('');
+  '<p>نوع: '+(f.kind==='bank'?'بانکی':'نقدی')+'</p><p>مانده اولیه: '+money(f.opening)+'</p><p>مانده جاری: '+money(f.balance)+'</p><p>وضعیت: '+(f.balance<0?'مانده منفی':f.balance===0?'بدون موجودی':'دارای موجودی')+'</p>').replace('<details','<details data-fund-record="'+esc(f.id)+'"')).join('');
  const reconciliations=b.events.filter(e=>e.type==='fund_reconcile').reverse().map(e=>
   row(esc(fundName(b,e.fund))+' · مغایرت '+money(e.difference),
    '<p>ثبت‌شده: '+money(e.expected)+' · واقعی: '+money(e.actual)+'</p><p>'+esc(e.reason)+' · '+date(e.at)+'</p>').replace('<details','<details data-fund-record="'+esc(e.id)+'"')).join('');
@@ -1381,8 +1381,8 @@ function fundView(b){
   button('fund_create','صندوق جدید')+button('fund_transfer','انتقال بین صندوق‌ها')+button('fund_reconcile','تطبیق موجودی صندوق')+button('bank_compare','تطبیق گردش بانک')+
   '<section class="ideal-record-grid" data-fund-section="balances" aria-label="مانده صندوق‌ها">'+balances+'</section>'+
   '<h3 id="ideal-fund-reconciliation-title">سوابق تطبیق</h3><section class="ideal-record-grid" data-fund-section="reconciliations" aria-labelledby="ideal-fund-reconciliation-title">'+
-  (reconciliations||'<p>تطبیقی ثبت نشده است.</p>')+'</section>'+
-  '<h3 id="ideal-fund-transfers-title">انتقال‌های ثبت‌شده</h3><section class="ideal-record-grid" data-fund-section="transfers" aria-labelledby="ideal-fund-transfers-title">'+
+  (reconciliations||'<p>هنوز سابقه تطبیق موجودی ثبت نشده است.</p>')+'</section>'+
+  '<h3 id="ideal-fund-transfers-title">انتقال‌های ثبت‌شده</h3><p>انتقال داخلی، موجودی صندوق مبدأ و مقصد را تغییر می‌دهد؛ درآمد یا هزینه جدید نیست.</p><section class="ideal-record-grid" data-fund-section="transfers" aria-labelledby="ideal-fund-transfers-title">'+
   (transfers||'<p>انتقالی ثبت نشده است.</p>')+'</section>';
 }
 const financeCategories={utilities:'آب، برق و گاز',maintenance:'تعمیرات',cleaning:'نظافت',staff:'حقوق و دستمزد',insurance:'بیمه',supplies:'ملزومات',other:'سایر'};
