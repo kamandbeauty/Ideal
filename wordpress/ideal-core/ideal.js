@@ -4421,12 +4421,12 @@ root.addEventListener('submit',async ev=>{
   }
   return;
  }
- if((ev.target.dataset.dialogOperation||page)==='budget_save'&&data.budget_year){
+ if((ev.target.dataset?.dialogOperation||page)==='budget_save'&&data.budget_year){
   data.period='j-'+data.budget_year+'-'+String(data.budget_month).padStart(2,'0');
   if(!financeJalaliBounds(data.period)){showFormStatus(ev.target,'ماه بودجه نامعتبر است.','error',submitter);return;}
   delete data.budget_year;delete data.budget_month;
  }
- if((ev.target.dataset.dialogOperation||page)==='budget_save'&&data.legacy_budget_day){
+ if((ev.target.dataset?.dialogOperation||page)==='budget_save'&&data.legacy_budget_day){
   data.period=data.legacy_budget_day.slice(0,7);
   delete data.legacy_budget_day;
  }
