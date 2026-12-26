@@ -466,7 +466,7 @@ function unitStatementView(b,invoices,target,period,range){
  const hasRole=(e,role)=>e.role===role||(role==='resident'&&!e.role);
  const group=(role,label)=>{
   const rows=scoped.filter(e=>hasRole(e,role));
-  return '<section aria-label="'+label+'"><h3>'+label+'</h3>'+
+  return '<section aria-label="'+label+'"><h3>'+label+'</h3><p>تعداد صورتحساب‌های این محدوده: '+fmt(rows.length)+'</p>'+
    (rows.map(e=>row(esc(e.title)+' · ماندهٔ صورتحساب: '+money(left(e)),
     '<p>شمارهٔ سند: '+(e.number?fmt(e.number):'—')+' · '+(e.at?date(e.at):'—')+'</p>'+
     '<p>'+esc(tenancyLabel(b,e.tenancy))+'</p><p>مبلغ اولیه: '+money(e.amount)+' · مبلغ پس از اصلاح: '+money(invoiceGross(e))+'</p>'+
@@ -2752,7 +2752,7 @@ function unitStatement(b,target){
   '<label>طبقه<select data-statement-floor><option value="">همه طبقات</option>'+floors.map(f=>'<option value="'+esc(f.id)+'">'+esc(f.name)+'</option>').join('')+'</select></label>'+
   '<p class="ideal-statement-wide" data-unit-matches aria-live="polite">'+fmt(b.units.length)+' واحد</p>'+
   '<label class="ideal-statement-wide">انتخاب واحد<select data-statement-unit><option value="">واحد را انتخاب کنید</option>'+options+'</select></label></div>';
- if(!selected)return picker+(b.units.length?'':'<p>هنوز واحدی ثبت نشده است.</p>');
+ if(!selected)return picker+(b.units.length?'<p>برای مشاهده بدهی، اعتبار و گردش حساب مالک و ساکن، ابتدا واحد را انتخاب کنید.</p>':'<p>هنوز واحدی ثبت نشده است.</p>');
  const events=b.events.filter(e=>e.unit===target);
  const sections=['owner','resident'].map(role=>{
   const label=role==='owner'?'مالک':'ساکن';
@@ -2775,7 +2775,7 @@ function unitStatement(b,target){
    const state=statementBalancePresentation(due,credit,bills.length>0);
    return '<div class="ideal-account-period" data-period-index="'+index+'"><h4>'+esc(statementPeriodLabel(b,period))+'</h4><p class="ideal-account-state" data-account-state="'+state.kind+'">'+state.label+'</p><dl>'+
     stats.map(([title,value,kind])=>'<div'+(kind?' data-balance-kind="'+kind+'"':'')+'><dt>'+title+'</dt><dd>'+money(value)+'</dd></div>').join('')+'</dl>'+
-    pending+(bills.length||advances||payouts?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+advances+payouts+bills.reverse().map(card).join('')+'</div>';
+    (pending?'<h5>رسیدهای در انتظار تأیید</h5><p>این رسیدها تا تأیید مدیر از بدهی کسر نمی‌شوند.</p>'+pending:'')+(bills.length||advances||payouts?'<div class="ideal-ledger-actions">'+button('statement_print','چاپ گردش')+button('statement_pdf','PDF گردش')+button('statement_xlsx','اکسل گردش')+'</div>':'')+statementLedger(b.events,bills)+advances+payouts+bills.reverse().map(card).join('')+'</div>';
   }).join('');
   return '<section class="ideal-dash-panel" aria-label="حساب '+label+'"><h3>'+label+(name?' · نام فعلی: '+esc(name):'')+'</h3>'+
    selector+(blocks||'<p>گردش مالی ثبت نشده است.</p>')+'</section>';
