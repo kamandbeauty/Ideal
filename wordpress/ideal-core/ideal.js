@@ -3164,23 +3164,40 @@ function dialogSubmitFooter(form){
  footer.className='ideal-dialog-actions';
  button.before(footer);footer.append(button);
 }
+const compactEditors=new Map([
+ ['recurring_save',['recurring','تعریف برنامه ماهانه']],
+ ['budget_save',['finance','تعیین بودجه']],
+ ['meter_create',['meters','تعریف کنتور جدید']],
+ ['meter_read',['meters','ثبت قرائت']],
+ ['meter_replace',['meters','تعویض کنتور']],
+ ['meter_bill',['meters','صدور قبض']]
+]);
+function compactEditorBody(b,kind,target){
+ if(kind==='recurring_save')return recurringForm(b);
+ if(kind==='budget_save')return financeForm(b,kind);
+ return meterForm(b,kind,target);
+}
 function openWorkspaceDialog(kind,target,trigger){
  if(workspaceDialog||busy||!current())return;
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
+ const editor=compactEditors.get(kind);
+ if(editor&&(page!==editor[0]||!canManage()||(!guest&&readOnly())))return;
+ const editorBody=editor?compactEditorBody(b,kind,target):'';
+ if(editor&&!editorBody.includes('<form')){error(Error('اطلاعات این کنتور یا قرائت دیگر در دسترس نیست.'));return;}
  const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isFundWrite=['fund_create','fund_transfer'].includes(kind),isUntargeted=isPrintProfile||isReconcile||isFundWrite;
  const isCheckCreate=kind==='check_create',isCheckFinal=['check_clear','check_return'].includes(kind);
  const isStructuralCreate=['floor_save','unit_save'].includes(kind)&&target==='';
  const isAccess=['membership','tenancy_change'].includes(kind);
- const entry=isCheckCreate?b:isCheckFinal?Array.from(checkState(b.events).values()).find(c=>c.id===target&&c.status==='pending'):isAccess?(target?b.units.find(u=>u.id===target):b):isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
+ const entry=editor?b:isCheckCreate?b:isCheckFinal?Array.from(checkState(b.events).values()).find(c=>c.id===target&&c.status==='pending'):isAccess?(target?b.units.find(u=>u.id===target):b):isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
  if((!entry&&!isStructuralCreate)||(isAccess&&!b.units.length)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
  dialog.setAttribute('aria-modal','true');
- const title=isCheckCreate?'ثبت چک جدید':isCheckFinal?(kind==='check_return'?'ثبت برگشت چک':'ثبت وصول / پرداخت چک'):isAccess?(kind==='membership'?'مدیریت دسترسی واحد':'ثبت تغییر مالک یا مستأجر'):isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isFundWrite?(kind==='fund_create'?'ایجاد صندوق':'انتقال بین صندوق‌ها'):isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
+ const title=editor?editor[1]:isCheckCreate?'ثبت چک جدید':isCheckFinal?(kind==='check_return'?'ثبت برگشت چک':'ثبت وصول / پرداخت چک'):isAccess?(kind==='membership'?'مدیریت دسترسی واحد':'ثبت تغییر مالک یا مستأجر'):isPrintProfile?'تنظیمات سربرگ چاپ':isReconcile?'تطبیق موجودی صندوق':isFundWrite?(kind==='fund_create'?'ایجاد صندوق':'انتقال بین صندوق‌ها'):isMessage?'گفتگوی خصوصی':isNotice?'جزئیات اعلان':isReceipt?(kind==='receipt_approve'?'بررسی رسید':'رد رسید'):kind==='building_save'?'ویرایش ساختمان':kind==='floor_save'?(isStructuralCreate?'افزودن طبقه':'ویرایش طبقه'):(isStructuralCreate?'افزودن واحد':'ویرایش واحد');
  dialog.innerHTML='<div class="ideal-dialog-header"><h2 id="ideal-dialog-title" tabindex="-1">'+title+'</h2><button type="button" data-dialog-close aria-label="بستن پنجره">بستن</button></div><div class="ideal-dialog-body">'+
-  (isCheckCreate?checkForm(b,b.events.filter(e=>e.type==='invoice')):isCheckFinal?checkFinalizeForm(b,entry,kind):isAccess?(kind==='membership'?membershipForm(b,target):tenancyForm(b,target)):isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isFundWrite?fundForm(b,kind):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
+  (editor?editorBody:isCheckCreate?checkForm(b,b.events.filter(e=>e.type==='invoice')):isCheckFinal?checkFinalizeForm(b,entry,kind):isAccess?(kind==='membership'?membershipForm(b,target):tenancyForm(b,target)):isPrintProfile?printProfileForm(b):isReconcile?fundReconcileForm(b):isFundWrite?fundForm(b,kind):isMessage?messageThread(b,target,true):isNotice?notificationDetail(b,target):isReceipt?(kind==='receipt_approve'?receiptApproveForm(b,target):receiptRejectForm(b,target)):propertyForm(kind,entry,b.floors||[]))+'</div>';
  if(!isMessage&&!isNotice){
   const form=dialog.querySelector('form');
   form.dataset.dialogOperation=kind;
@@ -3264,7 +3281,7 @@ function submitWorkspaceDialog(form,data,submitter){
  }else if(['membership','tenancy_change'].includes(state.kind)){
   if(type!==state.kind||data.target!==undefined||!canManage()||(!guest&&readOnly())||!current().units.some(u=>u.id===data.unit)||(state.target&&data.unit!==state.target)||!['owner','resident'].includes(data.role)||(type==='membership'&&!['yes','no'].includes(data.grant)))return;
  }else{
-  const untargeted=['print_profile_save','fund_reconcile','fund_create','fund_transfer'].includes(state.kind);
+  const untargeted=['recurring_save','budget_save','meter_create','print_profile_save','fund_reconcile','fund_create','fund_transfer'].includes(state.kind);
   if(type!==state.kind||(untargeted?data.target!==undefined:data.target!==state.target)||!canManage()||(!guest&&readOnly()))return;
   if(!guest&&type==='unit_save'&&!validateUnitFields(form,data))return;
   if(['receipt_approve','receipt_reject'].includes(type)&&!current().payment_receipts?.some(r=>r.id===state.target&&r.status==='pending'))return;
@@ -3421,7 +3438,16 @@ function finishDialogSave(e,form,invite='',recovered=false){
   state.initial=new Map();state.pendingForm=null;pendingLedgerWrite=null;requestId=crypto.randomUUID();
   state.dialog.querySelector('#ideal-dialog-title').focus({preventScroll:true});
  }else{
-  if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
+  if(compactEditors.has(state.kind)){
+   const view=root.querySelector('[data-compact-origin="'+state.originPage+'"]');
+   if(!view||!current()?.events.some(row=>row.id===requestId&&row.type===state.kind))throw Error('نتیجهٔ ثبت هنوز در دسترس نیست.');
+   const opened=Array.from(view.querySelectorAll('details[open]'),el=>el.querySelector('summary')?.textContent);
+   view.innerHTML=state.originPage==='meters'?meterView(current()):state.originPage==='finance'?financeView(current()):recurringView(current());
+   enhanceDateFields(view);
+   for(const el of view.querySelectorAll('details'))if(opened.includes(el.querySelector('summary')?.textContent))el.open=true;
+   state.trigger=Array.from(view.querySelectorAll('[data-page]')).find(btn=>btn.dataset.page===state.kind&&btn.dataset.target===state.target)||view;
+  }
+  else if(['receipt_approve','receipt_reject'].includes(state.kind))refreshReceiptDialogBackground(state);
   else if(state.kind==='print_profile_save')refreshPrintProfileBackground();
   else if(['fund_reconcile','fund_create','fund_transfer'].includes(state.kind))refreshFundDialogBackground(state);
   else if(['check_create','check_clear','check_return'].includes(state.kind))refreshCheckDialogBackground(state,e);
@@ -3577,11 +3603,11 @@ function render(target='',statementPeriod='',statementRange=['','']){
    const selected=propertyIndex(b).byUnit.get(target);
    if(selected)html+=printUnitStatement(b,selected,statementPeriod,statementRange)+button('download_pdf','دانلود PDF کارت حساب')+button('paper','چاپ یا ذخیره PDF کارت حساب')+button('unit_statement_back','بازگشت به کارت حساب');
   }
-  else if(page==='finance'&&canManage())html+=financeView(b);
-  else if(page==='recurring'&&canManage())html+=recurringView(b);
+  else if(page==='finance'&&canManage())html+='<div tabindex="-1" data-compact-origin="finance">'+financeView(b)+'</div>';
+  else if(page==='recurring'&&canManage())html+='<div tabindex="-1" data-compact-origin="recurring">'+recurringView(b)+'</div>';
   else if(page==='recurring_save'&&canManage())html+=recurringForm(b);
   else if(['budget_save','purchase_doc','sale_doc'].includes(page)&&canManage())html+=financeForm(b,page);
-  else if(page==='meters'&&canManage())html+=meterView(b);
+  else if(page==='meters'&&canManage())html+='<div tabindex="-1" data-compact-origin="meters">'+meterView(b)+'</div>';
   else if(['meter_create','meter_read','meter_replace','meter_bill'].includes(page)&&canManage())html+=meterForm(b,page,target);
   else if(page==='notifications')html+=notificationView(b);
   else if(page==='debt_reminder'&&canManage())html+=debtReminderForm(b);
@@ -3860,15 +3886,17 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
+ const editorWrite=canManage()&&compactEditors.has(entry.type);
  const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','fund_create','fund_transfer','check_create','check_clear','check_return','notice_read','message_read','membership','tenancy_change'].includes(entry.type);
- if(managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
+ if(editorWrite||managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
   if(sameForm&&pendingLedgerWrite.fingerprint!==fingerprint)throw Error('ابتدا وضعیت ثبت قبلی را بررسی کنید.');
   if(!sameForm){
    try{
     const saved=await api(entry);
     if(saved?.saved!==true||(entry.type==='building_create'&&saved.id!==entry.id))throw Error('پاسخ ثبت تأیید نشد.');
-    return {saved,workspace:null};
+    if(!editorWrite)return {saved,workspace:null};
+    pendingLedgerWrite={id:entry.id,fingerprint};
    }
    catch(err){
     if(err.httpStatus&&err.httpStatus<500&&err.httpStatus!==409)throw err;
@@ -3882,7 +3910,9 @@ async function saveWorkspaceEntry(entry){
    throw formConnectionError(true);
   }
   const building=Array.isArray(workspace)?workspace.find(b=>b.id===(entry.type==='building_create'?entry.id:entry.building)):null;
-  const receipt=entry.type==='message_send'
+  const receipt=editorWrite
+   ?building?.events?.find(row=>row.id===entry.id&&row.type===entry.type&&(!entry.target||row.target===entry.target))
+   :entry.type==='message_send'
    ?building?.messages?.find(thread=>thread.id===entry.target)?.messages?.find(m=>m.id===entry.id&&m.body===entry.body.trim()&&m.side===(canManage()?'manager':'member'))
    :building?.structure_receipts?.find(r=>r.id===entry.id&&r.type===entry.type&&r.target===(entry.target||entry.id));
   if(!receipt)throw Error('ثبت هنوز تأیید نشده است؛ برای جلوگیری از ثبت تکراری، وضعیت اطلاعات را بررسی کنید.');
@@ -4391,6 +4421,15 @@ root.addEventListener('submit',async ev=>{
   }
   return;
  }
+ if((ev.target.dataset.dialogOperation||page)==='budget_save'&&data.budget_year){
+  data.period='j-'+data.budget_year+'-'+String(data.budget_month).padStart(2,'0');
+  if(!financeJalaliBounds(data.period)){showFormStatus(ev.target,'ماه بودجه نامعتبر است.','error',submitter);return;}
+  delete data.budget_year;delete data.budget_month;
+ }
+ if((ev.target.dataset.dialogOperation||page)==='budget_save'&&data.legacy_budget_day){
+  data.period=data.legacy_budget_day.slice(0,7);
+  delete data.legacy_budget_day;
+ }
  if(workspaceDialog?.dialog.contains(ev.target))return submitWorkspaceDialog(ev.target,data,submitter);
  if(!guest&&page==='unit_save'&&!validateUnitFields(ev.target,data))return;
  if(!guest&&!validateLedgerAmount(ev.target,data))return;
@@ -4457,15 +4496,6 @@ root.addEventListener('submit',async ev=>{
    location.assign(url.href);
   }catch(err){if(!reportFormConnection(ev.target,err,submitter))error(err)}finally{clearFormLoading(ev.target);ev.target.removeAttribute('aria-busy');if(submitter)submitter.disabled=false;busy=false}
   return;
- }
- if(page==='budget_save'&&data.budget_year){
-  data.period='j-'+data.budget_year+'-'+String(data.budget_month).padStart(2,'0');
-  if(!financeJalaliBounds(data.period)){error(Error('ماه بودجه نامعتبر است.'));return;}
-  delete data.budget_year;delete data.budget_month;
- }
- if(page==='budget_save'&&data.legacy_budget_day){
-  data.period=data.legacy_budget_day.slice(0,7);
-  delete data.legacy_budget_day;
  }
  if(ev.target.id!=='ideal-otp'){if(page==='space_save'){data.days=new FormData(ev.target).getAll('days').map(Number);data.active=ev.target.elements.active.checked;}if(['notifications','debt_reminder'].includes(page))data.sms=!!ev.target.elements.sms?.checked;save({...data,type:page==='invoice_payment'?'payment':page==='staff_membership'?'membership':page==='message_thread'?'message_send':['community','polls','notifications'].includes(page)?data.kind:page},ev.target,submitter);return}
  const form=ev.target;
@@ -4703,6 +4733,7 @@ root.addEventListener('click',ev=>{
  if(!btn||busy)return;
  const {page:next,target}=btn.dataset;
  if(managerWritePageBlocked(next))return;
+ if(compactEditors.get(next)?.[0]===page)return openWorkspaceDialog(next,target,btn);
  if(page==='units'&&canManage()&&['building_save','floor_save','unit_save'].includes(next)){
   return openWorkspaceDialog(next,target,btn);
  }
