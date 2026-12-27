@@ -6,6 +6,7 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+require_once __DIR__ . '/persian-calendar.php';
 
 /**
  * Return default membership and SMS pricing settings.
@@ -438,21 +439,28 @@ function ideal_provider_quote( $form ) {
  */
 function ideal_membership_report( $buildings, $from, $until ) {
 	$result = array(
-		'payments' => 0,
-		'revenue'  => 0,
-		'free'     => 0,
-		'active'   => 0,
-		'expired'  => 0,
-		'pending'  => 0,
-		'unpriced' => 0,
+		'payments'  => 0,
+		'revenue'   => 0,
+		'free'      => 0,
+		'active'    => 0,
+		'expired'   => 0,
+		'pending'   => 0,
+		'unpriced'  => 0,
+		'buildings' => array(),
 	);
-	foreach ( $buildings as $building ) {
+	foreach ( $buildings as $id => $building ) {
 		if ( ! is_array( $building ) || ! isset( $building['units'] ) ) {
 			continue;
 		}
 		$plan   = ideal_plan_summary( $building );
 		$status = null === $plan['rate'] && 'pending' === $plan['status'] ? 'unpriced' : $plan['status'];
 		++$result[ $status ];
+		$row = array(
+			'id'       => (string) $id,
+			'name'     => (string) ( $building['name'] ?? '' ),
+			'payments' => 0,
+			'revenue'  => 0,
+		);
 		foreach ( $building['membership_log'] ?? array() as $record ) {
 			$at = $record['recorded_at'] ?? 0;
 			if ( $at < $from || $at >= $until || ! isset( $record['paid'] ) ) {
@@ -460,25 +468,53 @@ function ideal_membership_report( $buildings, $from, $until ) {
 			}
 			++$result['payments'];
 			$result['revenue'] += (int) $record['paid'];
+			++$row['payments'];
+			$row['revenue'] += (int) $record['paid'];
 		}
+		$result['buildings'][] = $row;
 	}
 	return $result;
 }
 
 /**
- * Parse a report date or return its fallback.
+ * Convert a Solar Hijri report day to a Tehran civil midnight.
  *
- * @param mixed             $input Input to validate.
- * @param DateTimeImmutable $fallback Fallback date.
- *
- * @return mixed Operation result or error, as applicable.
+ * @param mixed $input Persian date in YYYY/MM/DD form.
+ * @return DateTimeImmutable|null
  */
-function ideal_report_day( $input, $fallback ) {
-	if ( ! is_string( $input ) || ! preg_match( '/^\d{4}-\d{2}-\d{2}$/D', $input ) ) {
-		return $fallback;
+function ideal_membership_report_day( $input ) {
+	if ( ! is_string( $input ) ) {
+		return null;
 	}
-	$parsed = DateTimeImmutable::createFromFormat( '!Y-m-d', $input, $fallback->getTimezone() );
-	return $parsed && $parsed->format( 'Y-m-d' ) === $input ? $parsed : $fallback;
+	$value = strtr( trim( $input ), array_combine( preg_split( '//u', '۰۱۲۳۴۵۶۷۸۹٠١٢٣٤٥٦٧٨٩', -1, PREG_SPLIT_NO_EMPTY ), str_split( '01234567890123456789' ) ) );
+	if ( ! preg_match( '/^([0-9]{4})\/([0-9]{1,2})\/([0-9]{1,2})$/D', $value, $parts ) ) {
+		return null;
+	}
+	$bounds = ideal_persian_month_bounds( (int) $parts[1], (int) $parts[2] );
+	$day    = (int) $parts[3];
+	if ( ! $bounds || $day < 1 ) {
+		return null;
+	}
+	$start = new DateTimeImmutable( $bounds['start'], new DateTimeZone( 'Asia/Tehran' ) );
+	$civil = $start->modify( '+' . ( $day - 1 ) . ' days' );
+	return $civil->format( 'Y-m-d' ) <= $bounds['end'] ? $civil : null;
+}
+
+/**
+ * Format a stored timestamp as a Solar Hijri Tehran date.
+ *
+ * @param int  $timestamp Unix timestamp.
+ * @param bool $with_time Show the local time.
+ * @return string
+ */
+function ideal_membership_date_label( $timestamp, $with_time = false ) {
+	$local = ( new DateTimeImmutable( '@' . $timestamp ) )->setTimezone( new DateTimeZone( 'Asia/Tehran' ) );
+	$parts = ideal_persian_date_parts( $local->format( 'Y-m-d' ) );
+	if ( ! $parts ) {
+		return '—';
+	}
+	$label = sprintf( '%04d/%02d/%02d', $parts['year'], $parts['month'], $parts['day'] ) . ( $with_time ? ' ' . $local->format( 'H:i' ) : '' );
+	return strtr( $label, array_combine( str_split( '0123456789' ), preg_split( '//u', '۰۱۲۳۴۵۶۷۸۹', -1, PREG_SPLIT_NO_EMPTY ) ) );
 }
 
 /**
@@ -579,11 +615,16 @@ function ideal_plans_page() {
 	</form></details>
 	<h2>گزارش عضویت و مبالغ ثبت‌شده</h2>
 	<?php
-	$today    = new DateTimeImmutable( 'today', new DateTimeZone( 'Asia/Tehran' ) );
-	$from     = ideal_report_day( isset( $_GET['from'] ) && is_string( $_GET['from'] ) ? sanitize_text_field( wp_unslash( $_GET['from'] ) ) : null, $today->modify( 'first day of this month' ) );
-	$to       = ideal_report_day( isset( $_GET['to'] ) && is_string( $_GET['to'] ) ? sanitize_text_field( wp_unslash( $_GET['to'] ) ) : null, $today );
-	$report   = ideal_membership_report( $buildings, $from->getTimestamp(), $to->modify( '+1 day' )->getTimestamp() );
-	$statuses = array(
+	$today        = new DateTimeImmutable( 'today', new DateTimeZone( 'Asia/Tehran' ) );
+	$current_day  = ideal_membership_date_label( $today->getTimestamp() );
+	$default_from = implode( '/', array_slice( explode( '/', $current_day ), 0, 2 ) ) . '/۰۱';
+	$from_text    = isset( $_GET['from'] ) && is_string( $_GET['from'] ) ? sanitize_text_field( wp_unslash( $_GET['from'] ) ) : $default_from;
+	$to_text      = isset( $_GET['to'] ) && is_string( $_GET['to'] ) ? sanitize_text_field( wp_unslash( $_GET['to'] ) ) : $current_day;
+	$from         = ideal_membership_report_day( $from_text );
+	$to           = ideal_membership_report_day( $to_text );
+	$valid_range  = $from && $to && $to >= $from;
+	$report       = ideal_membership_report( $buildings, $valid_range ? $from->getTimestamp() : 0, $valid_range ? $to->modify( '+1 day' )->getTimestamp() : 0 );
+	$statuses     = array(
 		'free'     => 'رایگان',
 		'active'   => 'فعال',
 		'expired'  => 'منقضی',
@@ -593,15 +634,24 @@ function ideal_plans_page() {
 	?>
 	<form method="get">
 		<input type="hidden" name="page" value="ideal-plans">
-		<label>از تاریخ میلادی <input type="date" name="from" value="<?php echo esc_attr( $from->format( 'Y-m-d' ) ); ?>"></label>
-		<label>تا تاریخ میلادی <input type="date" name="to" value="<?php echo esc_attr( $to->format( 'Y-m-d' ) ); ?>"></label>
+		<label>از تاریخ شمسی <input type="text" name="from" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۱۰/۰۱" required value="<?php echo esc_attr( $from_text ); ?>"></label>
+		<label>تا تاریخ شمسی <input type="text" name="to" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۱۰/۳۰" required value="<?php echo esc_attr( $to_text ); ?>"></label>
 		<?php submit_button( 'نمایش گزارش', 'secondary', 'filter', false ); ?>
 	</form>
 	<?php
-	if ( $to < $from ) {
+	if ( ! $valid_range ) {
 		?>
-		<p role="alert">تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.</p><?php } else { ?>
+		<p role="alert">تاریخ شمسی معتبر وارد کنید؛ تاریخ پایان باید بعد از تاریخ شروع یا برابر آن باشد.</p><?php } else { ?>
 	<p>مبلغ ثبت‌شده در بازه <?php echo esc_html( ideal_price_label( $report['revenue'] ) ); ?> · تعداد اسناد <?php echo (int) $report['payments']; ?></p>
+	<p>این مبالغ فقط اسناد عضویت هستند؛ گردش صندوق ساختمان و اعتبار پیامک در این جمع محاسبه نمی‌شوند.</p>
+	<div style="overflow:auto"><table class="widefat striped">
+	<thead><tr><th>ساختمان</th><th>تعداد اسناد عضویت</th><th>مبلغ ثبت‌شده در بازه (تومان)</th></tr></thead>
+	<tbody>
+	<?php foreach ( $report['buildings'] as $row ) { ?>
+		<tr><td><?php echo esc_html( $row['name'] . ' · ' . substr( $row['id'], 0, 8 ) ); ?></td><td><?php echo (int) $row['payments']; ?></td><td><?php echo esc_html( ideal_price_label( $row['revenue'] ) ); ?></td></tr>
+	<?php } ?>
+	</tbody><tfoot><tr><th>جمع</th><td><?php echo (int) $report['payments']; ?></td><td><?php echo esc_html( ideal_price_label( $report['revenue'] ) ); ?></td></tr></tfoot>
+	</table></div>
 	<?php } ?>
 	<p>وضعیت فعلی ساختمان‌ها</p>
 	<ul><?php foreach ( $statuses as $key => $label ) { ?>
@@ -616,7 +666,7 @@ function ideal_plans_page() {
 		<tr><td><?php echo esc_html( $building['name'] ); ?></td><td><?php echo (int) $quote['units']; ?></td>
 		<td><?php echo esc_html( $quote['name'] ); ?></td>
 		<td><?php echo esc_html( $statuses[ null === $quote['rate'] && 'pending' === $quote['status'] ? 'unpriced' : $quote['status'] ] ); ?></td>
-		<td><?php echo $quote['ends_at'] && 'free' !== $quote['status'] ? esc_html( wp_date( 'Y/m/d H:i', $quote['ends_at'] ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
+		<td><?php echo $quote['ends_at'] && 'free' !== $quote['status'] ? esc_html( ideal_membership_date_label( $quote['ends_at'], true ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
 		<td><?php echo esc_html( ideal_price_label( $quote['balance'] ) ); ?></td></tr>
 	<?php } ?>
 	</tbody></table>
@@ -639,7 +689,7 @@ function ideal_plans_page() {
 		if ( empty( $building['membership_log'] ) ) {
 			continue;
 		}
-		echo '<details><summary>' . esc_html( $building['name'] . ' · پایان اعتبار ' . wp_date( 'Y/m/d H:i', $building['membership_end'] ) ) . '</summary>';
+		echo '<details><summary>' . esc_html( $building['name'] . ' · پایان اعتبار ' . ideal_membership_date_label( $building['membership_end'], true ) ) . '</summary>';
 		foreach ( array_reverse( $building['membership_log'] ) as $row ) {
 			echo '<p>' . esc_html(
 				implode(
@@ -649,7 +699,7 @@ function ideal_plans_page() {
 						$row['quote']['name'],
 						$row['days'] . ' روز',
 						ideal_price_label( $row['paid'] ),
-						'پایان ' . wp_date( 'Y/m/d H:i', $row['ends_at'] ),
+						'پایان ' . ideal_membership_date_label( $row['ends_at'], true ),
 					)
 				)
 			) . '</p>';
@@ -683,7 +733,7 @@ function ideal_plans_page() {
 				implode(
 					' · ',
 					array(
-						wp_date( 'Y/m/d H:i', strtotime( $row['at'] ) ),
+						ideal_membership_date_label( (int) strtotime( $row['at'] ), true ),
 						$row['ref'],
 						$labels[ $row['kind'] ],
 						$row['rate'] ? $row['quantity'] . ' × ' . $row['rate'] : 'شارژ',
