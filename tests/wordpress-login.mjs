@@ -79,3 +79,26 @@ for(const [units,expected] of [['۴',/رایگان/],['۵',/۷۵٬۰۰۰/],['۹'
 }
 assert.equal(sent.length,3,'The price estimator must not send requests.');
 console.log('Login logo, local validation, duplicate blocking, retry, OTP and all pricing boundaries passed.');
+
+const policyRoot={addEventListener(){},toggleAttribute(){},querySelector(){return null},querySelectorAll(){return []}};
+const policyContext={document:{querySelector:()=>policyRoot},window:{idealConfig:{manager:false}},location:{hash:'',search:''},URLSearchParams,Intl,Date,Map,WeakMap,Set,WeakSet,TextEncoder,TextDecoder,crypto:globalThis.crypto};
+runInNewContext(source.replace(/\n *load\(\);\n *\}\)\(\);/,'\n globalThis.policy={set:(b)=>{buildings=[b];index=0;guest=false;},button,managerWritePageBlocked,expiredWriteAllowed};\n })();'),policyContext);
+const policy=policyContext.policy;
+const manager={id:'b',canManage:true,plan:{read_only:true}};
+policy.set(manager);
+for(const operation of ['expense','charge_batch','budget_save','financial_reverse','receipt_approve','receipt_submit','space_approve','staff_membership','equipment_create','repair']){
+ assert.equal(policy.managerWritePageBlocked(operation),true,operation);
+ assert.match(policy.button(operation,'QA'),/disabled aria-describedby="ideal-membership-readonly"/);
+}
+for(const operation of ['reports','print','list','polls','attachment_view'])assert.equal(policy.managerWritePageBlocked(operation),false,operation);
+assert.equal(policy.expiredWriteAllowed('receipt_submit'),false);
+const resident={id:'b',canManage:false,plan:{read_only:true}};
+policy.set(resident);
+for(const operation of ['repair','space_book','space_cancel','rental_request','staff_done','guard_arrival'])assert.equal(policy.managerWritePageBlocked(operation),true,operation);
+for(const operation of ['receipt_submit','reports','list','polls','attachment_view'])assert.equal(policy.managerWritePageBlocked(operation),false,operation);
+for(const operation of ['receipt_submit','poll_vote','attachment_read'])assert.equal(policy.expiredWriteAllowed(operation),true,operation);
+for(const operation of ['repair','expense','receipt_approve','poll_create'])assert.equal(policy.expiredWriteAllowed(operation),false,operation);
+manager.plan.read_only=false;policy.set(manager);
+assert.equal(policy.managerWritePageBlocked('expense'),false);
+assert.doesNotMatch(policy.button('expense','QA'),/disabled/);
+console.log('Expired membership blocks write routes, preserves authorized personal claims and reads, and restores write buttons on renewal.');
