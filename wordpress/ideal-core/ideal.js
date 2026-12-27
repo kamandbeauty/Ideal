@@ -326,8 +326,10 @@ function propertyIndex(b){
 const unit=id=>{const p=propertyIndex(current()),u=p.byUnit.get(id);return esc(unitLocation(u,p.byFloor.get(u?.floor)));};
 const unitSetupPages=new Set(['building_save','floor_save','unit_save','units_bulk','membership']);
 const financialEntryPages=new Set(['invoice','charge_batch','invoice_payment','payment','expense','unit_receipt','unit_payout','receipt_batch']);
-const managerWriteDestinations={equipment_create:'repairs',equipment_service:'repairs',tenancy_change:'tenancies',print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters'};
-const managerWritePageBlocked=id=>(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))&&canManage()&&readOnly();
+const managerWriteDestinations={equipment_create:'repairs',equipment_service:'repairs',tenancy_change:'tenancies',print_profile_save:'reports',charge_settings:"home",fund_create:'funds',fund_transfer:'funds',fund_reconcile:'funds',check_create:'checks',check_clear:'checks',check_return:'checks',recurring_save:'recurring',recurring_run:'recurring',recurring_stop:'recurring',meter_create:'meters',meter_read:'meters',meter_replace:'meters',meter_bill:'meters',budget_save:'finance',purchase_doc:'finance',sale_doc:'finance',invoice_adjust:'list',installment_save:'list',advance_deposit:'advances',advance_apply:'list',financial_reverse:'reversals',receipt_approve:'payment_receipts',receipt_reject:'payment_receipts',receipt_submit:'list',staff_membership:'staff',repair_assign:'repairs',done:'repairs',rental_asset:'rentals',rental_approve:'rentals',rental_reject:'rentals',space_save:'spaces',space_approve:'spaces',space_reject:'spaces',debt_reminder:'debtors',manager:'units',manager_access:'units',collected_payment:'list',settlement:'settlements',settlement_account:'settlements'};
+const sharedWriteDestinations={repair:'repairs',space_book:'spaces',space_cancel:'spaces',rental_request:'rentals',staff_done:'staff',guard_arrival:'staff'};
+const managerWritePageBlocked=id=>readOnly()&&(Object.hasOwn(sharedWriteDestinations,id)||(canManage()&&(unitSetupPages.has(id)||financialEntryPages.has(id)||Object.hasOwn(managerWriteDestinations,id))));
+const expiredWriteAllowed=type=>['poll_vote','attachment_read'].includes(type)||(!canManage()&&type==='receipt_submit');
 const managerWriteAttributes=id=>managerWritePageBlocked(id)?' disabled aria-describedby="ideal-membership-readonly"':'';
 const button=(id,label,target='')=>'<button type="button" data-page="'+id+'" data-target="'+esc(target)+'"'+
  managerWriteAttributes(id)+'>'+esc(label)+'</button>';
@@ -2833,7 +2835,7 @@ function dashboardView(b){
  const shortcuts=manager?[['expense','ثبت هزینه','plus'],['charge_batch','صدور شارژ','document'],['units','واحدها','building'],['reports','گزارش‌ها','chart']]:[['list','صورتحساب‌ها','document'],['repair','درخواست تعمیر','plus'],['spaces','رزرو مشاعات','building'],['reports','گزارش‌ها','chart']];
  const primary=manager?'<div class="ideal-emerald-kpis"><button class="ideal-fund-card" type="button" data-page="ledger">'+emeraldIcon('wallet')+'<span>موجودی صندوق ساختمان</span><strong>'+money(cash)+'</strong><small>'+fmt(b.units.length)+' واحد</small></button>'+
   dashTile('شارژ دریافتی',money(m.paid),'list','','coins')+dashTile('بدهی واحدها',money(m.due),'debtors','','wallet')+'</div>'+dashChart(b.events):'<div class="ideal-kpis">'+tiles.join('')+'</div>';
- let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(!guest?'<div class="ideal-quick">'+button('dashboard_refresh','به‌روزرسانی داشبورد')+'</div><p data-dashboard-refresh-status role="status" aria-live="polite"></p>':'')+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع">'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
+ let html='<div class="ideal-dashboard ideal-emerald-dashboard">'+(!guest?'<div class="ideal-quick">'+button('dashboard_refresh','به‌روزرسانی داشبورد')+'</div><p data-dashboard-refresh-status role="status" aria-live="polite"></p>':'')+(manager?checkReminderView(b):'')+primary+'<section class="ideal-emerald-shortcuts" aria-label="دسترسی سریع">'+shortcuts.map(([route,label,icon])=>'<button type="button" data-page="'+route+'" aria-label="'+label+' · دسترسی سریع"'+managerWriteAttributes(route)+'>'+emeraldIcon(icon)+'<span>'+label+'</span></button>').join('')+'</section>'+dashActivities(b)+'<section class="ideal-dash-panel ideal-settlement"><h3>وضعیت صورتحساب‌ها</h3><div class="ideal-progress" role="progressbar" aria-valuenow="'+ratio+'" aria-valuemin="0" aria-valuemax="100" aria-label="درصد صورتحساب‌های تسویه شده"><span style="width:'+ratio+'%"></span></div><p>'+fmt(m.settled)+' از '+fmt(m.count)+' صورتحساب تسویه شده · '+fmt(ratio)+'٪</p><p>مبلغ اصلاح‌شده: '+money(m.gross)+' · دریافت خالص: '+money(m.paid)+' · اعتبار مصرفی: '+money(m.credit)+'</p></section>';
  if(manager)html+=equipmentReminder(b);
  if(manager)html+='<section class="ideal-dash-panel ideal-unit-summary"><h3>حساب واحدها</h3>'+
   '<div class="ideal-quick">'+dashTile('واحدهای ساختمان',fmt(b.units.length),'units')+
@@ -3616,7 +3618,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
  requestId=crypto.randomUUID();
  const b=current();
  if(!guest&&b?.block_scope){blockManagerScreen(b);return;}
- if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':managerWriteDestinations[page]||'home';
+ if(managerWritePageBlocked(page))page=unitSetupPages.has(page)?'units':managerWriteDestinations[page]||sharedWriteDestinations[page]||'home';
  const brand=config.loginLogo?'<img src="'+esc(config.loginLogo)+'" alt="آپارتانو" width="118" height="40">':'<strong>آپارتانو</strong>';
  const unreadAlerts=(b?.notifications||[]).filter(item=>!item.read).length;
  const alerts=b&&!staffOnly()?'<button type="button" class="ideal-header-alerts" data-page="notifications" aria-label="مرکز اعلان‌ها'+(unreadAlerts?'، '+fmt(unreadAlerts)+' خوانده‌نشده':'')+'">'+emeraldIcon('bell')+(unreadAlerts?'<span aria-hidden="true">'+fmt(unreadAlerts)+'</span>':'')+'</button>':'';
@@ -3784,7 +3786,7 @@ function render(target='',statementPeriod='',statementRange=['','']){
   else if(page==='membership'&&canManage())html+=membershipForm(b,target);
   else if(canManage()&&(!settlementPages.includes(page)||central()))html+=form(b,invoices,target);
  }
- if(readOnly())html+='<p id="ideal-membership-readonly" role="status" aria-label="وضعیت عضویت">اطلاعات ساختمان قابل مشاهده است. برای ثبت تغییرات، عضویت را تمدید کنید.</p>';
+ if(readOnly())html+='<p id="ideal-membership-readonly" role="status" aria-label="وضعیت عضویت">اطلاعات ساختمان قابل مشاهده است. مالک و ساکن می‌توانند رسید پرداخت خود را ارسال کنند و رأی بدهند. برای سایر تغییرات، عضویت را تمدید کنید.</p>';
  if(b?.plan&&page==='home'&&canManage()&&!guest){
   const plan=b.plan;
   const price=value=>value==null?'تعیین نشده':money(value);
@@ -4177,7 +4179,7 @@ async function save(e,form=null,submitter=null){
   if(e.type!=='import'){
    e.id=requestId;
    if(e.type!=='building_create'){
-    if(readOnly()&&e.type!=='poll_vote')throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
+    if(readOnly()&&!expiredWriteAllowed(e.type))throw Error('برای ثبت تغییرات، عضویت را تمدید کنید.');
     e.building=b.id;
    }
    if(['fund_create','fund_transfer','check_create'].includes(e.type)){
