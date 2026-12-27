@@ -647,7 +647,7 @@ function ideal_plans_page() {
 	<div style="overflow:auto"><table class="widefat striped">
 	<thead><tr><th>ساختمان</th><th>تعداد اسناد عضویت</th><th>مبلغ ثبت‌شده در بازه (تومان)</th></tr></thead>
 	<tbody>
-	<?php foreach ( $report['buildings'] as $row ) { ?>
+		<?php foreach ( $report['buildings'] as $row ) { ?>
 		<tr><td><?php echo esc_html( $row['name'] . ' · ' . substr( $row['id'], 0, 8 ) ); ?></td><td><?php echo (int) $row['payments']; ?></td><td><?php echo esc_html( ideal_price_label( $row['revenue'] ) ); ?></td></tr>
 	<?php } ?>
 	</tbody><tfoot><tr><th>جمع</th><td><?php echo (int) $report['payments']; ?></td><td><?php echo esc_html( ideal_price_label( $report['revenue'] ) ); ?></td></tr></tfoot>
