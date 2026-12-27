@@ -648,6 +648,90 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$records = array_column( rest_qa( 'GET' )->get_data()[0]['events'], null, 'id' );
 	check_qa( $asset_id === $records[ $service_id ]['target'] && $expense_id === $records[ $reverse_id ]['reverses'] && 4500 === $records[ $reverse_id ]['amount'], 'service and reversal remain traceable' );
 	echo 'Equipment registration, service chronology, role isolation, cost linkage, retry and reversal passed.', PHP_EOL;
+
+	// Membership enforcement is opt-in. Test with disposable pricing only.
+	$previous_plans                 = get_option( 'ideal_plans', false );
+	$qa_plans                       = ideal_default_plans();
+	$qa_plans['tiers'][1]['rate']    = 15000;
+	$qa_plans['require_membership'] = true;
+	$poll_id                        = wp_generate_uuid4();
+	ok_qa(
+		array(
+			'type'     => 'poll_create',
+			'building' => $fixture['building'],
+			'id'       => $poll_id,
+			'title'    => 'QA membership poll',
+			'body'     => "Yes\nNo",
+		)
+	);
+	try {
+		update_option( 'ideal_plans', $qa_plans, false );
+		$manager_workspace = rest_qa( 'GET' )->get_data()[0];
+		check_qa( true === $manager_workspace['plan']['read_only'], 'paid building without active membership is read-only' );
+		$blocked_expense       = $new_expense;
+		$blocked_expense['id'] = wp_generate_uuid4();
+		check_qa( 403 === rest_qa( 'POST', $blocked_expense )->get_status(), 'expired manager cannot post expense' );
+		as_manager_qa( 3 );
+		$owner_workspace = rest_qa( 'GET' )->get_data()[0];
+		check_qa( array( 'read_only' => true ) === $owner_workspace['plan'], 'member sees restriction flag but no billing data' );
+		$claim = array(
+			'type'      => 'receipt_submit',
+			'building'  => $fixture['building'],
+			'id'        => wp_generate_uuid4(),
+			'target'    => $batch_id,
+			'amount'    => 1000,
+			'reference' => 'QA-EXPIRED-CLAIM',
+			'image'     => $image,
+		);
+		ok_qa( $claim );
+		$foreign_claim           = $claim;
+		$foreign_claim['id']     = wp_generate_uuid4();
+		$foreign_claim['target'] = wp_generate_uuid4();
+		check_qa( 403 === rest_qa( 'POST', $foreign_claim )->get_status(), 'expiry exception does not bypass invoice scope' );
+		ok_qa(
+			array(
+				'type'     => 'poll_vote',
+				'building' => $fixture['building'],
+				'id'       => wp_generate_uuid4(),
+				'target'   => $poll_id,
+				'unit'     => $owner_unit_id,
+				'choice'   => 0,
+			)
+		);
+		as_manager_qa( 1 );
+		$review = array(
+			'type'     => 'receipt_approve',
+			'building' => $fixture['building'],
+			'id'       => wp_generate_uuid4(),
+			'target'   => $claim['id'],
+			'fund'     => 'default',
+		);
+		check_qa( 403 === rest_qa( 'POST', $review )->get_status(), 'expired manager cannot approve the claim' );
+		$pending_workspace = rest_qa( 'GET' )->get_data()[0];
+		$pending_claims    = array_column( $pending_workspace['payment_receipts'], null, 'id' );
+		check_qa( 'pending' === $pending_claims[ $claim['id'] ]['status'], 'owner claim remains pending until authorized approval' );
+		wp_set_current_user( 1 );
+		ideal_membership_record(
+			array(
+				'building'  => $fixture['building'],
+				'days'      => '30',
+				'paid'      => '75000',
+				'reference' => 'QA-MEMBERSHIP-RENEWAL',
+			)
+		);
+		as_manager_qa( 1 );
+		$renewed_workspace = rest_qa( 'GET' )->get_data()[0];
+		check_qa( false === $renewed_workspace['plan']['read_only'] && 'active' === $renewed_workspace['plan']['status'], 'renewal restores manager writes' );
+		check_qa( ideal_fund_state( $pending_workspace['events'] ) === ideal_fund_state( $renewed_workspace['events'] ), 'subscription revenue does not change building funds' );
+		ok_qa( $review );
+	} finally {
+		if ( false === $previous_plans ) {
+			delete_option( 'ideal_plans' );
+		} else {
+			update_option( 'ideal_plans', $previous_plans, false );
+		}
+	}
+	echo 'Membership expiry, personal receipt and vote scope, renewal and separate subscription revenue passed.', PHP_EOL;
 	return;
 }
 list( $apartano_smoke_buildings ) = ideal_tables();
