@@ -53,8 +53,12 @@ foreach ( array(
 		throw new Exception( 'boundary ' . $units );
 	}
 }
-$public = ideal_public_membership_pricing();
-if ( array( 'period', 'tiers' ) !== array_keys( $public ) || array( 'min' => 50, 'rate' => 8000 ) !== $public['tiers'][4] || ! empty( $plans['require_membership'] ) ) {
+$public        = ideal_public_membership_pricing();
+$expected_tier = array(
+	'min'  => 50,
+	'rate' => 8000,
+);
+if ( array( 'period', 'tiers' ) !== array_keys( $public ) || $expected_tier !== $public['tiers'][4] || ! empty( $plans['require_membership'] ) ) {
 	throw new Exception( 'public default projection or gate' );
 }
 $custom                       = $plans;
@@ -139,5 +143,21 @@ try {
 	);
 	if ( 300 !== $report['revenue'] || 2 !== $report['payments'] || 1 !== $report['free'] || 1 !== $report['pending'] || 1 !== $report['active'] ) {
 		throw new Exception( 'membership report' );
+	}
+	if ( 3 !== count( $report['buildings'] ) || 300 !== $report['buildings'][0]['revenue'] || 2 !== $report['buildings'][0]['payments'] || 0 !== $report['buildings'][1]['revenue'] || $report['revenue'] !== array_sum( array_column( $report['buildings'], 'revenue' ) ) ) {
+		throw new Exception( 'per-building membership revenue does not reconcile' );
+	}
+	$leap_day = ideal_membership_report_day( '۱۴۰۳/۱۲/۳۰' );
+	if ( ! $leap_day || '2025-03-20' !== $leap_day->format( 'Y-m-d' ) || '۱۴۰۳/۱۲/۳۰ ۰۰:۰۰' !== ideal_membership_date_label( $leap_day->getTimestamp(), true ) ) {
+		throw new Exception( 'Persian leap day and Tehran timestamp' );
+	}
+	foreach ( array( '۱۴۰۴/۱۲/۳۰', '۱۴۰۵/۰۷/۳۱', '۱۴۰۵/۱۳/۱', '2026-12-27', '۱۴۰۵/۱/۰' ) as $bad_day ) {
+		if ( null !== ideal_membership_report_day( $bad_day ) ) {
+			throw new Exception( 'invalid Persian report date accepted' );
+		}
+	}
+	$next_day = ideal_membership_report_day( '١٤٠٤/١/١' );
+	if ( ! $next_day || '2025-03-21' !== $next_day->format( 'Y-m-d' ) ) {
+		throw new Exception( 'Arabic digit Persian date' );
 	}
 	echo "PASS plans and SMS\n";
