@@ -14,8 +14,8 @@ defined( 'ABSPATH' ) || exit;
  */
 function ideal_default_plans() {
 	return array(
-		'period'   => 'ماه',
-		'tiers'    => array(
+		'period'             => 'ماه',
+		'tiers'              => array(
 			array(
 				'min'  => 0,
 				'name' => 'رایگان',
@@ -24,26 +24,27 @@ function ideal_default_plans() {
 			array(
 				'min'  => 5,
 				'name' => 'پایه',
-				'rate' => null,
+				'rate' => 15000,
 			),
 			array(
 				'min'  => 10,
 				'name' => 'استاندارد',
-				'rate' => null,
+				'rate' => 13000,
 			),
 			array(
-				'min'  => 30,
+				'min'  => 20,
 				'name' => 'حرفه‌ای',
-				'rate' => null,
+				'rate' => 10000,
 			),
 			array(
-				'min'  => 101,
+				'min'  => 50,
 				'name' => 'پلاتینیوم',
-				'rate' => 7000,
+				'rate' => 8000,
 			),
 		),
-		'otp'      => null,
-		'reminder' => null,
+		'otp'                => null,
+		'reminder'           => null,
+		'require_membership' => false,
 	);
 }
 
@@ -144,6 +145,28 @@ function ideal_quote( $settings, $count ) {
 		'units'  => $count,
 		'period' => $settings['period'],
 		'total'  => null === $selected['rate'] ? null : $selected['rate'] * $count,
+	);
+}
+
+/**
+ * Return the public pricing schedule without wallet, payment or enforcement settings.
+ *
+ * @return array Public period and unit tiers.
+ */
+function ideal_public_membership_pricing() {
+	$settings = get_option( 'ideal_plans', ideal_default_plans() );
+	$tiers    = $settings['tiers'] ? $settings['tiers'] : ideal_default_plans()['tiers'];
+	return array(
+		'period' => $settings['period'],
+		'tiers'  => array_map(
+			static function ( $tier ) {
+				return array(
+					'min'  => $tier['min'],
+					'rate' => $tier['rate'],
+				);
+			},
+			$tiers
+		),
 	);
 }
 
