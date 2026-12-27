@@ -15,7 +15,7 @@ define( 'DAY_IN_SECONDS', 86400 );
  * @return mixed Result of the fixture operation.
  */
 function get_option( $name, $fallback ) {
-	return $fallback; }
+	return $GLOBALS['ideal_test_plans'] ?? $fallback; }
 /**
  * Provide the hook registration used by this isolated contract.
  *
@@ -38,23 +38,36 @@ foreach ( array(
 	0   => 0,
 	1   => 0,
 	4   => 0,
-	5   => 1,
-	9   => 1,
-	10  => 2,
-	29  => 2,
-	30  => 3,
-	100 => 3,
-	101 => 4,
-) as $units => $index ) {
+	5   => 15000,
+	9   => 15000,
+	10  => 13000,
+	19  => 13000,
+	20  => 10000,
+	49  => 10000,
+	50  => 8000,
+	101 => 8000,
+) as $units => $rate ) {
 	$q = ideal_quote( $plans, $units );
-	if ( $q['min'] !== $plans['tiers'][ $index ]['min'] ) {
-		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion/redirect exception; it is never rendered as HTML.
+	if ( $q['rate'] !== $rate || $q['total'] !== $units * $rate ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI-only assertion; not rendered as HTML.
 		throw new Exception( 'boundary ' . $units );
 	}
 }
-if ( 707000 !== ideal_quote( $plans, 101 )['total'] || null !== ideal_quote( $plans, 5 )['total'] ) {
-	throw new Exception( 'total' );
+$public = ideal_public_membership_pricing();
+if ( array( 'period', 'tiers' ) !== array_keys( $public ) || array( 'min' => 50, 'rate' => 8000 ) !== $public['tiers'][4] || ! empty( $plans['require_membership'] ) ) {
+	throw new Exception( 'public default projection or gate' );
 }
+$custom                       = $plans;
+$custom['period']             = 'فصل';
+$custom['tiers'][1]['rate']   = null;
+$custom['tiers'][3]['min']    = 30;
+$custom['require_membership'] = true;
+$GLOBALS['ideal_test_plans']  = $custom;
+$public                       = ideal_public_membership_pricing();
+if ( 'فصل' !== $public['period'] || null !== $public['tiers'][1]['rate'] || 30 !== $public['tiers'][3]['min'] || 2 !== count( $public ) || null !== ideal_quote( $custom, 5 )['total'] ) {
+	throw new Exception( 'configured public pricing must preserve null rates and custom period' );
+}
+unset( $GLOBALS['ideal_test_plans'] );
 $plans['otp']      = '۱۲۰';
 $plans['reminder'] = '۹۰';
 $plans             = ideal_validate_plans( $plans );
@@ -124,7 +137,7 @@ try {
 		10,
 		20
 	);
-	if ( 300 !== $report['revenue'] || 2 !== $report['payments'] || 1 !== $report['free'] || 1 !== $report['unpriced'] || 1 !== $report['active'] ) {
+	if ( 300 !== $report['revenue'] || 2 !== $report['payments'] || 1 !== $report['free'] || 1 !== $report['pending'] || 1 !== $report['active'] ) {
 		throw new Exception( 'membership report' );
 	}
 	echo "PASS plans and SMS\n";
