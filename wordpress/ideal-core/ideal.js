@@ -2397,16 +2397,23 @@ async function previewReceiptBatch(form,submitter){
  }catch(err){if(!workspaceAccessLost(err)&&!reportFormConnection(form,err,submitter,false))showFormStatus(form,err.message,'error',submitter);}
  finally{clearFormLoading(form);form.removeAttribute('aria-busy');if(submitter)submitter.disabled=false;busy=false;}
 }
+// The PHP schedule is authoritative; fallback is for standalone/demo shells only.
+const fallbackMembershipPricing={period:'ماه',tiers:[{min:0,rate:0},{min:5,rate:15000},{min:10,rate:13000},{min:20,rate:10000},{min:50,rate:8000}]};
 function monthlyMembershipQuote(value){
  const normalized=String(value??'').trim().replace(/[۰-۹٠-٩]/g,d=>String(d.charCodeAt(0)%16));
  if(!/^\d{1,8}$/.test(normalized))return null;
  const units=Number(normalized);
  if(units<1)return null;
- const rate=units<5?0:units<10?15000:units<20?13000:units<50?10000:8000;
- return {units,rate,total:units*rate};
+ const pricing=config.pricing??fallbackMembershipPricing;
+ const tiers=pricing.tiers;
+ if(typeof pricing.period!=='string'||!pricing.period.trim()||!Array.isArray(tiers)||!tiers.length||tiers[0]?.min!==0||tiers[0]?.rate!==0||tiers.some((t,i)=>!Number.isSafeInteger(t.min)||t.min<0||(i>0&&t.min<=tiers[i-1].min)||(t.rate!==null&&(!Number.isSafeInteger(t.rate)||t.rate<0))))return {units,rate:null,total:null,period:''};
+ const {rate}=tiers.filter(t=>units>=t.min).at(-1);
+ const total=rate===null?null:units*rate;
+ if(total!==null&&!Number.isSafeInteger(total))return null;
+ return {units,rate,total,period:pricing.period};
 }
 function membershipQuoteMarkup(){
- return '<section class="ideal-membership-quote" aria-labelledby="ideal-quote-title"><h3 id="ideal-quote-title">برآورد اشتراک ماهانه</h3>'+
+ return '<section class="ideal-membership-quote" aria-labelledby="ideal-quote-title"><h3 id="ideal-quote-title">برآورد حق عضویت</h3>'+
  '<label for="ideal-quote-units">تعداد کل واحدهای ساختمان</label><input id="ideal-quote-units" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="مثلاً ۱۲" aria-describedby="ideal-quote-info">'+
  '<p id="ideal-quote-info">این تعداد فقط برای محاسبه در همین صفحه است؛ ارسال یا ذخیره نمی‌شود.</p>'+
  '<p data-ideal-quote-result role="status" aria-live="polite" aria-atomic="true"></p></section>';
@@ -4505,9 +4512,10 @@ root.addEventListener('input',ev=>{
   if(el.value.trim())el.setAttribute('aria-invalid','true');
   return;
  }
- output.textContent=quote.rate
-  ? 'نرخ هر واحد: '+money(quote.rate)+' در ماه؛ جمع اشتراک '+fmt(quote.units)+' واحد: '+money(quote.total)+' در ماه'
-  : 'اشتراک ماهانه برای '+fmt(quote.units)+' واحد رایگان است.';
+ el.removeAttribute?.('aria-invalid');
+ output.textContent=quote.rate===null?'تعرفه برای این تعداد واحد تعیین نشده است.':quote.rate>0
+  ? 'نرخ هر واحد: '+money(quote.rate)+' در هر '+quote.period+'؛ جمع اشتراک '+fmt(quote.units)+' واحد: '+money(quote.total)+' در هر '+quote.period
+  : 'اشتراک برای '+fmt(quote.units)+' واحد رایگان است.';
 });
 // Enter in a unit search narrows the selection, never submits a financial form.
 root.addEventListener('keydown',ev=>{
