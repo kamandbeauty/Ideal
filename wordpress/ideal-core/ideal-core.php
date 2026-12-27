@@ -125,6 +125,7 @@ add_action(
 				'nonce'   => wp_create_nonce( 'wp_rest' ),
 				'manager' => true,
 				'central' => true,
+				'pricing' => ideal_public_membership_pricing(),
 			)
 		);
 	}
@@ -1878,6 +1879,7 @@ add_action(
 			'signout'        => rest_url( 'ideal/v1/signout' ),
 			'privacyPolicy'  => get_privacy_policy_url(),
 			'privacyRequest' => $session ? rest_url( 'ideal/v1/privacy_request' ) : '',
+			'pricing'        => ideal_public_membership_pricing(),
 		);
 		if ( $session ) {
 			$config['url']        = rest_url( 'ideal/v1/workspace' );
