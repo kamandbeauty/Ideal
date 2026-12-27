@@ -77,6 +77,10 @@ for(const [units,expected] of [['۴',/رایگان/],['۵',/۷۵٬۰۰۰/],['۹'
   listeners.input[0]({target:count});
   assert.match(quote.textContent,expected);
 }
+config.pricing={period:'فصل',tiers:[{min:0,rate:0},{min:5,rate:null},{min:10,rate:12000},{min:30,rate:9000},{min:50,rate:7000}]};
+count.value='۵';listeners.input[0]({target:count});assert.match(quote.textContent,/تعیین نشده/);assert.doesNotMatch(quote.textContent,/رایگان/);
+count.value='۲۹';listeners.input[0]({target:count});assert.match(quote.textContent,/۳۴۸٬۰۰۰.*فصل/);
+count.value='۳۰';listeners.input[0]({target:count});assert.match(quote.textContent,/۲۷۰٬۰۰۰.*فصل/);
 assert.equal(sent.length,3,'The price estimator must not send requests.');
 console.log('Login logo, local validation, duplicate blocking, retry, OTP and all pricing boundaries passed.');
 
