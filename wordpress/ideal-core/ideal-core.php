@@ -480,6 +480,7 @@ function ideal_member_workspace( $user, $view_building = '', $view_role = '' ) {
 			'view_roles'       => $view_roles,
 			'view_role'        => $view_role,
 			'canManage'        => false,
+			'plan'             => array( 'read_only' => ideal_plan_summary( $snapshot )['read_only'] ),
 			'staff'            => $staff,
 			'staff_units'      => $staff_units,
 			'tenancy_periods'  => $periods,
@@ -832,7 +833,10 @@ function ideal_workspace( $request ) {
 					}
 				}
 			}
-			if ( ! $admin && ( $p['type'] ?? '' ) !== 'attachment_read' && ideal_plan_summary( $building )['read_only'] ) {
+			// Personal payment claims remain available to authorized owners and residents.
+			// The receipt handler still enforces invoice ownership and does not post money.
+			$membership_exempt = 'attachment_read' === $p['type'] || ( ! $manager && 'receipt_submit' === $p['type'] );
+			if ( ! $admin && ! $membership_exempt && ideal_plan_summary( $building )['read_only'] ) {
 				return ideal_fail( 'برای ثبت تغییرات، عضویت این ساختمان را تمدید کنید.', 403 );
 			}
 			// Acknowledgments are readable only by the authenticated manager who wrote them.
