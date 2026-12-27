@@ -144,7 +144,7 @@ try {
 	if ( 300 !== $report['revenue'] || 2 !== $report['payments'] || 1 !== $report['free'] || 1 !== $report['pending'] || 1 !== $report['active'] ) {
 		throw new Exception( 'membership report' );
 	}
-	if ( 3 !== count( $report['buildings'] ) || 300 !== $report['buildings'][0]['revenue'] || 2 !== $report['buildings'][0]['payments'] || 0 !== $report['buildings'][1]['revenue'] || $report['revenue'] !== array_sum( array_column( $report['buildings'], 'revenue' ) ) ) {
+	if ( 3 !== count( $report['buildings'] ) || 300 !== $report['buildings'][0]['revenue'] || 2 !== $report['buildings'][0]['payments'] || 0 !== $report['buildings'][1]['revenue'] || array_sum( array_column( $report['buildings'], 'revenue' ) ) !== $report['revenue'] ) {
 		throw new Exception( 'per-building membership revenue does not reconcile' );
 	}
 	$leap_day = ideal_membership_report_day( '۱۴۰۳/۱۲/۳۰' );
