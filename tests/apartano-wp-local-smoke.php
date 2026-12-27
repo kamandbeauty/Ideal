@@ -618,8 +618,8 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	);
 	check_qa( 400 === rest_qa( 'POST', $foreign_cost )->get_status(), 'foreign equipment cannot receive an expense' );
 	as_manager_qa( 1 );
-	$expense_id  = wp_generate_uuid4();
-	$new_expense = array(
+	$expense_id                  = wp_generate_uuid4();
+	$new_expense                 = array(
 		'type'     => 'expense',
 		'building' => $fixture['building'],
 		'id'       => $expense_id,
@@ -652,7 +652,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	// Membership enforcement is opt-in. Test with disposable pricing only.
 	$previous_plans                 = get_option( 'ideal_plans', false );
 	$qa_plans                       = ideal_default_plans();
-	$qa_plans['tiers'][1]['rate']    = 15000;
+	$qa_plans['tiers'][1]['rate']   = 15000;
 	$qa_plans['require_membership'] = true;
 	$poll_id                        = wp_generate_uuid4();
 	ok_qa(
