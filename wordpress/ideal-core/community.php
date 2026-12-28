@@ -105,6 +105,50 @@ function ideal_directory_accounts( $page ) {
  */
 function ideal_activity_row( $entry, $id, $ack ) {
 	$labels = array(
+		'units_bulk'           => 'ثبت گروهی واحدها',
+		'poll_create'          => 'ایجاد نظرسنجی',
+		'poll_vote'            => 'ثبت رأی',
+		'poll_publish'         => 'انتشار نظرسنجی',
+		'charge_issue'         => 'صدور شارژ',
+		'collected_payment'    => 'دریافت وجه',
+		'settlement'           => 'تسویه',
+		'receipt_batch_issue'  => 'دریافت گروهی',
+		'recurring_save'       => 'تنظیم سند دوره‌ای',
+		'recurring_run'        => 'صدور سند دوره‌ای',
+		'recurring_stop'       => 'توقف سند دوره‌ای',
+		'invoice_adjust'       => 'اصلاح صورتحساب',
+		'installment_save'     => 'تقسیط',
+		'advance_deposit'      => 'ثبت پیش‌دریافت',
+		'advance_apply'        => 'اعمال پیش‌دریافت',
+		'repair_assign'        => 'ارجاع تعمیر',
+		'staff_done'           => 'پایان کار',
+		'guard_arrival'        => 'ثبت ورود',
+		'notice_preference'    => 'تنظیم اعلان',
+		'debt_reminder'        => 'یادآوری بدهی',
+		'message_send'         => 'ارسال پیام',
+		'space_save'           => 'تنظیم مشاعات',
+		'space_book'           => 'رزرو',
+		'space_approve'        => 'تأیید رزرو',
+		'space_reject'         => 'رد رزرو',
+		'space_cancel'         => 'لغو رزرو',
+		'budget_save'          => 'ثبت بودجه',
+		'purchase_doc'         => 'سند خرید',
+		'sale_doc'             => 'سند فروش',
+		'equipment_create'     => 'ثبت تجهیزات',
+		'equipment_service'    => 'سرویس تجهیزات',
+		'meter_create'         => 'ثبت کنتور',
+		'meter_read'           => 'قرائت کنتور',
+		'meter_replace'        => 'تعویض کنتور',
+		'rental_asset'         => 'ثبت دارایی اجاره‌ای',
+		'rental_request'       => 'درخواست اجاره',
+		'rental_approve'       => 'تأیید اجاره',
+		'rental_reject'        => 'رد اجاره',
+		'unit_payout'          => 'پرداخت به واحد',
+		'announcement'         => 'اطلاعیه',
+		'block_register'       => 'ثبت بلوک',
+		'block_assign'         => 'تغییر مدیر بلوک',
+		'block_payment'        => 'دریافت شارژ بلوک',
+		'block_topup_request'  => 'درخواست تنخواه بلوک',
 		'building_create'      => 'ایجاد ساختمان',
 		'building_save'        => 'ویرایش ساختمان',
 		'floor_save'           => 'تنظیم طبقه',
@@ -130,7 +174,7 @@ function ideal_activity_row( $entry, $id, $ack ) {
 		'block_topup'          => 'شارژ تنخواه',
 		'expense'              => 'هزینه',
 		'income'               => 'درآمد',
-		'payment'              => 'پرداخت',
+		'payment'              => 'دریافت از واحد',
 		'reversal'             => 'سند معکوس',
 		'repair'               => 'درخواست تعمیر',
 		'notice'               => 'اطلاعیه',
@@ -144,6 +188,9 @@ function ideal_activity_row( $entry, $id, $ack ) {
 	$type   = is_string( $entry['type'] ?? null ) ? $entry['type'] : '';
 	$actor  = $entry['actor'] ?? null;
 	$alias  = 'نامشخص';
+	if ( ! $ack && is_string( $entry['block_action'] ?? null ) && str_starts_with( $entry['block_action'], 'block_' ) ) {
+		$type = $entry['block_action'];
+	}
 	if ( ! $ack && ( is_int( $actor ) || ( is_string( $actor ) && ctype_digit( $actor ) ) ) ) {
 		$actor = 'wp:' . $actor;
 	}
