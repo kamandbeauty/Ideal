@@ -858,6 +858,42 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 1 === substr_count( $directory_html, '>مدیر اصلی<' ), 'primary manager is not duplicated' );
 	check_qa( ! str_contains( $directory_html, 'QA-SECRET' ) && ! str_contains( $directory_html, '<script>' ), 'directory hides tokens and escapes labels' );
 	as_manager_qa( 1 );
+	// Evict 51 known edits plus any existing acknowledgments from the working window.
+	$archive_edits = array();
+	for ( $i = 0; $i < 179; ++$i ) {
+		$edit = array(
+			'type'     => 'print_profile_save',
+			'id'       => wp_generate_uuid4(),
+			'building' => $fixture['building'],
+			'issuer'   => 'QA private issuer ' . $i,
+		);
+		ok_qa( $edit );
+		$archive_edits[] = $edit;
+	}
+	ok_qa( $archive_edits[0] );
+	$changed_archive           = $archive_edits[0];
+	$changed_archive['issuer'] = 'QA conflicting archive edit';
+	check_qa( 409 === rest_qa( 'POST', $changed_archive )->get_status(), 'archived request conflict rejected' );
+	$current_archive = rest_qa( 'GET' )->get_data()[0];
+	check_qa( 'QA private issuer 178' === $current_archive['print_profile']['issuer'], 'old archived edit cannot replace the last profile' );
+	check_qa( 128 === count( $current_archive['structure_receipts'] ) && ! in_array( $archive_edits[0]['id'], array_column( $current_archive['structure_receipts'], 'id' ), true ), 'REST working set remains bounded' );
+	ob_start();
+	ideal_directory_archive( $fixture['building'], 0 );
+	check_qa( '' === ob_get_clean(), 'app manager denied archive access' );
+	wp_set_current_user( 1 );
+	ob_start();
+	ideal_directory_activity( $fixture['building'], 0, 0 );
+	$archive_html = ob_get_clean();
+	check_qa( str_contains( $archive_html, $archive_edits[50]['id'] ) && str_contains( $archive_html, $archive_edits[1]['id'] ) && ! str_contains( $archive_html, $archive_edits[0]['id'] ), 'first archive page contains the latest fifty evicted requests' );
+	check_qa( ! str_contains( $archive_html, 'QA private issuer' ) && ! str_contains( $archive_html, '09000000001' ), 'archive excludes form body and phone' );
+	check_qa( 1 === preg_match( '/archive=([0-9]+)/', $archive_html, $archive_match ), 'archive exposes a next cursor' );
+	ob_start();
+	ideal_directory_activity( $fixture['building'], 0, (int) $archive_match[1] );
+	$archive_next = ob_get_clean();
+	check_qa( str_contains( $archive_next, $archive_edits[0]['id'] ) && ! str_contains( $archive_next, $archive_edits[1]['id'] ), 'archive cursor has neither overlap nor gap' );
+	check_qa( null === ideal_archived_receipt( wp_generate_uuid4(), $archive_edits[0]['id'] ), 'archived replay key scoped to building' );
+	as_manager_qa( 1 );
+	echo 'Archive eviction, two pages, delayed replay and scoped privacy passed.', PHP_EOL;
 	echo 'WordPress directory permissions, manager history and scoped assignments passed.', PHP_EOL;
 	echo 'Membership expiry, personal receipt and vote scope, renewal and separate subscription revenue passed.', PHP_EOL;
 	return;
