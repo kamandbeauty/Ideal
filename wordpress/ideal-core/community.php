@@ -210,6 +210,7 @@ function ideal_activity_row( $entry, $id, $ack ) {
 		'staff_done'           => 'پایان کار',
 		'guard_arrival'        => 'ثبت ورود',
 		'notice_preference'    => 'تنظیم اعلان',
+		'reminder_settings'    => 'تنظیم یادآوری خودکار',
 		'debt_reminder'        => 'یادآوری بدهی',
 		'message_send'         => 'ارسال پیام',
 		'space_save'           => 'تنظیم مشاعات',
