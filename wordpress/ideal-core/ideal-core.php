@@ -936,7 +936,7 @@ function ideal_workspace( $request ) {
 			$structure_actor = ( $admin ? 'wp:' : 'app:' ) . $user;
 			$receipted       = $manager && in_array(
 				$p['type'],
-				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'fund_create', 'fund_transfer', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
+				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'reminder_settings', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'fund_create', 'fund_transfer', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
 				true
 			);
 			if ( $admin && 'manager_access' === $p['type'] ) {
@@ -954,6 +954,18 @@ function ideal_workspace( $request ) {
 					}
 					return array( 'saved' => true );
 				}
+			}
+			if ( 'reminder_settings' === $p['type'] ) {
+				if ( ! $manager || ! in_array( $p['days'] ?? null, array( '0', '7', '14', '30', 0, 7, 14, 30 ), true ) ) {
+					return ideal_fail( 'تنظیم یادآوری نامعتبر است.', $manager ? 400 : 403 );
+				}
+				$building['reminder_days'] = (int) $p['days'];
+				$building                  = ideal_record_structure_receipt( $building, $p, $structure_actor );
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Save the authorized settings under the existing row lock.
+				if ( false === $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) || false === $wpdb->query( 'COMMIT' ) ) {
+					return ideal_fail( 'ذخیره تنظیم یادآوری ناموفق بود.', 500 );
+				}
+				return array( 'saved' => true );
 			}
 			if ( ( $p['type'] ?? '' ) === 'print_profile_save' ) {
 				$profile = array();
