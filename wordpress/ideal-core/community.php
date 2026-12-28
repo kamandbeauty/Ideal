@@ -214,12 +214,48 @@ function ideal_activity_row( $entry, $id, $ack ) {
 }
 
 /**
+ * Render one page of evicted acknowledgments without reading signatures.
+ *
+ * @param string $id     Authorized building.
+ * @param int    $before Exclusive archive cursor.
+ */
+function ideal_directory_archive( $id, $before ) {
+	global $wpdb;
+	if ( ! current_user_can( 'manage_options' ) || ! wp_is_uuid( $id ) ) {
+		return;
+	}
+	$url = add_query_arg( 'activity', $id, admin_url( 'admin.php?page=ideal-directory' ) );
+	echo '<h3>بایگانی تأییدیه‌ها</h3><a class="button" href="' . esc_url( $url ) . '">بازگشت به عملیات اخیر</a>';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Seek on the building index, projecting only fields required by the admin history.
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT seq,request_id AS id,operation AS type,recorded_at,actor_key FROM %i WHERE building=%s AND seq < %d ORDER BY seq DESC LIMIT 51', $wpdb->prefix . 'ideal_receipt_archive', $id, $before ? $before : PHP_INT_MAX ), ARRAY_A );
+	if ( $wpdb->last_error ) {
+		echo '<p>خواندن بایگانی ممکن نشد.</p>';
+		return;
+	}
+	if ( ! $rows ) {
+		echo '<p>تأییدیه قدیمی‌تری در بایگانی نیست.</p>';
+		return;
+	}
+	echo '<div style="overflow:auto" tabindex="0" role="region" aria-label="بایگانی تأییدیه‌ها"><table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
+	foreach ( array_slice( $rows, 0, 50 ) as $row ) {
+		$row['at']    = $row['recorded_at'];
+		$row['actor'] = $row['actor_key'];
+		ideal_activity_row( $row, $id, true );
+	}
+	echo '</tbody></table></div>';
+	if ( count( $rows ) > 50 ) {
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'archive', $rows[49]['seq'], $url ) ) . '">تأییدیه‌های قدیمی‌تر</a>';
+	}
+}
+
+/**
  * Read one building's recent acknowledgments and indexed event history.
  *
- * @param string $id     Building ID.
- * @param int    $before Exclusive event cursor, zero for newest.
+ * @param string   $id      Building ID.
+ * @param int      $before  Exclusive event cursor, zero for newest.
+ * @param int|null $archive Optional archive cursor.
  */
-function ideal_directory_activity( $id, $before ) {
+function ideal_directory_activity( $id, $before, $archive = null ) {
 	global $wpdb;
 	if ( ! current_user_can( 'manage_options' ) || ! wp_is_uuid( $id ) ) {
 		return;
@@ -237,6 +273,12 @@ function ideal_directory_activity( $id, $before ) {
 		return;
 	}
 	echo '<h2>' . esc_html( $building['name'] ?? '' ) . '</h2><p>شناسه کاربر فقط برای مقایسه در همین ساختمان است. یک عملیات ممکن است در هر دو جدول دیده شود.</p>';
+	if ( null !== $archive ) {
+		ideal_directory_archive( $id, $archive );
+		echo '</div>';
+		return;
+	}
+	echo '<a class="button" href="' . esc_url( add_query_arg( 'archive', 0, $url ) ) . '">بایگانی تأییدیه‌ها</a>';
 	if ( ! $before && ! empty( $building['_structure_receipts'] ) ) {
 		echo '<h3>تأییدیه‌های اخیر (حداکثر ۱۲۸ مورد)</h3><div style="overflow:auto" tabindex="0" role="region" aria-label="تأییدیه‌های اخیر"><table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
 		foreach ( array_reverse( $building['_structure_receipts'] ) as $receipt ) {
@@ -281,9 +323,11 @@ function ideal_directory_page() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
 	if ( isset( $_GET['activity'] ) && is_string( $_GET['activity'] ) ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Exclusive read cursor.
-		$before = isset( $_GET['before'] ) && is_string( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
+		$before  = isset( $_GET['before'] ) && is_string( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only archive cursor.
+		$archive = isset( $_GET['archive'] ) && is_string( $_GET['archive'] ) ? absint( wp_unslash( $_GET['archive'] ) ) : null;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
-		ideal_directory_activity( sanitize_text_field( wp_unslash( $_GET['activity'] ) ), $before );
+		ideal_directory_activity( sanitize_text_field( wp_unslash( $_GET['activity'] ) ), $before, $archive );
 		return;
 	}
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination.
