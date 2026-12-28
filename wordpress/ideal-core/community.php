@@ -62,7 +62,7 @@ function ideal_directory_accounts( $page ) {
 			( $page - 1 ) * 50
 		)
 	);
-	$url = admin_url( 'admin.php?page=ideal-directory' );
+	$url  = admin_url( 'admin.php?page=ideal-directory' );
 	echo '<div class="wrap" dir="rtl"><h1>حساب‌های ثبت‌شده آپارتانو</h1>';
 	echo '<a class="button" href="' . esc_url( $url ) . '">نقش‌ها به تفکیک ساختمان</a>';
 	echo '<p>این فهرست شامل حساب‌های بدون نقش هم می‌شود. ثبت حساب به‌تنهایی دسترسی به ساختمان نمی‌دهد.</p>';
