@@ -6,6 +6,7 @@ intercepted by the test-only MU plugin; no messages or credentials leave CI.
 """
 import base64
 from datetime import datetime, timedelta
+import gzip
 import hashlib
 import http.client
 from http.cookies import SimpleCookie
@@ -77,7 +78,48 @@ def populated_archive_restore(private):
             "archive drill requires local MySQL")
     source = snapshot(wp)
     backup = private / "candidate.sql"
-    command(wp, "db", "export", str(backup), "--single-transaction", "--skip-lock-tables")
+    runner = Path(__file__).resolve().parents[1] / "scripts" / "apartano-backup.py"
+    vault = private / "vault"
+    vault.mkdir(mode=0o700)
+
+    def invoke():
+        subprocess.run([sys.executable, str(runner), "--wp", str(wp),
+                        "--private-dir", str(vault)], check=True, timeout=150)
+
+    def archives():
+        return sorted(vault.glob("apartano-*.sql.gz"))
+
+    cli("""require_once ABSPATH . 'wp-admin/includes/template.php';
+        wp_set_current_user(0);
+        ob_start(); ideal_backup_page();
+        if (ob_get_clean() !== '') {exit(1);}
+        wp_set_current_user(1);
+        $_REQUEST['_wpnonce'] = wp_create_nonce('ideal_backup_policy');
+        $_POST = ['ideal_backup_save'=>'1','frequency'=>'daily','keep'=>'3'];
+        ob_start(); ideal_backup_page(); ob_end_clean();
+        $_POST['keep'] = '1';
+        ob_start(); ideal_backup_page(); ob_end_clean();
+        if (get_option('ideal_backup_policy')['keep'] !== 3) {exit(1);}""")
+    invoke()
+    require(len(archives()) == 1, "initial scheduled archive")
+    original = archives()[0]
+    invoke()
+    require(archives() == [original], "early tick must skip export")
+    untouched = vault / "unmanaged.sql.gz"
+    untouched.write_bytes(b"untouched")
+    for _ in range(3):
+        command(wp, "option", "update", "ideal_backup_status", '{"heartbeat":0}', "--format=json")
+        invoke()
+    require(len(archives()) == 3 and not original.exists() and untouched.read_bytes() == b"untouched",
+            "rotation preserves unrelated files and retains three completed archives")
+    command(wp, "option", "update", "ideal_backup_policy",
+            '{"frequency":"off","keep":3}', "--format=json")
+    previous = archives()
+    invoke()
+    require(archives() == previous, "off keeps all existing backups")
+    with gzip.open(previous[-1], "rb") as stream, backup.open("wb") as target:
+        shutil.copyfileobj(stream, target)
+    print("Scheduled backup passed: admin scope, invalid policy, early tick, off and rotation.")
     require(backup.stat().st_size > 0, "empty candidate backup")
     # Keep the original wp-config.php, including salts, intact in the source installation.
     clone = private / "restored-wordpress"
