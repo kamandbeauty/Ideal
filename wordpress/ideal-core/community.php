@@ -38,10 +38,84 @@ function ideal_community_entry( $request, $actor ) {
 add_action(
 	'admin_menu',
 	static function () {
+		add_submenu_page( 'ideal-core', 'پشتیبان‌گیری', 'پشتیبان‌گیری', 'manage_options', 'ideal-backup', 'ideal_backup_page' );
 		add_submenu_page( 'ideal-core', 'کاربران ساختمان‌ها', 'کاربران و نقش‌ها', 'manage_options', 'ideal-directory', 'ideal_directory_page' );
 	},
 	20
 );
+
+/**
+ * Manage the external backup runner without exposing files or credentials.
+ */
+function ideal_backup_page() {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$choices = array(
+		'off'    => 'خاموش',
+		'daily'  => 'روزانه',
+		'weekly' => 'هفتگی',
+	);
+	$limits  = array( 3, 7, 14, 30 );
+	$notice  = '';
+	if ( isset( $_POST['ideal_backup_save'] ) ) {
+		check_admin_referer( 'ideal_backup_policy' );
+		$frequency = isset( $_POST['frequency'] ) && is_string( $_POST['frequency'] ) ? sanitize_key( wp_unslash( $_POST['frequency'] ) ) : '';
+		$count     = isset( $_POST['keep'] ) && is_string( $_POST['keep'] ) ? sanitize_text_field( wp_unslash( $_POST['keep'] ) ) : '';
+		if ( isset( $choices[ $frequency ] ) && in_array( (int) $count, $limits, true ) && (string) (int) $count === $count ) {
+			$next = array(
+				'frequency' => $frequency,
+				'keep'      => (int) $count,
+			);
+			add_option( 'ideal_backup_status', array( 'heartbeat' => 0 ), '', false );
+			update_option( 'ideal_backup_policy', $next, false );
+			$notice = get_option( 'ideal_backup_policy' ) === $next ? 'تنظیمات ذخیره شد.' : 'ذخیره تنظیمات انجام نشد.';
+		} else {
+			$notice = 'دوره یا تعداد نسخه‌ها معتبر نیست.';
+		}
+	}
+	$policy = get_option( 'ideal_backup_policy', array() );
+	$status = get_option( 'ideal_backup_status', array() );
+	$period = $policy['frequency'] ?? 'off';
+	$last   = (int) ( $status['success'] ?? 0 );
+	$seen   = (int) ( $status['heartbeat'] ?? 0 );
+	$labels = array(
+		'running' => 'در حال تهیه نسخه',
+		'ok'      => 'فایل پشتیبان بررسی شد',
+		'warning' => 'نسخه ساخته شد، وضعیت نگهداری را بررسی کنید',
+		'error'   => 'تهیه نسخه ناموفق بود',
+	);
+	echo '<div class="wrap" dir="rtl"><h1>پشتیبان‌گیری پایگاه داده</h1>';
+	if ( $notice ) {
+		echo '<p role="status">' . esc_html( $notice ) . '</p>';
+	}
+	echo '<p>اجرای خودکار به نصب برنامه پشتیبان‌گیری و اجرای ساعتی آن در سرور نیاز دارد. فایل‌های سایت و تنظیمات محرمانه وردپرس باید جداگانه نگهداری شوند.</p>';
+	if ( ! $seen || time() - $seen > 2 * HOUR_IN_SECONDS ) {
+		echo '<p role="alert">در دو ساعت اخیر ارتباطی از برنامه پشتیبان‌گیری ثبت نشده است.</p>';
+	}
+	echo '<p>آخرین وضعیت اجرا · ' . esc_html( $labels[ $status['result'] ?? '' ] ?? 'هنوز اجرا نشده' ) . '</p>';
+	echo '<p>آخرین نسخه موفق به وقت تهران · ' . esc_html( $last ? ideal_membership_date_label( $last, true ) : 'ثبت نشده' ) . '</p>';
+	if ( $last ) {
+		echo '<p>حجم فایل · ' . esc_html( size_format( (int) ( $status['size'] ?? 0 ), 1 ) ) . '</p>';
+	}
+	if ( 'off' !== $period ) {
+		$due = $last + ( 'daily' === $period ? DAY_IN_SECONDS : WEEK_IN_SECONDS );
+		echo '<p>موعد بعدی · ' . esc_html( $due > time() ? ideal_membership_date_label( $due, true ) : 'در انتظار اجرای برنامه سرور' ) . '</p>';
+	}
+	echo '<form method="post">';
+	wp_nonce_field( 'ideal_backup_policy' );
+	echo '<label>دوره پشتیبان‌گیری <select name="frequency">';
+	foreach ( $choices as $key => $label ) {
+		echo '<option value="' . esc_attr( $key ) . '" ' . selected( $period, $key, false ) . '>' . esc_html( $label ) . '</option>';
+	}
+	echo '</select></label> <label>تعداد نسخه‌های قابل نگهداری <select name="keep">';
+	foreach ( $limits as $limit ) {
+		echo '<option value="' . (int) $limit . '" ' . selected( $policy['keep'] ?? 7, $limit, false ) . '>' . (int) $limit . '</option>';
+	}
+	echo '</select></label><p>بعد از بررسی موفق فایل جدید، نسخه‌های قدیمی‌تر از تعداد انتخابی حذف می‌شوند. خاموش کردن زمان‌بندی فایل‌ها را حذف نمی‌کند.</p>';
+	submit_button( 'ذخیره تنظیمات', 'primary', 'ideal_backup_save' );
+	echo '</form></div>';
+}
 
 /**
  * List registered app accounts independently of their building assignments.
