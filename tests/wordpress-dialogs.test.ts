@@ -40,7 +40,16 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
    else if(payload.type==='message_read')building.messages.find(t=>t.id===payload.target)!.unread=0;
    else if(payload.type==='charge_settings_save')Object.assign(building,{charge_settings:{charge_method:payload.charge_method,rates:payload.rates,vacancy:payload.vacancy}});
    else if(payload.type==='print_profile_save')Object.assign(building,{print_profile:{issuer:payload.issuer,address:payload.address,registration:payload.registration,phone:payload.phone,footer:payload.footer}});
-   else if(payload.type==='meter_create'&&mode!=='lost-no-ack')building.events.push({...payload});
+   else if(['meter_create','rental_asset','purchase_doc','sale_doc','space_save'].includes(payload.type)&&mode!=='lost-no-ack'){
+    const event={...payload,at:'2026-12-21T09:00:00Z',number:building.events.length+1};
+    if(payload.type==='space_save'){
+     event.space_id=mode==='lost-wrong-target'?'other':payload.target||payload.id;delete event.target;
+    }
+    if(['purchase_doc','sale_doc'].includes(payload.type)){
+     event.lines=payload.lines.map((l:any)=>({...l,amount:l.qty*l.price}));event.amount=event.lines.reduce((a:number,l:any)=>a+l.amount,0);
+    }
+    building.events.push(event);
+   }
    else if(payload.type==='check_create')building.events.push({...payload,target:payload.target||'',at:'2026-12-21T09:00:00Z',number:building.events.length+1});
    else if(['check_clear','check_return'].includes(payload.type)){
     const check=building.events.find(e=>e.id===payload.target&&e.type==='check_create')!;
@@ -926,4 +935,67 @@ it('shows due equipment, excludes reversals and selects the requested device on 
  expect(pump.textContent).not.toContain('روغن');
  fireEvent.click(pump.querySelector('[data-page="expense"]')!);
  expect(document.querySelector<HTMLSelectElement>('[data-expense-form] [name=equipment_id]')?.value).toBe('pump');
+});
+
+it('creates and edits shared space in place, preserves checkbox values, expanded card and focus after changing the title',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');navigate('spaces');
+ const panel=document.querySelector('[data-compact-origin=spaces]')!,header=document.querySelector('.ideal-workspace-header');
+ const dialog=openEdit('[data-page=space_save]'),form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('نام فضا'),{target:{value:'سالن اجتماعات'}});
+ const days=Array.from(form.querySelectorAll<HTMLInputElement>('[name=days]'));days.forEach((day,i)=>{if(i>1)fireEvent.click(day)});
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'space_save',target:'',days:[0,1],active:true});
+ const id=String(writes[0].id);
+ const edit=openEdit('[data-page=space_save][data-target="'+id+'"]'),editForm=edit.querySelector('form')!;
+ expect(within(edit).getByLabelText<HTMLInputElement>('نام فضا').value).toBe('سالن اجتماعات');
+ fireEvent.input(within(edit).getByLabelText('نام فضا'),{target:{value:'سالن جدید'}});
+ fireEvent.click(within(edit).getByLabelText('فضا فعال باشد'));
+ fireEvent.submit(editForm);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(2);expect(writes[1]).toMatchObject({type:'space_save',target:id,days:[0,1],active:false});
+ const trigger=panel.querySelector('[data-page=space_save][data-target="'+id+'"]')!;
+ expect(trigger.closest('details')?.open).toBe(true);
+ expect(trigger.closest('details')?.textContent).toContain('سالن جدید');expect(document.activeElement).toBe(trigger);
+ expect(document.querySelector('[data-compact-origin=spaces]')).toBe(panel);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+});
+it('does not trust a space revision returned for another space',async()=>{
+ const b=fixture();b.events.push({id:'s',type:'space_save',space_id:'s',title:'سالن قبلی',days:[0],opens:'08:00',closes:'22:00',capacity:10,limit:2,active:true,fee:0});
+ const {writes}=await mount(b,'lost-wrong-target');navigate('spaces');
+ const dialog=openEdit('[data-page=space_save][data-target=s]'),form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('نام فضا'),{target:{value:'سالن ویرایش‌شده'}});
+ fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ fireEvent.submit(form);await within(dialog).findByText(/ثبت هنوز تأیید نشده است/);
+ expect(writes).toHaveLength(1);expect(dialog.querySelector('[data-form-status=success]')).toBeNull();
+ expect(document.querySelector('[data-compact-origin=spaces]')?.textContent).not.toContain('سالن ویرایش‌شده');
+});
+it('keeps rental space inputs offline and refreshes the same rental panel on a single write',async()=>{
+ const b=fixture(),{writes}=await mount(b,'lost');navigate('rentals');
+ const panel=document.querySelector('[data-compact-origin=rentals]')!;
+ const dialog=openEdit('[data-page=rental_asset]'),form=dialog.querySelector('form')!;
+ const title=within(dialog).getByLabelText<HTMLInputElement>('شماره یا عنوان فضا');
+ fireEvent.input(title,{target:{value:'پارکینگ ۱۲'}});
+ fireEvent.change(within(dialog).getByLabelText('واحد مالک'),{target:{value:'u2'}});
+ let online=false;vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
+ fireEvent.submit(form);expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();
+ expect(writes).toHaveLength(0);expect(title.value).toBe('پارکینگ ۱۲');
+ online=true;window.dispatchEvent(new Event('online'));fireEvent.submit(form);
+ await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'rental_asset',unit:'u2',title:'پارکینگ ۱۲'});
+ expect(document.querySelector('[data-compact-origin=rentals]')).toBe(panel);
+ expect(panel.textContent).toContain('پارکینگ ۱۲');
+});
+it.each(['purchase_doc','sale_doc'])('records %s in the finance dialog and leaves the report period and shell untouched',async type=>{
+ const b=fixture(),{writes}=await mount(b,'lost');navigate('finance');
+ const panel=document.querySelector('[data-compact-origin=finance]')!,header=document.querySelector('.ideal-workspace-header');
+ const period=panel.querySelector<HTMLSelectElement>('[data-finance-jmonth]')?.value;
+ const dialog=openEdit('[data-page='+type+']'),form=dialog.querySelector('form')!;
+ for(const [name,value] of [['title','سند آزمون'],['party','طرف حساب'],['reference','QA-123'],['items','لامپ | ۲ | ۵۰۰۰۰']]){
+  fireEvent.input(form.elements.namedItem(name) as HTMLElement,{target:{value}});
+ }
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type,lines:[{title:'لامپ',qty:2,price:50000}]});
+ expect(document.querySelector('[data-compact-origin=finance]')).toBe(panel);
+ expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+ expect(panel.querySelector<HTMLSelectElement>('[data-finance-jmonth]')?.value).toBe(period);
+ expect(panel.textContent).toContain('سند آزمون');
 });
