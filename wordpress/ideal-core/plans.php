@@ -658,7 +658,7 @@ function ideal_plans_page() {
 		<li><?php echo esc_html( $label ); ?> · <?php echo (int) $report[ $key ]; ?></li>
 	<?php } ?></ul>
 	<h2>برآورد دوره جاری</h2>
-	<table class="widefat striped"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>وضعیت</th><th>پایان اعتبار</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
+	<div style="overflow:auto" tabindex="0" role="region" aria-label="برآورد دوره جاری"><table class="widefat striped" style="min-width:720px;overflow-wrap:anywhere"><thead><tr><th>ساختمان</th><th>واحد</th><th>پلن</th><th>وضعیت</th><th>پایان اعتبار</th><th>حق عضویت</th><th>اعتبار پیامک</th></tr></thead><tbody>
 	<?php
 	foreach ( $buildings as $building ) {
 		$quote = ideal_plan_summary( $building );
@@ -669,7 +669,7 @@ function ideal_plans_page() {
 		<td><?php echo $quote['ends_at'] && 'free' !== $quote['status'] ? esc_html( ideal_membership_date_label( $quote['ends_at'], true ) ) : '—'; ?></td><td><?php echo esc_html( ideal_price_label( $quote['total'] ) ); ?></td>
 		<td><?php echo esc_html( ideal_price_label( $quote['balance'] ) ); ?></td></tr>
 	<?php } ?>
-	</tbody></table>
+	</tbody></table></div>
 	<h2>ثبت و تمدید دستی عضویت</h2>
 	<p>تمدید عضویت فعال از پایان اعتبار فعلی محاسبه می‌شود.</p>
 	<form method="post">
