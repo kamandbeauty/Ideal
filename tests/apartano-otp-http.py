@@ -164,9 +164,11 @@ def populated_archive_restore(private):
     vault = private / "vault"
     vault.mkdir(mode=0o700)
 
-    def invoke():
-        subprocess.run([sys.executable, str(runner), "--wp", str(wp),
-                        "--private-dir", str(vault)], check=True, timeout=150)
+    def invoke(*args, environment=None, success=True):
+        task = subprocess.run([sys.executable, str(runner), "--wp", str(wp),
+                               "--private-dir", str(vault), *args], env=environment,
+                              stderr=subprocess.PIPE, timeout=150)
+        require((task.returncode == 0) == success, "unexpected worker status")
 
     def archives():
         return sorted(vault.glob("apartano-*.sql.gz"))
@@ -189,9 +191,35 @@ def populated_archive_restore(private):
     require(archives() == [original], "early tick must skip export")
     untouched = vault / "unmanaged.sql.gz"
     untouched.write_bytes(b"untouched")
-    for _ in range(3):
+    for _ in range(2):
         command(wp, "option", "update", "ideal_backup_status", '{"heartbeat":0}', "--format=json")
         invoke()
+    mirror = private / "mirror"
+    keyring = private / "qa-keyring"
+    for folder in (mirror, keyring):
+        folder.mkdir(mode=0o700)
+    gpg_env = dict(os.environ, GNUPGHOME=str(keyring))
+    gpg = ["gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", ""]
+    try:
+        subprocess.run(gpg + ["--quick-generate-key", "Apartano QA <qa@example.invalid>",
+                              "default", "default", "1d"], env=gpg_env, check=True, capture_output=True)
+        keys = subprocess.check_output(gpg + ["--with-colons", "--list-keys"],
+                                       env=gpg_env, stderr=subprocess.DEVNULL, text=True)
+        fingerprint = next(line.split(":")[9] for line in keys.splitlines() if line.startswith("fpr:"))
+        command(wp, "option", "update", "ideal_backup_status", '{"heartbeat":0}', "--format=json")
+        invoke("--mirror-dir", str(mirror), "--recipient", "0" * 40, environment=gpg_env, success=False)
+        require(len(archives()) == 4 and original.exists() and not list(mirror.iterdir()),
+                "failed mirror preserves previous backups without leaking SQL")
+        command(wp, "option", "update", "ideal_backup_status", '{"heartbeat":0}', "--format=json")
+        invoke("--mirror-dir", str(mirror), "--recipient", fingerprint, environment=gpg_env)
+        copies = list(mirror.iterdir())
+        require(len(copies) == 1 and copies[0].suffix == ".gpg", "only encrypted bytes reach mirror")
+        recovered = subprocess.check_output(gpg + ["--decrypt", str(copies[0])],
+                                            env=gpg_env, stderr=subprocess.DEVNULL)
+        require(recovered == archives()[-1].read_bytes(), "encrypted copy decrypts byte-for-byte")
+        print("Encrypted mirror passed: missing key, no premature pruning, exact recovery.")
+    finally:
+        subprocess.run(["gpgconf", "--kill", "gpg-agent"], env=gpg_env, check=False)
     require(len(archives()) == 3 and not original.exists() and untouched.read_bytes() == b"untouched",
             "rotation preserves unrelated files and retains three completed archives")
     command(wp, "option", "update", "ideal_backup_policy",
@@ -199,8 +227,7 @@ def populated_archive_restore(private):
     previous = archives()
     invoke()
     require(archives() == previous, "off keeps all existing backups")
-    with gzip.open(previous[-1], "rb") as stream, backup.open("wb") as target:
-        shutil.copyfileobj(stream, target)
+    backup.write_bytes(gzip.decompress(recovered))
     print("Scheduled backup passed: admin scope, invalid policy, early tick, off and rotation.")
     require(backup.stat().st_size > 0, "empty candidate backup")
     # Keep the original wp-config.php, including salts, intact in the source installation.
