@@ -11,6 +11,7 @@ const fixture=(size=2)=>({id:'b',name:'ساختمان نمونه',canManage:true
  floors:[{id:'f',name:'طبقه اول'}],
  units:Array.from({length:size},(_,i)=>({id:'u'+(i+1),number:String(i+1),floor:'f',area:80,occupants:1,people:[]})),
  events:[] as Record<string,unknown>[],structure_receipts:[] as Record<string,unknown>[],
+ spaces:{spaces:[] as Record<string,unknown>[],bookings:[] as Record<string,unknown>[],busy:[] as Record<string,unknown>[]},rentals:{assets:[] as Record<string,unknown>[],requests:[] as Record<string,unknown>[]},
  tenancy_periods:[{id:'period-old',unit:'u1',role:'resident',start:'2026-01-01',end:'',phone:'09000000003'}],
  payment_receipts:[{id:'r1',unit:'u1',target:'i1',amount:50000,reference:'12345',at:'2026-12-21T09:00:00Z',status:'pending'},{id:'r2',unit:'u2',target:'i2',amount:70000,reference:'54321',at:'2026-12-21T09:00:00Z',status:'pending'}],
  notifications:[{id:'notice-1',title:'اعلان آزمون',at:'2026-12-21T09:00:00Z',page:'community',target:'',read:false},{id:'notice-2',title:'اعلان دوم',at:'2026-12-21T09:00:00Z',page:'home',target:'',read:false}],
@@ -50,6 +51,15 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
     }
     building.events.push(event);
    }
+   else if(payload.type==='space_book'){
+    const space=building.spaces.spaces.find(s=>s.space_id===payload.target)!;
+    const event={...payload,space:payload.target,title:space.title,fee:space.fee,status:'pending',at:'2026-12-21T09:00:00Z'};
+    delete event.target;
+    building.spaces.bookings.push(event);building.spaces.busy.push(event);
+   }else if(payload.type==='rental_request'){
+    const event={...payload,asset:payload.target,status:'pending',at:'2026-12-21T09:00:00Z'};delete event.target;
+    building.rentals.requests.push(event);
+   }
    else if(payload.type==='check_create')building.events.push({...payload,target:payload.target||'',at:'2026-12-21T09:00:00Z',number:building.events.length+1});
    else if(['check_clear','check_return'].includes(payload.type)){
     const check=building.events.find(e=>e.id===payload.target&&e.type==='check_create')!;
@@ -81,7 +91,8 @@ async function mount(building:ReturnType<typeof fixture>,mode:'normal'|'lost'|'l
  vi.stubGlobal('idealConfig',{url:'/test',name:'مدیر'});
  vi.stubGlobal('fetch',fetcher);
  await import('../wordpress/ideal-core/ideal.js');
- await screen.findByRole('button',{name:'واحدها',exact:true});
+ if(building.canManage)await screen.findByRole('button',{name:'واحدها',exact:true});
+ else await screen.findByRole('heading',{name:'خانه'});
  return {writes,fetcher};
 }
 const navigate=(page:string)=>fireEvent.click(document.querySelector<HTMLButtonElement>('nav [data-page="'+page+'"]')!);
@@ -998,4 +1009,36 @@ it.each(['purchase_doc','sale_doc'])('records %s in the finance dialog and leave
  expect(document.querySelector('.ideal-workspace-header')).toBe(header);
  expect(panel.querySelector<HTMLSelectElement>('[data-finance-jmonth]')?.value).toBe(period);
  expect(panel.textContent).toContain('سند آزمون');
+});
+
+it('lets a resident reserve a shared space through the authorized projection with one POST',async()=>{
+ const b=fixture();b.canManage=false;
+ Object.assign(b.units[0],{roles:['resident']});b.units.splice(1);
+ b.spaces.spaces.push({space_id:'s',title:'سالن رزرو',opens:'08:00',closes:'22:00',days:[0,1,2,3,4,5,6],capacity:10,limit:2,active:true,fee:0});
+ // The member workspace has no manager events for this operation.
+ const {writes}=await mount(b,'lost');navigate('spaces');
+ const panel=document.querySelector('[data-compact-origin=spaces]')!;
+ expect(panel.querySelector('[data-page=space_save]')).toBeNull();
+ const dialog=openEdit('[data-page=space_book][data-target=s]'),form=dialog.querySelector('form')!;
+ fireEvent.input(within(dialog).getByLabelText('تاریخ رزرو (شمسی)'),{target:{value:'۱۴۰۵/۱۱/۰۱'}});
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);
+ expect(writes[0]).toMatchObject({type:'space_book',target:'s',unit:'u1',role:'resident',guests:1});
+ expect(panel.textContent).toContain('در انتظار بررسی');expect(b.events).toHaveLength(0);
+ expect(document.querySelector('[data-compact-origin=spaces]')).toBe(panel);
+});
+it('lets a resident request rental and confirms the asset-specific projected record without a second write',async()=>{
+ const b=fixture();b.canManage=false;Object.assign(b.units[0],{roles:['resident']});b.units.splice(1);
+ b.rentals.assets.push({id:'asset',title:'پارکینگ نمونه',kind:'parking'});
+ const {writes}=await mount(b,'lost');navigate('rentals');
+ const panel=document.querySelector('[data-compact-origin=rentals]')!;
+ const dialog=openEdit('[data-page=rental_request]'),form=dialog.querySelector('form')!;
+ fireEvent.change(within(dialog).getByLabelText('حساب هر دو طرف'),{target:{value:'resident'}});
+ fireEvent.input(within(dialog).getByLabelText('تاریخ شروع (شمسی)'),{target:{value:'۱۴۰۵/۱۱/۰۱'}});
+ fireEvent.input(within(dialog).getByLabelText('تاریخ پایان (شمسی، شامل روز پایان)'),{target:{value:'۱۴۰۵/۱۱/۲۹'}});
+ fireEvent.input(within(dialog).getByLabelText('مبلغ اجاره ماهانه (تومان)'),{target:{value:'۱۲۳۰۰۰'}});
+ fireEvent.submit(form);await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+ expect(writes).toHaveLength(1);expect(writes[0]).toMatchObject({type:'rental_request',target:'asset',unit:'u1',role:'resident',amount:123000});
+ expect(panel.textContent).toContain('در انتظار بررسی');expect(b.events).toHaveLength(0);
+ expect(document.querySelector('[data-compact-origin=rentals]')).toBe(panel);
 });
