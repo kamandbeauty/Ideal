@@ -49,7 +49,12 @@ function ideal_workspace_payload( $p ) {
 			}
 			continue;
 		}
-		if ( in_array( $key, $arrays, true ) ) {
+		if ( 'days' === $key && 'reminder_settings' === $p['type'] ) {
+			// Reminder policy is a scalar interval, unlike the weekday array for shared spaces.
+			if ( ! is_int( $value ) && ( ! is_string( $value ) || strlen( $value ) > 100 ) ) {
+				return ideal_fail( 'مقدار عددی نامعتبر است.' );
+			}
+		} elseif ( in_array( $key, $arrays, true ) ) {
 			if ( ! is_array( $value ) || ! $walk( $value ) ) {
 				return ideal_fail( 'ساختار فهرست نامعتبر است.' );
 			}
