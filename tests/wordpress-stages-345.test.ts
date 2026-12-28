@@ -290,3 +290,34 @@ it('refreshes only the current dashboard, preserves its data offline and clears 
   expect(api.mock.calls.every(args=>args[1].method==='GET')).toBe(true);
  }finally{online.mockRestore();vi.unstubAllGlobals()}
 });
+
+it('saves the automatic in-app reminder schedule asynchronously and hides controls from expired managers',async()=>{
+ vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+ const building={...makeBuilding('A'),reminder_days:0,notifications:[],sms_outbox:[]};
+ const api=vi.fn(async(_url:string,options:RequestInit)=>{
+  if(options.method==='POST'){
+   const body=JSON.parse(String(options.body));
+   expect(body).toMatchObject({type:'reminder_settings',building:'A',days:'14',sms:false});
+   building.reminder_days=14;
+   return {ok:true,json:async()=>({saved:true})};
+  }
+  return {ok:true,json:async()=>[building]};
+ });
+ vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
+ try{
+  await import('../wordpress/ideal-core/ideal.js');
+  await screen.findByRole('heading',{name:'خانه'});
+  choose('notifications');
+  const field=screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی');
+  expect(field.value).toBe('0');
+  fireEvent.change(field,{target:{value:'14'}});
+  fireEvent.submit(field.closest('form')!);
+  await waitFor(()=>expect(api.mock.calls.filter(args=>args[1].method==='GET').length).toBeGreaterThan(1));
+  await waitFor(()=>expect(screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی').value).toBe('14'));
+  expect(api.mock.calls.filter(args=>args[1].method==='POST')).toHaveLength(1);
+  vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,plan:{read_only:true,status:'expired'}}]})));
+  await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
+  choose('notifications');expect(screen.queryByLabelText('یادآوری خودکار بدهی')).toBeNull();
+ }finally{vi.unstubAllGlobals()}
+});
