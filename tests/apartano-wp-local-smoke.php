@@ -86,6 +86,32 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	as_manager_qa( 2 );
 	check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
 	echo 'Receipt REST preview preserves image bytes and building access.', PHP_EOL;
+	if ( '1' === getenv( 'APARTANO_QA_POPULATED_RESTORE' ) ) {
+		check_qa( 1 === preg_match( '/^apartano_archive_ci_[a-f0-9]{16}$/D', DB_NAME ), 'requires an isolated archive restore' );
+		$probe = get_option( 'apartano_qa_archive_probe' );
+		check_qa( is_array( $probe ) && $fixture['building'] === $probe['building'], 'restored probe belongs to the expected building' );
+		check_qa( null !== ideal_archived_receipt( $probe['building'], $probe['id'] ), 'old request survived in the archive' );
+		as_manager_qa( 1 );
+		$before_restore = rest_qa( 'GET' )->get_data()[0];
+		check_qa( 'QA private issuer 178' === $before_restore['print_profile']['issuer'], 'latest issuer survived restore' );
+		check_qa( 128 === count( $before_restore['structure_receipts'] ) && ! in_array( $probe['id'], array_column( $before_restore['structure_receipts'], 'id' ), true ), 'probe is outside the restored working window' );
+		ok_qa( $probe );
+		$probe['issuer'] = 'QA conflicting restored edit';
+		check_qa( 409 === rest_qa( 'POST', $probe )->get_status(), 'restored archive rejects conflicting edits' );
+		$after_restore = rest_qa( 'GET' )->get_data()[0];
+		check_qa( $before_restore['print_profile'] === $after_restore['print_profile'] && $before_restore['structure_receipts'] === $after_restore['structure_receipts'], 'replay leaves profile and receipts unchanged' );
+		wp_set_current_user( 1 );
+		ob_start();
+		ideal_directory_archive( $probe['building'], 0 );
+		$first_page = ob_get_clean();
+		check_qa( 1 === preg_match( '/archive=([0-9]+)/', $first_page, $cursor ), 'restored archive has multiple pages' );
+		ob_start();
+		ideal_directory_archive( $probe['building'], (int) $cursor[1] );
+		$second_page = ob_get_clean();
+		check_qa( str_contains( $second_page, $probe['id'] ) && ! str_contains( $first_page, $probe['id'] ), 'restored archive preserves the request at the page boundary' );
+		echo 'Populated archive restore: exact replay, conflict, private image access and pagination passed.', PHP_EOL;
+		return;
+	}
 	// The candidate must honor the exact building key while retaining role
 	// authorization on the upgraded and independently restored database.
 	$scope = array(
@@ -891,6 +917,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 		ok_qa( $edit );
 		$archive_edits[] = $edit;
 	}
+	update_option( 'apartano_qa_archive_probe', $archive_edits[0], false );
 	ok_qa( $archive_edits[0] );
 	$changed_archive           = $archive_edits[0];
 	$changed_archive['issuer'] = 'QA conflicting archive edit';
