@@ -344,6 +344,7 @@ function ideal_reminder_run_building( $id, $now = null ) {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Recompute balances under the building lock.
 		$history = ideal_decode_history( $wpdb->get_col( $wpdb->prepare( 'SELECT payload FROM %i WHERE building=%s ORDER BY seq', $events, $id ) ) );
+		// @phpstan-ignore booleanOr.leftAlwaysFalse (The get_col query above can change last_error.)
 		if ( $wpdb->last_error || is_wp_error( $history ) ) {
 			return -1;
 		}
@@ -353,9 +354,9 @@ function ideal_reminder_run_building( $id, $now = null ) {
 			if ( 1 !== $wpdb->insert(
 				$events,
 				array(
-					'building'  => $id,
+					'building'   => $id,
 					'request_id' => $entry['id'],
-					'payload'   => wp_json_encode( $entry ),
+					'payload'    => wp_json_encode( $entry ),
 				)
 			) ) {
 				return -1;
@@ -363,6 +364,8 @@ function ideal_reminder_run_building( $id, $now = null ) {
 		}
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Commit the complete set of in-app reminders.
 		return false === $wpdb->query( 'COMMIT' ) ? -1 : count( $entries );
+	} catch ( Throwable $error ) {
+		return -1;
 	} finally {
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Roll back an unsuccessful batch and release the lock.
 		$wpdb->query( 'ROLLBACK' );
@@ -375,7 +378,7 @@ function ideal_reminder_run_building( $id, $now = null ) {
 function ideal_due_reminders_tick() {
 	global $wpdb;
 	list( $buildings ) = ideal_tables();
-	$cursor = get_option( 'ideal_due_reminders_cursor', '' );
+	$cursor            = get_option( 'ideal_due_reminders_cursor', '' );
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Keyset pagination bounds the work of each scheduler invocation.
 	$ids = $wpdb->get_col( $wpdb->prepare( 'SELECT id FROM %i WHERE id > %s ORDER BY id LIMIT 20', $buildings, $cursor ) );
 	if ( $wpdb->last_error ) {
