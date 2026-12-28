@@ -54,61 +54,121 @@ function ideal_directory_page() {
 		return;
 	}
 	[$buildings] = ideal_tables();
-	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read current building and unit membership from the plugin-owned table for the administrator directory.
-	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id', $buildings ) );
-	?>
-	<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>
-	<p>دعوت در انتظار پس از پذیرش به دسترسی فعال تبدیل می‌شود.</p>
-	<?php
-	foreach ( $rows as $row ) {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination.
+	$page = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? min( 1000000, max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) ) : 1;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read only the current administrator directory page and one lookahead row.
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id LIMIT 11 OFFSET %d', $buildings, ( $page - 1 ) * 10 ) );
+	echo '<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>';
+	if ( ! is_array( $rows ) ) {
+		echo '<p>خواندن فهرست ممکن نشد.</p></div>';
+		return;
+	}
+	if ( ! $rows ) {
+		echo '<p>ساختمانی در این صفحه نیست.</p>';
+	}
+	foreach ( array_slice( $rows, 0, 10 ) as $row ) {
 		$building = json_decode( $row->snapshot, true );
-		if ( ! is_array( $building ) ) {
+		if ( is_array( $building ) ) {
+			$building['id'] = $row->id;
+			ideal_directory_building( $building );
+		}
+	}
+	$url = admin_url( 'admin.php?page=ideal-directory' );
+	if ( $page > 1 ) {
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'paged', $page - 1, $url ) ) . '">صفحه قبل</a> ';
+	}
+	if ( count( $rows ) > 10 ) {
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'paged', $page + 1, $url ) ) . '">صفحه بعد</a>';
+	}
+	echo '</div>';
+}
+
+/**
+ * Render escaped directory cells without exposing the source snapshot.
+ *
+ * @param array $cells Values to display.
+ */
+function ideal_directory_row( $cells ) {
+	echo '<tr>';
+	foreach ( $cells as $value ) {
+		echo '<td>' . esc_html( (string) $value ) . '</td>';
+	}
+	echo '</tr>';
+}
+
+/**
+ * Show assignments and recorded transfers for one building.
+ *
+ * @param array $building Building snapshot.
+ */
+function ideal_directory_building( $building ) {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$numbers = array_column( $building['units'] ?? array(), 'number', 'id' );
+	$labels  = array(
+		'owner'      => 'مالک',
+		'resident'   => 'ساکن / مستأجر',
+		'accountant' => 'حسابدار',
+		'guard'      => 'نگهبان',
+		'technician' => 'تعمیرکار',
+	);
+	echo '<h2>' . esc_html( ( $building['name'] ?? '' ) . ' · ' . substr( $building['id'], 0, 8 ) ) . '</h2>';
+	$primary = ideal_phone( $building['app_manager'] ?? null );
+	if ( ! $primary ) {
+		echo '<p>مدیر اصلی تعیین نشده است.</p>';
+	}
+	echo '<table class="widefat striped"><thead><tr><th>موبایل</th><th>محدوده</th><th>نقش</th><th>وضعیت</th></tr></thead><tbody>';
+	foreach ( array_unique( array_merge( array( $primary ), $building['additional_managers'] ?? array() ) ) as $phone ) {
+		if ( ideal_phone( $phone ) && ideal_is_building_manager( $building, $phone ) ) {
+			ideal_directory_row( array( $phone, 'کل ساختمان', $phone === $primary ? 'مدیر اصلی' : 'مدیر همکار', 'فعال' ) );
+		}
+	}
+	foreach ( $building['blocks'] ?? array() as $block ) {
+		$phone = ideal_phone( $block['manager'] ?? null );
+		if ( $phone && ideal_block_scope( $building, 'app:' . $phone ) === $block ) {
+			ideal_directory_row( array( $phone, $block['name'], 'مدیر بلوک', 'فعال' ) );
+		}
+	}
+	foreach ( $building['members'] ?? array() as $member => $units ) {
+		if ( ! is_string( $member ) || ! str_starts_with( $member, 'app:' ) ) {
 			continue;
 		}
-		$numbers = array_column( $building['units'] ?? array(), 'number', 'id' );
-		echo '<h2>' . esc_html( ( $building['name'] ?? '' ) . ' · ' . substr( $row->id, 0, 8 ) ) . '</h2>';
-		$manager = ideal_phone( $building['app_manager'] ?? null );
-		echo '<p>' . esc_html( $manager ? 'مدیر · ' . $manager : 'مدیر اپ تعیین نشده' ) . '</p>';
-		echo '<table class="widefat striped"><thead><tr><th>موبایل</th><th>واحد</th><th>نقش</th><th>وضعیت</th></tr></thead><tbody>';
-		foreach ( $building['members'] ?? array() as $member => $units ) {
-			if ( ! str_starts_with( $member, 'app:' ) ) {
-				continue;
-			}
-			$phone = ideal_phone( substr( $member, 4 ) );
-			if ( ! $phone ) {
-				continue;
-			}
-			foreach ( $units as $unit => $roles ) {
-				foreach ( $roles as $role ) {
-					if ( ! in_array( $role, array( 'owner', 'resident', 'accountant', 'guard', 'technician' ), true ) ) {
-						continue;
-					}
-					$pending = $building['invites'][ $member ][ $unit ][ $role ] ?? null;
-					$status  = $pending ? ( ( $pending['expires'] ?? 0 ) > time() ? 'در انتظار پذیرش' : 'دعوت منقضی شده' ) : 'فعال';
-					echo '<tr>';
-					foreach ( array(
-						$phone,
-						$numbers[ $unit ] ?? 'کل ساختمان',
-						array(
-							'owner'      => 'مالک',
-							'resident'   => 'ساکن / مستأجر',
-							'accountant' => 'حسابدار',
-							'guard'      => 'نگهبان',
-							'technician' => 'تعمیرکار',
-						)[ $role ],
-						$status,
-					) as $value ) {
-						echo '<td>' . esc_html( (string) $value ) . '</td>';
-					}
-					echo '</tr>';
+		$phone = ideal_phone( substr( $member, 4 ) );
+		if ( ! $phone ) {
+			continue;
+		}
+		foreach ( $units as $unit => $roles ) {
+			foreach ( $roles as $role ) {
+				$personal = in_array( $role, array( 'owner', 'resident' ), true );
+				if ( ! isset( $labels[ $role ] ) || ( $personal ? ! isset( $numbers[ $unit ] ) : $unit !== $building['id'] ) ) {
+					continue;
 				}
+				$invites = $building['invites'][ $member ][ $unit ] ?? array();
+				$status  = 'فعال';
+				if ( array_key_exists( $role, $invites ) ) {
+					$status = ( $invites[ $role ]['expires'] ?? 0 ) > time() ? 'در انتظار پذیرش' : 'دعوت منقضی شده';
+				}
+				ideal_directory_row( array( $phone, $personal ? 'واحد ' . $numbers[ $unit ] : 'کل ساختمان', $labels[ $role ], $status ) );
 			}
+		}
+	}
+	echo '</tbody></table>';
+	if ( ! empty( $building['manager_history'] ) ) {
+		echo '<h3>سابقه تغییر مدیر اصلی</h3><table class="widefat striped"><thead><tr><th>زمان تهران</th><th>مدیر قبلی</th><th>مدیر جدید</th><th>شناسه مدیر وردپرس</th></tr></thead><tbody>';
+		foreach ( array_reverse( $building['manager_history'] ) as $change ) {
+			$at = strtotime( $change['at'] ?? '' );
+			ideal_directory_row(
+				array(
+					$at ? ideal_membership_date_label( $at, true ) : '—',
+					ideal_phone( $change['previous'] ?? null ),
+					ideal_phone( $change['next'] ?? null ),
+					absint( $change['actor'] ?? 0 ),
+				)
+			);
 		}
 		echo '</tbody></table>';
 	}
-	?>
-	</div>
-	<?php
 }
 
 /**
