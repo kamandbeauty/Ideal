@@ -41,12 +41,14 @@ add_action(
 		}
 	}
 );
-register_deactivation_hook(
-	__FILE__,
-	static function () {
-		wp_clear_scheduled_hook( 'ideal_due_reminders_tick' );
-	}
-);
+if ( function_exists( 'register_deactivation_hook' ) ) {
+	register_deactivation_hook(
+		__FILE__,
+		static function () {
+			wp_clear_scheduled_hook( 'ideal_due_reminders_tick' );
+		}
+	);
+}
 
 add_action( 'init', 'ideal_receipt_archive_install', 5 );
 
