@@ -858,6 +858,27 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( 1 === substr_count( $directory_html, '>مدیر اصلی<' ), 'primary manager is not duplicated' );
 	check_qa( ! str_contains( $directory_html, 'QA-SECRET' ) && ! str_contains( $directory_html, '<script>' ), 'directory hides tokens and escapes labels' );
 	as_manager_qa( 1 );
+	$rollback_id = wp_generate_uuid4();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Disposable local database only, simulate an interrupted building mutation.
+	check_qa( false !== $wpdb->query( 'START TRANSACTION' ), 'start disposable archive transaction' );
+	try {
+		ideal_archive_receipts(
+			$fixture['building'],
+			array(
+				array(
+					'id'        => $rollback_id,
+					'type'      => 'unit_save',
+					'actor'     => 'test-actor',
+					'signature' => 'test-signature',
+				),
+			)
+		);
+		check_qa( null !== ideal_archived_receipt( $fixture['building'], $rollback_id ), 'new archive row visible inside transaction' );
+	} finally {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Roll back the isolated test insert even on assertion failure.
+		$wpdb->query( 'ROLLBACK' );
+	}
+	check_qa( null === ideal_archived_receipt( $fixture['building'], $rollback_id ), 'archive insert rolls back with transaction' );
 	// Evict 51 known edits plus any existing acknowledgments from the working window.
 	$archive_edits = array();
 	for ( $i = 0; $i < 179; ++$i ) {
