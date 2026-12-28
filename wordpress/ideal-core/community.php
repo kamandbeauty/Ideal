@@ -323,7 +323,7 @@ function ideal_directory_page() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
 	if ( isset( $_GET['activity'] ) && is_string( $_GET['activity'] ) ) {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Exclusive read cursor.
-		$before  = isset( $_GET['before'] ) && is_string( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
+		$before = isset( $_GET['before'] ) && is_string( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only archive cursor.
 		$archive = isset( $_GET['archive'] ) && is_string( $_GET['archive'] ) ? absint( wp_unslash( $_GET['archive'] ) ) : null;
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
