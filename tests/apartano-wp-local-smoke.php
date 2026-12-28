@@ -805,12 +805,12 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( str_contains( $qa_row, 'دریافت شارژ بلوک' ) && str_contains( $qa_row, 'زمان ثبت نشده' ) && ! str_contains( $qa_row, 'QA-PRIVATE' ) && ! str_contains( $qa_row, '09000000001' ), 'block payment label and private projection' );
 	ob_start();
 	ideal_activity_row( $qa_event, wp_generate_uuid4(), false );
-	check_qa( $qa_row !== ob_get_clean(), 'same actor gets distinct aliases across buildings' );
+	check_qa( ob_get_clean() !== $qa_row, 'same actor gets distinct aliases across buildings' );
 	$qa_event['actor'] = wp_hash( 'apartano-structure-actor:app:09000000001' );
 	$qa_event['type']  = 'block_payment';
 	ob_start();
 	ideal_activity_row( $qa_event, $fixture['building'], true );
-	check_qa( $qa_row === ob_get_clean(), 'same actor can be compared across event and receipt projections' );
+	check_qa( ob_get_clean() === $qa_row, 'same actor can be compared across event and receipt projections' );
 	echo 'Building activity history, private timestamps, access and cursor boundaries passed.', PHP_EOL;
 	require_once ABSPATH . 'wp-admin/includes/template.php';
 	ob_start();
