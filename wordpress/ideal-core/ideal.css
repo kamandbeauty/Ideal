@@ -890,3 +890,19 @@
  #ideal-app :is(.ideal-ledger-table,.ideal-batch-table,.ideal-statement-ledger) {overscroll-behavior-inline:contain;max-width:100%}
  #ideal-app :is(.ideal-ledger-table,.ideal-batch-table,.ideal-statement-ledger) td {overflow-wrap:anywhere}
 }
+
+/* Weekday choices remain compact and tappable in the responsive workspace sheet. */
+#ideal-app .ideal-space-days {
+ display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;
+ min-width:0;margin:0 0 12px;padding:8px 12px;border:1px solid #d5e6df;border-radius:12px;
+}
+#ideal-app .ideal-space-days legend {padding-inline:6px;color:#153a30;font-weight:600}
+#ideal-app .ideal-space-days label {
+ display:flex;align-items:center;gap:8px;min-height:44px;margin:0;cursor:pointer;overflow-wrap:anywhere;
+}
+#ideal-app .ideal-space-days input[type=checkbox] {
+ width:20px;height:20px;min-height:20px;flex:none;margin:0;padding:0;
+}
+@media(min-width:420px) {
+ #ideal-app .ideal-space-days {grid-template-columns:repeat(3,minmax(0,1fr))}
+}
