@@ -147,6 +147,7 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 		'id'        => $payload['id'],
 		'type'      => $payload['type'],
 		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save', 'receipt_approve', 'receipt_reject', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
+		'at'        => gmdate( 'c' ),
 		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
 		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
 	);
