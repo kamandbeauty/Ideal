@@ -77,7 +77,7 @@ function ideal_directory_accounts( $page ) {
 	if ( function_exists( 'wp_prime_option_caches' ) ) {
 		wp_prime_option_caches( $keys_page );
 	}
-	echo '<table class="widefat striped"><thead><tr><th>نام</th><th>موبایل</th></tr></thead><tbody>';
+	echo '<div style="overflow:auto" tabindex="0" role="region" aria-label="حساب‌ها"><table class="widefat striped" style="min-width:300px;overflow-wrap:anywhere"><thead><tr><th>نام</th><th>موبایل</th></tr></thead><tbody>';
 	foreach ( $keys_page as $key ) {
 		$phone   = ideal_phone( substr( $key, strlen( $prefix ) ) );
 		$account = get_option( $key );
@@ -85,7 +85,7 @@ function ideal_directory_accounts( $page ) {
 			ideal_directory_row( array( $account['name'], $phone ) );
 		}
 	}
-	echo '</tbody></table>';
+	echo '</tbody></table></div>';
 	$url = add_query_arg( 'view', 'accounts', $url );
 	if ( $page > 1 ) {
 		echo '<a class="button" href="' . esc_url( add_query_arg( 'paged', $page - 1, $url ) ) . '">صفحه قبل</a> ';
@@ -177,7 +177,7 @@ function ideal_directory_building( $building ) {
 	if ( ! $primary ) {
 		echo '<p>مدیر اصلی تعیین نشده است.</p>';
 	}
-	echo '<table class="widefat striped"><thead><tr><th>موبایل</th><th>محدوده</th><th>نقش</th><th>وضعیت</th></tr></thead><tbody>';
+	echo '<div style="overflow:auto" tabindex="0" role="region" aria-label="نقش‌ها"><table class="widefat striped" style="min-width:510px;overflow-wrap:anywhere"><thead><tr><th>موبایل</th><th>محدوده</th><th>نقش</th><th>وضعیت</th></tr></thead><tbody>';
 	foreach ( array_unique( array_merge( array( $primary ), $building['additional_managers'] ?? array() ) ) as $phone ) {
 		if ( ideal_phone( $phone ) && ideal_is_building_manager( $building, $phone ) ) {
 			ideal_directory_row( array( $phone, 'کل ساختمان', $phone === $primary ? 'مدیر اصلی' : 'مدیر همکار', 'فعال' ) );
@@ -212,9 +212,9 @@ function ideal_directory_building( $building ) {
 			}
 		}
 	}
-	echo '</tbody></table>';
+	echo '</tbody></table></div>';
 	if ( ! empty( $building['manager_history'] ) ) {
-		echo '<h3>سابقه تغییر مدیر اصلی</h3><table class="widefat striped"><thead><tr><th>زمان تهران</th><th>مدیر قبلی</th><th>مدیر جدید</th><th>شناسه مدیر وردپرس</th></tr></thead><tbody>';
+		echo '<h3>سابقه تغییر مدیر اصلی</h3><div style="overflow:auto" tabindex="0" role="region" aria-label="تغییر مدیر"><table class="widefat striped" style="min-width:510px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>مدیر قبلی</th><th>مدیر جدید</th><th>شناسه مدیر وردپرس</th></tr></thead><tbody>';
 		foreach ( array_reverse( $building['manager_history'] ) as $change ) {
 			$at = strtotime( $change['at'] ?? '' );
 			ideal_directory_row(
@@ -226,7 +226,7 @@ function ideal_directory_building( $building ) {
 				)
 			);
 		}
-		echo '</tbody></table>';
+		echo '</tbody></table></div>';
 	}
 }
 
