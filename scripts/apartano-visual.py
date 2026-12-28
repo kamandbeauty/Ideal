@@ -1001,6 +1001,16 @@ def workspace_dialog_acceptance(browser, width, height):
                 fixture['structure_receipts'].append({'id':entry['id'], 'type':entry['type'], 'target':entry['id']})
                 # Simulate the write completing before a lost response.
                 return route.abort('failed')
+            elif entry['type'] == 'space_save':
+                assert entry['days'] and isinstance(entry['active'], bool)
+                event = dict(entry, space_id=entry['target'] or entry['id'], at='2026-12-21T09:00:00Z', number=len(fixture['events'])+1)
+                del event['target']
+                fixture['events'].append(event)
+                return route.abort('failed')
+            elif entry['type'] == 'reminder_settings':
+                fixture['reminder_days'] = int(entry['days'])
+                fixture['structure_receipts'].append({'id':entry['id'],'type':entry['type'],'target':entry['id']})
+                return route.abort('failed')
             elif entry['type'] == 'notice_read':
                 assert entry['target'] == 'notice'
                 fixture['notifications'][0]['read'] = True
@@ -1419,6 +1429,37 @@ def workspace_dialog_acceptance(browser, width, height):
         page.locator('[data-page=menu_toggle]').click()
     page.locator('[data-page=funds]').first.click()
     assert '۱۰۵٬۰۰۰' in page.locator('[data-fund-total]').inner_text()
+    if not page.locator('nav [data-page=spaces]').first.is_visible():
+        page.locator('[data-page=menu_toggle]').click()
+    page.locator('nav [data-page=spaces]').first.click()
+    page.evaluate("window.spacePanel=document.querySelector('[data-compact-origin=spaces]')")
+    page.locator('[data-page=space_save][data-target=""]').click()
+    editor = page.get_by_role('dialog')
+    editor.get_by_label('نام فضا').fill('سالن آزمون')
+    weekdays = editor.locator('.ideal-space-days label')
+    assert weekdays.count() == 7
+    assert all(label.bounding_box()['height'] >= 44 for label in weekdays.all())
+    bounds = editor.bounding_box()
+    assert bounds['x'] >= -1 and bounds['y'] >= -1 and bounds['x'] + bounds['width'] <= width + 1 and bounds['y'] + bounds['height'] <= height + 1
+    assert editor.locator('.ideal-dialog-body').evaluate("(el)=>el.scrollWidth <= el.clientWidth + 1")
+    page.screenshot(path=output / f'{width}-space-create-dialog.png', animations='disabled')
+    editor.get_by_role('button', name='ذخیره تنظیمات مشاعات').click()
+    editor.wait_for(state='detached')
+    assert len(writes) == 18 and writes[-1]['type'] == 'space_save'
+    assert page.evaluate("window.spacePanel===document.querySelector('[data-compact-origin=spaces]')")
+    assert 'سالن آزمون' in page.locator('[data-compact-origin=spaces]').inner_text()
+    page.locator('.ideal-header-alerts').click()
+    page.locator('[data-page=reminder_settings]').wait_for()
+    page.evaluate("window.noticePanel=document.querySelector('[data-notice-list]')")
+    page.locator('[data-page=reminder_settings]').click()
+    editor = page.get_by_role('dialog')
+    editor.get_by_label('یادآوری خودکار بدهی').select_option('14')
+    page.screenshot(path=output / f'{width}-reminder-settings-dialog.png', animations='disabled')
+    editor.get_by_role('button', name='ذخیره تنظیم یادآوری').click()
+    editor.wait_for(state='detached')
+    assert len(writes) == 19 and writes[-1]['type'] == 'reminder_settings'
+    assert '۱۴ روز' in page.locator('[data-reminder-summary]').inner_text()
+    assert page.evaluate("window.noticePanel===document.querySelector('[data-notice-list]')")
     page.close()
     print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; live unit choice, message, receipt, fund, setup and access/tenancy updates; one-time invite and lost-response recovery without replay')
 
