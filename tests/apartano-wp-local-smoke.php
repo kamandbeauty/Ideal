@@ -378,6 +378,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Disposable integration test of the actual locked snapshot; never expose this data via REST.
 	$revoked_snapshot = json_decode( $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $access_table, $fixture['building'] ) ), true );
 	check_qa( ! isset( $revoked_snapshot['members']['app:09000000009'][ $access_units[1] ] ) && ! isset( $revoked_snapshot['invites']['app:09000000009'][ $access_units[1] ]['owner'] ), 'delayed grant replay does not restore revoked access or invitation' );
+	check_qa( ! empty( $revoked_snapshot['_structure_receipts'][ $unit_edit['id'] ]['at'] ) && ! isset( $receipts[ $unit_edit['id'] ]['at'] ), 'timestamp retained privately after unit edit replay' );
 	$tenancy          = array(
 		'type'     => 'tenancy_change',
 		'building' => $fixture['building'],
@@ -766,6 +767,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ob_start();
 	ideal_directory_page();
 	ideal_directory_accounts( 1 );
+	ideal_directory_activity( $fixture['building'], 0 );
 	ideal_plans_page();
 	ideal_directory_building( $directory );
 	check_qa( '' === ob_get_clean(), 'app manager cannot read the WordPress directory' );
@@ -774,6 +776,22 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ideal_directory_page();
 	$page_html = ob_get_clean();
 	check_qa( str_contains( $page_html, substr( $fixture['building'], 0, 8 ) ), 'administrator sees the persisted building' );
+	check_qa( str_contains( $page_html, 'activity=' . $fixture['building'] ), 'directory links to selected building history' );
+	ob_start();
+	ideal_directory_activity( $fixture['building'], 0 );
+	$activity = ob_get_clean();
+	check_qa( str_contains( $activity, $unit_edit['id'] ) && str_contains( $activity, 'تنظیم واحد' ), 'history includes acknowledged edits' );
+	check_qa( str_contains( $activity, 'تأیید پرداخت' ) && str_contains( $activity, 'دفتر رویدادها' ), 'payment approval and ledger sections visible' );
+	check_qa( ! str_contains( $activity, '0900000000' ) && ! str_contains( $activity, 'QA second contact' ) && ! str_contains( $activity, $revoked_snapshot['_structure_receipts'][ $unit_edit['id'] ]['signature'] ), 'activity excludes phone, unit details and signatures' );
+	ob_start();
+	ideal_directory_activity( $fixture['building'], 1 );
+	$old_activity = ob_get_clean();
+	check_qa( str_contains( $old_activity, 'رویدادی در این بخش ثبت نشده' ) && ! str_contains( $old_activity, $unit_edit['id'] ), 'exclusive cursor excludes newer events and acknowledgments' );
+	ob_start();
+	ideal_directory_activity( wp_generate_uuid4(), 0 );
+	$absent_activity = ob_get_clean();
+	check_qa( str_contains( $absent_activity, 'ساختمان در دسترس نیست' ) && ! str_contains( $absent_activity, $unit_edit['id'] ), 'missing building does not fall back to another ledger' );
+	echo 'Building activity history, private timestamps, access and cursor boundaries passed.', PHP_EOL;
 	require_once ABSPATH . 'wp-admin/includes/template.php';
 	ob_start();
 	ideal_plans_page();
