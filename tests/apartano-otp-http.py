@@ -83,7 +83,8 @@ def admin_browser_restore(clone, private, command):
                 page.goto(local + "/wp-login.php")
                 page.fill("#user_login", "qa_" + role)
                 page.fill("#user_pass", password)
-                page.click("#wp-submit")
+                with page.expect_navigation(wait_until="load"):
+                    page.click("#wp-submit")
                 page.wait_for_selector("body.wp-admin")
                 base = local + "/wp-admin/admin.php?page=ideal-"
                 if role == "subscriber":
@@ -115,8 +116,17 @@ def admin_browser_restore(clone, private, command):
                                 "missing admin view " + label)
                         excess = page.evaluate("document.documentElement.scrollWidth - innerWidth")
                         require(excess <= 1, f"admin overflow {label} at {width}: {excess}")
-                    page.get_by_text("تأییدیه‌های قدیمی‌تر", exact=True).click()
-                    require(page.locator("tbody tr").count() > 0 and "&archive=0" not in page.url,
+                    older = page.get_by_text("تأییدیه‌های قدیمی‌تر", exact=True)
+                    target = older.get_attribute("href")
+                    require(target.startswith(base) and re.search(r"&archive=[1-9][0-9]*$", target),
+                            "archive link must point to a positive cursor")
+                    rows = page.locator('#wpbody-content [role="region"] tbody tr')
+                    require(rows.count() == 50, "first archive page must be full")
+                    boundary = rows.last.inner_text()
+                    with page.expect_navigation(url=target, wait_until="load"):
+                        older.click()
+                    rows.first.wait_for()
+                    require(rows.first.inner_text() != boundary and rows.count() > 0,
                             "archive next page navigation")
                     print("Authenticated WordPress admin views passed at", width, flush=True)
                 page.close()
