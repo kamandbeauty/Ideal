@@ -175,6 +175,8 @@ function ideal_activity_row( $entry, $id, $ack ) {
 		'expense'              => 'هزینه',
 		'income'               => 'درآمد',
 		'payment'              => 'دریافت از واحد',
+		'financial_reverse'    => 'سند معکوس مالی',
+		'done'                 => 'پایان تعمیر',
 		'reversal'             => 'سند معکوس',
 		'repair'               => 'درخواست تعمیر',
 		'notice'               => 'اطلاعیه',
@@ -235,10 +237,8 @@ function ideal_directory_activity( $id, $before ) {
 		return;
 	}
 	echo '<h2>' . esc_html( $building['name'] ?? '' ) . '</h2><p>شناسه کاربر فقط برای مقایسه در همین ساختمان است. یک عملیات ممکن است در هر دو جدول دیده شود.</p>';
-	$head = '<table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
 	if ( ! $before && ! empty( $building['_structure_receipts'] ) ) {
-		echo '<h3>تأییدیه‌های اخیر (حداکثر ۱۲۸ مورد)</h3><div style="overflow:auto" tabindex="0">';
-		echo wp_kses_post( $head );
+		echo '<h3>تأییدیه‌های اخیر (حداکثر ۱۲۸ مورد)</h3><div style="overflow:auto" tabindex="0" role="region" aria-label="تأییدیه‌های اخیر"><table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
 		foreach ( array_reverse( $building['_structure_receipts'] ) as $receipt ) {
 			ideal_activity_row( $receipt, $id, true );
 		}
@@ -255,8 +255,7 @@ function ideal_directory_activity( $id, $before ) {
 	} elseif ( ! $rows ) {
 		echo '<p>رویدادی در این بخش ثبت نشده است.</p>';
 	} else {
-		echo '<div style="overflow:auto" tabindex="0">';
-		echo wp_kses_post( $head );
+		echo '<div style="overflow:auto" tabindex="0" role="region" aria-label="دفتر رویدادها"><table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
 		foreach ( array_slice( $rows, 0, 50 ) as $row ) {
 			ideal_activity_row( json_decode( $row->payload, true ) ?? array(), $id, false );
 		}
