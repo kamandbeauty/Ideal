@@ -1,3 +1,10 @@
+## 0.17+ — Building activity · stage 11 / B2 (2026-12-28)
+
+- [x] [Admin directory](https://github.com/kamandbeauty/Ideal/commit/747bfb69cffbc79a6dfac418e0879c5f47188bd4) opens a read-only history per building under manage_options. Events use the existing building_seq index, 50 rows per page plus one lookahead. Older pages are anchored to the last sequence. The first page separately lists up to 128 retained operation acknowledgments. One action may appear in both sections.
+- [x] [New acknowledgments](https://github.com/kamandbeauty/Ideal/commit/c213585d03ac7514e5fb40d70e93ea79d8891477) record server UTC time privately. The view renders Tehran Solar Hijri dates, explicitly labels missing times and projects only operation labels, valid document IDs and per-building actor aliases. Aliases can change after WordPress salt rotation. Historical roles are not inferred from present roles.
+- [x] [WordPress checks](https://github.com/kamandbeauty/Ideal/actions/runs/52272592894), [PHP audit](https://github.com/kamandbeauty/Ideal/actions/runs/52272592991) and [visual checks](https://github.com/kamandbeauty/Ideal/actions/runs/52272385326) passed. Disposable upgrade and restore exercised permission denial, building isolation, exclusive lower cursor boundary, private timestamps, alias consistency and redaction. Headless checks covered isolated table templates at 320, 390 and 1366 pixels.
+- [ ] This view covers stored events and retained acknowledgments only. Full retention, changes outside those sources, authenticated browser testing, and operational backup/restore remain open. No live changes.
+
 ## 0.17+ — Central administration · stage 11 / B2 (2026-12-28)
 
 - [x] Extended the existing WordPress directory under manage_options. A page contains up to 10 building snapshots or 50 registered accounts. The account list includes registrations without assignments and projects only name and mobile. The building view distinguishes primary and additional managers, block managers, staff, unit owners and residents, including pending and expired invitations. No invitation tokens are rendered.
