@@ -765,6 +765,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	as_manager_qa( 1 );
 	ob_start();
 	ideal_directory_page();
+	ideal_directory_accounts( 1 );
 	ideal_directory_building( $directory );
 	check_qa( '' === ob_get_clean(), 'app manager cannot read the WordPress directory' );
 	wp_set_current_user( 1 );
@@ -772,6 +773,37 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ideal_directory_page();
 	$page_html = ob_get_clean();
 	check_qa( str_contains( $page_html, substr( $fixture['building'], 0, 8 ) ), 'administrator sees the persisted building' );
+	$qa_keys = array();
+	try {
+		for ( $i = 0; $i < 51; ++$i ) {
+			$qa_key = 'ideal_account_' . sprintf( '0999900%04d', $i );
+			check_qa(
+				add_option(
+					$qa_key,
+					array(
+						'name'    => 'QA-unassigned-' . $i . '<b>fixture</b>',
+						'private' => 'QA-OTHER-FIELDS',
+					),
+					'',
+					false
+				),
+				'create isolated registration'
+			);
+			$qa_keys[] = $qa_key;
+		}
+		ob_start();
+		ideal_directory_accounts( 1 );
+		$first_accounts = ob_get_clean();
+		ob_start();
+		ideal_directory_accounts( 2 );
+		$next_accounts = ob_get_clean();
+		check_qa( str_contains( $first_accounts, 'QA-unassigned-50&lt;b&gt;' ) && ! str_contains( $first_accounts, 'QA-OTHER-FIELDS' ), 'only escaped public account fields are displayed' );
+		check_qa( ! str_contains( $first_accounts, 'QA-unassigned-0&lt;' ) && str_contains( $next_accounts, 'QA-unassigned-0&lt;' ), 'registration page boundary preserves unassigned users' );
+	} finally {
+		foreach ( $qa_keys as $qa_key ) {
+			delete_option( $qa_key );
+		}
+	}
 	ob_start();
 	ideal_directory_building( $directory );
 	$directory_html = ob_get_clean();
