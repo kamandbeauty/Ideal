@@ -907,6 +907,65 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 		$wpdb->query( 'ROLLBACK' );
 	}
 	check_qa( null === ideal_archived_receipt( $fixture['building'], $rollback_id ), 'archive insert rolls back with transaction' );
+	// Use a synthetic future clock to test age and cooldown without sleeping.
+	$reminder_policy = array(
+		'type'     => 'reminder_settings',
+		'building' => $fixture['building'],
+		'id'       => wp_generate_uuid4(),
+		'days'     => '7',
+	);
+	$reminder_now    = new DateTimeImmutable( 'now', new DateTimeZone( 'Asia/Tehran' ) );
+	$reminder_future = $reminder_now->modify( '+8 days' );
+	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future ), 'automatic reminders off by default' );
+	as_manager_qa( 3 );
+	check_qa( 403 === rest_qa( 'POST', $reminder_policy )->get_status(), 'owner cannot enable automation' );
+	as_manager_qa( 1 );
+	$invalid_policy         = $reminder_policy;
+	$invalid_policy['days'] = '8';
+	check_qa( 400 === rest_qa( 'POST', $invalid_policy )->get_status(), 'invalid reminder period rejected' );
+	ok_qa( $reminder_policy );
+	$reminder_invoice = array(
+		'type'     => 'invoice',
+		'building' => $fixture['building'],
+		'id'       => wp_generate_uuid4(),
+		'unit'     => $owner_unit_id,
+		'role'     => 'owner',
+		'amount'   => 45678,
+		'title'    => 'QA automatic reminder',
+	);
+	ok_qa( $reminder_invoice );
+	$balance_before = ideal_fund_state( rest_qa( 'GET' )->get_data()[0]['events'] );
+	check_qa( ideal_reminder_run_building( $fixture['building'], $reminder_future ) > 0, 'eligible overdue invoice generates internal reminder' );
+	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future ), 'same date retry creates no duplicate' );
+	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future->modify( '+6 days' ) ), 'weekly cooldown prevents early repetition' );
+	$manager_reminders = rest_qa( 'GET' )->get_data()[0];
+	check_qa( $balance_before === ideal_fund_state( $manager_reminders['events'] ), 'automatic reminders do not move funds' );
+	$reminder_outbox = $manager_reminders['sms_outbox'];
+	as_manager_qa( 3 );
+	$visible_notices = array_column( rest_qa( 'GET' )->get_data()[0]['notifications'], 'title' );
+	check_qa( in_array( 'یادآوری بدهی شارژ؛ مانده در زمان ارسال: 45,678 تومان', $visible_notices, true ), 'owner sees only their eligible reminder' );
+	as_manager_qa( 1 );
+	ok_qa(
+		array(
+			'type'     => 'payment',
+			'building' => $fixture['building'],
+			'id'       => wp_generate_uuid4(),
+			'target'   => $reminder_invoice['id'],
+			'amount'   => 45678,
+			'method'   => 'cash',
+		)
+	);
+	ideal_reminder_run_building( $fixture['building'], $reminder_future->modify( '+7 days' ) );
+	as_manager_qa( 3 );
+	$paid_notices = array_column( rest_qa( 'GET' )->get_data()[0]['notifications'], 'title' );
+	check_qa( 1 === count( array_keys( $paid_notices, 'یادآوری بدهی شارژ؛ مانده در زمان ارسال: 45,678 تومان', true ) ), 'settled invoice receives no new reminder' );
+	as_manager_qa( 1 );
+	check_qa( $reminder_outbox === rest_qa( 'GET' )->get_data()[0]['sms_outbox'], 'automation never prepares or sends SMS' );
+	$reminder_policy['id']   = wp_generate_uuid4();
+	$reminder_policy['days'] = '0';
+	ok_qa( $reminder_policy );
+	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future->modify( '+30 days' ) ), 'disable stops scheduled notices' );
+	echo 'Automatic in-app reminders: scope, timing, repeat, settlement and no SMS passed.', PHP_EOL;
 	// Evict 51 known edits plus any existing acknowledgments from the working window.
 	$archive_edits = array();
 	for ( $i = 0; $i < 179; ++$i ) {
