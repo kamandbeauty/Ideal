@@ -1799,11 +1799,12 @@ function rentalView(b){
  '<h3>اعتبار منتقل‌شده</h3>'+(rentalCreditView(b)||'<p>اعتباری ثبت نشده است.</p>');
 }
 function rentalForm(b,type){
+ if(!b.units.length)return '<p>واحدی برای این عملیات در دسترس نیست.</p>';
  const units=b.units.map(u=>'<option value="'+esc(u.id)+'">'+unit(u.id)+'</option>').join('');
- if(type==='rental_asset')return '<form><label>نوع فضا<select name="kind"><option value="parking">پارکینگ</option><option value="storage">انباری</option></select></label><label>شماره یا عنوان فضا<input name="title" required maxlength="100"></label><label>واحد مالک<select name="unit" required>'+units+'</select></label><button>ثبت فضا</button></form>';
+ if(type==='rental_asset')return '<form><label>نوع فضا<select name="kind"><option value="parking">پارکینگ</option><option value="storage">انباری</option></select></label><label>شماره یا عنوان فضا<input name="title" required maxlength="100"></label>'+unitLiveSearchMarkup(b)+'<label>واحد مالک<select name="unit" required>'+units+'</select></label><button>ثبت فضا</button></form>';
  const state=rentalState(b);
  if(!state.assets.length)return '<p>ابتدا مدیر باید یک فضای قابل اجاره تعریف کند.</p>';
- return '<form><label>فضای موردنظر<select name="target" required>'+state.assets.map(a=>'<option value="'+esc(a.id)+'">'+rentalKind(a)+' · '+esc(a.title)+'</option>').join('')+'</select></label><label>واحد اجاره‌گیرنده<select name="unit" required>'+units+'</select></label><label>حساب هر دو طرف<select name="role"><option value="owner">مالک</option><option value="resident">ساکن</option></select></label><label>تاریخ شروع (شمسی)<input name="start" type="date" required></label><label>تاریخ پایان (شمسی، شامل روز پایان)<input name="end" type="date" required></label><label>مبلغ اجاره ماهانه (تومان)<input name="amount" inputmode="numeric" required></label><p>مبلغ پس از تأیید مدیر، به نسبت روزهای اجاره در ماه انتخاب‌شده برای صدور گروهی اعمال می‌شود.</p><button>ارسال درخواست اجاره</button></form>';
+ return '<form><label>فضای موردنظر<select name="target" required>'+state.assets.map(a=>'<option value="'+esc(a.id)+'">'+rentalKind(a)+' · '+esc(a.title)+'</option>').join('')+'</select></label>'+unitLiveSearchMarkup(b)+'<label>واحد اجاره‌گیرنده<select name="unit" required>'+units+'</select></label><label>حساب هر دو طرف<select name="role"><option value="owner">مالک</option><option value="resident">ساکن</option></select></label><label>تاریخ شروع (شمسی)<input name="start" type="date" required></label><label>تاریخ پایان (شمسی، شامل روز پایان)<input name="end" type="date" required></label><label>مبلغ اجاره ماهانه (تومان)<input name="amount" inputmode="numeric" required></label><p>مبلغ پس از تأیید مدیر، به نسبت روزهای اجاره در ماه انتخاب‌شده برای صدور گروهی اعمال می‌شود.</p><button>ارسال درخواست اجاره</button></form>';
 }
 function checkState(events){
  const state=new Map();
