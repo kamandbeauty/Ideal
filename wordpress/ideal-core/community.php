@@ -97,6 +97,131 @@ function ideal_directory_accounts( $page ) {
 }
 
 /**
+ * Render only known action labels, validated dates and building-specific actor aliases.
+ *
+ * @param array  $entry Stored event or private acknowledgment.
+ * @param string $id    Building ID.
+ * @param bool   $ack   Whether the actor is already a receipt key.
+ */
+function ideal_activity_row( $entry, $id, $ack ) {
+	$labels = array(
+		'building_create'      => 'ایجاد ساختمان',
+		'building_save'        => 'ویرایش ساختمان',
+		'floor_save'           => 'تنظیم طبقه',
+		'unit_save'            => 'تنظیم واحد',
+		'unit_import'          => 'ورود گروهی واحدها',
+		'membership'           => 'تغییر دسترسی',
+		'tenancy_change'       => 'تغییر سکونت',
+		'fund_create'          => 'ایجاد صندوق',
+		'fund_transfer'        => 'انتقال بین صندوق‌ها',
+		'fund_reconcile'       => 'تطبیق صندوق',
+		'print_profile_save'   => 'تنظیم چاپ',
+		'charge_settings_save' => 'تنظیم شارژ',
+		'invoice'              => 'صدور صورتحساب',
+		'receipt'              => 'ثبت دریافت',
+		'receipt_submit'       => 'اعلام پرداخت',
+		'receipt_approve'      => 'تأیید پرداخت',
+		'receipt_reject'       => 'رد پرداخت',
+		'check_create'         => 'ثبت چک',
+		'check_clear'          => 'وصول چک',
+		'check_return'         => 'برگشت چک',
+		'block_expense'        => 'هزینه بلوک',
+		'block_receipt'        => 'دریافت بلوک',
+		'block_topup'          => 'شارژ تنخواه',
+		'expense'              => 'هزینه',
+		'income'               => 'درآمد',
+		'payment'              => 'پرداخت',
+		'reversal'             => 'سند معکوس',
+		'repair'               => 'درخواست تعمیر',
+		'notice'               => 'اطلاعیه',
+		'rule'                 => 'قانون',
+		'poll'                 => 'نظرسنجی',
+		'vote'                 => 'رأی',
+		'message'              => 'پیام',
+		'message_read'         => 'مشاهده پیام',
+		'notice_read'          => 'مشاهده اطلاعیه',
+	);
+	$type   = is_string( $entry['type'] ?? null ) ? $entry['type'] : '';
+	$actor  = $entry['actor'] ?? null;
+	$alias  = 'نامشخص';
+	if ( ! $ack && ( is_int( $actor ) || ( is_string( $actor ) && ctype_digit( $actor ) ) ) ) {
+		$actor = 'wp:' . $actor;
+	}
+	if ( is_string( $actor ) && '' !== $actor ) {
+		$key   = $ack ? $actor : wp_hash( 'apartano-structure-actor:' . $actor );
+		$alias = substr( wp_hash( 'apartano-audit:' . $id . ':' . $key ), 0, 12 );
+	}
+	$raw  = $entry['at'] ?? '';
+	$time = is_string( $raw ) && preg_match( '/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:Z|[+-]\d\d:\d\d)$/D', $raw ) ? strtotime( $raw ) : false;
+	$ref  = $entry['id'] ?? '';
+	ideal_directory_row(
+		array(
+			$time ? ideal_membership_date_label( $time, true ) : 'زمان ثبت نشده',
+			$labels[ $type ] ?? 'سایر عملیات',
+			$alias,
+			is_string( $ref ) && wp_is_uuid( $ref ) ? $ref : '—',
+		)
+	);
+}
+
+/**
+ * Read one building's recent acknowledgments and indexed event history.
+ *
+ * @param string $id     Building ID.
+ * @param int    $before Exclusive event cursor, zero for newest.
+ */
+function ideal_directory_activity( $id, $before ) {
+	global $wpdb;
+	if ( ! current_user_can( 'manage_options' ) || ! wp_is_uuid( $id ) ) {
+		return;
+	}
+	[ $buildings, $events ] = ideal_tables();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Current snapshot for the selected building only.
+	$raw = $wpdb->get_var( $wpdb->prepare( 'SELECT snapshot FROM %i WHERE id=%s', $buildings, $id ) );
+
+	$building = json_decode( $raw ?? '', true );
+	$base     = admin_url( 'admin.php?page=ideal-directory' );
+	$url      = add_query_arg( 'activity', $id, $base );
+	echo '<div class="wrap" dir="rtl"><h1>تاریخچه عملیات ساختمان</h1><a class="button" href="' . esc_url( $base ) . '">بازگشت به فهرست</a>';
+	if ( ! is_array( $building ) ) {
+		echo '<p>ساختمان در دسترس نیست.</p></div>';
+		return;
+	}
+	echo '<h2>' . esc_html( $building['name'] ?? '' ) . '</h2><p>شناسه کاربر فقط برای مقایسه در همین ساختمان است. یک عملیات ممکن است در هر دو جدول دیده شود.</p>';
+	$head = '<table class="widefat striped" style="min-width:610px;overflow-wrap:anywhere"><thead><tr><th>زمان تهران</th><th>عملیات</th><th>شناسه مستعار کاربر</th><th>شناسه سند</th></tr></thead><tbody>';
+	if ( ! $before && ! empty( $building['_structure_receipts'] ) ) {
+		echo '<h3>تأییدیه‌های اخیر (حداکثر ۱۲۸ مورد)</h3><div style="overflow:auto" tabindex="0">';
+		echo wp_kses_post( $head );
+		foreach ( array_reverse( $building['_structure_receipts'] ) as $receipt ) {
+			ideal_activity_row( $receipt, $id, true );
+		}
+		echo '</tbody></table></div>';
+	}
+	if ( $before ) {
+		echo '<a class="button" href="' . esc_url( $url ) . '">جدیدترین رویدادها</a>';
+	}
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Use the building_seq index and one lookahead event without loading the complete ledger.
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT seq,payload FROM %i WHERE building=%s AND seq < %d ORDER BY seq DESC LIMIT 51', $events, $id, $before ? $before : PHP_INT_MAX ) );
+	echo '<h3>دفتر رویدادها</h3>';
+	if ( $wpdb->last_error ) {
+		echo '<p>خواندن رویدادها ممکن نشد.</p>';
+	} elseif ( ! $rows ) {
+		echo '<p>رویدادی در این بخش ثبت نشده است.</p>';
+	} else {
+		echo '<div style="overflow:auto" tabindex="0">';
+		echo wp_kses_post( $head );
+		foreach ( array_slice( $rows, 0, 50 ) as $row ) {
+			ideal_activity_row( json_decode( $row->payload, true ) ?? array(), $id, false );
+		}
+		echo '</tbody></table></div>';
+		if ( count( $rows ) > 50 ) {
+			echo '<a class="button" href="' . esc_url( add_query_arg( 'before', $rows[49]->seq, $url ) ) . '">رویدادهای قدیمی‌تر</a>';
+		}
+	}
+	echo '</div>';
+}
+
+/**
  * Render the administrator membership directory.
  *
  * @return mixed Operation result or error, as applicable.
@@ -107,6 +232,14 @@ function ideal_directory_page() {
 		return;
 	}
 	[$buildings] = ideal_tables();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
+	if ( isset( $_GET['activity'] ) && is_string( $_GET['activity'] ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Exclusive read cursor.
+		$before = isset( $_GET['before'] ) && is_string( $_GET['before'] ) ? absint( wp_unslash( $_GET['before'] ) ) : 0;
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only building history.
+		ideal_directory_activity( sanitize_text_field( wp_unslash( $_GET['activity'] ) ), $before );
+		return;
+	}
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination.
 	$page = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? min( 1000000, max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) ) : 1;
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only account list.
@@ -173,6 +306,7 @@ function ideal_directory_building( $building ) {
 		'technician' => 'تعمیرکار',
 	);
 	echo '<h2>' . esc_html( ( $building['name'] ?? '' ) . ' · ' . substr( $building['id'], 0, 8 ) ) . '</h2>';
+	echo '<a class="button" href="' . esc_url( add_query_arg( 'activity', $building['id'], admin_url( 'admin.php?page=ideal-directory' ) ) ) . '">تاریخچه عملیات</a>';
 	$primary = ideal_phone( $building['app_manager'] ?? null );
 	if ( ! $primary ) {
 		echo '<p>مدیر اصلی تعیین نشده است.</p>';
