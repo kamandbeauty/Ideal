@@ -731,6 +731,57 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 			update_option( 'ideal_plans', $previous_plans, false );
 		}
 	}
+	$directory            = array(
+		'id'                  => $fixture['building'],
+		'name'                => 'QA <script>directory</script>',
+		'app_manager'         => '09000000001',
+		'additional_managers' => array( '09000000002', '09000000001' ),
+		'blocks'              => array(
+			array(
+				'name'    => 'شمال',
+				'manager' => '09000000003',
+			),
+		),
+		'manager_history'     => array(
+			array(
+				'previous' => '09000000006',
+				'next'     => '09000000001',
+				'at'       => '2025-03-21T00:00:00Z',
+				'actor'    => 1,
+			),
+		),
+	);
+	$directory['units'][] = array(
+		'id'     => 'unit-a',
+		'number' => '101',
+	);
+	$directory['members']['app:09000000004']['unit-a']               = array( 'owner', 'resident' );
+	$directory['members']['app:09000000005'][ $fixture['building'] ] = array( 'guard' );
+	$directory['invites']['app:09000000004']['unit-a']['owner']      = array(
+		'expires' => time() + 3600,
+		'token'   => 'QA-SECRET',
+	);
+	$directory['invites']['app:09000000004']['unit-a']['resident']   = array( 'expires' => 1 );
+	as_manager_qa( 1 );
+	ob_start();
+	ideal_directory_page();
+	ideal_directory_building( $directory );
+	check_qa( '' === ob_get_clean(), 'app manager cannot read the WordPress directory' );
+	wp_set_current_user( 1 );
+	ob_start();
+	ideal_directory_page();
+	$page_html = ob_get_clean();
+	check_qa( str_contains( $page_html, substr( $fixture['building'], 0, 8 ) ), 'administrator sees the persisted building' );
+	ob_start();
+	ideal_directory_building( $directory );
+	$directory_html = ob_get_clean();
+	foreach ( array( 'مدیر همکار', 'مدیر بلوک', 'شمال', 'نگهبان', 'واحد 101', 'در انتظار پذیرش', 'دعوت منقضی شده', '09000000006', '۱۴۰۴/۰۱/۰۱ ۰۳:۳۰' ) as $expected ) {
+		check_qa( str_contains( $directory_html, $expected ), 'directory displays ' . $expected );
+	}
+	check_qa( 1 === substr_count( $directory_html, '>مدیر اصلی<' ), 'primary manager is not duplicated' );
+	check_qa( ! str_contains( $directory_html, 'QA-SECRET' ) && ! str_contains( $directory_html, '<script>' ), 'directory hides tokens and escapes labels' );
+	as_manager_qa( 1 );
+	echo 'WordPress directory permissions, manager history and scoped assignments passed.', PHP_EOL;
 	echo 'Membership expiry, personal receipt and vote scope, renewal and separate subscription revenue passed.', PHP_EOL;
 	return;
 }
