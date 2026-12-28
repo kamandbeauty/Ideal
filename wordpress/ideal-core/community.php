@@ -94,12 +94,24 @@ function ideal_backup_page() {
 		echo '<p role="alert">در دو ساعت اخیر ارتباطی از برنامه پشتیبان‌گیری ثبت نشده است.</p>';
 	}
 	echo '<p>آخرین وضعیت اجرا · ' . esc_html( $labels[ $status['result'] ?? '' ] ?? 'هنوز اجرا نشده' ) . '</p>';
+	$mirror = array(
+		'verified' => 'نسخه رمزگذاری‌شده در مقصد دوم نوشته و بررسی شد.',
+		'error'    => 'انتقال نسخه رمزگذاری‌شده ناموفق بود. نسخه‌های محلی حفظ شدند. تلاش بعدی پس از ۲۴ ساعت انجام می‌شود.',
+		'pending'  => 'تهیه نسخه رمزگذاری‌شده در جریان است.',
+		'off'      => 'مقصد دوم در اجرای اخیر فعال نبوده است.',
+	);
+	if ( isset( $mirror[ $status['mirror'] ?? '' ] ) ) {
+		echo '<p>' . esc_html( $mirror[ $status['mirror'] ] ) . '</p>';
+	}
 	echo '<p>آخرین نسخه موفق به وقت تهران · ' . esc_html( $last ? ideal_membership_date_label( $last, true ) : 'ثبت نشده' ) . '</p>';
 	if ( $last ) {
 		echo '<p>حجم فایل · ' . esc_html( size_format( (int) ( $status['size'] ?? 0 ), 1 ) ) . '</p>';
 	}
 	if ( 'off' !== $period ) {
 		$due = $last + ( 'daily' === $period ? DAY_IN_SECONDS : WEEK_IN_SECONDS );
+		if ( 'error' === ( $status['mirror'] ?? '' ) ) {
+			$due = max( $due, (int) ( $status['attempt'] ?? 0 ) + DAY_IN_SECONDS );
+		}
 		echo '<p>موعد بعدی · ' . esc_html( $due > time() ? ideal_membership_date_label( $due, true ) : 'در انتظار اجرای برنامه سرور' ) . '</p>';
 	}
 	echo '<form method="post">';
