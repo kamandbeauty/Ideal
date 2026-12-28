@@ -235,6 +235,8 @@ function ideal_activity_row( $entry, $id, $ack ) {
 		'block_assign'         => 'تغییر مدیر بلوک',
 		'block_payment'        => 'دریافت شارژ بلوک',
 		'block_topup_request'  => 'درخواست تنخواه بلوک',
+		'manager_grant'        => 'اعطای دسترسی مدیر همکار',
+		'manager_revoke'       => 'لغو دسترسی مدیر همکار',
 		'building_create'      => 'ایجاد ساختمان',
 		'building_save'        => 'ویرایش ساختمان',
 		'floor_save'           => 'تنظیم طبقه',
