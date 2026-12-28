@@ -87,7 +87,9 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	check_qa( in_array( rest_qa( 'POST', $request )->get_status(), array( 403, 404 ), true ), 'foreign manager cannot read the restored receipt image' );
 	echo 'Receipt REST preview preserves image bytes and building access.', PHP_EOL;
 	if ( '1' === getenv( 'APARTANO_QA_POPULATED_RESTORE' ) ) {
-		check_qa( 1 === preg_match( '/^apartano_archive_ci_[a-f0-9]{16}$/D', DB_NAME ), 'requires an isolated archive restore' );
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify the active connection before any replay probes.
+		$restore_database = $wpdb->get_var( 'SELECT DATABASE()' );
+		check_qa( 1 === preg_match( '/^apartano_archive_ci_[a-f0-9]{16}$/D', (string) $restore_database ), 'requires an isolated archive restore' );
 		$probe = get_option( 'apartano_qa_archive_probe' );
 		check_qa( is_array( $probe ) && $fixture['building'] === $probe['building'], 'restored probe belongs to the expected building' );
 		check_qa( null !== ideal_archived_receipt( $probe['building'], $probe['id'] ), 'old request survived in the archive' );
