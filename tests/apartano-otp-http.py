@@ -43,6 +43,70 @@ def uid():
     return str(uuid.uuid4())
 
 
+def populated_archive_restore(private):
+    """Round-trip the current synthetic database before starting the HTTP server."""
+    def command(root, *args, extra=None):
+        task = subprocess.run(
+            ["wp", f"--path={root}", *args], env=dict(os.environ, **(extra or {})),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=120,
+        )
+        # Never put database output, fixture data or connection details into logs.
+        require(task.returncode == 0, "archive drill failed at " + " ".join(args[:2]))
+        return task.stdout
+
+    def query(root, sql):
+        return command(root, "db", "query", sql, "--batch", "--skip-column-names")
+
+    def snapshot(root):
+        result = {}
+        for table, order in (("buildings", "id"), ("events", "seq"),
+                             ("private_images", "building,id"), ("receipt_archive", "building,seq")):
+            rows = query(root, f"SELECT * FROM wp_ideal_{table} ORDER BY {order}")
+            require(rows.strip(), "empty fixture table: " + table)
+            result[table] = hashlib.sha256(rows).digest()
+        bounds = query(root, "SELECT building, COUNT(*), MIN(seq), MAX(seq) "
+                       "FROM wp_ideal_receipt_archive GROUP BY building ORDER BY building")
+        require(any(int(line.split(b"\t")[1]) >= 51 for line in bounds.splitlines()),
+                "archive must include a second page before backup")
+        result["archive boundaries"] = bounds
+        return result
+
+    require(command(wp, "config", "get", "DB_NAME").strip() == b"apartano_restore_ci",
+            "expected the disposable CI database")
+    require(command(wp, "config", "get", "DB_HOST").strip() == b"127.0.0.1",
+            "archive drill requires local MySQL")
+    source = snapshot(wp)
+    backup = private / "candidate.sql"
+    command(wp, "db", "export", str(backup), "--single-transaction", "--skip-lock-tables")
+    require(backup.stat().st_size > 0, "empty candidate backup")
+    # Keep the original wp-config.php, including salts, intact in the source installation.
+    clone = private / "restored-wordpress"
+    shutil.copytree(wp, clone)
+    name = "apartano_archive_ci_" + uuid.uuid4().hex[:16]
+    command(clone, "config", "set", "DB_NAME", name)
+    require(command(clone, "config", "get", "DB_NAME").strip() == name.encode(),
+            "clone must target the isolated database")
+    query(wp, f"CREATE DATABASE `{name}`")
+    try:
+        command(clone, "db", "import", str(backup))
+        require(query(clone, "SELECT DATABASE()").strip() == name.encode(),
+                "unexpected restore target")
+        require(snapshot(clone) == source, "candidate table or archive boundary mismatch")
+        smoke = Path(__file__).with_name("apartano-wp-local-smoke.php").resolve()
+        evidence = command(clone, "eval-file", str(smoke), extra={
+            "APARTANO_QA_VERIFY_RECEIPT": "1", "APARTANO_QA_POPULATED_RESTORE": "1",
+        })
+        require(b"Populated archive restore: exact replay" in evidence,
+                "post-restore assertions did not run")
+        require(snapshot(clone) == source, "post-restore replay changed building data")
+        require(snapshot(wp) == source, "restore changed the source fixture")
+    finally:
+        query(wp, f"DROP DATABASE `{name}`")
+        backup.unlink(missing_ok=True)
+    print("Populated archive restore passed: four tables, per-building bounds, "
+          "replay, conflict, private image access, pagination and source isolation.")
+
+
 with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
     private = Path(work)
     captured = private / "delivery.json"
@@ -50,6 +114,8 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
     env = dict(os.environ, APARTANO_QA_OTP_FILE=str(captured))
     # Refuse to install even the test fixture on anything but local WordPress.
     cli("if ('local' !== wp_get_environment_type() || 'localhost' !== wp_parse_url(home_url(), PHP_URL_HOST)) { exit(1); }")
+    if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("APARTANO_QA_RECEIPT_FIXTURE"):
+        populated_archive_restore(private)
     mu = wp / "wp-content" / "mu-plugins"
     mu.mkdir(exist_ok=True)
     plugin = mu / "apartano-qa-otp-provider.php"
