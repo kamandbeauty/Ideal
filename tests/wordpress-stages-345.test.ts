@@ -324,7 +324,7 @@ it('saves the automatic in-app reminder schedule in place and hides editing from
   expect(screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی').value).toBe('14');
   fireEvent.click(screen.getByRole('button',{name:'بستن پنجره'}));
   vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
-  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,plan:{read_only:true,status:'expired'}}]})));
+  vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,plan:{read_only:true,status:'expired',name:'آزمایشی',units:3,rate:0,total:0,period:'ماه',balance:0,otp:0,reminder:0}}]})));
   await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
   choose('notifications');await screen.findByText(/یادآوری خودکار بدهی: ۱۴ روز/);
   expect(screen.queryByRole('button',{name:'تنظیم یادآوری خودکار بدهی'})).toBeNull();
