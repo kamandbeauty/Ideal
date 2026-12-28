@@ -291,33 +291,42 @@ it('refreshes only the current dashboard, preserves its data offline and clears 
  }finally{online.mockRestore();vi.unstubAllGlobals()}
 });
 
-it('saves the automatic in-app reminder schedule asynchronously and hides controls from expired managers',async()=>{
+it('saves the automatic in-app reminder schedule in place and hides editing from expired managers',async()=>{
  vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
- const building={...makeBuilding('A'),reminder_days:0,notifications:[],sms_outbox:[]};
+ const building={...makeBuilding('A'),reminder_days:0,notifications:[],sms_outbox:[],structure_receipts:[] as Record<string,unknown>[]};
  const api=vi.fn(async(_url:string,options:RequestInit)=>{
   if(options.method==='POST'){
    const body=JSON.parse(String(options.body));
-   expect(body).toMatchObject({type:'reminder_settings',building:'A',days:'14',sms:false});
-   building.reminder_days=14;
-   return {ok:true,json:async()=>({saved:true})};
+   expect(body).toMatchObject({type:'reminder_settings',building:'A',days:'14'});
+   building.reminder_days=14;building.structure_receipts.push({id:body.id,type:body.type,target:body.id});
+   throw new TypeError('response lost');
   }
-  return {ok:true,json:async()=>[building]};
+  return {ok:true,json:async()=>structuredClone([building])};
  });
  vi.stubGlobal('idealConfig',{url:'/test',manager:false});vi.stubGlobal('fetch',api);
  try{
   await import('../wordpress/ideal-core/ideal.js');
   await screen.findByRole('heading',{name:'خانه'});
   choose('notifications');
+  const trigger=await screen.findByRole('button',{name:'تنظیم یادآوری خودکار بدهی'});
+  const header=document.querySelector('.ideal-workspace-header'),list=document.querySelector('[data-notice-list]');
+  fireEvent.click(trigger);
   const field=screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی');
   expect(field.value).toBe('0');
   fireEvent.change(field,{target:{value:'14'}});
   fireEvent.submit(field.closest('form')!);
-  await waitFor(()=>expect(api.mock.calls.filter(args=>args[1].method==='GET').length).toBeGreaterThan(1));
-  await waitFor(()=>expect(screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی').value).toBe('14'));
+  await waitFor(()=>expect(screen.queryByRole('dialog')).toBeNull());
+  expect(document.querySelector('[data-reminder-summary]')?.textContent).toContain('۱۴ روز');
+  expect(document.querySelector('.ideal-workspace-header')).toBe(header);
+  expect(document.querySelector('[data-notice-list]')).toBe(list);
   expect(api.mock.calls.filter(args=>args[1].method==='POST')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button',{name:'تنظیم یادآوری خودکار بدهی'}));
+  expect(screen.getByLabelText<HTMLSelectElement>('یادآوری خودکار بدهی').value).toBe('14');
+  fireEvent.click(screen.getByRole('button',{name:'بستن پنجره'}));
   vi.resetModules();document.body.innerHTML='<div id="ideal-app"></div>';
   vi.stubGlobal('fetch',vi.fn(async()=>({ok:true,json:async()=>[{...building,plan:{read_only:true,status:'expired'}}]})));
   await import('../wordpress/ideal-core/ideal.js');await screen.findByRole('heading',{name:'خانه'});
-  choose('notifications');expect(screen.queryByLabelText('یادآوری خودکار بدهی')).toBeNull();
+  choose('notifications');await screen.findByText(/یادآوری خودکار بدهی: ۱۴ روز/);
+  expect(screen.queryByRole('button',{name:'تنظیم یادآوری خودکار بدهی'})).toBeNull();
  }finally{vi.unstubAllGlobals()}
 });
