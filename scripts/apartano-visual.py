@@ -1423,8 +1423,34 @@ def workspace_dialog_acceptance(browser, width, height):
     print(f'{width}: native dialogs fit viewport; retained offline drafts and background DOM; live unit choice, message, receipt, fund, setup and access/tenancy updates; one-time invite and lost-response recovery without replay')
 
 
+def admin_table_acceptance(browser):
+    """Check isolated admin table templates with long synthetic RTL data."""
+    tables = []
+    for source in ('community.php', 'plans.php'):
+        markup = (assets / source).read_text(encoding='utf-8')
+        tables.extend(re.findall(r'<div style="overflow:auto" tabindex="0" role="region".*?<tbody>', markup))
+    assert len(tables) >= 4
+    html = '<!doctype html><html dir="rtl"><style>table{width:100%;border-collapse:collapse}th,td{padding:9px}</style>'
+    for table in tables:
+        values = ['نمونه' * 35, '09000000001', 'مدیر همکار', '۱۴۰۴/۰۱/۰۱ ۰۳:۳۰', 'فعال', '۵۰٬۰۰۰', 'صفر']
+        cells = ''.join(f'<td>{value}</td>' for value in values[:table.count('<th>')])
+        html += table + '<tr>' + cells + '</tr></tbody></table></div>'
+    for width in (320, 390, 1366):
+        page = browser.new_page(viewport={'width': width, 'height': 820})
+        page.set_content(html + '</html>')
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        for region in page.get_by_role('region').all():
+            page.keyboard.press('Tab')
+            assert region.evaluate('e => e === document.activeElement')
+            if region.evaluate('e => e.scrollWidth > e.clientWidth'):
+                assert region.evaluate('e => { e.scrollLeft = -500; return e.scrollLeft < 0 }')
+        page.close()
+        print('Isolated admin tables passed at', width, flush=True)
+
+
 with sync_playwright() as runtime:
     browser = runtime.chromium.launch(executable_path=shutil.which('google-chrome') or shutil.which('chromium'))
+    admin_table_acceptance(browser)
     for width, height in [(320,720),(390,844),(768,1024),(1440,900)]:
         page = browser.new_page(viewport={'width':width,'height':height}, locale='fa-IR', timezone_id='Asia/Tehran')
         page.on('pageerror', lambda error: issues.append(str(error)))
