@@ -228,7 +228,7 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 
 	$receipts[ $payload['id'] ] = array(
 		'id'        => $payload['id'],
-		'type'      => $payload['type'],
+		'type'      => 'manager_access' === $payload['type'] ? ( $payload['grant'] ? 'manager_grant' : 'manager_revoke' ) : $payload['type'],
 		'target'    => in_array( $payload['type'], array( 'building_save', 'floor_save', 'unit_save', 'receipt_approve', 'receipt_reject', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read' ), true ) && ! empty( $payload['target'] ) ? $payload['target'] : $payload['id'],
 		'at'        => gmdate( 'c' ),
 		'actor'     => wp_hash( 'apartano-structure-actor:' . $actor ),
@@ -254,6 +254,9 @@ function ideal_structure_receipt_view( $receipts, $actor ) {
 	$result    = array();
 	foreach ( $receipts as $receipt ) {
 		if ( is_string( $receipt['actor'] ?? null ) && hash_equals( $actor_key, $receipt['actor'] ) ) {
+			if ( in_array( $receipt['type'] ?? '', array( 'manager_grant', 'manager_revoke' ), true ) ) {
+				$receipt['type'] = 'manager_access';
+			}
 			$result[] = array_intersect_key( $receipt, array_flip( array( 'id', 'type', 'target' ) ) );
 		}
 	}
@@ -936,6 +939,9 @@ function ideal_workspace( $request ) {
 				array( 'building_save', 'floor_save', 'unit_save', 'units_bulk', 'print_profile_save', 'charge_settings_save', 'receipt_approve', 'receipt_reject', 'fund_reconcile', 'fund_create', 'fund_transfer', 'check_create', 'check_clear', 'check_return', 'notice_read', 'message_read', 'membership', 'tenancy_change' ),
 				true
 			);
+			if ( $admin && 'manager_access' === $p['type'] ) {
+				$receipted = true;
+			}
 			if ( $receipted ) {
 				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
 				if ( null === $previous_receipt && count( $building['_structure_receipts'] ?? array() ) >= 128 ) {
@@ -1257,6 +1263,7 @@ function ideal_workspace( $request ) {
 					$managers[] = $phone;
 				}
 				$building['additional_managers'] = $managers;
+				$building                        = ideal_record_structure_receipt( $building, $p, $structure_actor );
 				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Persist the locked plugin-owned building snapshot in the active transaction, including the commit where present.
 				if ( $wpdb->update( $buildings, array( 'snapshot' => wp_json_encode( $building ) ), array( 'id' => $id ) ) === false
 					|| $wpdb->query( 'COMMIT' ) === false ) {
