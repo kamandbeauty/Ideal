@@ -791,6 +791,26 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ideal_directory_activity( wp_generate_uuid4(), 0 );
 	$absent_activity = ob_get_clean();
 	check_qa( str_contains( $absent_activity, 'ساختمان در دسترس نیست' ) && ! str_contains( $absent_activity, $unit_edit['id'] ), 'missing building does not fall back to another ledger' );
+	$qa_event = array(
+		'id'           => wp_generate_uuid4(),
+		'type'         => 'payment',
+		'block_action' => 'block_payment',
+		'actor'        => 'app:09000000001',
+		'body'         => 'QA-PRIVATE-BODY',
+		'attachment'   => 'QA-PRIVATE-IMAGE',
+	);
+	ob_start();
+	ideal_activity_row( $qa_event, $fixture['building'], false );
+	$qa_row = ob_get_clean();
+	check_qa( str_contains( $qa_row, 'دریافت شارژ بلوک' ) && str_contains( $qa_row, 'زمان ثبت نشده' ) && ! str_contains( $qa_row, 'QA-PRIVATE' ) && ! str_contains( $qa_row, '09000000001' ), 'block payment label and private projection' );
+	ob_start();
+	ideal_activity_row( $qa_event, wp_generate_uuid4(), false );
+	check_qa( $qa_row !== ob_get_clean(), 'same actor gets distinct aliases across buildings' );
+	$qa_event['actor'] = wp_hash( 'apartano-structure-actor:app:09000000001' );
+	$qa_event['type']  = 'block_payment';
+	ob_start();
+	ideal_activity_row( $qa_event, $fixture['building'], true );
+	check_qa( $qa_row === ob_get_clean(), 'same actor can be compared across event and receipt projections' );
 	echo 'Building activity history, private timestamps, access and cursor boundaries passed.', PHP_EOL;
 	require_once ABSPATH . 'wp-admin/includes/template.php';
 	ob_start();
