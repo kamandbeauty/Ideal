@@ -1,3 +1,10 @@
+## 0.17+ — Scheduled database backups · stage 11 / B2 (2026-12-28)
+
+- [x] [Admin settings](https://github.com/kamandbeauty/Ideal/commit/d484dcc15f1be0f1839136e40252a113a6119d6f) require manage_options and a nonce. Off by default, daily or weekly, keep 3/7/14/30. Shows last success, file size, eligible time in Tehran and stale heartbeat warning.
+- [x] [Linux worker](scripts/apartano-backup.py) uses WP-CLI outside the web request, a folder lock, a private staging directory and compressed readback verification before site-scoped rotation. [Server instructions](docs/apartano-backup.md). Local stub checks rejected an incomplete export and unsafe paths and preserved existing files.
+- [x] [Disposable WordPress CI](https://github.com/kamandbeauty/Ideal/actions/runs/52275229657) passed both jobs and 237 UI tests. Tested the admin policy, rejected invalid retention, skipped an early tick, created four backups with three retained, preserved an unrelated file and checked off mode. The actual generated gzip was decompressed and imported separately. Four tables, archive bounds, delayed replay, conflict, private image access, pagination and source isolation passed. [PHP audit](https://github.com/kamandbeauty/Ideal/actions/runs/52275184729) and [visual checks](https://github.com/kamandbeauty/Ideal/actions/runs/52275184740) passed.
+- [ ] Production worker installation, private encrypted storage, actual cron timing, off-site copies, file/salt recovery and authenticated production acceptance remain open. No live changes. The worker is separate from the plugin ZIP.
+
 ## 0.17+ — Populated archive recovery · stage 11 / B2 (2026-12-28)
 
 - [x] [CI database round trip](https://github.com/kamandbeauty/Ideal/commit/ca09cda22f64d7ec2413ca32ce886dfe884d7569) now runs after 179 synthetic profile edits. Export the candidate database in a single transaction, clone the disposable local WordPress installation with its salts, import into a newly created isolated database and confirm the active connection before replay. The temporary SQL and isolated database are removed after the drill.
