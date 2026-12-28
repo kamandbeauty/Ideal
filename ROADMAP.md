@@ -2,13 +2,16 @@
 
 - [x] [Shared dialog implementation](https://github.com/kamandbeauty/Ideal/commit/c4b81b9da5e168555f3c549888794bafa99d9517) adds creation/editing of shared spaces, rental assets, settled purchase/sale documents and automatic debt-reminder settings. Space revisions match the server's canonical space_id; reminder settings match the structural acknowledgment. Refresh the original panel, preserve its context and restore focus.
 - [x] [Member dialog coverage](https://github.com/kamandbeauty/Ideal/commit/7c0ab728a00744a7834800b072f8851b24c8dd29) adds scoped booking and rental requests. Recover by request ID, type and asset/space against the authorized projection, with no automatic POST replay. Shared-space edits keep the expanded card even when its title changes.
-- [ ] Automated acceptance pending for these changes. Validate exact readback, offline drafts, checkbox states, rejected saves, no duplicate posts, same panel identity, resident access, and expired membership. Physical Android/iOS device acceptance and production release remain open.
+- [x] [CI integration](https://github.com/kamandbeauty/Ideal/actions/runs/52325317529) passed 245 UI tests and disposable WordPress upgrade/restore. Checked exact readback, lost response without duplicate POST, offline draft, checkbox states, stable panel identity, resident projections and expired membership. [Visual acceptance](https://github.com/kamandbeauty/Ideal/actions/runs/52325575894) passed Chromium at 320, 390, 768 and 1440 pixels, including shared-space weekday touch targets, dialog fit and in-place reminder editing. The newer rental search and PHP fixture formatting checks are tracked separately.
+- [x] [Rental unit search](https://github.com/kamandbeauty/Ideal/commit/4ca750de461e820daf3a8b897387dcf10fdfa5d3) reuses the already authorized unit list for instant Persian search without extra requests. [Tests](https://github.com/kamandbeauty/Ideal/commit/4fe6e93710b0860bf9729d0ad02d1e07d7f90262) cover selecting a unit within the modal.
+- [ ] Physical Android/iOS device acceptance and production release remain open.
 - [ ] Continue the global form inventory: longer financial/charge workflows, resident repair and receipt attachments, remaining profile and staff operations, then review live unit search and responsive layout across every role. No live site changes.
 
 ## 0.17+ — Automatic in-app debt reminders (2026-12-28)
 
 - [x] Opt-in 7/14/30-day overdue policies with a weekly deduplication interval, hourly WordPress scheduling and manager-only settings. No SMS sending or provider claim.
-- [ ] Full current-branch automated acceptance; actual production scheduling and provider delivery remain open.
+- [x] [Disposable WordPress integration](https://github.com/kamandbeauty/Ideal/actions/runs/52325317529) passed manager authorization, interval validation, age/cooldown, settled invoices, recipient scope and unchanged SMS outbox. The security validator now distinguishes scalar reminder_days input (payload key days) from the shared-space weekday array. Four additional isolated payload assertions are included.
+- [ ] Actual production scheduling and provider delivery remain open.
 
 ## 0.17+ — Encrypted backup recovery and admin acceptance · stage 11 / B2 (2026-12-28)
 
