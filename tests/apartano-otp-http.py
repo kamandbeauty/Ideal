@@ -539,7 +539,9 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                                       "member": invite_expired, "grant": True, "name": "Denied"}, token, expected=403)
                 central_manager_access(invite_expired, True, nonce=False, expected=403)
                 require(workspace(separate_token) == [], "a denied manager assignment changes no access")
-                central_manager_access(invite_expired, True)
+                grant_request = {"type": "manager_access", "building": building, "id": uid(),
+                                 "member": invite_expired, "name": "QA additional manager", "grant": True}
+                central_manager_access(None, None, transfer=grant_request)
                 co_workspace = workspace(separate_token)
                 require(len(co_workspace) == 1 and co_workspace[0]["id"] == building
                         and co_workspace[0].get("canManage") is True
@@ -555,8 +557,16 @@ with tempfile.TemporaryDirectory(prefix="apartano-otp-private-") as work:
                     {"type": "manager", "building": building, "member": invite_revoked, "name": "Denied"},
                 ]:
                     request("workspace", {"id": uid(), **denied}, separate_token, expected=403)
-                central_manager_access(invite_expired, False)
+                revoke_request = {**grant_request, "id": uid(), "grant": False}
+                central_manager_access(None, None, transfer=revoke_request)
                 require(workspace(separate_token) == [], "central revocation removes co-manager access immediately")
+                central_manager_access(None, None, transfer=grant_request)
+                central_manager_access(None, None, transfer={**grant_request, "grant": False}, expected=409)
+                require(workspace(separate_token) == [], "delayed grant replay cannot restore revoked access")
+                cli("wp_set_current_user(1); ob_start(); ideal_directory_activity('" + building + "', 0); "
+                    "$page=ob_get_clean(); if (!str_contains($page, 'اعطای دسترسی مدیر همکار') "
+                    "|| !str_contains($page, 'لغو دسترسی مدیر همکار')) exit(1);")
+                print("Co-manager stale grant replay, conflicting ID and history labels passed.")
                 request("workspace", {"type": "floor_save", "building": building, "id": uid(),
                                       "title": "Revoked manager"}, separate_token, expected=403)
                 require(workspace(token)[0]["id"] == building and workspace(token)[0]["canManage"] is True,
