@@ -1,3 +1,15 @@
+## 0.17+ — Compact form and dialog coverage · UI standard (2026-12-28)
+
+- [x] [Shared dialog implementation](https://github.com/kamandbeauty/Ideal/commit/c4b81b9da5e168555f3c549888794bafa99d9517) adds creation/editing of shared spaces, rental assets, settled purchase/sale documents and automatic debt-reminder settings. Space revisions match the server's canonical space_id; reminder settings match the structural acknowledgment. Refresh the original panel, preserve its context and restore focus.
+- [x] [Member dialog coverage](https://github.com/kamandbeauty/Ideal/commit/7c0ab728a00744a7834800b072f8851b24c8dd29) adds scoped booking and rental requests. Recover by request ID, type and asset/space against the authorized projection, with no automatic POST replay. Shared-space edits keep the expanded card even when its title changes.
+- [ ] Automated acceptance pending for these changes. Validate exact readback, offline drafts, checkbox states, rejected saves, no duplicate posts, same panel identity, resident access, and expired membership. Physical Android/iOS device acceptance and production release remain open.
+- [ ] Continue the global form inventory: longer financial/charge workflows, resident repair and receipt attachments, remaining profile and staff operations, then review live unit search and responsive layout across every role. No live site changes.
+
+## 0.17+ — Automatic in-app debt reminders (2026-12-28)
+
+- [x] Opt-in 7/14/30-day overdue policies with a weekly deduplication interval, hourly WordPress scheduling and manager-only settings. No SMS sending or provider claim.
+- [ ] Full current-branch automated acceptance; actual production scheduling and provider delivery remain open.
+
 ## 0.17+ — Encrypted backup recovery and admin acceptance · stage 11 / B2 (2026-12-28)
 
 - [x] [Optional encrypted secondary copy](scripts/apartano-backup.py) uses a locally configured GnuPG recipient. Only ciphertext reaches the secondary folder. The worker verifies staged bytes before publication, does not overwrite existing files, leaves secondary retention to the operator and skips local pruning on mirror failure. The [admin view](wordpress/ideal-core/community.php) shows status and the 24-hour failure retry window. [Deployment guide](docs/apartano-backup.md).
