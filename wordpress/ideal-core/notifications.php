@@ -195,7 +195,7 @@ function ideal_notice_entry( $p, $building, $history, $actor, $manager ) {
 			}
 		}
 		$entry['sms_outbox'] = array(
-			'status'  => 'awaiting_provider',
+			'status'     => 'awaiting_provider',
 			'recipients' => array_values( array_unique( $recipients ) ),
 		);
 	}
@@ -369,8 +369,6 @@ function ideal_reminder_run_building( $id, $now = null ) {
 	}
 }
 
-add_action( 'ideal_due_reminders_tick', 'ideal_due_reminders_tick' );
-
 /**
  * Process a bounded rotating batch of buildings each hour.
  */
@@ -388,12 +386,3 @@ function ideal_due_reminders_tick() {
 	}
 	update_option( 'ideal_due_reminders_cursor', count( $ids ) < 20 ? '' : end( $ids ), false );
 }
-
-add_action(
-	'init',
-	static function () {
-		if ( ! wp_next_scheduled( 'ideal_due_reminders_tick' ) ) {
-			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', 'ideal_due_reminders_tick' );
-		}
-	}
-);
