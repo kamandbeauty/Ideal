@@ -3316,6 +3316,8 @@ const compactEditors=new Map([
  ['meter_bill',['meters','صدور قبض']],
  ['space_save',['spaces','تنظیم مشاعات']],
  ['rental_asset',['rentals','تعریف فضای قابل اجاره']],
+ ['rental_request',['rentals','درخواست اجاره']],
+ ['space_book',['spaces','درخواست رزرو']],
  ['purchase_doc',['finance','ثبت فاکتور خرید']],
  ['sale_doc',['finance','ثبت فاکتور فروش']],
  ['reminder_settings',['notifications','تنظیم یادآوری خودکار بدهی']]
@@ -3324,14 +3326,22 @@ function compactEditorBody(b,kind,target){
  if(kind==='equipment_create'||kind==='equipment_service')return equipmentForm(b,kind,target);
  if(kind==='recurring_save')return recurringForm(b);
  if(['budget_save','purchase_doc','sale_doc'].includes(kind))return financeForm(b,kind);
- if(kind==='space_save')return spaceForm(b,kind,target);
- if(kind==='rental_asset')return rentalForm(b,kind);
+ if(['space_save','space_book'].includes(kind))return spaceForm(b,kind,target);
+ if(['rental_asset','rental_request'].includes(kind))return rentalForm(b,kind);
  if(kind==='reminder_settings')return reminderSettings(b);
  return meterForm(b,kind,target);
 }
 // Match the authoritative representation of each compact write; a space revision stores
 // space_id instead of target, and reminder settings use a snapshot receipt rather than a ledger event.
+const sharedCompactEditor=kind=>['space_book','rental_request'].includes(kind);
 function compactEditorReceipt(b,kind,id,target=''){
+ if(sharedCompactEditor(kind)){
+  // A member's authorized projection contains only their accessible requests.
+  const projected=kind==='space_book'?b?.spaces?.bookings:b?.rentals?.requests;
+  const key=kind==='space_book'?'space':'asset';
+  const matches=row=>row.id===id&&row.type===kind&&row[key]===target;
+  return b?.events?.find(matches)||projected?.find(matches);
+ }
  if(kind==='reminder_settings')return b?.structure_receipts?.find(row=>row.id===id&&row.type===kind&&row.target===id);
  return b?.events?.find(row=>row.id===id&&row.type===kind&&(kind==='space_save'?row.space_id===(target||id):(!target||row.target===target)));
 }
@@ -3352,16 +3362,16 @@ function openWorkspaceDialog(kind,target,trigger){
  if(pendingLedgerWrite){error(Error('ابتدا وضعیت ثبت قبلی را مشخص کنید.'));return;}
  const b=current(),isMessage=kind==='message_thread',isNotice=kind==='notice_detail',isReceipt=['receipt_approve','receipt_reject'].includes(kind);
  const editor=compactEditors.get(kind);
- if(editor&&(page!==editor[0]||!canManage()||(!guest&&readOnly())))return;
+ if(editor&&(page!==editor[0]||(!canManage()&&(!sharedCompactEditor(kind)||staffOnly()))||(!guest&&readOnly())))return;
  const editorBody=editor?compactEditorBody(b,kind,target):'';
  if(editor&&!editorBody&&kind==='equipment_service'){error(Error('تجهیز پیدا نشد.'));return;}
- if(editor&&!editorBody.includes('<form')){error(Error('اطلاعات این فرم دیگر در دسترس نیست.'));return;}
+ if(editor&&!editorBody.includes('<form')){const explanation=document.createElement('template');explanation.innerHTML=editorBody;error(Error(explanation.content.textContent?.trim()||'اطلاعات این فرم دیگر در دسترس نیست.'));return;}
  const isPrintProfile=kind==='print_profile_save',isReconcile=kind==='fund_reconcile',isFundWrite=['fund_create','fund_transfer'].includes(kind),isUntargeted=isPrintProfile||isReconcile||isFundWrite;
  const isCheckCreate=kind==='check_create',isCheckFinal=['check_clear','check_return'].includes(kind);
  const isStructuralCreate=['floor_save','unit_save'].includes(kind)&&target==='';
  const isAccess=['membership','tenancy_change'].includes(kind);
  const entry=editor?b:isCheckCreate?b:isCheckFinal?Array.from(checkState(b.events).values()).find(c=>c.id===target&&c.status==='pending'):isAccess?(target?b.units.find(u=>u.id===target):b):isUntargeted?b:isMessage?b.messages?.find(t=>t.id===target):isNotice?b.notifications?.find(n=>n.id===target):isReceipt?b.payment_receipts?.find(r=>r.id===target&&r.status==='pending'):kind==='building_save'?b:kind==='floor_save'?b.floors?.find(f=>f.id===target):b.units?.find(u=>u.id===target);
- if((!entry&&!isStructuralCreate)||(isAccess&&!b.units.length)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&(!canManage()||(!guest&&readOnly()))))return;
+ if((!entry&&!isStructuralCreate)||(isAccess&&!b.units.length)||(isStructuralCreate&&kind==='unit_save'&&!b.floors?.length)||(!isMessage&&!isNotice&&((!canManage()&&!sharedCompactEditor(kind))||(!guest&&readOnly()))))return;
  const dialog=document.createElement('dialog');
  dialog.className='ideal-workspace-dialog';
  dialog.setAttribute('aria-labelledby','ideal-dialog-title');
@@ -3447,6 +3457,18 @@ function submitWorkspaceDialog(form,data,submitter){
   if(!['message_send','message_read'].includes(type)||data.target!==state.target)return;
  }else if(state.kind==='notice_detail'){
   if(type!=='notice_read'||data.target!==state.target||!current().notifications?.some(n=>n.id===state.target&&!n.read))return;
+ }else if(sharedCompactEditor(state.kind)){
+  if(type!==state.kind||readOnly()||staffOnly())return;
+  const b=current();
+  if(type==='space_book'){
+   if(data.target!==state.target||!spaceState(b).spaces.some(s=>s.space_id===data.target&&s.active))return;
+   const [unitId,role]=String(data.booking_account||'').split(':');
+   if(!b.units.some(u=>u.id===unitId&&(canManage()?['owner','resident']:(u.roles||[])).includes(role))){
+    showFormStatus(form,'حساب واحد برای رزرو معتبر نیست.','error',submitter);return;
+   }
+  }else if(!rentalState(b).assets.some(a=>a.id===data.target)||!b.units.some(u=>u.id===data.unit&&(canManage()?['owner','resident']:(u.roles||[])).includes(data.role))){
+   showFormStatus(form,'فضا یا حساب واحد برای اجاره معتبر نیست.','error',submitter);return;
+  }
  }else if(state.kind==='check_create'){
   if(type!==state.kind||!canManage()||(!guest&&readOnly()))return;
  }else if(['membership','tenancy_change'].includes(state.kind)){
@@ -3615,8 +3637,8 @@ function finishDialogSave(e,form,invite='',recovered=false){
  }else{
   if(compactEditors.has(state.kind)){
    const view=root.querySelector('[data-compact-origin="'+state.originPage+'"]');
-   if(!view||!compactEditorReceipt(current(),state.kind,requestId,state.target))throw Error('نتیجهٔ ثبت هنوز در دسترس نیست.');
-   const detailKey=el=>el.querySelector('[data-page=space_save]')?.dataset.target||el.querySelector('summary')?.textContent;
+   if(!view||!compactEditorReceipt(current(),state.kind,requestId,e.target??state.target))throw Error('نتیجهٔ ثبت هنوز در دسترس نیست.');
+   const detailKey=el=>el.querySelector('[data-page=space_save],[data-page=space_book]')?.dataset.target||el.querySelector('summary')?.textContent;
    const opened=new Set(Array.from(view.querySelectorAll('details[open]'),detailKey));
    const search=view.querySelector('[data-meter-search]')?.value||'';
    const pending=view.querySelector('[data-meter-pending]')?.checked||false;
@@ -4071,7 +4093,7 @@ async function saveWorkspaceEntry(entry){
  const sameForm=!!pendingLedgerWrite&&pendingLedgerWrite.id===entry.id;
  if(isOffline())throw formConnectionError(sameForm);
  if(entry.type==='receipt_batch_issue')return saveReceiptBatchEntry(entry);
- const editorWrite=canManage()&&compactEditors.has(entry.type);
+ const editorWrite=compactEditors.has(entry.type)&&(canManage()||sharedCompactEditor(entry.type));
  const managerReceipt=canManage()&&['print_profile_save','charge_settings_save','receipt_approve','receipt_reject','fund_reconcile','fund_create','fund_transfer','check_create','check_clear','check_return','notice_read','message_read','membership','tenancy_change'].includes(entry.type);
  if(editorWrite||managerReceipt||['building_create','building_save','floor_save','unit_save','units_bulk','message_send'].includes(entry.type)){
   const fingerprint=JSON.stringify(entry);
