@@ -23,7 +23,46 @@ def digest(stream):
     return result.hexdigest()
 
 
-def run(root, folder):
+def mirror_copy(published, target, recipient, root):
+    """Encrypt locally, then copy only ciphertext to an operator-mounted directory."""
+    destination = target.resolve(strict=True)
+    info = destination.stat()
+    if (destination == root or root in destination.parents or destination == published.parent
+            or not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid()
+            or stat.S_IMODE(info.st_mode) != 0o700):
+        raise ValueError("use a separate owner-only mirror outside WordPress")
+    if not re.fullmatch(r"[a-fA-F0-9]{40}|[a-fA-F0-9]{64}", recipient):
+        raise ValueError("provide a verified recipient fingerprint")
+    with tempfile.TemporaryDirectory(dir=published.parent, prefix=".encrypt-") as work:
+        encrypted = Path(work) / "backup.gpg"
+        subprocess.run(["gpg", "--batch", "--no-tty", "--no-auto-key-locate",
+                        "--trust-model", "always", "--compress-algo", "none",
+                        "--recipient", recipient, "--output", str(encrypted),
+                        "--encrypt", str(published)], check=True, timeout=1800,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        if not encrypted.stat().st_size:
+            raise ValueError("empty encrypted file")
+        with encrypted.open("rb") as source:
+            checksum = digest(source)
+            source.seek(0)
+            with tempfile.TemporaryDirectory(dir=destination, prefix=".incoming-") as incoming:
+                staged = Path(incoming) / "backup.gpg"
+                with staged.open("xb") as output:
+                    shutil.copyfileobj(source, output, 1024 * 1024)
+                    output.flush()
+                    os.fsync(output.fileno())
+                with staged.open("rb") as check:
+                    if digest(check) != checksum:
+                        raise ValueError("mirror verification failed")
+                os.link(staged, destination / (published.name + ".gpg"))
+        directory = os.open(destination, os.O_DIRECTORY)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+
+
+def run(root, folder, mirror=None, recipient=None):
     root, folder = root.resolve(strict=True), folder.resolve(strict=True)
     info = folder.stat()
     if (folder == root or root in folder.parents or not stat.S_ISDIR(info.st_mode)
@@ -60,10 +99,12 @@ def run(root, folder):
         now = int(time.time())
         last = int(state.get("success", 0))
         state["heartbeat"] = now
-        if not period or (last and now < last + period):
+        retry_after = int(state.get("attempt", 0)) + 86400
+        mirror_backoff = mirror and state.get("mirror") == "error" and now < retry_after
+        if not period or (last and now < last + period) or mirror_backoff:
             report(state)
             return
-        state.update(attempt=now, result="running")
+        state.update(attempt=now, result="running", mirror="pending" if mirror else "off")
         report(state)
         try:
             table = wp("db", "prefix").strip()
@@ -99,6 +140,10 @@ def run(root, folder):
                 os.fsync(directory)
             finally:
                 os.close(directory)
+            if mirror:
+                state["mirror"] = "error"
+                mirror_copy(published, mirror, recipient, root)
+                state["mirror"] = "verified"
             state.update(success=int(time.time()), size=published.stat().st_size, result="ok")
             report(state)
             current = option("ideal_backup_policy")
@@ -124,9 +169,13 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--wp", required=True, type=Path)
     parser.add_argument("--private-dir", required=True, type=Path)
+    parser.add_argument("--mirror-dir", type=Path)
+    parser.add_argument("--recipient")
     args = parser.parse_args()
+    if bool(args.mirror_dir) != bool(args.recipient):
+        parser.error("--mirror-dir and --recipient must be supplied together")
     os.umask(0o077)
     try:
-        run(args.wp, args.private_dir)
+        run(args.wp, args.private_dir, args.mirror_dir, args.recipient)
     except Exception as exc:
         sys.exit("Apartano backup failed: " + type(exc).__name__)
