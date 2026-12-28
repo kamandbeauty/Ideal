@@ -985,7 +985,11 @@ it('keeps rental space inputs offline and refreshes the same rental panel on a s
  const dialog=openEdit('[data-page=rental_asset]'),form=dialog.querySelector('form')!;
  const title=within(dialog).getByLabelText<HTMLInputElement>('شماره یا عنوان فضا');
  fireEvent.input(title,{target:{value:'پارکینگ ۱۲'}});
- fireEvent.change(within(dialog).getByLabelText('واحد مالک'),{target:{value:'u2'}});
+ fireEvent.input(within(dialog).getByLabelText('جست‌وجوی واحد'),{target:{value:'۲'}});
+ const results=within(dialog).getByRole('group',{name:'نتایج جست‌وجوی واحد'});
+ expect(within(results).getAllByRole('button')).toHaveLength(1);
+ fireEvent.click(within(results).getByRole('button'));
+ expect((form.elements.namedItem('unit') as HTMLSelectElement).value).toBe('u2');
  let online=false;vi.spyOn(navigator,'onLine','get').mockImplementation(()=>online);
  fireEvent.submit(form);expect(within(dialog).getByText(/اینترنت قطع است/)).toBeTruthy();
  expect(writes).toHaveLength(0);expect(title.value).toBe('پارکینگ ۱۲');
