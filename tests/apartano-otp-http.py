@@ -44,6 +44,88 @@ def uid():
     return str(uuid.uuid4())
 
 
+def admin_browser_restore(clone, private, command):
+    """Run only on the newly restored local clone, after database equality checks."""
+    require(re.fullmatch(rb"apartano_archive_ci_[0-9a-f]{16}",
+                         command(clone, "db", "query", "SELECT DATABASE()", "--skip-column-names", "--batch").strip()),
+            "admin checks require disposable clone")
+    deps = private / "browser-tools"
+    subprocess.run([sys.executable, "-m", "pip", "install", "--quiet", "--target", str(deps),
+                    "playwright==1.51.0"], check=True, timeout=120)
+    sys.path.insert(0, str(deps))
+    from playwright.sync_api import sync_playwright
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    local = f"http://127.0.0.1:{port}"
+    for option in ("siteurl", "home"):
+        command(clone, "option", "update", option, local)
+    for constant in ("DISABLE_WP_CRON", "WP_HTTP_BLOCK_EXTERNAL"):
+        command(clone, "config", "set", constant, "true", "--raw")
+    password = uuid.uuid4().hex
+    command(clone, "eval", """
+        foreach (array('administrator','subscriber') as $role) {
+            $id = wp_insert_user(array('user_login'=>'qa_'.$role, 'role'=>$role,
+                'user_pass'=>getenv('LOCAL_QA_PASS'), 'user_email'=>$role.'@example.invalid'));
+            if (is_wp_error($id)) {exit(1);}
+        }
+    """, extra={"LOCAL_QA_PASS": password})
+    building = json.loads(Path(os.environ["APARTANO_QA_RECEIPT_FIXTURE"]).read_text())["building"]
+    server = subprocess.Popen(["php", "-S", f"127.0.0.1:{port}", "-t", str(clone)],
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        with sync_playwright() as runtime:
+            browser = runtime.chromium.launch(executable_path=shutil.which("google-chrome") or shutil.which("chromium"))
+            for role in ("administrator", "subscriber"):
+                page = browser.new_page(viewport={"width": 1366, "height": 900})
+                page.set_default_timeout(12000)
+                page.route("**/*", lambda route: route.continue_() if route.request.url.startswith(local + "/") else route.abort())
+                page.goto(local + "/wp-login.php")
+                page.fill("#user_login", "qa_" + role)
+                page.fill("#user_pass", password)
+                page.click("#wp-submit")
+                page.wait_for_selector("body.wp-admin")
+                base = local + "/wp-admin/admin.php?page=ideal-"
+                if role == "subscriber":
+                    for suffix in ("backup", "plans", "directory", "directory&view=accounts",
+                                   "directory&activity=" + building + "&archive=0"):
+                        response = page.goto(base + suffix)
+                        require(response.status == 403, "subscriber must be denied " + suffix.split("&")[0])
+                    page.close()
+                    print("Authenticated subscriber denied all five admin views.")
+                    continue
+                page.goto(base + "backup")
+                page.select_option('select[name="frequency"]', "weekly")
+                page.select_option('select[name="keep"]', "7")
+                page.click("#ideal_backup_save")
+                page.get_by_text("تنظیمات ذخیره شد.", exact=True).wait_for()
+                page.reload()
+                require(page.input_value('select[name="frequency"]') == "weekly" and
+                        page.input_value('select[name="keep"]') == "7", "admin policy persisted")
+                for width in (320, 390, 1366):
+                    page.set_viewport_size({"width": width, "height": 850})
+                    for suffix, label in (("backup", "پشتیبان‌گیری پایگاه داده"),
+                                          ("plans", "گزارش عضویت و مبالغ ثبت‌شده"),
+                                          ("directory&view=accounts", "حساب‌های ثبت‌شده آپارتانو"),
+                                          ("directory", "کاربران و نقش‌های ساختمان"),
+                                          ("directory&activity=" + building, "دفتر رویدادها"),
+                                          ("directory&activity=" + building + "&archive=0", "بایگانی تأییدیه‌ها")):
+                        response = page.goto(base + suffix)
+                        require(response.status == 200 and label in page.locator("#wpbody-content").inner_text(),
+                                "missing admin view " + label)
+                        excess = page.evaluate("document.documentElement.scrollWidth - innerWidth")
+                        require(excess <= 1, f"admin overflow {label} at {width}: {excess}")
+                    page.get_by_text("تأییدیه‌های قدیمی‌تر", exact=True).click()
+                    require(page.locator("tbody tr").count() > 0 and "&archive=0" not in page.url,
+                            "archive next page navigation")
+                    print("Authenticated WordPress admin views passed at", width, flush=True)
+                page.close()
+            browser.close()
+    finally:
+        server.terminate()
+        server.wait(timeout=10)
+
+
 def populated_archive_restore(private):
     """Round-trip the current synthetic database before starting the HTTP server."""
     def command(root, *args, extra=None):
@@ -141,6 +223,7 @@ def populated_archive_restore(private):
         require(b"Populated archive restore: exact replay" in evidence,
                 "post-restore assertions did not run")
         require(snapshot(clone) == source, "post-restore replay changed building data")
+        admin_browser_restore(clone, private, command)
         require(snapshot(wp) == source, "restore changed the source fixture")
     finally:
         query(wp, f"DROP DATABASE `{name}`")
