@@ -33,6 +33,89 @@ require_once __DIR__ . '/tenancies.php';
 require_once __DIR__ . '/recurring.php';
 add_action( 'init', 'ideal_attachment_install', 5 );
 
+add_action( 'init', 'ideal_receipt_archive_install', 5 );
+
+/**
+ * Install outside workspace transactions so DDL cannot commit a partial mutation.
+ */
+function ideal_receipt_archive_install() {
+	if ( '1' === get_option( 'ideal_receipt_archive_schema' ) ) {
+		return;
+	}
+	global $wpdb;
+	require_once ABSPATH . 'wp-admin/includes/upgrade.php';
+	$table   = $wpdb->prefix . 'ideal_receipt_archive';
+	$charset = $wpdb->get_charset_collate();
+	dbDelta(
+		"CREATE TABLE $table (
+        seq bigint unsigned NOT NULL AUTO_INCREMENT,
+        building char(36) NOT NULL,
+        request_id char(36) NOT NULL,
+        operation varchar(64) NOT NULL,
+        recorded_at varchar(40) NOT NULL,
+        actor_key varchar(128) NOT NULL,
+        signature varchar(128) NOT NULL,
+        PRIMARY KEY  (seq),
+        UNIQUE KEY once_only (building,request_id),
+        KEY building_seq (building,seq)
+    ) ENGINE=InnoDB $charset;"
+	);
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Verify the transactional storage engine before marking the migration installed.
+	$engine = $wpdb->get_var( $wpdb->prepare( 'SELECT ENGINE FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = %s', $table ) );
+	if ( 'InnoDB' === $engine ) {
+		update_option( 'ideal_receipt_archive_schema', '1', false );
+	}
+}
+
+/**
+ * Move the oldest private acknowledgments into the same transaction as the edit.
+ *
+ * @param string $id       Building ID.
+ * @param array  $receipts Receipts exceeding the working window.
+ * @throws RuntimeException When archival fails.
+ */
+function ideal_archive_receipts( $id, $receipts ) {
+	global $wpdb;
+	if ( '1' !== get_option( 'ideal_receipt_archive_schema' ) ) {
+		throw new RuntimeException( 'Receipt archive unavailable.' );
+	}
+	foreach ( $receipts as $receipt ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Append only the metadata needed for history and replay within the building transaction.
+		$result = $wpdb->insert(
+			$wpdb->prefix . 'ideal_receipt_archive',
+			array(
+				'building'    => $id,
+				'request_id'  => $receipt['id'],
+				'operation'   => $receipt['type'],
+				'recorded_at' => $receipt['at'] ?? '',
+				'actor_key'   => $receipt['actor'],
+				'signature'   => $receipt['signature'],
+			)
+		);
+		if ( 1 !== $result ) {
+			throw new RuntimeException( 'Receipt archival failed.' );
+		}
+	}
+}
+
+/**
+ * Check a historical request under the existing building row lock.
+ *
+ * @param string $id      Building ID.
+ * @param string $request Request ID.
+ * @return array|null Private replay data or no match.
+ * @throws RuntimeException When a replay cannot be ruled out.
+ */
+function ideal_archived_receipt( $id, $request ) {
+	global $wpdb;
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Check the unique request key on the same connection as the locked snapshot.
+	$row = $wpdb->get_row( $wpdb->prepare( 'SELECT signature FROM %i WHERE building=%s AND request_id=%s', $wpdb->prefix . 'ideal_receipt_archive', $id, $request ), ARRAY_A );
+	if ( $wpdb->last_error ) {
+		throw new RuntimeException( 'Receipt lookup failed.' );
+	}
+	return $row;
+}
+
 /**
  * Return the building and event table names.
  *
@@ -152,6 +235,9 @@ function ideal_record_structure_receipt( $building, $payload, $actor ) {
 		'signature' => wp_hash( 'apartano-structure-request:' . $actor . ':' . wp_json_encode( $payload ) ),
 	);
 
+	if ( count( $receipts ) > 128 ) {
+		ideal_archive_receipts( $building['id'], array_slice( $receipts, 0, -128, true ) );
+	}
 	$building['_structure_receipts'] = array_slice( $receipts, -128, null, true );
 	return $building;
 }
@@ -852,6 +938,9 @@ function ideal_workspace( $request ) {
 			);
 			if ( $receipted ) {
 				$previous_receipt = $building['_structure_receipts'][ $p['id'] ] ?? null;
+				if ( null === $previous_receipt && count( $building['_structure_receipts'] ?? array() ) >= 128 ) {
+					$previous_receipt = ideal_archived_receipt( $id, $p['id'] );
+				}
 				if ( null !== $previous_receipt ) {
 					$signature = wp_hash( 'apartano-structure-request:' . $structure_actor . ':' . wp_json_encode( $p ) );
 					if ( ! is_string( $previous_receipt['signature'] ?? null ) || ! hash_equals( $signature, $previous_receipt['signature'] ) ) {
