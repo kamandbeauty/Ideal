@@ -766,6 +766,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ob_start();
 	ideal_directory_page();
 	ideal_directory_accounts( 1 );
+	ideal_plans_page();
 	ideal_directory_building( $directory );
 	check_qa( '' === ob_get_clean(), 'app manager cannot read the WordPress directory' );
 	wp_set_current_user( 1 );
@@ -773,6 +774,12 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	ideal_directory_page();
 	$page_html = ob_get_clean();
 	check_qa( str_contains( $page_html, substr( $fixture['building'], 0, 8 ) ), 'administrator sees the persisted building' );
+	require_once ABSPATH . 'wp-admin/includes/template.php';
+	ob_start();
+	ideal_plans_page();
+	$plans_html = ob_get_clean();
+	check_qa( str_contains( $plans_html, 'QA-MEMBERSHIP-RENEWAL' ), 'administrator sees the persisted renewal reference' );
+	check_qa( str_contains( $plans_html, '<tfoot><tr><th>جمع</th><td>1</td><td>' . esc_html( ideal_price_label( 75000 ) ) . '</td>' ), 'administrator report reconciles only the recorded subscription' );
 	$qa_keys = array();
 	try {
 		for ( $i = 0; $i < 51; ++$i ) {
