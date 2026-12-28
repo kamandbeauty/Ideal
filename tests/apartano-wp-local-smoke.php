@@ -934,12 +934,13 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 		'title'    => 'QA automatic reminder',
 	);
 	ok_qa( $reminder_invoice );
+	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_now ), 'new invoice is not old enough for a reminder' );
 	$balance_before = ideal_fund_state( rest_qa( 'GET' )->get_data()[0]['events'] );
 	check_qa( ideal_reminder_run_building( $fixture['building'], $reminder_future ) > 0, 'eligible overdue invoice generates internal reminder' );
 	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future ), 'same date retry creates no duplicate' );
 	check_qa( 0 === ideal_reminder_run_building( $fixture['building'], $reminder_future->modify( '+6 days' ) ), 'weekly cooldown prevents early repetition' );
 	$manager_reminders = rest_qa( 'GET' )->get_data()[0];
-	check_qa( $balance_before === ideal_fund_state( $manager_reminders['events'] ), 'automatic reminders do not move funds' );
+	check_qa( ideal_fund_state( $manager_reminders['events'] ) === $balance_before, 'automatic reminders do not move funds' );
 	$reminder_outbox = $manager_reminders['sms_outbox'];
 	as_manager_qa( 3 );
 	$visible_notices = array_column( rest_qa( 'GET' )->get_data()[0]['notifications'], 'title' );
@@ -960,7 +961,7 @@ if ( '1' === getenv( 'APARTANO_QA_VERIFY_RECEIPT' ) ) {
 	$paid_notices = array_column( rest_qa( 'GET' )->get_data()[0]['notifications'], 'title' );
 	check_qa( 1 === count( array_keys( $paid_notices, 'یادآوری بدهی شارژ؛ مانده در زمان ارسال: 45,678 تومان', true ) ), 'settled invoice receives no new reminder' );
 	as_manager_qa( 1 );
-	check_qa( $reminder_outbox === rest_qa( 'GET' )->get_data()[0]['sms_outbox'], 'automation never prepares or sends SMS' );
+	check_qa( rest_qa( 'GET' )->get_data()[0]['sms_outbox'] === $reminder_outbox, 'automation never prepares or sends SMS' );
 	$reminder_policy['id']   = wp_generate_uuid4();
 	$reminder_policy['days'] = '0';
 	ok_qa( $reminder_policy );
