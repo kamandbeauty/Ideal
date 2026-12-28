@@ -44,6 +44,59 @@ add_action(
 );
 
 /**
+ * List registered app accounts independently of their building assignments.
+ *
+ * @param int $page Current page.
+ */
+function ideal_directory_accounts( $page ) {
+	global $wpdb;
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+	$prefix = 'ideal_account_';
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read a bounded page of current registration keys only.
+	$keys = $wpdb->get_col(
+		$wpdb->prepare(
+			"SELECT option_name FROM {$wpdb->options} WHERE option_name LIKE %s ORDER BY option_id DESC LIMIT 51 OFFSET %d",
+			$wpdb->esc_like( $prefix ) . '%',
+			( $page - 1 ) * 50
+		)
+	);
+	$url = admin_url( 'admin.php?page=ideal-directory' );
+	echo '<div class="wrap" dir="rtl"><h1>حساب‌های ثبت‌شده آپارتانو</h1>';
+	echo '<a class="button" href="' . esc_url( $url ) . '">نقش‌ها به تفکیک ساختمان</a>';
+	echo '<p>این فهرست شامل حساب‌های بدون نقش هم می‌شود. ثبت حساب به‌تنهایی دسترسی به ساختمان نمی‌دهد.</p>';
+	if ( $wpdb->last_error ) {
+		echo '<p>خواندن حساب‌ها ممکن نشد.</p></div>';
+		return;
+	}
+	if ( ! $keys ) {
+		echo '<p>حسابی در این صفحه نیست.</p>';
+	}
+	$keys_page = array_slice( $keys, 0, 50 );
+	if ( function_exists( 'wp_prime_option_caches' ) ) {
+		wp_prime_option_caches( $keys_page );
+	}
+	echo '<table class="widefat striped"><thead><tr><th>نام</th><th>موبایل</th></tr></thead><tbody>';
+	foreach ( $keys_page as $key ) {
+		$phone   = ideal_phone( substr( $key, strlen( $prefix ) ) );
+		$account = get_option( $key );
+		if ( $phone && is_array( $account ) && is_string( $account['name'] ?? null ) ) {
+			ideal_directory_row( array( $account['name'], $phone ) );
+		}
+	}
+	echo '</tbody></table>';
+	$url = add_query_arg( 'view', 'accounts', $url );
+	if ( $page > 1 ) {
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'paged', $page - 1, $url ) ) . '">صفحه قبل</a> ';
+	}
+	if ( count( $keys ) > 50 ) {
+		echo '<a class="button" href="' . esc_url( add_query_arg( 'paged', $page + 1, $url ) ) . '">صفحه بعد</a>';
+	}
+	echo '</div>';
+}
+
+/**
  * Render the administrator membership directory.
  *
  * @return mixed Operation result or error, as applicable.
@@ -56,9 +109,15 @@ function ideal_directory_page() {
 	[$buildings] = ideal_tables();
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only pagination.
 	$page = isset( $_GET['paged'] ) && is_string( $_GET['paged'] ) ? min( 1000000, max( 1, absint( wp_unslash( $_GET['paged'] ) ) ) ) : 1;
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only account list.
+	if ( isset( $_GET['view'] ) && 'accounts' === $_GET['view'] ) {
+		ideal_directory_accounts( $page );
+		return;
+	}
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Read only the current administrator directory page and one lookahead row.
 	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT id,snapshot FROM %i ORDER BY id LIMIT 11 OFFSET %d', $buildings, ( $page - 1 ) * 10 ) );
 	echo '<div class="wrap" dir="rtl"><h1>کاربران و نقش‌های ساختمان</h1>';
+	echo '<a class="button" href="' . esc_url( admin_url( 'admin.php?page=ideal-directory&view=accounts' ) ) . '">همه حساب‌های ثبت‌شده</a>';
 	if ( ! is_array( $rows ) ) {
 		echo '<p>خواندن فهرست ممکن نشد.</p></div>';
 		return;
