@@ -110,6 +110,10 @@ verify(
 	) === true,
 	'space settings'
 );
+verify( true === ideal_workspace_payload( array( 'type' => 'reminder_settings', 'days' => '14' ) ), 'reminder interval string' );
+verify( true === ideal_workspace_payload( array( 'type' => 'reminder_settings', 'days' => 7 ) ), 'reminder interval integer' );
+verify( is_wp_error( ideal_workspace_payload( array( 'type' => 'reminder_settings', 'days' => array( 7 ) ) ) ), 'reminder interval cannot be an array' );
+verify( is_wp_error( ideal_workspace_payload( array( 'type' => 'space_save', 'days' => '14' ) ) ), 'space weekdays must remain an array' );
 verify(
 	ideal_workspace_payload(
 		array(
@@ -198,4 +202,4 @@ verify( ideal_otp_network_limit( 'send', '192.0.2.1' )->status === 429, 'network
 verify( ideal_otp_network_limit( 'send', '192.0.2.2' ) === true, 'network isolation' );
 verify( ideal_otp_network_limit( 'verify', '192.0.2.1' ) === true, 'separate verification budget' );
 verify( is_wp_error( ideal_otp_network_limit( 'send', 'invalid' ) ), 'invalid address' );
-echo "49 security contract assertions passed.\n";
+echo "53 security contract assertions passed.\n";
