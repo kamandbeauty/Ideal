@@ -32,6 +32,21 @@ require_once __DIR__ . '/reversals.php';
 require_once __DIR__ . '/tenancies.php';
 require_once __DIR__ . '/recurring.php';
 add_action( 'init', 'ideal_attachment_install', 5 );
+add_action( 'ideal_due_reminders_tick', 'ideal_due_reminders_tick' );
+add_action(
+	'init',
+	static function () {
+		if ( ! wp_next_scheduled( 'ideal_due_reminders_tick' ) ) {
+			wp_schedule_event( time() + HOUR_IN_SECONDS, 'hourly', 'ideal_due_reminders_tick' );
+		}
+	}
+);
+register_deactivation_hook(
+	__FILE__,
+	static function () {
+		wp_clear_scheduled_hook( 'ideal_due_reminders_tick' );
+	}
+);
 
 add_action( 'init', 'ideal_receipt_archive_install', 5 );
 
