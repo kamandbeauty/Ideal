@@ -1,0 +1,762 @@
+---
+name: make-it-realistic
+description: Turns a simple browser game (three.js) into the most realistic version of itself. Holds 100 graphics upgrade prompts, a tested graphics kit and the method to choose and add them. Use when the user says "make it realistic", "make my game look real", "better graphics", or drops this file next to a game.
+---
+
+# Make it realistic: 100 upgrades for a game made with Claude
+
+**For the person:** drop this file into Claude together with your game and type `make it realistic`. Nothing else. Claude reads the rest.
+
+**Licence:** the text and the code in this file are free to use and change in your own games, also commercial ones. Outside material keeps its own licence: Poly Haven and ambientCG scans are CC0, three.js and meshoptimizer are MIT.
+
+**For Claude:** this file is long and every part is needed. If your reader shows only a part, read on until the line `END OF FILE`. Then follow THE METHOD from step 1 to step 8 without asking questions first. The user wants a result, not a lesson: do not explain graphics terms, do not list options, do not stop half way.
+
+---
+
+## THE METHOD
+
+**1. Get the kit out.** Part 3 holds seven small code files that are already tested. Never retype them, copy them out by machine:
+```bash
+mkdir -p kit && awk '/^```js [a-z]+\.m?js$/{f="kit/"$2;next} /^```$/{f="";next} f{print > f}' "THIS FILE"
+```
+No shell (plain chat)? Then paste the kit code you need into the game's own script and leave out the `import` / `export` words between kit files.
+
+**2. Look before you touch.** Keep an untouched copy of the game. Run it and take pictures while it is being played: start, a typical moment, a turn or a new place, the most dramatic moment. Use the shape people will play in (phone upright 540 x 960, and wide). Use a real browser: a browser tool, Playwright, or headless Chrome with the graphics chip on. No browser at all? Say so in one line, ask for one screenshot at the end, and work from the code.
+
+**3. Write four lines for yourself.** (a) What is this place, really: country, building, season, hour, weather. Take it from the game's names and comments. (b) Which real photo should a frame be mistaken for: lens, light direction, what is wet, dusty, old. (c) List what fills the picture, in percent of the screen, biggest first. (d) What gives it away as fake first.
+
+**4. Choose about 25 to 35 of the 100 upgrades.** (The test runs used 26 to 34.) Work down list (c): the thing that fills the most screen gets the most work. The hero (the car, the hands, the back of the player) is always on the list. Good start sets are in Part 1. Always include: one light upgrade, one sky or darkness upgrade, the biggest surface, the hero, one upgrade that adds many small things, one for the air, the camera, and one for sound. Not more than you can finish: twenty that are really good beat forty that are half done.
+
+**5. Build one big first version, then look.** Put the chosen upgrades in together, written in this order: light and sky, big surfaces, shapes (hero first), many small things, wet and glass, people, air, camera, movement, sound. Run it, take the same pictures as in step 2, clear all errors, save a copy. This version is never good yet: now the real work begins. An upgrade that makes the picture worse is fixed once, otherwise taken out.
+
+**6. Look and fix, at least five rounds.** Each round: take the same pictures, measure, look, fix, save a copy.
+*Measure:* `look.check(hero)` in the running page, on the start screen, against the sun and at a typical moment, once for every hero (the car, and the person beside it). It reads the finished picture and must say `ok` everywhere before you hand over (`{ person: true }` for people, whose clothes may be darker, `{ night: true }` for dark games). It says what to change if not.
+*Look closely:* cut out the hero from the camera the player has most of the time, enlarge it three times. Does metal show a bright band and a dark part? Do shoes look like shoes? Is there a round blob, a smear, a hole, something that pokes through?
+*The stranger test:* make the picture small, as on a phone. Ask: *would a stranger who scrolls past think this is a big studio game?* Name the ONE thing that gives it away, fix that, look again. The usual suspects, in this order: large areas with no detail; boxes and perfectly straight edges; everything equally sharp, clean and lit; objects that float (no contact shade); an empty middle distance; a horizon that is a hard line; objects of the wrong size; a texture that repeats; milky or flat contrast; too much glow. Every kept object that is still a plain box, cone, ball or cylinder must be replaced or covered. (An object that is flat and angular by design keeps its outline and gets 60 and 40.) When you think you are done, do one more round for the hero only.
+
+**7. Check it is still the same game.** Same rules, controls, goal, speed, camera position, words on screen and names in the code (`window.game` or other hooks). Play it from start to end once. No errors in the console. At least 50 frames per second on a normal computer at the size people play; if slower, take back in this order: shadow map size, number of small things, `steps` in Look, pixel ratio (never above 2; 1.5 is enough). Add a simple automatic step-down for slow machines (prompt 90).
+
+**8. Hand it over.** One HTML file that opens with a double click (`kit/one.mjs`), as `<game>-realistic.html` next to the original. Then at most six plain lines: what you changed in everyday words, the numbers of the upgrades used, the frame rate, what still looks weakest, and one before / after picture. Offer one next step.
+
+### Rules that keep it real
+- **Metres.** 1 unit = 1 metre. Door 2.0 x 0.9, person 1.75, car 4.4 x 1.85 x 1.3, lane 3.2, kerb 0.12, table 0.74, room 2.8 high, street lamp 6 to 8, tree 6 to 20. Fix sizes before beauty, but never move what the rules of the game depend on (walls, lanes, hit areas).
+- **One strong light, everything else weak.** A picture needs a bright side and a dark side.
+- **Real colours are dull.** Grass is `#4b5a2e`, not `#6cc04a`. Asphalt in sun is `#5a5a58`. Nothing natural is above 60 % saturation. Tint scans, do not paint over them.
+- **Measure brightness** (average of all pixels, 0 to 1): day 0.35 to 0.50, evening 0.30 to 0.45, night or torch 0.05 to 0.16. Under 1 % pure white. The darkest corner is nearly black.
+- **The hero and the ground before it read at once, on a phone.** By day and in the evening: hero 0.22 or more on average, its brightest parts 0.48 or more, its darkest 0.16 or less, the ground in front of it 0.16 or more. Moody is not the same as dark. `look.check(hero)` measures exactly this.
+- **Glow is for lamps only.** If white paint glows, bloom is too strong.
+- **Black stays black.** Also against the sun and in haze: the hero has a truly dark part in every picture. A pale veil over near things is the most common mistake.
+- **Water, dirt and paint belong to the ground.** Nothing lies on top as a patch with an outline.
+- **Nothing is clean, new, straight or evenly spaced.** Turn, scale, lean and tint every copy a little.
+- **No brand names, no real logos, no known characters** anywhere in the picture or the code. If the user's game has a known shape, keep the user's shape and leave names and badges off.
+- **No blood or gore** unless the game already has it. Fear comes from the dark, distance and sound.
+
+### Materials: where they come from
+1. **With internet and Node:** `cd` to the game, `node kit/get.mjs tex:asphalt_02 sky:belfast_sunset_puresky model:wheelchair_01` downloads scans from Poly Haven and packs them into `assets.js`. All are CC0: free for any use, no credit needed (still nice). Budget: 6 to 9 surfaces, 1 sky, up to 10 models, `assets.js` under 60 MB. Look the name up first if it is not in the list below: `https://api.polyhaven.com/assets?t=textures` (or `hdris`, `models`; send a User-Agent of your own).
+2. **No download possible** (for example Claude in the browser, where the sandbox does not reach Poly Haven): change nothing in the code. `surface()` and `sky()` then load the same scans straight from Poly Haven when the player opens the game. Tell the user that the game needs internet. `model()` needs `get.mjs`, so sculpt objects instead (prompts 51 to 60).
+3. **Nothing reachable:** draw the surface in code: 1024 px canvas, three sizes of noise, height to normal map, roughness from height, and use it as `map`, `normalMap`, `roughnessMap` with the same world scale.
+ambientCG (`ambientcg.com`) is a second CC0 source when Poly Haven has no fitting surface.
+
+**Surfaces that exist and fit** (`tex:`, real width in metres for `metres:`): road `asphalt_02` 3, `asphalt_04` 4, `road_damaged` 2.2, `gravel_road` 2 · concrete `concrete_floor_worn_001` 3, `concrete_wall_008` 2.7 · indoor floor `old_linoleum_flooring_01` 2, `dirty_tiles` 2.3, `worn_tile_floor` 2, `wood_floor_worn` 2 · indoor wall `peeling_painted_wall` 1.8, `painted_plaster_wall` 2, `damaged_plaster` 1.9, `square_tiled_wall` 2 · ceiling `ceiling_interior` 2 · grass `leafy_grass` 2, `withered_grass` 2, `grass_ground` 2.5, `sparse_grass` 2 · earth `farm_soil` 2, `brown_mud_leaves_01` 1.3, `mud_forest` 3, `forest_ground_04` 2 · rock `rock_face_03` 4, `cliff_side` 4, `seaside_rock` 2, `rocky_terrain_02` 4 · sand `coast_sand_01` 3, `sand_01` 2 · snow `snow_02` 2 · metal `rusty_metal_02` 1, `green_metal_rust` 1, `corrugated_iron` 1.1, `metal_plate` 1 · wood `weathered_planks` 2, `dark_wooden_planks` 2, `bark_brown_02` 1, `pine_bark` 2 · stone `castle_brick_07` 2, `brick_wall_006` 2, `red_brick_03` 2, `cobblestone_floor_08` 2, `marble_01` 2, `roof_slates_02` 2 · cloth `denim_fabric` 0.3, `cotton_jersey` 0.3, `rough_linen` 0.3.
+
+**Skies** (`sky:`, sun height in degrees): low evening sun `belfast_sunset_puresky` 2, `kloppenheim_06_puresky` 5, `industrial_sunset_puresky` 4, `table_mountain_2_puresky` 7, `wasteland_clouds_puresky` 8 · soft dusk `qwantani_dusk_2_puresky` 10, `evening_road_01_puresky` 9 · day `kloofendal_48d_partly_cloudy_puresky` 48, `kloofendal_43d_clear_puresky` 43 · grey `kloofendal_overcast_puresky`, `overcast_soil_puresky`, `mud_road_puresky` · mist `kloofendal_misty_morning_puresky` · night `kloppenheim_02_puresky`, `rogland_clear_night`, moon `qwantani_moon_noon_puresky`.
+
+**Models under 4 MB** (`model:`): outdoors `boulder_01` `rock_07` `namaqualand_boulder_02` `stone_01` `rock_moss_set_01` `rock_face_01` `namaqualand_cliff_01` `tree_stump_01` `dead_tree_trunk` `dry_branches_medium_01` · plants `grass_medium_01` `grass_medium_02` `grass_bermuda_01` `shrub_02` `shrub_03` `shrub_04` `weed_plant_02` · road `concrete_road_barrier` `street_lamp_01` `modular_chainlink_fence` `old_tyre` `fire_hydrant` `lateral_sea_marker` `covered_car` `water_manhole_cover` · yard `metal_jerrycan` `plastic_jerrycan` `Barrel_01` `barrel_03` `wooden_crate_01` `propane_tank` `metal_trash_can` `trashbag` `cardboard_box_01` `portable_generator` `exterior_aircon_unit` `rollershutter_door` `security_light` `utility_box_01` `wooden_ladder` · indoors `wheelchair_01` `old_bed_frame` `medical_box` `mounted_fluorescent_lights` `steel_frame_shelves_01` `metal_stool_01` `metal_office_desk` `drawer_cabinet` `worn_metal_rack` `WetFloorSign_01` `modular_industrial_pipes_01` `fire_alarm` `vintage_crutches_01`.
+Big ones need a triangle number: `model:coast_rocks_01:20000`, `model:coastal_cliff_01:30000`, `model:modular_electricity_poles:15000`. **Never fetch** `fir_tree_01`, `pine_tree_01`, `jacaranda_tree` (200 to 900 MB each); use prompt 26 for trees.
+
+---
+
+## PART 1. WHERE TO START
+
+Numbers are upgrades from Part 2. Take these, then add what your own list (c) asks for.
+
+| The game | Start set |
+|---|---|
+| Driving, racing, bikes | 1 11 31 21 51 41 29 22 26 25 74 83 81 85 91 92 |
+| An angular or bare metal vehicle | the row above, with 40 60 49 in place of 51 |
+| A person beside something, a start screen | 70 37 61 89 on top of the row of the place |
+| First person indoors, horror, escape | 3 13 32 33 52 57 42 8 75 63 81 88 93 94 |
+| Third person outdoors, zombies, survival, farm | 2 14 23 31 61 63 62 25 56 7 72 81 94 97 |
+| City, street, open world | 1 11 31 54 55 41 53 45 61 9 81 86 95 |
+| Forest, nature, hunting, hiking | 1 12 23 26 25 28 5 71 27 81 84 94 |
+| Water, boats, fishing, islands | 1 11 43 44 29 22 74 51 81 85 96 |
+| Flying, gliding | 1 12 82 30 22 26 43 87 85 92 98 |
+| Snow, ski | 1 15 36 26 73 22 81 85 94 98 |
+| Space | 10 19 60 34 40 79 81 86 99 |
+| Fantasy, castle, dungeon | 3 18 34 58 77 57 66 7 81 88 94 |
+| Sport, hall, arena | 4 33 61 45 80 81 89 100 |
+| Board, card, marble, puzzle on a table | 6 20 35 39 48 81 82 100 |
+
+---
+
+## PART 2. THE 100 UPGRADES
+
+Each one: what it **fixes**, when to **use** it, when **not**, what to **do**, the **check**, and the **cost** in speed (free, low, medium, high). `Look`, `sky`, `surface`, `model`, `sculpt`, `person`, `car` are in the kit (Part 3).
+
+### A. Light and shadow (1 to 10)
+
+**1. One low sun.** Fixes: flat light from everywhere. Use: any outdoor game with a sun. Not: overcast, night. Do: delete all old lights. `sun = await sky(scene, slug, {to, sunPower: 2.5})`, call `sun.follow(player)` every frame. Choose `to` so that the sun stands 20 to 60 degrees off the main view direction and in front of the camera, so edges light up and shadows run toward the viewer. Height 5 to 25 degrees. Check: every object has a bright side, a dark side and a long shadow. Cost: medium.
+
+**2. Soft grey daylight.** Fixes: hard toy shadows in fog, dusk or rain. Use: overcast, foggy, sad places. Not: sunny games. Do: an overcast sky, `sunPower` 0.4 to 0.8, `shadow.radius` 6, and let ambient occlusion (prompt 7) do the grounding, strength 1.2. Tint the sky light slightly blue, the ground slightly warm. Check: no clear shadow edge, but a dark soft place under everything. Cost: low.
+
+**3. One torch in the dark.** Fixes: dark games that are just grey. Use: horror, caves, night interiors. Not: daylight. Do: background and fog black, all old lights out, hemisphere light 0.03 to 0.06 in cold blue. One SpotLight in the hand: `#ffe9cf`, intensity 60 to 120, angle 0.42, penumbra 0.7, decay 1.7, castShadow, 1024 map, bias -0.002, held 0.25 right and 0.25 below the eye. Give it a real beam pattern: `spot.map` = canvas with a bright core, a darker ring, a soft edge and two faint scratches. It lags 0.08 s behind the head. Pass it to Look as `lamp`. Check: the edges of the picture are black, the centre is readable. Cost: low.
+
+**4. Rows of ceiling lamps.** Fixes: evenly lit rooms. Use: halls, offices, garages, stations. Not: rooms with one window. Do: visible tubes with emissive 3 to 6, and under every second one a real light (at most 4 near the player, moved along as they walk), intensity falling off within 5 m. Between them the floor gets clearly darker. One lamp has another white, one is off. Check: pools of light on floor and walls. Cost: medium.
+
+**5. Light through leaves.** Fixes: forests with no sparkle. Use: sun behind or beside trees. Not: overcast. Do: leaves get `side: DoubleSide` and light from behind: in the material add `pow(max(dot(viewDir, -sunDir), 0.), 4.)` times yellow-green times shadow. Cut the sun with a moving leaf pattern (noise, 0.5 to 2 m spots) on the ground. Check: leaves toward the sun glow gold-green, others stay deep green. Cost: low.
+
+**6. Window light.** Fixes: indoor scenes without direction. Use: rooms by day, tables, products. Not: night. Do: one large soft source: a RectAreaLight 1.5 x 2 m or a directional light through a real window frame that casts the frame's shadow. The far wall falls to a third of the brightness. Bounce: a weak warm light from where the sun patch hits the floor. Check: a window-shaped patch of light with a soft edge. Cost: low.
+
+**7. Contact shade.** Fixes: things that float. Use: always. Not: never leave it out. Do: `Look` option `ao` 1, `aoSize` 0.7 m outdoors, 0.35 m indoors. Under cars, feet, crates add a dark soft blob in the ground (multiply, 60 % at the centre, gone after 0.3 m). Check: switch it off and on; corners, wheels and feet must settle on the ground. Cost: low.
+
+**8. A lamp that fails.** Fixes: dead still night scenes. Use: horror, old buildings, petrol stations. Not: calm games. Do: drive one light and its glowing tube from one curve: mostly 1, then a burst of 3 to 7 short drops to 0.05 to 0.4 within 0.6 s, then 4 to 9 s calm. Light, glow and sound share the curve. The light dims warm. Check: you notice it without looking at it. Cost: free.
+
+**9. Night city light.** Fixes: black streets. Use: city at night. Not: countryside. Do: street lamps every 25 m with a warm 2200 K cone, one shop front with cool white, lit windows (30 % on, five different whites, some with a curtain line), headlights that really light the road, all repeated in wet asphalt (41). Sky never black: dark blue-orange near the horizon. Check: three light colours, one of them dominant. Cost: medium.
+
+**10. Hard light in space.** Fixes: grey space ships. Use: space, moon. Not: anywhere with air. Do: one directional light, power 4 to 5, pure white, no ambient except 0.02, shadows black. A weak blue light (0.15) from the side of the nearest planet. No fog, no haze. Check: half of every object vanishes into black. Cost: low.
+
+### B. Sky and weather (11 to 20)
+
+**11. A photographed sky.** Fixes: one-colour backgrounds. Use: every outdoor game. Not: closed rooms. Do: `await sky(scene, slug, {to})` with a sky from the list that fits the hour in the game. The same photo lights and mirrors in everything. Delete old sun discs, sky boxes and coloured backgrounds. Check: the brightest part of the sky is on the side the light comes from. Cost: low.
+
+**12. Clouds that move.** Fixes: a frozen sky. Use: slow games, flying, wide views. Not: under 30 s of play. Do: turn background and environment together by 0.002 rad per second and move the sun with them. For flying, add 20 to 60 cloud banks: groups of 12 soft sprites, lit from the sun side, darker below, fading when the camera is inside. Check: shadow, sky and mirror images turn together. Cost: low.
+
+**13. Black outside.** Fixes: grey nothing behind windows and doors. Use: night interiors. Not: day. Do: background `#020305`, windows with dirty glass that show your own torch as a faint reflection, plus one tiny far light. End every corridor in darkness: light must not reach more than 12 to 15 m. Check: you cannot see the end of the room. Cost: free.
+
+**14. Real fog with depth.** Fixes: a grey wall instead of fog. Use: fog, dusk, mist, zombies. Not: clear days. Do: remove `scene.fog`. `Look` with `fog` 0.02 to 0.045, `fogTop` 5 to 9 (thicker near the ground), `fogColor: '#fff'` (it takes the horizon of the photo by itself; a darker grey makes it gloomier). Plan the depth: sharp to 8 m, silhouettes from 15 to 40 m, gone at 60 m. Put something with a clear outline in each layer. Check: four layers of grey, each lighter than the one before. Cost: low.
+
+**15. Snowfall light.** Fixes: grey snow. Use: winter. Not: anything else. Do: bright overcast sky, exposure so that snow is 0.75 to 0.85 and not white, shadows blue `#8fa6c8`, sun 6 to 12 degrees high if there is one. Check: you can still see shape inside the white. Cost: free.
+
+**16. Rain on the way.** Fixes: weather without drama. Use: storms, chases. Not: calm games. Do: grey sky, one brighter gap at the horizon, far rain as tall soft grey streaks 300 to 800 m away, light wind in all plants, exposure 20 % lower. Lightning every 12 to 30 s: two flashes 80 ms apart through the whole sky, thunder 1 to 4 s later. Check: the horizon gap is the brightest thing. Cost: low.
+
+**17. After the rain.** Fixes: dry, dusty looking roads. Use: evening, city, coast, roads. Not: desert. Do: `wet` 0.45 to 0.65 on road and yard, 0.3 on rock, 0 under roofs. Darker ground, clearer air (fog under 0.003), steam from sunny patches, drops from gutters. Check: the ground shows the sky and the lamps upside down. Cost: low.
+
+**18. Haze that separates.** Fixes: mountains and towers that look near. Use: wide views, castles, valleys. Not: indoors. Do: `fog` 0.0012 to 0.004 with `fogTop` 40 to 120, `fogColor: '#fff'`. Place 3 to 5 far ridges (22) so that the haze has something to work on. Check: each ridge is lighter and bluer than the one in front. Cost: low.
+
+**19. Stars with sizes.** Fixes: white dots in space. Use: space, clear nights. Not: cities. Do: 6000 points, sizes by a power law (90 % very faint), colours from blue-white to orange, one dense uneven band as Milky Way with dark lanes, no twinkle in space, slight twinkle on earth. Exposure low so a lit ship hides faint stars. Check: you see depth, not a pattern. Cost: low.
+
+**20. A calm studio.** Fixes: puzzle games in empty space. Use: tabletop, cards, products. Not: open worlds. Do: a big curved backdrop, floor and wall joined by a 2 m radius, dark warm grey, brighter behind the object. Environment from any interior sky photo, `blur` 0.6. Check: no visible corner, soft gradient from centre to edge. Cost: low.
+
+### C. Ground and nature (21 to 30)
+
+**21. A road with a life.** Fixes: a flat grey strip. Use: any road. Not: tracks of mud (24). Do: `surface('asphalt_02', {metres: 3})` with 40 cm between points across the strip, gentle camber (4 cm higher in the middle), two darker, smoother wheel lanes per side, patches of newer asphalt, cracks, faded lines with worn edges (alpha noise, not pure white: `#b9b6aa`), gravel and dirt creeping in from the edge for 40 cm. Check: no two 20 m pieces look the same. Cost: low.
+
+**22. Mountains behind it all.** Fixes: a world that ends. Use: every open landscape. Not: city canyons, thick fog. Do: 3 to 5 ridge strips at 400, 900, 1800, 3500 m, height from 5 octaves of ridged noise, scan with `metres` 40 or more, haze from 18. The nearest one has trees as dark dots. Check: the eye finds a way from near to far without a gap. Cost: low.
+
+**23. Ground you could walk on.** Fixes: green or brown planes. Use: fields, yards, forest. Not: indoor. Do: a grid with 0.5 m cells near the player, height noise 5 to 15 cm (flat where the game needs it), two scans mixed by large noise and by slope: grass `withered_grass` and earth `brown_mud_leaves_01`, with trodden paths along the ways people take. Check: the border between the two grounds is ragged and never a line. Cost: low.
+
+**24. Tyre tracks and mud.** Fixes: vehicles that leave nothing behind. Use: dirt roads, fields, rally. Not: clean asphalt. Do: real ruts 6 to 12 cm deep, made in the vertices with the same height function used for the wheels, a raised soft edge, wet floor in the ruts (`wet` 0.8 there), fresh tracks as a strip behind each wheel that fades after 200 m. Check: the car tilts when a wheel is in a rut. Cost: medium.
+
+**25. Grass you see blade by blade.** Fixes: green paint. Use: anything outdoors near the camera. Not: speeds over 150 km/h (use tufts at the edge only). Do: InstancedMesh, 20 000 to 60 000 tufts within 35 m, each 5 to 9 bent blades of 3 segments, 15 to 45 cm, root dark, tip pale straw, wind from one moving noise. Thin out toward the distance, shrink to zero before the end. Dense at posts, walls and edges, none on paths. Check: no visible border where grass starts. Cost: medium.
+
+**26. Trees with real crowns.** Fixes: cones and balls. Use: all trees. Not: bare desert. Do: trunk with 2 to 3 levels of branches (tapered tubes, bent, bark scan), leaves as 300 to 900 crossed cards per tree in clumps at branch ends, each card a canvas picture of 12 to 20 leaves with alphaTest 0.5, normals pointing out from the crown centre so it shades like a volume. Pines: 14 to 18 rings of drooping cards. Dead trees: branches only, 4 levels. 3 kinds, instanced, turned and scaled 0.7 to 1.4. Check: sky shows through the crown, the outline is ragged. Cost: medium.
+
+**27. Things on the ground.** Fixes: swept floors in nature. Use: forest, yard, roadside. Not: racing line. Do: instanced leaves, twigs, stones (`rock_07` in four sizes), bottle tops, 3 to 8 per square metre near the camera, collected against walls, kerbs and roots, half sunk in. Check: remove it once; the ground must look empty then. Cost: low.
+
+**28. Undergrowth.** Fixes: trunks standing on a lawn. Use: forest edges, fences, ruins. Not: tidy parks. Do: three heights: tufts under 0.4 m, `shrub_02` / `shrub_04` / `weed_plant_02` 0.5 to 1.2 m, saplings 2 to 3 m. Put them where nobody walks: fence lines, corners, behind signs. Climbing plants on one wall. Check: you cannot see where the trunk meets the ground. Cost: medium.
+
+**29. Cliffs made of rock.** Fixes: brown ramps. Use: coast, canyon, mountain road. Not: rolling hills. Do: give the wall real shape: first the big form (a grid with 0.4 to 0.6 m cells near the player, bays and noses 20 to 60 m long, height changing by a third), then `rock(geometry, { size: 7, depth: 3, keep })` from the kit: blocks, ledges, cracks. `keep` holds it still where the game needs the edge. Then `surface('rock_face_03', {metres: 4, bump: 1.4})`. Put scanned `namaqualand_cliff_01` or `coastal_cliff_01:30000` in front at 6 to 10 places, half sunk, turned and scaled. Fallen stones at the foot, grass on ledges. The rock nearest to the player gets the most care: within 15 m a scanned piece or 2k scan. Check: the outline against the sky is broken, never a smooth curve; light and shadow break the wall every few metres; nothing looks like folded cloth. Cost: medium.
+
+**30. Land from above.** Fixes: green carpets under planes. Use: flying, strategy. Not: ground level. Do: height field with rivers cut in, fields of 80 to 300 m in 6 dull greens and browns with hedges as lines of dots, roads that follow the valley, woods as dense instanced crowns, cloud shadows drifting (dark noise, 400 m). Check: you can guess where the village must be. Cost: medium.
+
+### D. Materials and surfaces (31 to 40)
+
+**31. Scans at real size.** Fixes: plain colours on large surfaces. Use: the two or three surfaces that fill the most screen. Not: tiny things. Do: `surface(slug, {metres})` with the true width from the list. It ignores old texture coordinates and works on boxes, strips and rocks. Tint at most 15 % away from white. Check: a brick, a tile or a crack has the size it has in real life next to a door or a car. Cost: low.
+
+**32. Two-tone old walls.** Fixes: clean corridors. Use: hospitals, schools, stairs, stations. Not: modern homes. Do: the lower 1.2 m in washable oil paint (`painted_plaster_wall`, tint dull green or blue-grey, `rough` 0.5), the upper part in `peeling_painted_wall` off-white, a 3 cm painted line between them, a skirting board 10 cm high, dirt rising 30 cm from the floor, trolley scratches at 0.6 and 0.9 m. Check: the wall tells you what happened here. Cost: low.
+
+**33. A floor that shines in stripes.** Fixes: dull indoor floors. Use: linoleum, tiles, polished stone, sports halls and rinks (`gloss` 0.7, lines under the lacquer). Not: carpet. Do: `surface('old_linoleum_flooring_01', {metres: 2, gloss: .45, wet: .15})`. Dull walking lane in the middle, shine at the walls, a few wet places near pipes. Check: lamps, doors and the torch are mirrored softly, longer the flatter you look. Cost: low.
+
+**34. Metal that has been used.** Fixes: grey plastic. Use: machines, ships, pumps, armour. Not: painted cars (35). Do: `metalness` 1 only on bare metal, roughness 0.25 to 0.6 from a scan, paint chipped on edges (compare normal with a blurred one, or mask by noise and distance to edge), rust running down from bolts, finger grease at handles. Check: edges are brighter than faces. Cost: low.
+
+**35. Car paint and lacquer.** Fixes: toy cars. Use: cars, bikes, instruments, balls. Not: mud racers. Do: MeshPhysicalMaterial: colour dark and rich (navy `#0d1a3c`), metalness 0.5, roughness 0.38, clearcoat 1, clearcoatRoughness 0.03. Give it `Mirror` from the kit, so that road and landscape lie in the doors, not only sky. Dust on the lower 25 cm. Check: the horizon runs as one clean line along the side. Cost: low.
+
+**36. Snow that is not white paint.** Fixes: white planes. Use: winter. Not: else. Do: `surface('snow_02')`, vertices with soft wind ridges (5 cm high, 0.4 m apart), tiny glints (noise above 0.997, only toward the sun), blue in the hollows, compact and grey where vehicles drive, caps on posts, roofs and branches. Check: glints move when you move. Cost: low.
+
+**37. Cloth with folds and weave.** Fixes: smooth plastic clothes. Use: people, flags, curtains, beds. Not: armour. Do: `surface('denim_fabric', {metres: .3, local: true, tint})` for people, roughness 0.9, sheen 0.3. Folds in the shape itself (the kit's person has them); for sheets and curtains add ridged noise 3 to 6 cm deep and let them hang to one side. Check: the light breaks at elbows and knees. Cost: low.
+
+**38. Dirt where dirt goes.** Fixes: the brand-new look. Use: always, last material step. Not: laboratories, showrooms. Do: one shader line on every large surface: darken by noise times (low height above ground, inner corners, under edges); lighten by dust on faces that look up. Streaks run down below windows, pipes, bolts. Strength 15 to 35 %. Check: no surface has one even brightness. Cost: free.
+
+**39. Wood you can feel.** Fixes: brown boxes. Use: tables, floors, barns, fences. Not: far away. Do: `weathered_planks` or `dark_wooden_planks`; single boards with 3 mm gaps, each shifted in the texture, tinted ±8 %, two bent, one broken. Round every edge by 4 mm. End grain darker. Check: you can count the boards. Cost: low.
+
+**40. Bare brushed steel.** Fixes: grey plastic where metal should be; angular vehicles that look unfinished. Use: unpainted steel or aluminium: trucks, lifts, kitchens, machines, robots. Not: painted metal (35), rusty metal (34). Do: `steel()` from the kit with `grain` along the long side of the object. It has the four things that make steel believable: fine brush lines, slightly wavy sheets that bend the mirror picture, smears and touch marks, road film rising from below. Give it something to mirror: `mirror = new Mirror(renderer, scene, hero).use(steelMat, glassMat, rimMat)` and `mirror.update()` every frame, so road, rocks, people and evening sky lie in the panels. Place the object so that one side takes the bright sky and the other the dark land. Seen from behind it needs this most: a bright band where the horizon lies in the sheet, darker below, a thin light line on the upper edge (`plate` swells each sheet a little for that, `crown`). Keep `dirt` under 0.5, or the rear turns matt. Check: walk round it: every panel runs from light to dark, and none is one flat grey. Cost: medium.
+
+### E. Water and glass (41 to 50)
+
+**41. Puddles that mirror.** Fixes: blue ovals on the road. Use: roads, yards, city, after rain. Not: dry places. Do: delete puddle meshes. Put `wet: .5` on the ground surface; low places fill by themselves, `Look` mirrors cars, lamps, people and rocks in them. Tell the water where it belongs with `hook: { low: '...' }`: + 0.1 in wheel tracks, + 0.15 along kerbs and road edges, - 0.1 on the raised middle. Few and large, stretched along the road, every one inside a wider dark damp zone. Move `wet` between 0.35 and 0.6 until 10 to 20 % of the ground is water. Check: no puddle has a hard outline or looks laid on top; far away they join into one sheen; no torn or streaky patch under cars far ahead (if there is, less `wet`). Cost: low.
+
+**42. Water on an indoor floor.** Fixes: dry, safe rooms. Use: cellars, hospitals, tunnels, ships. Not: homes. Do: `wet` 0.35, plus a drop falling every 2 to 5 s from one pipe: ring on the water (expanding normal ripple 0.4 m in 0.8 s) and its sound. Check: the ring shows in the mirrored light. Cost: low.
+
+**43. A sea with weight.** Fixes: a blue plane. Use: coast, boats, islands. Not: ponds (44). Do: a grid around the camera, 6 Gerstner waves (lengths 70, 41, 23, 11, 6, 3 m, height 1/40 of length, directions within 50 degrees of the wind), fine ripples in the normal from two moving noise layers that fade with distance. Colour: deep `#0b2a33`, thin crests `#2f6f6c`, mirror of the sky by viewing angle (Schlick 0.02), roughness 0.08 near to 0.35 far. Sun glitter as a broad path. Check: a glittering road leads to the sun, the horizon melts into haze. Cost: medium.
+
+**44. Still water.** Fixes: painted lakes. Use: ponds, lakes, canals, harbours. Not: sea. Do: a mirror plane (`Reflector` from three/addons at half size, bent by slow small ripples), at steep angles you see brown-green depth, wet dark edge 20 cm wide, reeds and leaves at the rim. Check: trees stand upside down at the right place. Cost: high.
+
+**45. Windows with something behind.** Fixes: blue rectangles. Use: houses, shops, cars. Not: thick fog. Do: glass almost black, roughness 0.05, mirror from the sky photo. Behind it a fake room: a box of 4 m depth painted in the shader by view direction, with a back wall, a lamp, a shelf; a curtain on one side. Some dark, some lit. Frames stand out 4 cm. Check: the room shifts when you walk past. Cost: low.
+
+**46. Foam and surf.** Fixes: sea that stops at the rock. Use: wherever water meets land. Not: calm lakes. Do: foam where water depth is under 1.5 m: two noise layers that open and close with the wave time, white 0.85 not 1; a band that runs up and slides back every 7 to 9 s and leaves wet dark rock 1.5 m higher; thin foam lines behind rocks. Check: the rock is dark and shiny at the bottom. Cost: low.
+
+**47. Drops on the lens or screen.** Fixes: rain that touches nothing. Use: first person, cockpit, chase camera in rain. Not: dry games. Do: in a last pass, 40 to 80 drops: each bends the picture upside down in a circle of 4 to 14 px, some run down in jumps and leave a trail; a wiper clears them in a cockpit. At most 6 % of the picture. Check: you forget them after 5 s. Cost: low.
+
+**48. Real glass objects.** Fixes: grey transparent things. Use: bottles, marbles, lamps, chess. Not: many at once (max 6). Do: MeshPhysicalMaterial transmission 1, thickness in real metres, ior 1.5, roughness 0.02 to 0.1, attenuationColor for the tint, wall thickness modelled inside and out. Bright spot in the shadow under it. Check: the background is upside down in a marble. Cost: high.
+
+**49. Water on steel, glass and leaves.** Fixes: rain that only falls on the road. Use: after rain, near the sea, wet mornings. Not: dry places. Do: `steel({ wet: .5 })` gives drops and run marks; on paint and glass do the same with two sizes of drops (11 and 22 mm) in the normal, roughness 0.06 inside a drop, none on faces that look down. Rock, leaves, wood: roughness 0.3 and colour 75 % on faces that look up. Drops are only visible within 6 m: fade them out behind that. Wipers leave a clean half circle. Check: close by you see single drops, from far only a softer shine. Cost: low.
+
+**50. Rivers and falls.** Fixes: a blue ribbon. Use: valleys, rapids, waterfalls. Not: lakes. Do: flow map along the bed: normals and foam move along it, faster in the middle, white behind stones. Falls: 4 stretched noise layers falling at different speeds, strands opening toward the bottom, a cloud of mist and wet rock around. Check: a leaf thrown in would know where to go. Cost: medium.
+
+### F. Objects and detail (51 to 60)
+
+**51. A car worth looking at.** Fixes: boxes on wheels. Use: any car seen from close. Not: trucks (use sculpt with the same ideas). Do: `car(mats)` from the kit. Make it your own: other `deck`, `wide`, `roof` curves for the rivals (coupe, estate, van; at least 3 bodies), other rims, other lamps (rear lamps as in 86), `fine: 1.8` for far ones. Wheels turn and steer, the body leans 1 to 2 degrees in bends, nose dips when braking, 2 cm shake from the road. A soft shade under it. Paint from 35. Check: from behind, at phone size, someone asks which car it is. Cost: medium.
+
+**52. Furniture with a story.** Fixes: boxes called bed and cupboard. Use: rooms. Not: empty halls. Do: scanned models (`old_bed_frame`, `wheelchair_01`, `drawer_cabinet`, `metal_stool_01`, `medical_box`, `steel_frame_shelves_01`) at the places of the old boxes, same footprint. A bed gets a sagging mattress and a crumpled sheet: sculpt or cloth grid with folds (37). One thing has fallen over, one door stands open, paper on the floor. Check: you can tell who left, and in what hurry. Cost: low.
+
+**53. Street furniture.** Fixes: bare streets. Use: roads and cities. Not: wilderness. Do: along each 30 m: lamp, sign, drain cover, utility box, bin, cable between poles, parked `covered_car`, posters. Kerb stones 12 cm high with a gutter. Signs of your own design, readable. Check: no 5 m of kerb without something. Cost: low.
+
+**54. Houses, not blocks.** Fixes: box buildings. Use: cities, villages. Not: more than 300 m away. Do: ground floor different from the floors above, windows set 12 cm into the wall with sill and lintel, 3 facade kinds from brick, plaster and concrete scans, cornice, downpipes, air conditioners, balconies, flat roof with parapet, tanks and antennas. Repeat by module (3 m wide, 3.1 m high). Check: the skyline has teeth. Cost: medium.
+
+**55. Traffic and life at a distance.** Fixes: ghost towns. Use: city, highway, harbour. Not: horror. Do: 10 to 30 instanced cars on fixed paths with lamps, 10 to 20 walking people (61, detail 2), birds, a blinking aircraft, smoke from a chimney. They never touch the game. Check: something moves in every still view. Cost: medium.
+
+**56. A building you can read.** Fixes: roofs on sticks: petrol stations, sheds, barns, kiosks. Use: the landmark of the place. Not: background houses. Do: keep the footprint. Roof edge 35 cm thick with a dented metal skin and a gutter, posts with base plates and rust, light boxes under the roof, two of them on, real pumps (sculpt: rounded body, display, hose as a hanging tube, nozzle), shop window with shelves behind, price sign with lit digits, oil stains, tyres, crates, weeds in the cracks. Check: you know the year it closed. Cost: medium.
+
+**57. Pipes, cables, small tech.** Fixes: smooth indoor walls and ceilings. Use: corridors, cellars, ships, factories. Not: living rooms. Do: along the ceiling two pipes and a cable tray with hangers every 1.5 m, `mounted_fluorescent_lights`, sockets, switches at 1.1 m, vents, `fire_alarm`, door frames with hinges and handles, room numbers, a clock, a notice board with real, short, readable text. Check: every 2 m of wall has a reason. Cost: low.
+
+**58. Stone walls with depth.** Fixes: castles made of cubes. Use: castles, ruins, dungeons, temples. Not: modern. Do: `castle_brick_07` plus real stones: every fifth block stands out 2 to 6 cm, corners from bigger blocks, broken top edge, missing stones, moss on ledges and at the foot, arches with wedge stones. Check: the outline against the sky is uneven. Cost: medium.
+
+**59. Fences, rails, barriers.** Fixes: perfect rows of posts. Use: roads, farms, coast. Not: none. Do: crash barrier: W-shaped steel band (extrude the profile), posts every 2 m set back, bolts, dull zinc, dents and a scrape where cars touched, reflectors. Wood fence: split rails, each post leaning 0 to 6 degrees, one rail down, wire. Weeds at each foot. Check: look along it: the line wavers. Cost: low.
+
+**60. Flat sheets, folds and gaps.** Fixes: shapes made of flat faces that look like an unfinished model: angular trucks, armoured cars, ships, robots, containers. Use: when the flat, sharp look is the design. Not: round cars (51). Do: keep the outline of the original exactly and do NOT round it. Build it again from single folded sheets with `plate(corners, material)`: every sheet 12 mm thick, a 9 mm fold at the edge that catches the light (12 mm, `edge: .012`, when the camera stays more than 5 m away), a 6 mm dark joint to the next one, wheel arches cut into the corners list. Behind the joints a black body, so that you look into darkness. Divide long sides where doors would be. Then: glass almost black and flush, a light bar 18 mm thin, black plastic below and round the wheels, `wheel()` with tread blocks at 0.44 m. Space ships and machines: three sizes of sheets, a few hatches, one tiny ladder for scale. Check: a thin bright line runs along every fold; the outline laid over the old one is the same. Cost: low.
+
+### G. People and creatures (61 to 70)
+
+**61. People, not blocks.** Fixes: box humans. Use: player and others seen from 2 m on. Not: faces filling the screen. Do: `person(mats, {hood, thin, seed})`. Cloth materials from 37 with `local: true`, skin roughness 0.5. Shoes are always there and always darker than the trousers, with a sole you can see; `person` does it by itself if you leave `boots` out. Connect the game's old limbs to the bones: `bones.legL.rotation.x` and so on. Add what the game shows: rucksack, bag, cap (sculpt, parent to `bones.chest` or `bones.head`). Check: from behind, at phone size, it is a person in a jacket. Cost: medium.
+
+**62. A walk with weight.** Fixes: swinging sticks. Use: with 61. Not: vehicles. Do: one cycle = two steps, step length 0.7 m at a walk, 1.1 m running, tied to the distance walked so feet do not slide. Hip drops 2 cm at each contact and shifts over the standing leg, shoulders turn against the hips by 6 degrees, knee bends in the swing, foot rolls, arms follow 0.1 s late, body leans forward with speed. Blend between stand, walk and run in 0.25 s. Check: count: no foot slides. Cost: free.
+
+**63. The figure in the dark.** Fixes: monsters that look silly in full light. Use: horror, zombies. Not: friendly games. Do: `person` with `hood` and `thin`, clothes in dirty greys, skin `#8d9384`. Never light the face: place it so that light comes from behind (a lamp, bright fog, a doorway). Head tilted 15 to 25 degrees, one shoulder low, arms too still. It is there for a moment and gone when you look back. Check: you recognise a human outline and something is wrong with it. Cost: low.
+
+**64. Slow walkers.** Fixes: a crowd in step. Use: zombies, crowds of the lost. Not: soldiers. Do: 4 different people built once and copied with SkeletonUtils.clone. Each has its own limp: one leg shorter in time (40 : 60), foot dragged, trunk sways 8 degrees, arm hangs or reaches, head late. Speeds ±25 %, start times random, stop for 1 to 3 s now and then. Check: no two move alike in any 3 s. Cost: medium.
+
+**65. Hands in first person.** Fixes: a floating torch or weapon. Use: first person. Not: other cameras. Do: sculpt a forearm with sleeve and a hand closed round the object (palm ellipsoid, 4 fingers of 3 capsules each, thumb), 0.35 m from the eye, low right. It lags 60 ms behind the look, bobs in a lying 8 while walking, sinks when running. Check: knuckles catch the torch light. Cost: low.
+
+**66. Creatures with bones.** Fixes: monsters made of balls. Use: dragons, beasts, giants. Not: people. Do: sculpt from a chain of capsules with muscles as ellipsoids at shoulder and hip, ribs and spine as ridges (smin 0.03), skin folds by ridged noise, belly paler. Skin it to the chain like `person`. Eyes wet: roughness 0.05. Movement starts in the chest, tail and head follow later. Check: the shoulder blade moves when it walks. Cost: medium.
+
+**67. Birds and small animals.** Fixes: empty air. Use: coast, city, forest, farm. Not: closed rooms (one rat, one moth is enough). Do: gulls or crows: body plus two-part wings, flap 3 per second in bursts, then glide, 8 to 20 in loose circles, fly up when the player comes near. Moths around the lamp. Check: they make the place larger. Cost: low.
+
+**68. Faces that hold a second look.** Fixes: masks. Use: people within 2 m, menus. Not: distance. Do: start from `person`, add eyes (white ball, iris, wet cornea, a bright point), lids, lip line, stubble and pores in a 1024 px map, skin with red in ears, nose and cheeks (light from behind, 5), roughness 0.35 on nose and forehead, 0.55 elsewhere. Hair as 400 cards. Blink every 2 to 6 s, eyes move in jumps. Check: cover the mouth: the eyes still look at you. Cost: medium.
+
+**69. Clothes and hair that follow.** Fixes: stiff figures. Use: capes, scarves, ponytails, coats, flags. Not: crowds. Do: chain of 5 to 8 points with springs (each frame: gravity, wind, keep length, 3 repeats), bend the mesh along it. Capes: grid 6 x 10. Check: it comes to rest a moment after the person does. Cost: low.
+
+**70. Someone who just stands there.** Fixes: people like shop dummies. Use: start screens, watchers, a person beside a car, waiting figures. Not: walking (62). Do: `person(...)`, cloth from 37, then every frame `stand(p, { side, time, wind, hands: 'pockets', look: [turn, nod] })`: weight on one leg, hip out, opposite shoulder down, one knee loose, slow breath and sway, hem and trousers moving in the wind. Show them from behind or from the side, against the bright part of the sky, looking at something you see too. Feet on the ground in dark shoes that differ from the trousers, a dark contact shade, a long shadow, their mirror image in what stands beside them. In a car: the same person cut at the hip, arms to the wheel. Check: cover everything else: you can tell what they are looking at. Cost: medium.
+
+### H. Effects and particles (71 to 80)
+
+**71. Dust in the light.** Fixes: dead air. Use: torch, sunbeams, barns, forest. Not: rain. Do: 300 to 800 points within 6 m of the camera, 1 to 3 px, soft, drifting 2 to 6 cm per second, visible only inside the light cone or sun shaft (test in the shader), wrap around the player. Check: you see them only when light hits. Cost: low.
+
+**72. Ground mist that crawls.** Fixes: even fog. Use: swamps, farms, graveyards, dusk. Not: wind. Do: 40 to 80 flat soft patches 6 to 14 m wide, 0.2 to 1.2 m high, alpha 0.05 to 0.12, drifting slowly, fading near the camera and where they cut the ground (compare with the depth picture). It parts around legs and cars. Check: feet disappear now and then. Cost: medium.
+
+**73. Falling snow or rain.** Fixes: white lines on the screen. Use: weather. Not: indoors. Do: 3 layers in a box around the camera: near (few, large, blurred, fast), middle, far (many, tiny). Rain: streaks 25 cm, tilted by wind and speed, only bright against lamps and dark ground, small crowns where they hit. Check: near and far move at different speed. Cost: low.
+
+**74. Spray and wake.** Fixes: boats and wheels that touch nothing. Use: boats, surf, wet roads, rally. Not: dry asphalt. Do: `Spray` from the kit: `spray = new Spray(scene, { sun })`, per wheel and frame `spray.emit(wheelPosition, carVelocity, amount)`, then `spray.update(dt)`. It throws stretched, torn wisps and fine streaks. Never use round soft sprites: they look like cotton balls. `amount` grows with speed squared, 1 only at top speed and on wet ground. Boats: V of foam that widens and fades. Check: at full speed the rear lamps shine through your spray. Cost: medium.
+
+**75. Things that drift down.** Fixes: silence in still rooms. Use: old buildings, autumn, battle aftermath, forest. Not: clean places. Do: one kind only: plaster dust, ash, a leaf, a feather. 5 to 20 in view, tumble, land and stay 10 s. Check: you see one only every few seconds. Cost: free.
+
+**76. Smoke that rolls.** Fixes: grey balls. Use: chimneys, engines, fires, exhaust. Not: fog (14). Do: 30 to 60 sprites from one 256 px noise puff, each growing 1 to 4 m, turning slowly, lit from the sun side (brighter edge), thin at birth and death, pushed by wind. Tyre smoke stays low and white. Check: no single puff can be picked out. Cost: medium.
+
+**77. Fire that lights the room.** Fixes: orange triangles. Use: torches, camp fires, candles. Not: electric places. Do: flame from a noise shader on 3 crossed cards, white-yellow core, orange edge, gone at the tip; a point light that wanders 3 cm and changes 12 % with noise at 8 Hz (never a sine), sparks, heat blur above, soot on the wall. Check: shadows on the wall dance softly. Cost: low.
+
+**78. Sparks and hits.** Fixes: contact without result. Use: crashes, tools, swords, landings. Not: constantly. Do: 20 to 60 streaks stretched along their speed, white to orange in 0.4 s, bounce once, one-frame light at the point, dust ring, 2 to 4 cm camera kick for 0.15 s. Check: switch the sound off: you still feel it. Cost: low.
+
+**79. Engines and light trails.** Fixes: ships with a yellow cone. Use: space, jets, boosts. Not: normal cars. Do: a cone with noise running backward, white core, colour only at the edge, bright rings in it at full power, a light on the hull behind it, length follows the throttle with 0.1 s delay. Check: the hull near the engine is lit. Cost: low.
+
+**80. Breath, steam, heat.** Fixes: weather nobody feels. Use: cold nights, streets, deserts, engines, crowds. Not: mild days. Do: cold: a small cloud from the mouth every 3 to 4 s. Street: steam from a drain, lit by the lamp behind. Heat: bend the picture above asphalt 60 to 200 m away by 1 to 3 px. Check: you can tell the temperature. Cost: low.
+
+### I. Camera and film look (81 to 90)
+
+**81. The kit's camera.** Fixes: the raw browser look. Use: always. Not: never skip it. Do: `new Look(renderer, scene, camera, {lamp, fog, fogColor, ...})`, `look.render()` instead of `renderer.render`. `antialias: false` in the renderer (Look smooths itself), pixel ratio at most 2. Start values: day `exposure 1, contrast 1.15`; evening `exposure 1.05, contrast 1.3, flare .7`; night `exposure 1.2, contrast 1.2, fogColor '#000'`. Then set exposure with `look.check(hero)` (Rules). `fill` (1 by itself, 0 with a torch) lifts near things in shade as an eye does and leaves true black alone: 0.5 for more drama, 1.5 if the hero still sinks. Look into the light on purpose once: near things must still have real black and strong colour, only the distance may go pale (`eye: 1` does it, raise it to 1.5 if not). Check: compare with a photo of the same hour. Cost: medium.
+
+**82. Depth of field.** Fixes: equal sharpness everywhere. Use: menus, tabletop, replay, flying close-ups. Not: racing and shooting while playing. Do: `BokehPass` or 12 samples in a disc, focus on the hero, blur only behind it, at most 6 px at 1080 lines, never over the words on screen. Check: the hero stands out, nothing important is lost. Cost: medium.
+
+**83. Speed you can feel.** Fixes: fast numbers, slow picture. Use: racing, flying, skiing. Not: slow games. Do: `look.o.blur` 0.4 to 0.6 with `look.sharp(hero, ...)`, growing with speed, field of view +8 to +14 degrees at top speed, camera 0.4 m further back, small things near the road edge every 2 to 4 m. Check: a still taken at top speed shows the speed. Cost: medium.
+
+**84. A lens, not a window.** Fixes: too wide, too near. Use: third person, nature, driving. Not: narrow rooms (keep 65 to 75). Do: change the field of view toward 40 to 52 degrees and move the camera back so the hero keeps its size. Far things grow, the world looks big. Do not change what the player must see. Check: hero size on screen is the same as before. Cost: free.
+
+**85. A camera held by someone.** Fixes: a camera on rails. Use: chase and third person. Not: tabletop. Do: position follows with a spring (0.15 s), look point with another (0.08 s), tiny noise 0.1 to 0.3 degrees at 1 to 3 Hz, more with speed and on rough ground, roll of 1 to 2 degrees in bends, a dip on landing. Check: no one gets sick; the picture is never quite still. Cost: free.
+
+**86. Light that touches the lens.** Fixes: lamps like stickers. Use: sun in view, headlights, neon. Not: day scenes without lamps. Do: Look `bloom` 0.1 to 0.2; white lamps with emissive 4 to 8 so only they pass; rear and warning lamps stay calm: a thin warm line in dark glass (`#ffb070`, emissive 0.6 to 1.2, twice that when braking), never a bright red bar; `flare` 0.5 to 1 when the sun is in the picture (it hides by itself behind things). Check: white walls do not glow. Cost: low.
+
+**87. Colour of one film.** Fixes: colours that do not belong together. Use: always at the end. Not: before light is right. Do: choose two families, for example teal shadows and amber light, or grey-green and dirty white. Shadows get 4 % of one, lights 4 % of the other. Pull every loud object toward them (saturation x 0.7), leave one accent for what the player needs. Check: squint: two colours and one accent. Cost: free.
+
+**88. The dark edge of the eye.** Fixes: night pictures that are only darker. Use: night, horror, caves. Not: day. Do: vignette 0.45, grain 0.06, colours fade in the dark (saturation x 0.5 below brightness 0.1, slightly blue), exposure follows the light within 0.8 s when you step from bright to dark. Check: the corners are black but the way is clear. Cost: free.
+
+**89. A replay camera.** Fixes: no beautiful view of a beautiful game. Use: finish, menu, pause. Not: during play. Do: behind the menu and after the finish: 5 slow shots of 4 s each, low, long lens, hero passing close, the landmark behind. The first screen people see is one of these. Check: the menu alone makes you press start. Cost: free.
+
+**90. Quality that takes care of itself.** Fixes: slow phones. Use: always, last step. Not: never skip it. Do: measure 90 frames; under 45 per second: pixel ratio 1.5, then 1.25, then shadows 1024, Look `steps` 8, half the small things, then 1. Never go back up more than once. Test on a phone-sized window. Check: a slow machine gets a lower picture, never a slide show. Cost: free.
+
+### J. Sound and feel (91 to 100)
+
+All sounds can be made in code with WebAudio. Start them on the first click. Master at 0.5, never louder than speech.
+
+**91. An engine that works.** Fixes: silent cars. Use: cars, boats, bikes. Not: electric (whine at 400 to 2000 Hz instead). Do: rpm from speed and 5 gears (drop to 60 % at each change, 0.18 s without throttle). Sound: 4 saw waves at the firing rate (rpm / 60 x 2) and its half, slightly off tune, through a soft clip and a low pass that opens with throttle (300 to 2500 Hz), plus noise intake. Rivals the same, quieter by distance, pitch shift as they pass. Check: eyes closed, you hear each gear. Cost: free.
+
+**92. Wind and tyres.** Fixes: speed without noise. Use: driving, flying, skiing. Not: indoors. Do: noise through a band pass at 300 to 900 Hz, loudness by speed squared; tyres: noise at 120 to 400 Hz, hiss on wet road, squeal (two sines near 900 Hz with noise) only when sliding, thump when crossing joints. Check: the loudest thing changes with what you do. Cost: free.
+
+**93. A room you can hear.** Fixes: dry indoor sound. Use: corridors, halls, caves. Not: open air. Do: ConvolverNode with 1.2 to 3 s of decaying noise (darker over time), 15 to 35 % wet; hum of 50 / 100 Hz near lamps, a far door, a pipe knock every 15 to 40 s from a random side. Check: footsteps tell you the size of the room. Cost: free.
+
+**94. The air of the place.** Fixes: silence between events. Use: every game. Not: space. Do: a bed of two loops made of noise: near wind (200 to 600 Hz, slow swell) and far (surf, leaves, traffic), plus rare single sounds with direction (PannerNode): crow, dog, creak. Never the same gap twice. Check: turn it off after a minute: the picture gets worse. Cost: free.
+
+**95. City behind the noise.** Fixes: silent streets. Use: city. Not: nature. Do: low rumble 60 to 200 Hz, passing cars as swelling noise from left to right, a horn far away every 20 to 50 s, a crossing signal, voices as filtered murmur near doors. Check: you know which way the main road is. Cost: free.
+
+**96. Water in the ear.** Fixes: seas without surf. Use: coast, boats, rain. Not: dry. Do: surf: noise that swells for 3 s and hisses out for 5 s, tied to the wave time of 46; boats: slap at the hull with speed; drops: short sine 600 to 1800 Hz falling, with echo. Check: picture and sound of the wave arrive together. Cost: free.
+
+**97. Steps on the right ground.** Fixes: gliding people. Use: walking games. Not: vehicles. Do: a step at each foot contact from 62: asphalt (short click and grit), gravel (crunch of 5 to 9 grains), grass (soft swish), wood (knock with body at 120 Hz), water (splash). Loudness ±20 %, pitch ±8 %, heavier when running. Followers have their own, dragging. Check: you hear when you leave the road. Cost: free.
+
+**98. Weight in the controls.** Fixes: things that start and stop at once. Use: when only the picture is stiff. Not: do not change top speeds, distances or rules. Do: keep the game's numbers and smooth only what is seen: body lean, tilt, suspension, recoil, landing squash, each a spring with 10 to 20 % overshoot. Gamepad and phone vibration on hits, 20 to 60 ms. Check: the player feels it and the score does not change. Cost: free.
+
+**99. Silence as an effect.** Fixes: noise from start to end. Use: space, horror, big moments. Not: races. Do: space: only what the hull carries, low and dull, breath in the helmet. Horror: 1.5 s before the figure appears the air loop fades to nothing, then one low tone (45 Hz) you feel more than hear. Never a scream. Check: people stop walking. Cost: free.
+
+**100. Words that belong there.** Fixes: default letters over a real world. Use: always, last. Not: do not change words, numbers or places the game needs. Do: one quiet typeface (`600 15px system-ui`, letter spacing 0.04em), white at 85 % with a soft shadow, no boxes, numbers with fixed width, thin lines instead of bars, fade out what is not needed. The start screen: name of the game, one line, one button over the replay camera (89). Check: a screenshot with the words still looks like a film. Cost: free.
+
+---
+
+## PART 3. THE KIT
+
+Seven files. `look.js` sky, scanned surfaces, scanned models, the camera. `steel.js` bare steel, folded sheets, big wheels and a mirror that sees the real place. `sculpt.js` turns a formula into a smooth solid shape. `person.js` a clothed human with bones, and a natural way to stand. `car.js` a car. `get.mjs` downloads and packs scans. `one.mjs` makes one HTML file. Extract them by machine (method, step 1). They need three.js r182 or newer; if the game uses an older one, move the import map to `0.185.0` first and test the untouched game with it (old lights look different: that does not matter, you replace them).
+
+**How it goes together** (module script; the game keeps its own loop and rules):
+```html
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.185.0/build/three.module.min.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.185.0/examples/jsm/"}}</script>
+<script src="./assets.js"></script>
+<script type="module">
+import * as THREE from 'three'; import { sky, surface, model, ready, Look, Spray } from './kit/look.js'; import { sculpt, smin, smax, rbox, caps, ell, noise } from './kit/sculpt.js';
+const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }); renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+const sun = await sky(scene, 'kloppenheim_06_puresky', { to: -Math.PI / 2 - .35, sunPower: 2.8, shadow: 40 }) // sun ahead (-z), a little left;
+road.material = surface('asphalt_02', { metres: 3, wet: .5 });
+const look = new Look(renderer, scene, camera, { lamp: sun, fog: .003, fogTop: 40, fogColor: '#fff', flare: .7, exposure: 1.1 });
+await ready();
+// in the loop: sun.follow(player.position); look.render(); on resize: renderer.setSize as before, Look follows
+</script>
+```
+
+**Things that go wrong, so you need not find out:**
+- Opened by double click, a page may not import other files. For testing use a small server (`python3 -m http.server`), for the user build one file with `one.mjs`.
+- `node kit/get.mjs ...` writes `assets.js` into the folder you stand in and adds to it each time. A name that fails is printed as FAILED and the rest goes on.
+- `surface()` uses world metres. For things that move or turn (people, cars, doors) give `local: true`, otherwise the pattern swims over them.
+- `wet` and `gloss` only act on faces that look up. Mirrors only show what is in the picture: turn the camera a little, not the mirror up.
+- `Look` reads depth: fog, contact shade and shafts work with every normal material. Soft sprites need `depthWrite: false`. Remove `scene.fog`, or you get two fogs.
+- The lamp for shafts must cast shadows and must be the same object you gave as `lamp`. If torch or sun changes, set `look.o.lamp`. All other values are live in `look.o` too.
+- `to` in `sky()` is where the sun shall stand, in radians (0 = +x, `Math.PI / 2` = +z, `-Math.PI / 2` = -z). Bring it into the front half of the view for evening, to the side for day.
+- Looking into a low sun: `Look` closes the eye by itself (`eye: 1`), so shadows stay black, and lifts near things in shade (`fill: 1`). If near things still look milky, `fog` or `shaft` is too high: haze belongs behind 60 m.
+- `rock(geometry, {...})` moves the points of a mesh in place. It needs small cells (0.4 to 1 m). Do it before collision-free decoration is placed on the wall, and never on what the player drives or walks on.
+- Wide outdoor views: `fog` 0.0004 to 0.003 with `fogTop` 60 to 170. Indoors and torch: 0.01 to 0.03, `fogTop` 4.
+- Speed blur: `look.o.blur = .5`, and `look.sharp(car, rival1, ...)` for what must stay sharp. Set `look.prev = null` after a camera cut.
+- Lanes, dirt, moss: write one line of shader into `surface(..., { hook: { color: '...' }, key: 'road' })` instead of laying extra meshes on top.
+- If loading takes over 3 s because of sculpting: build once, save the geometry arrays into `assets.js`, load them ready made.
+- Lights in three.js use real units: a SpotLight or PointLight needs an intensity of 5 to 150, not 1.
+- Many copies: `InstancedMesh` for each mesh of a `model()`, with its matrix put on top. `surface()` works with instances.
+- `car()` has the nose at +z, `person()` looks to +z, both stand on y = 0. If the game's object looks the other way, put it in a Group and turn it by `Math.PI` inside.
+- `Mirror`: one per scene, for the hero. `mirror.update()` stands in the loop just before `look.render()`; once `mirror.update(true)` after loading and after every jump to another place. Without it steel mirrors only sky and looks grey.
+- `look.check(hero)` returns numbers and `say`, a list of plain sentences. Run it straight after a frame, inside the page. Give it the car or person itself, not the whole scene.
+- `Spray` needs the velocity of the car as a vector in metres per second (`{x, y, z}`), one `emit` per wheel per frame, one `update` per frame.
+- `get.mjs` writes `assets.js` where you stand and, for models, `simplify.mjs` beside itself. Nothing outside the game folder.
+- `plate(corners, material, { out })`: corners go round the edge and must lie in one plane. If a sheet shows its dark side, give `out: [x, y, z]`, the direction that points outside.
+- Shapes from `sculpt` take 0.2 to 2 s to build: build once, then clone or instance. Halve `cell` only for the hero.
+- A model or sculpted thing takes the place of the old box: keep the old object as an invisible parent when the game moves it (`old.material.visible = false; old.add(newThing)`), and undo its scale.
+- Check scale by eye beside a person or a door. Scans come in real size.
+- Pictures from a hidden browser tab can be black or slow: use headless Chrome with `--use-angle=metal` (Mac) or `--use-angle=gl` / `--enable-gpu`, never the software renderer, for speed numbers.
+
+**Sculpting in ten lines** (used for anything that has no scan; formula gives metres to the surface, minus is inside):
+```html
+const g = sculpt((x, y, z) => {
+let d = rbox(x, y - .8, z, .35, .8, .25, .06); // a rounded body, 0.7 x 1.6 x 0.5 m
+d = smax(d, -rbox(x, y - 1.2, z - .25, .24, .18, .05, .02), .01); // cut the display out
+d = smin(d, caps(x, y, z, [.35, 1.1, 0], [.42, .7, .1], .03, .03), .02); // melt a holder on
+return d + (noise(x * 9, y * 9, z * 9) - .5) * .004; // dents
+}, [-.5, 0, -.4], [.5, 1.7, .4], .02);
+```
+Shapes: `rbox(x,y,z, half a,b,c, radius)`, `caps(x,y,z, A,B, ra,rb)`, `ell(x,y,z, a,b,c)`. Join: `smin(a,b,k)`, cut: `smax(a,-b,k)`, `k` is the softness in metres. Think as a sculptor: big mass, then cuts, then edges, then wear. Give separate materials separate meshes.
+
+```js look.js
+// LOOK: real sky with matching sun, scanned surfaces in world scale, and a camera pass (contact shade, fog, light shafts, bloom, film). Needs three.js r182 or newer.
+import * as THREE from 'three';
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'; import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'; import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+const A = () => globalThis.ASSETS || {}, TL = new THREE.TextureLoader(), wait = [];
+export const ready = () => Promise.all(wait); // await this before the first frame
+const link = (slug, m, res = '1k') => A()[`${slug}_${m}`] || `https://dl.polyhaven.org/file/ph-assets/Textures/jpg/${res}/${slug}/${slug}_${{ diff: 'diff', nor: 'nor_gl', arm: 'arm' }[m]}_${res}.jpg`; // packed file first, live scan second
+const tex = (slug, m) => { let done; wait.push(new Promise((r) => { done = r; })); const t = TL.load(link(slug, m), done, undefined, () => { console.warn('no scan', slug, m); done(); }); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 8; if (m === 'diff') t.colorSpace = THREE.SRGBColorSpace; return t; };
+
+// to = direction of the sun in radians (0 = +x, -Math.PI / 2 = -z), easier than turn. One sky photo gives background, all soft light and mirrors. The sun lamp is measured from the same photo, so shadows and sky agree. turn = radians to swing the sun where you want it
+export async function sky(scene, slug, { turn = 0, to = null, light = 1, back = 1, blur = 0, sunPower = 2.5, shadow = 45, map = 2048 } = {}) {
+const t = await new HDRLoader().loadAsync(A()[slug] || `https://dl.polyhaven.org/file/ph-assets/HDRIs/hdr/2k/${slug}_2k.hdr`); t.mapping = THREE.EquirectangularReflectionMapping;
+const { data, width: w, height: h } = t.image, half = t.type === THREE.HalfFloatType, v = (i) => half ? THREE.DataUtils.fromHalfFloat(data[i]) : data[i]; let best = -1, bx = 0, by = 0, sum = 0, cnt = 0; const step = Math.max(1, w >> 10);
+for (let y = 0; y < h * .55; y += step) for (let x = 0; x < w; x += step) { const i = (y * w + x) * 4, l = v(i) + v(i + 1) + v(i + 2); sum += Math.min(l / 3, 4); cnt++; if (l > best) { best = l; bx = x; by = y; } }
+const c = new THREE.Color(0, 0, 0); let n = 0; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const i = (Math.max(0, by + y * step) * w + (bx + x * step + w) % w) * 4; c.r += v(i); c.g += v(i + 1); c.b += v(i + 2); n++; } const m = Math.max(c.r, c.g, c.b) || 1; c.multiplyScalar(1 / m);
+if (to !== null) turn = to - (bx / w - .5) * 2 * Math.PI; const phi = (bx / w - .5) * 2 * Math.PI + turn, el = Math.max(.07, (.5 - by / h) * Math.PI), dir = new THREE.Vector3(Math.cos(phi) * Math.cos(el), Math.sin(el), Math.sin(phi) * Math.cos(el));
+const k = .42 / Math.max(.02, sum / cnt); // every sky photo is brought to the same brightness, so the numbers below mean the same on each
+scene.environment = scene.background = t; scene.environmentRotation.set(0, -turn, 0); scene.backgroundRotation.set(0, -turn, 0); scene.environmentIntensity = light * k; scene.backgroundIntensity = back * k; scene.backgroundBlurriness = blur;
+const sun = new THREE.DirectionalLight(c, sunPower); sun.castShadow = true; sun.shadow.mapSize.set(map, map); Object.assign(sun.shadow.camera, { left: -shadow, right: shadow, top: shadow, bottom: -shadow, near: 1, far: 400 }); sun.shadow.bias = -.0004; sun.shadow.normalBias = .04; sun.shadow.radius = 3; scene.add(sun, sun.target);
+sun.follow = (p) => { const s = 2 * shadow / map * 8, q = new THREE.Vector3(Math.round(p.x / s) * s, p.y, Math.round(p.z / s) * s); sun.target.position.copy(q); sun.position.copy(q).addScaledVector(dir, 180); sun.target.updateMatrixWorld(); }; sun.follow(new THREE.Vector3()); sun.dir = dir; sun.k = k; sun.turn = turn;
+{ const R = 128, f = new Float32Array(R * 4), row0 = Math.round(h * (.5 - 3.2 / 180)), row1 = Math.round(h * (.5 - .6 / 180)); for (let a = 0; a < R; a++) { const ph = (a + .5) / R * 2 * Math.PI - Math.PI - turn, cx = Math.floor(((ph / (2 * Math.PI) + .5) % 1 + 1) % 1 * w); let c0 = 0, c1 = 0, c2 = 0, q = 0; for (let y = row0; y <= row1; y++) for (let x = -10; x <= 10; x += 2) { const i = (y * w + (cx + x + w) % w) * 4, l = Math.max(v(i), v(i + 1), v(i + 2)), g = Math.min(1, 2.2 / l); c0 += v(i) * g; c1 += v(i + 1) * g; c2 += v(i + 2) * g; q++; } f.set([c0 / q * k * back, c1 / q * k * back, c2 / q * k * back, 1], a * 4); }
+const H = new THREE.DataTexture(Uint16Array.from(f, (x) => THREE.DataUtils.toHalfFloat(x)), R, 1, THREE.RGBAFormat, THREE.HalfFloatType); H.wrapS = THREE.RepeatWrapping; H.magFilter = H.minFilter = THREE.LinearFilter; H.needsUpdate = true; sun.ring = H; }
+return sun; // call sun.follow(player.position) every frame
+}
+
+// hook = { pars, low, color, rough, norm } adds your own shader lines. low = a number that says where water collects (+.1 along wheel tracks and kerbs, -.2 where it runs off) (vWp = place in metres, vWn = direction, gV = noise, gWet = puddle, diffuseColor, roughnessFactor): lanes, dirt, moss. Give each hook its own key. uniforms = extra values. top = only from above, cheaper, for ground.
+// a scanned surface laid on by WORLD position in real metres: no stretching, no seams, any shape. wet 0..1 makes puddles in the low spots, gloss 0..1 makes a polished floor; both mirror the scene through Look
+export function surface(slug, { metres = 2, wet = 0, gloss = 0, tint = '#ffffff', rough = 1, bump = 1, vary = .35, local = false, metal = 0, top = false, hook = {}, uniforms = {}, key = '', ...rest } = {}) {
+const m = new THREE.MeshStandardMaterial({ color: tint, map: tex(slug, 'diff'), normalMap: tex(slug, 'nor'), roughnessMap: tex(slug, 'arm'), roughness: rough, metalness: metal, ...rest }); m.userData.wet = { value: wet };
+m.onBeforeCompile = (s) => { Object.assign(s.uniforms, uniforms); s.uniforms.uWet = m.userData.wet; s.uniforms.uM = { value: new THREE.Vector4(1 / metres, bump, vary, gloss) };
+s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;\n' + (hook.vpars || '')).replace('#include <project_vertex>', `#include <project_vertex>
+{ vec4 wp = vec4(transformed, 1.); vec3 wn = objectNormal; ${local ? '' : `
+#ifdef USE_INSTANCING
+wp = instanceMatrix * wp; wn = mat3(instanceMatrix) * wn;
+#endif
+wp = modelMatrix * wp; wn = mat3(modelMatrix) * wn;`} vWp = wp.xyz; vWn = normalize(wn); ${hook.vert || ''} }`);
+s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vWp, vWn; ${local ? 'uniform mat3 normalMatrix;' : ''} uniform float uWet; uniform vec4 uM; vec3 gW; float gWet, gDamp, gV;
+float hh(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hh(i), hh(i + vec2(1, 0)), f.x), mix(hh(i + vec2(0, 1)), hh(i + 1.), f.x), f.y); }
+vec4 one(sampler2D t, vec2 u){ vec4 a = texture2D(t, u), b = texture2D(t, mat2(.8, -.6, .6, .8) * u * .37 + 3.7); return mix(a, b, smoothstep(.35, .65, vn(u * .31))); } // two sizes mixed by noise: the tiling disappears
+${hook.pars || ''}
+vec4 tri(sampler2D t){ vec3 p = vWp * uM.x; ${top ? 'return one(t, p.xz);' : ''} return one(t, p.zy) * gW.x + one(t, p.xz) * gW.y + one(t, p.xy) * gW.z; }`)
+.replace('#include <map_fragment>', `gW = pow(abs(normalize(vWn)), vec3(6.)); gW /= gW.x + gW.y + gW.z; gV = vn(vWp.xz * .11) * .6 + vn(vWp.xz * .53 + vWp.y * .3) * .4;
+{ vec3 c = tri(map).rgb; float hgt = dot(c, vec3(.33)); float low = vn(vWp.xz * .13 + 9.) * .52 + vn(vWp.xz * .47) * .26 + vn(vWp.xz * 2.1) * .10 + (.4 - hgt) * .42 ${hook.low ? '+ (' + hook.low + ')' : ''}, lim = .70 - uWet * .34, flat_ = smoothstep(.90, .985, normalize(vWn).y); gDamp = uWet > 0. ? smoothstep(lim - .24, lim, low) * flat_ : 0.; gWet = min(1., uWet * 1.6) * smoothstep(lim, lim + .11, low) * flat_;
+diffuseColor.rgb *= c * mix(1. - uM.z * .5, 1. + uM.z * .5, gV) * mix(1., .70, uWet) * mix(1., .66, gDamp) * mix(1., .72, gWet); }
+${hook.color || ''}`)
+.replace('#include <roughnessmap_fragment>', 'vec3 arm = tri(roughnessMap).rgb; float roughnessFactor = clamp(roughness * mix(arm.g, arm.g * .62, uWet) * mix(1., .55, gDamp), .04, 1.); ' + (hook.rough || '') + ' roughnessFactor = mix(roughnessFactor, .035, gWet);')
+.replace('#include <normal_fragment_maps>', `{ vec3 q = vWp * uM.x, wn = normalize(vWn), sg = sign(wn), ${top ? 'nx = vec3(0., 0., 1.), nz = nx,' : 'nx = one(normalMap, q.zy).xyz * 2. - 1., nz = one(normalMap, q.xy).xyz * 2. - 1.,'} ny = one(normalMap, q.xz).xyz * 2. - 1.; ${hook.norm || ''} float k = uM.y * (1. - gDamp * .35) * (1. - gWet * .95);
+vec3 r = normalize(vec3(0., nx.y, nx.x) * gW.x * k + vec3(ny.x, 0., -ny.y) * gW.y * k + vec3(nz.xy, 0.) * gW.z * k + wn); normal = ${local ? 'normalize(normal + normalMatrix * (r - wn))' : 'normalize((viewMatrix * vec4(r, 0.)).xyz) * (gl_FrontFacing ? 1. : -1.)'}; }`)
+.replace('#include <opaque_fragment>', '#include <opaque_fragment>\n gl_FragColor.a = 1. - max(max(gWet, gDamp * .55), uM.w * smoothstep(.9, .98, normalize(vWn).y));')
+.replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= arm.r; reflectedLight.indirectSpecular *= mix(arm.r, 1., gWet);'); };
+m.customProgramCacheKey = () => 'surface' + local + top + key; return m;
+}
+// a scanned object packed by get.mjs, standing on y = 0. size = metres of its longest side (leave out for real size)
+export async function model(slug, size) { const g = (await new GLTFLoader().loadAsync(A()[slug])).scene; g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; const M = o.material; for (const k of ['map', 'normalMap', 'roughnessMap']) if (M[k]) M[k].anisotropy = 8; if (M.transparent || M.alphaTest) { M.transparent = false; M.alphaTest = .5; M.side = THREE.DoubleSide; } } }); const b = new THREE.Box3().setFromObject(g), s = b.getSize(new THREE.Vector3()); if (size) g.scale.setScalar(size / Math.max(s.x, s.y, s.z)); g.position.y = -b.min.y * g.scale.y; const o = new THREE.Group(); o.add(g); return o; }
+
+// the camera. blur 0..1 = speed blur (name the things that stay sharp with look.sharp(car, rival)), flare 0..1 = the sun touching the lens. With a sky() sun the fog takes its colour from the horizon of the photo in every direction and fogColor only tints it: '#fff' = as photographed. lamp = the light that makes shafts (the sun, or a SpotLight torch), it must cast shadows. Use look.render() instead of renderer.render()
+const white = () => { const t = new THREE.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1); t.needsUpdate = true; return t; };
+export class Look {
+constructor(renderer, scene, camera, o = {}) {
+Object.assign(this, { renderer, scene, camera }); this.o = { lamp: null, ao: 1, aoSize: .7, fog: .004, fogColor: '#9fb0c0', fogTop: 12, floor: 0, shaft: 1, bloom: .12, exposure: 1, contrast: 1.15, saturation: 1.12, warm: 0, vignette: .25, grain: .035, steps: 16, ring: null, blur: 0, flare: 0, eye: 1, fill: null, ...o }; if (!this.o.ring) this.o.ring = this.o.lamp && this.o.lamp.ring || white();
+renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap; this.q = new THREE.Mesh(new THREE.PlaneGeometry(2, 2)); this.q.frustumCulled = false; this.cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+const U = this.u = { tC: { value: null }, tD: { value: null }, tH: { value: null }, tS: { value: null }, uPI: { value: new THREE.Matrix4() }, uP: { value: new THREE.Matrix4() }, uV: { value: new THREE.Matrix4() }, uVI: { value: new THREE.Matrix4() }, uSM: { value: new THREE.Matrix4() }, uL: { value: new THREE.Vector3() }, uLC: { value: new THREE.Color() }, uFC: { value: new THREE.Color() }, uPx: { value: new THREE.Vector2() }, uA: { value: new THREE.Vector4() }, uB: { value: new THREE.Vector4() }, uC: { value: new THREE.Vector4() }, uT: { value: 0 }, uCam: { value: new THREE.Vector3() }, tR: { value: null }, uPV: { value: new THREE.Matrix4() }, uKeep: { value: Array.from({ length: 8 }, () => new THREE.Matrix4()) }, uBlur: { value: 0 }, uSun: { value: new THREE.Vector4(0, 0, 0, 0) }, uFill: { value: 0 }, toneMappingExposure: { value: 1 } };
+const vs = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }', head = `precision highp float; precision highp sampler2DShadow; varying vec2 vUv; uniform sampler2D tC, tD, tH; uniform mat4 uPI, uVI, uSM; uniform vec3 uL, uLC, uFC, uCam; uniform vec2 uPx; uniform vec4 uA, uB, uC; uniform float uT; uniform sampler2D tR; uniform mat4 uKeep[8];
+vec3 vp(vec2 u){ u = (floor(u / uPx) + .5) * uPx; vec4 p = uPI * vec4(vec3(u, texture2D(tD, u).r) * 2. - 1., 1.); return p.xyz / p.w; } float ign(vec2 p){ ivec2 i = ivec2(p) & 3; int x = i.x ^ i.y, y = i.y; return (float((x & 1) * 8 + (y & 1) * 4 + (x >> 1) * 2 + (y >> 1)) + .5) / 16.; }`;
+const mk = (f, d) => new THREE.ShaderMaterial({ uniforms: U, vertexShader: vs, fragmentShader: head + f, depthTest: false, depthWrite: false, defines: d || {} });
+this.mHalf = mk(`uniform sampler2DShadow tS;\nvoid main(){ vec2 U = vUv - .5 * uPx; vec3 P = vp(U); float sky = step(.99999, texture2D(tD, U).r), an = ign(gl_FragCoord.xy), ao = 0.;
+if (sky < .5) { vec3 a = vp(U + vec2(uPx.x, 0.)) - P, b = P - vp(U - vec2(uPx.x, 0.)), c = vp(U + vec2(0., uPx.y)) - P, e = P - vp(U - vec2(0., uPx.y)), N = normalize(cross(abs(a.z) < abs(b.z) ? a : b, abs(c.z) < abs(e.z) ? c : e));
+for (int i = 0; i < 12; i++) { float f = (float(i) + an) / 12., t = float(i) * 2.39996 + an * 6.2832; vec2 q = U + vec2(cos(t), sin(t)) * f * uA.y * vec2(uPx.x / uPx.y, 1.) * .8 / max(-P.z, .4); vec3 v = vp(q) - P; float l = length(v) + 1e-4; ao += max(0., dot(N, v) / l - .12) * smoothstep(uA.y * 2., uA.y * .5, l); } }
+vec3 W = (uVI * vec4(P, 1.)).xyz, r = W - uCam; float L = length(r); r /= L; L = sky > .5 ? 14000. : L; vec3 FC = uFC * texture2D(tR, vec2(atan(r.z, r.x) / 6.2831853 + .5, .5)).rgb; float T = 1.; vec3 S = vec3(0.); float E = min(L, SPOT == 1 ? 25. : 160.), g = SPOT == 1 ? .08 : .012 + .10 * pow(max(dot(r, uL), 0.), 8.) + .30 * pow(max(dot(r, uL), 0.), 40.);
+for (int i = 0; i < STEPS; i++) { float f = (float(i) + an) / float(STEPS), t = E * f * f, dt = E * 2. * f / float(STEPS); vec3 p = uCam + r * t; float d = uA.z * exp(-max(p.y - uB.x, 0.) / uA.w), k = exp(-d * dt); vec4 s = uSM * vec4(p, 1.); s.xyz /= s.w; vec3 li = FC;
+#if SHADOW == 1
+bool inn = s.w > 0. && all(greaterThan(s.xyz, vec3(0.))) && all(lessThan(s.xyz, vec3(1.))); float sh = inn ? texture(tS, s.xyz) : (SPOT == 1 ? 0. : 1.);
+#else
+float sh = 1.;
+#endif
+if (SPOT == 1) { vec3 q = p - uL; float e = smoothstep(.5, .15, length(s.xy - .5)); li += uLC * sh * e * g * uB.y / (1. + dot(q, q) * .3); } else li += uLC * sh * g * uB.y * 1.3 * smoothstep(5., 45., t); S += T * (1. - k) * li; T *= k; }
+if (L > E) { float ry = r.y / uA.w; if (abs(ry) < 1e-6) ry = 1e-6; float k = exp(-uA.z * exp(-max(uCam.y + r.y * E - uB.x, 0.) / uA.w) * (1. - exp(clamp(-ry * (L - E), -40., 3.))) / ry); S += T * (1. - k) * (FC + (SPOT == 1 ? vec3(0.) : uLC * g * uB.y * 1.3)); T *= k; }
+gl_FragColor = vec4(S, floor(clamp(T, 0., 1.) * 255.) + clamp(1. - ao * 2.2 / 12., 0., .99)); }`, { SPOT: 0, SHADOW: 0, STEPS: this.o.steps });
+this.mMix = mk(`uniform mat4 uP, uV; uniform float uFill; float hs(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float ns(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hs(i), hs(i + vec2(1, 0)), f.x), mix(hs(i + vec2(0, 1)), hs(i + 1.), f.x), f.y); }
+vec4 mirror(vec3 P, float m){ vec3 W = (uVI * vec4(P, 1.)).xyz, v = normalize(W - uCam); float j = ign(gl_FragCoord.xy), soft = (1. - m) * .10 + .004, calm = smoothstep(26., 5., -P.z); vec3 n = normalize(vec3((ns(W.xz * 9.) - .5) * soft * calm, 1., (ns(W.xz * 9. + 40.) - .5) * soft * 2. * calm)), r = reflect(v, n); vec3 R = (uV * vec4(r, 0.)).xyz; float F = .04 + .96 * pow(1. - max(dot(-v, n), 0.), 4.), t = .06, dt = .06;
+for (int i = 0; i < 52; i++) { t += dt; dt *= 1.10; vec3 q = P + R * (t + dt * (j - .5) * .12); vec4 c = uP * vec4(q, 1.); if (c.w <= 0.) break; vec2 u = c.xy / c.w * .5 + .5; if (u.x < 0. || u.x > 1. || u.y < 0. || u.y > 1.) break; float d = vp(u).z - q.z; if (d > 0. && d < dt * 4. + .35) { vec3 a = P + R * max(t - dt * 1.5, .02), b = q; for (int k = 0; k < 6; k++) { vec3 h = (a + b) * .5; c = uP * vec4(h, 1.); u = c.xy / c.w * .5 + .5; if (vp(u).z > h.z) b = h; else a = h; } if (abs(vp(u).z - b.z) > .25 + t * .04) continue; vec3 C = vec3(0.); for (int k = 0; k < 6; k++) C += min(texture2D(tC, u + vec2(fract(float(k) * .618 + j) - .5, (float(k) + j) / 6. - .5) * vec2(.25, 1.) * soft * .35 * min(1., t * .4)).rgb, vec3(12.)) / 6.;
+float e = smoothstep(0., .08, u.x) * smoothstep(1., .92, u.x) * smoothstep(1., .9, u.y); return vec4(C, clamp(F * 1.5, 0., .92) * e * smoothstep(0., .85, m) * smoothstep(70., 25., -P.z)); } }
+return vec4(0.); }
+void main(){ float z = -vp(vUv).z, w = 0., ao = 0., T = 0.; vec3 S = vec3(0.); for (int y = -1; y <= 2; y++) for (int x = -1; x <= 2; x++) { vec2 q = vUv + (vec2(x, y) - .5) * uPx * 2.; vec4 h = texture2D(tH, q); float k = 1. / (.02 + abs(-vp(q).z - z) / z * 12.); ao += fract(h.a) * k; T += floor(h.a) / 255. * k; S += h.rgb * k; w += k; }
+ao = mix(1., ao / w, uA.x); vec4 c4 = texture2D(tC, vUv); vec3 c = c4.rgb; float keep = 1.; { vec4 W = uVI * vec4(vp(vUv), 1.); for (int i = 0; i < 8; i++) { vec3 q = abs((uKeep[i] * W).xyz); if (max(q.x, max(q.y, q.z)) < 1.) keep = 0.; } } if (c4.a < .97) { vec4 m = mirror(vp(vUv), 1. - c4.a); c = mix(c, m.rgb, m.a); } float lum = dot(c, vec3(.33)); c *= mix(pow(ao, 1.6), 1., smoothstep(.6, 2.5, lum) * .7); { float g = uFill * smoothstep(45., 10., z) * smoothstep(.003, .030, lum) * (1. - smoothstep(.03, .45, lum)); c = mix(c, vec3(lum), g * .22) * (1. + g); } gl_FragColor = vec4(min(c * T / w + S / w, vec3(18.)), keep); }`);
+this.mBlur = mk(`uniform mat4 uPV; uniform float uBlur; void main(){ vec4 c0 = texture2D(tC, vUv); if (c0.a < .5) { gl_FragColor = vec4(c0.rgb, 1.); return; } vec4 W = uVI * vec4(vp(vUv), 1.); vec4 q = uPV * W; vec2 v = (vUv - (q.xy / q.w * .5 + .5)) * uBlur; float l = length(v / vec2(uPx.x / uPx.y, 1.)); v *= min(1., .032 / max(l, 1e-5)); float j = ign(gl_FragCoord.xy); vec4 s = vec4(c0.rgb, 1.); for (int i = 0; i < 10; i++) { vec2 u = vUv + v * ((float(i) + j) / 10. - .5); vec4 t = texture2D(tC, clamp(u, uPx, 1. - uPx)); s += vec4(t.rgb, 1.) * step(.5, t.a); } gl_FragColor = vec4(s.rgb / s.a, 1.); }`);
+this.mOut = mk(`\n#include <tonemapping_pars_fragment>\nuniform vec4 uSun;
+void main(){ vec2 d = vUv - .5; float r = dot(d, d); vec3 c = vec3(texture2D(tC, vUv - d * r * .006).r, texture2D(tC, vUv).g, texture2D(tC, vUv + d * r * .006).b); if (uSun.z * uSun.w > 0.) { float see = 0.; for (int i = 0; i < 9; i++) see += step(.99999, texture2D(tD, clamp(uSun.xy + vec2(float(i % 3) - 1., float(i / 3) - 1.) * .008, .002, .998)).r) / 9.; vec2 a = vec2(uPx.y / uPx.x, 1.), q = (vUv - uSun.xy) * a, ax = (vec2(.5) - uSun.xy); float e = uSun.w * see, l = length(q); c += vec3(1., .72, .45) * e * (.022 * exp(-l * 3.5) + .22 * exp(-l * 14.) + .05 * exp(-abs(q.y) * 90.) * exp(-abs(q.x) * 3.));
+for (int i = 0; i < 4; i++) { float k = i == 0 ? .7 : i == 1 ? 1.25 : i == 2 ? 1.6 : 2.1, s = i == 0 ? .025 : i == 1 ? .05 : i == 2 ? .018 : .09; float g = length((vUv - uSun.xy - ax * k) * a); c += (i == 1 ? vec3(.3, .8, .7) : vec3(1., .6, .35)) * e * .016 * smoothstep(s, s * .82, g) * (.4 + .6 * smoothstep(s * .3, s, g)); } }
+c *= 1. - uB.z * smoothstep(.08, .6, r) * 1.6; c *= vec3(1. + uC.w, 1., 1. - uC.w);
+c = AgXToneMapping(c); c = max(c - uC.z, 0.) / (1. - uC.z); c = pow(max(c, 0.), vec3(uC.x)) * mix(1., 1.08, uC.x - 1.); c = mix(vec3(dot(c, vec3(.2126, .7152, .0722))), c, uC.y * 1.12); c = sRGBTransferOETF(vec4(clamp(c, 0., 1.), 1.)).rgb; float lg = dot(c, vec3(.33)); c += vec3(-.016, .002, .020) * (1. - lg) * (1. - lg) * smoothstep(0., .12, lg) + vec3(.012, .002, -.012) * lg * lg; float n = fract(sin(dot(gl_FragCoord.xy + fract(uT) * 91.7, vec2(12.9898, 78.233))) * 43758.5453) - .5; c += n * uB.w * (1. - .6 * dot(c, vec3(.33))); gl_FragColor = vec4(c, 1.); }`);
+this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), this.o.bloom, .55, 1.2); this.size();
+}
+sharp(...things) { this.keep = things.slice(0, 8).map((o) => { o.updateWorldMatrix(true, true); const inv = o.matrixWorld.clone().invert(), b = new THREE.Box3(), t = new THREE.Box3(); o.traverse((m) => { if (m.isMesh && m.geometry) { m.geometry.boundingBox || m.geometry.computeBoundingBox(); b.union(t.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).applyMatrix4(inv)); } }); const c = b.getCenter(new THREE.Vector3()), h = b.getSize(new THREE.Vector3()).multiplyScalar(.53); return [o, new THREE.Matrix4().makeTranslation(c.x, c.y + h.y * .06 + .05, c.z).scale(h)]; }); } // moving things that stay sharp when blur is on
+size() { const r = this.renderer, v = r.getDrawingBufferSize(new THREE.Vector2()), w = v.x, h = v.y; if (this.w === w && this.h === h) return; this.w = w; this.h = h; for (const t of [this.a, this.b, this.hf, this.mb]) t && t.dispose(); const o = { type: THREE.HalfFloatType, magFilter: THREE.LinearFilter, minFilter: THREE.LinearFilter };
+this.a = new THREE.WebGLRenderTarget(w, h, { ...o, samples: 4, depthTexture: new THREE.DepthTexture(w, h, THREE.UnsignedIntType) }); this.b = new THREE.WebGLRenderTarget(w, h, o); this.mb = new THREE.WebGLRenderTarget(w, h, o); this.hf = new THREE.WebGLRenderTarget(w >> 1, h >> 1, { ...o, type: r.extensions.has('EXT_color_buffer_float') ? THREE.FloatType : THREE.HalfFloatType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter }); this.bloom.setSize(w, h); this.u.uPx.value.set(1 / w, 1 / h); }
+pass(m, to) { this.q.material = m; this.renderer.setRenderTarget(to); this.renderer.render(this.q, this.cam); }
+render() { const { renderer: r, camera: c, u, o } = this, L = o.lamp; this.size(); r.setRenderTarget(this.a); r.render(this.scene, c); const map = L && L.shadow && L.shadow.map && L.shadow.map.depthTexture, spot = L && L.isSpotLight ? 1 : 0, D = this.mHalf.defines; if (D.SPOT !== spot || D.SHADOW !== (map ? 1 : 0)) { D.SPOT = spot; D.SHADOW = map ? 1 : 0; this.mHalf.needsUpdate = true; }
+u.tS.value = map || null; u.tD.value = this.a.depthTexture; u.uPI.value.copy(c.projectionMatrixInverse); u.uP.value.copy(c.projectionMatrix); u.uV.value.copy(c.matrixWorldInverse); u.uVI.value.copy(c.matrixWorld); u.uCam.value.setFromMatrixPosition(c.matrixWorld); u.uFC.value.set(o.fogColor); u.uT.value = performance.now() * .001; u.uFill.value = 0;
+if (L) { u.uLC.value.copy(L.color).multiplyScalar(L.visible ? (spot ? L.intensity * .1 : L.intensity) : 0); if (spot) L.getWorldPosition(u.uL.value); else u.uL.value.copy(L.position).sub(L.target.position).normalize(); if (map) u.uSM.value.copy(L.shadow.matrix); }
+let f = 0; if (L && !spot && o.eye) { const d = -u.uVI.value.elements[8] * u.uL.value.x - u.uVI.value.elements[9] * u.uL.value.y - u.uVI.value.elements[10] * u.uL.value.z, t = THREE.MathUtils.clamp((d - .70) / .27, 0, 1), n = performance.now(); f = t * t * (3 - 2 * t) * o.eye; this.f = this.f === undefined || n - this.fn > 500 ? f : this.f + (f - this.f) * Math.min(1, (n - this.fn) / 600); this.fn = n; f = this.f; } if (!spot) u.uFill.value = (o.fill === null ? 1 : o.fill) * (.2 + 1.1 * f); // facing the light: the eye closes, haze stops lifting the shadows, contrast stays
+u.uA.value.set(o.ao, o.aoSize, o.fog, o.fogTop); u.uB.value.set(o.floor, o.shaft * (1 - .65 * f), o.vignette, o.grain); u.uC.value.set(o.contrast * (1 + .10 * f), o.saturation * (1 + .08 * f), .03 * f, o.warm); u.toneMappingExposure.value = o.exposure * (1 - .20 * f);
+for (let i = 0; i < 8; i++) { const k = this.keep && this.keep[i], m = u.uKeep.value[i]; if (k) m.multiplyMatrices(k[0].matrixWorld, k[1]).invert(); else m.makeTranslation(9, 9, 9).scale(new THREE.Vector3(0, 0, 0)).setPosition(9, 9, 9); } this.pass(this.mHalf, this.hf); u.tH.value = this.hf.texture; u.tC.value = this.a.texture; u.tR.value = o.ring || null; this.pass(this.mMix, this.b); let B = this.b;
+if (this.prev && o.blur) { u.uPV.value.copy(this.prev); u.uBlur.value = o.blur; u.tC.value = this.b.texture; this.pass(this.mBlur, this.mb); B = this.mb; } (this.prev ||= new THREE.Matrix4()).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+if (o.bloom) { this.bloom.strength = o.bloom; this.bloom.renderToScreen = false; this.bloom.render(r, null, B); } u.tC.value = B.texture;
+if (L && !spot) { const s = u.uL.value.clone().multiplyScalar(5000).add(u.uCam.value).project(c); u.uSun.value.set(s.x * .5 + .5, s.y * .5 + .5, s.z < 1 && Math.abs(s.x) < 1.15 && Math.abs(s.y) < 1.15 ? 1 : 0, o.flare || 0); } this.pass(this.mOut, null); }
+}
+// CHECK: is the hero readable? Call it in the page right after a frame, on the start screen, against the sun and at a typical moment: look.check(car) or look.check(man, { person: true }) (dark clothes may be darker), { night: true } for dark games. It measures the finished picture (0 black, 1 white) and says in words what to change
+Look.prototype.check = function (hero, { night = false, person = false } = {}) {
+const { renderer: r, scene: s, camera: c } = this, W = this.w, H = this.h, k = 4, w = W / k | 0, h = H / k | 0; this.render(); const gl = r.getContext(), px = new Uint8Array(W * H * 4); gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, px);
+const rt = new THREE.WebGLRenderTarget(w, h), m = new Uint8Array(w * h * 4), cam = c.clone(), bg = s.background, ov = s.overrideMaterial, col = r.getClearColor(new THREE.Color()), al = r.getClearAlpha(), au = r.shadowMap.autoUpdate; const seen = []; hero.traverse((o) => { if (o.isMesh && o.visible) { seen.push([o, o.layers.mask]); o.layers.enable(30); } });
+cam.layers.set(30); s.background = null; s.overrideMaterial = new THREE.MeshBasicMaterial({ color: '#fff', side: THREE.DoubleSide }); r.shadowMap.autoUpdate = false; r.setRenderTarget(rt); r.setClearColor('#000', 1); r.clear(); r.render(s, cam); r.readRenderTargetPixels(rt, 0, 0, w, h, m); r.setRenderTarget(null); r.setClearColor(col, al); s.background = bg; s.overrideMaterial = ov; r.shadowMap.autoUpdate = au; for (const [o, v] of seen) o.layers.mask = v; rt.dispose();
+const L = (x, y) => { const i = (y * k * W + x * k) * 4; return (px[i] * .2126 + px[i + 1] * .7152 + px[i + 2] * .0722) / 255; }, on = (x, y) => m[(y * w + x) * 4] > 99, all = [], me = [], gr = [], ring = []; let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { all.push(L(x, y)); if (on(x, y)) { me.push(L(x, y)); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } }
+const bw = x1 - x0, bh = y1 - y0; for (let y = Math.max(0, y0 - bh * .8 | 0); y < Math.min(h, y1 + 4); y++) for (let x = Math.max(0, x0 - bw * .3 | 0); x < Math.min(w, x1 + bw * .3); x++) if (!on(x, y)) { if (y < y0 + bh * .1) gr.push(L(x, y)); if (y > y0 + bh * .4 && x > x0 - 6 && x < x1 + 6) ring.push(L(x, y)); }
+const mean = (a) => a.length ? a.reduce((p, q) => p + q, 0) / a.length : 0, at = (a, q) => a.length ? a.sort((p, n) => p - n)[Math.min(a.length - 1, a.length * q | 0)] : 0, R = (v) => +v.toFixed(2), o = { whole: R(mean(all)), hero: R(mean(me)), heroDark: R(at(me, .05)), heroBright: R(at(me, .95)), ground: R(mean(gr)), behind: R(mean(ring)), heroSize: R(me.length / all.length), say: [] }, q = night ? .35 : 1, z = q * (person ? .55 : 1);
+if (!me.length) o.say.push('the hero is not in this picture'); else { if (o.hero < .22 * z) o.say.push('HERO TOO DARK: its shaded side does not read on a phone. Turn it so one side takes the sky, raise fill, then exposure'); if (o.heroBright < .48 * z) o.say.push('HERO DULL: no bright edge or reflection anywhere on it. Let it mirror the bright sky, wider folds, lamps'); if (o.heroDark > .16) o.say.push('HERO MILKY: nothing on it is black. Less fog and shaft, more contrast, darker rubber and gaps'); if (Math.abs(o.hero - o.behind) < .05 && o.heroBright - o.behind < .2) o.say.push('HERO MELTS INTO THE BACKGROUND: make one of the two clearly brighter'); }
+if (o.ground < .16 * q) o.say.push('GROUND TOO DARK in front of the hero: lighter tint, less wet, raise fill'); if (o.whole > .68) o.say.push('WHOLE PICTURE TOO BRIGHT'); if (!o.say.length) o.say.push('ok'); return o;
+};
+// SPRAY: water or dust thrown up behind wheels, hooves, boats. Torn, stretched wisps and fine streaks, never round balls. const spray = new Spray(scene, { sun }); every frame, for each wheel on a wet road: spray.emit(wheelPosition, velocityOfTheCar, amount 0..1); then once spray.update(dt, camera)
+export class Spray {
+constructor(scene, { max = 420, color = '#c9d2da', sun = null, size = 1 } = {}) { const g = new THREE.InstancedBufferGeometry().copy(new THREE.PlaneGeometry(1, 1)); this.n = max; this.i = 0; this.size = size; this.p = new Float32Array(max * 3); this.v = new Float32Array(max * 3); this.d = new Float32Array(max * 4); g.instanceCount = max; for (const [k, a, s] of [['iP', this.p, 3], ['iV', this.v, 3], ['iD', this.d, 4]]) g.setAttribute(k, new THREE.InstancedBufferAttribute(a, s).setUsage(THREE.DynamicDrawUsage)); // iD = life left 0..1, seed, size, 1 = fine streak
+this.m = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uC: { value: new THREE.Color(color) }, uS: { value: sun ? sun.dir || new THREE.Vector3(0, 1, 0) : new THREE.Vector3(0, 1, 0) }, uL: { value: sun ? sun.color.clone().multiplyScalar(1.1) : new THREE.Color(.5, .5, .5) } },
+vertexShader: `attribute vec3 iP, iV; attribute vec4 iD; varying vec2 vU; varying vec4 vD; varying vec3 vW; void main(){ vU = uv - .5; vD = iD; vec3 up = normalize(iV + vec3(0., .02, 0.)), e = normalize(cameraPosition - iP), side = normalize(cross(up, e)); up = normalize(cross(e, side)); float a = 1. - iD.x, w = iD.w > .5 ? .014 : iD.z * (.35 + 1.3 * a), l = iD.w > .5 ? .10 + length(iV) * .014 : w * 1.7; vW = iP + side * position.x * w + up * position.y * l; vW.y = max(vW.y, .02); gl_Position = projectionMatrix * viewMatrix * vec4(vW, 1.); if (iD.x <= 0.) gl_Position = vec4(9., 9., 9., 1.); }`,
+fragmentShader: `varying vec2 vU; varying vec4 vD; varying vec3 vW; uniform vec3 uC, uS, uL; float h(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); } float n(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+void main(){ float a = 1. - vD.x, r = length(vU) * 2., A; if (vD.w > .5) A = smoothstep(1., .1, r) * .38 * vD.x; else { vec2 q = vU * vec2(5., 3.2) + vD.y * 41.; float f = n(q) * .55 + n(q * 2.3 + a * 2.) * .30 + n(q * 5.1) * .15; A = smoothstep(.34 + a * .16 + r * r * .30, .80, f + .16) * smoothstep(1., .35, r) * .20 * vD.x * smoothstep(0., .12, a); } if (A < .004) discard; float back = pow(max(dot(normalize(vW - cameraPosition), uS), 0.), 6.); gl_FragColor = vec4(uC * .34 + uL * back * .8, A); }` });
+this.o = new THREE.Mesh(g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 5; scene.add(this.o); }
+emit(at, vel, amount = 1) { for (let c = amount * 2.2 + Math.random(); c >= 1; c--) { const i = this.i = (this.i + 1) % this.n, f = Math.random() < .45 ? 1 : 0, R = () => Math.random() - .5; this.p.set([at.x + R() * .22, at.y + .06, at.z + R() * .22], i * 3); this.v.set([vel.x * (.35 + .3 * Math.random()) + R() * 1.6, .9 + Math.random() * (f ? 2.6 : 1.2), vel.z * (.35 + .3 * Math.random()) + R() * 1.6], i * 3); this.d.set([1, Math.random(), (.35 + .4 * Math.random()) * this.size, f], i * 4); } }
+update(dt) { const { p, v, d } = this; for (let i = 0; i < this.n; i++) if (d[i * 4] > 0) { const f = d[i * 4 + 3], k = Math.exp(-dt * (f ? 1.2 : 3.2)); d[i * 4] = Math.max(0, d[i * 4] - dt * (f ? 1.9 : 1.35)); for (let c = 0; c < 3; c++) { v[i * 3 + c] *= k; p[i * 3 + c] += v[i * 3 + c] * dt; } v[i * 3 + 1] -= dt * (f ? 7 : .9); if (p[i * 3 + 1] < .02) p[i * 3 + 1] = .02; } for (const a of ['iP', 'iV', 'iD']) this.o.geometry.attributes[a].needsUpdate = true; }
+}
+// ROCK: breaks any dense, smooth surface (cells 0.4 to 1 m) into real rock: blocks with flat faces, ledges, cracks and an uneven outline. Works in place, call it before surface(). size = biggest block in metres, depth = how far blocks stand out, keep(x, y, z) = 0..1 where the shape must stay (road edge, walls the game needs)
+export function rock(geo, { size = 5, depth = 1.6, flat = .55, seed = 1, keep = null } = {}) {
+const p = geo.attributes.position, h = (a, b, c, k) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7 + k * 53.3 + seed * 17.9) * 43758.5453; return v - Math.floor(v); }; if (!geo.attributes.normal) geo.computeVertexNormals(); const N = geo.attributes.normal, P = Float32Array.from(p.array);
+const blocks = (x, y, z, s) => { const X = x / s, Y = y / (s * flat), Z = z / s, i = Math.floor(X), j = Math.floor(Y), k = Math.floor(Z); let d1 = 9, d2 = 9, v = 0; for (let a = -1; a < 2; a++) for (let b = -1; b < 2; b++) for (let c = -1; c < 2; c++) { const A = i + a, B = j + b, C = k + c, rx = X - A - h(A, B, C, 1), ry = Y - B - h(A, B, C, 2), rz = Z - C - h(A, B, C, 3), d = rx * rx + ry * ry + rz * rz; if (d < d1) { d2 = d1; d1 = d; v = h(A, B, C, 4) - .5 + rx * (h(A, B, C, 5) - .5) * .5 - ry * (.15 + h(A, B, C, 6) * .35) + rz * (h(A, B, C, 7) - .5) * .5; } else if (d < d2) d2 = d; } const e = Math.min(1, (Math.sqrt(d2) - Math.sqrt(d1)) * 5); return v * (.35 + .65 * e) - .16 * (1 - e) ** 2; }; // every block has its own depth and tilt, dark cracks between them
+for (let n = 0; n < p.count; n++) { const x = P[n * 3], y = P[n * 3 + 1], z = P[n * 3 + 2], q = blocks(x, y, z, size) + .34 * blocks(x + 31, y, z, size * .42) + .13 * blocks(x, y + 17, z, size * .19), g = depth * q * (keep ? keep(x, y, z) : 1); p.setXYZ(n, x + N.getX(n) * g, y + N.getY(n) * g * .6, z + N.getZ(n) * g); }
+p.needsUpdate = true; geo.computeVertexNormals(); return geo;
+}
+```
+
+```js sculpt.js
+// SCULPT: any smooth solid from a distance function. sdf(x,y,z) < 0 is inside, in metres.
+import * as THREE from 'three';
+export const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), mix = (a, b, t) => a + (b - a) * t, len = Math.hypot;
+export const smin = (a, b, k) => { const h = clamp(.5 + .5 * (b - a) / k); return mix(b, a, h) - k * h * (1 - h); }, smax = (a, b, k) => -smin(-a, -b, k); // soft join, soft cut: smax(body, -tool, k)
+export const rbox = (x, y, z, a, b, c, r) => { const X = Math.abs(x) - a + r, Y = Math.abs(y) - b + r, Z = Math.abs(z) - c + r; return len(Math.max(X, 0), Math.max(Y, 0), Math.max(Z, 0)) + Math.min(Math.max(X, Y, Z), 0) - r; }; // half sizes a b c, corner radius r
+export const caps = (x, y, z, A, B, ra, rb) => { const X = B[0] - A[0], Y = B[1] - A[1], Z = B[2] - A[2], p = x - A[0], q = y - A[1], s = z - A[2], h = clamp((p * X + q * Y + s * Z) / (X * X + Y * Y + Z * Z)); return len(p - X * h, q - Y * h, s - Z * h) - mix(ra, rb, h); }; // limb from A to B
+export const ell = (x, y, z, a, b, c) => { const k = len(x / a, y / b, z / c), g = len(x / a / a, y / b / b, z / c / c); return g < 1e-9 ? -Math.min(a, b, c) : k * (k - 1) / g; };
+const h3 = (x, y, z) => { let h = Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 1440670441) | 0; h = Math.imul(h ^ h >>> 13, 1274126177); return ((h ^ h >>> 16) >>> 0) / 4294967296; };
+export const noise = (x, y, z) => { const i = Math.floor(x), j = Math.floor(y), k = Math.floor(z), s = (t) => t * t * (3 - 2 * t), u = s(x - i), v = s(y - j), w = s(z - k), L = (c) => mix(mix(h3(i, j, c), h3(i + 1, j, c), u), mix(h3(i, j + 1, c), h3(i + 1, j + 1, c), u), v); return mix(L(k), L(k + 1), w); }; // 0..1
+export function sculpt(sdf, lo, hi, cell) { // cell = detail in metres: 0.015 person, 0.025 car, 0.1 rock. Closed surface, normals from the shape itself
+const n = [0, 1, 2].map((a) => Math.ceil((hi[a] - lo[a]) / cell) + 1), [X, Y, Z] = n, V = new Float32Array(X * Y * Z), at = (i, j, k) => i + X * (j + Y * k);
+const B = 6, R = B * cell * 1.5; // blocks far from the surface are skipped, that makes it about ten times faster
+for (let K = 0; K < Z; K += B) for (let Q = 0; Q < Y; Q += B) for (let U = 0; U < X; U += B) {
+const m = sdf(lo[0] + (U + B / 2) * cell, lo[1] + (Q + B / 2) * cell, lo[2] + (K + B / 2) * cell), far = Math.abs(m) > R;
+for (let k = K; k < Math.min(K + B, Z); k++) for (let j = Q; j < Math.min(Q + B, Y); j++) for (let i = U; i < Math.min(U + B, X); i++) V[at(i, j, k)] = far ? m : sdf(lo[0] + i * cell, lo[1] + j * cell, lo[2] + k * cell);
+}
+const id = new Int32Array(X * Y * Z).fill(-1), P = [], I = [];
+for (let k = 0; k < Z - 1; k++) for (let j = 0; j < Y - 1; j++) for (let i = 0; i < X - 1; i++) {
+const o = at(i, j, k), q0 = V[o] < 0; if (q0 === V[o + 1] < 0 && q0 === V[o + X] < 0 && q0 === V[o + X + 1] < 0 && q0 === V[o + X * Y] < 0 && q0 === V[o + X * Y + 1] < 0 && q0 === V[o + X * Y + X] < 0 && q0 === V[o + X * Y + X + 1] < 0) continue;
+let c = 0, x = 0, y = 0, z = 0; const v = (a, b, d) => V[at(i + a, j + b, k + d)];
+for (const [a, b] of EDGES) { const p = v(...a), q = v(...b); if (p < 0 !== q < 0) { const t = p / (p - q); x += mix(a[0], b[0], t); y += mix(a[1], b[1], t); z += mix(a[2], b[2], t); c++; } }
+if (c) { id[at(i, j, k)] = P.length / 3; P.push(lo[0] + (i + x / c) * cell, lo[1] + (j + y / c) * cell, lo[2] + (k + z / c) * cell); }
+}
+const quad = (a, b, c, d, f) => { if (a < 0 || b < 0 || c < 0 || d < 0) return; f ? I.push(a, b, c, a, c, d) : I.push(a, c, b, a, d, c); };
+for (let k = 1; k < Z - 1; k++) for (let j = 1; j < Y - 1; j++) for (let i = 1; i < X - 1; i++) {
+const s = V[at(i, j, k)] < 0;
+if (s !== V[at(i + 1, j, k)] < 0) quad(id[at(i, j - 1, k - 1)], id[at(i, j, k - 1)], id[at(i, j, k)], id[at(i, j - 1, k)], s);
+if (s !== V[at(i, j + 1, k)] < 0) quad(id[at(i - 1, j, k - 1)], id[at(i - 1, j, k)], id[at(i, j, k)], id[at(i, j, k - 1)], s);
+if (s !== V[at(i, j, k + 1)] < 0) quad(id[at(i - 1, j - 1, k)], id[at(i, j - 1, k)], id[at(i, j, k)], id[at(i - 1, j, k)], s);
+}
+const N = new Float32Array(P.length), e = cell * .35;
+for (let q = 0; q < P.length; q += 3) for (let r = 0; r < 3; r++) { // two steps onto the true surface, then the normal
+const [x, y, z] = [P[q], P[q + 1], P[q + 2]]; let a = sdf(x + e, y, z) - sdf(x - e, y, z), b = sdf(x, y + e, z) - sdf(x, y - e, z), c = sdf(x, y, z + e) - sdf(x, y, z - e); const l = len(a, b, c) || 1; a /= l; b /= l; c /= l;
+if (r < 2) { const d = clamp(sdf(x, y, z), -cell * .5, cell * .5); P[q] -= a * d; P[q + 1] -= b * d; P[q + 2] -= c * d; } else N.set([a, b, c], q);
+}
+const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.BufferAttribute(N, 3)); g.setIndex(I); return g;
+}
+const EDGES = []; for (let a = 0; a < 8; a++) for (const b of [1, 2, 4]) if (!(a & b)) EDGES.push([[a & 1, a >> 1 & 1, a >> 2], [(a | b) & 1, (a | b) >> 1 & 1, (a | b) >> 2]]);
+```
+
+```js person.js
+// PERSON: a clothed human with bones, 1.8 m, facing +z, feet at y = 0. Each garment is its own shape, so collars, hems and cuffs are real edges.
+import * as THREE from 'three';
+import { sculpt, smin, smax, rbox, caps, ell, noise, clamp, mix, len } from './sculpt.js';
+const J = { hips: [0, .96, 0], spine: [0, 1.12, -.005], chest: [0, 1.30, -.01], neck: [0, 1.50, -.015], head: [0, 1.60, .01] };
+for (const [s, k] of [[1, 'L'], [-1, 'R']]) Object.assign(J, { ['arm' + k]: [s * .175, 1.44, -.01], ['fore' + k]: [s * .245, 1.17, -.015], ['hand' + k]: [s * .295, .925, .02], ['leg' + k]: [s * .095, .93, 0], ['shin' + k]: [s * .105, .50, .01], ['foot' + k]: [s * .11, .085, -.02] });
+const PARENT = { spine: 'hips', chest: 'spine', neck: 'chest', head: 'neck' }; for (const k of 'LR') Object.assign(PARENT, { ['arm' + k]: 'chest', ['fore' + k]: 'arm' + k, ['hand' + k]: 'fore' + k, ['leg' + k]: 'hips', ['shin' + k]: 'leg' + k, ['foot' + k]: 'shin' + k });
+const NAMES = Object.keys(J), TIP = { head: [0, 1.78, .01], handL: [.31, .80, .03], handR: [-.31, .80, .03], footL: [.115, .03, .15], footR: [-.115, .03, .15] };
+const end = (b) => TIP[b] || J[NAMES.find((c) => PARENT[c] === b && c.slice(-1) === b.slice(-1))] || J[NAMES.find((c) => PARENT[c] === b)];
+// mats = { skin, coat, trousers, boots, hair, soles } (three.js materials). Leave boots out for dark leather; never give them the colour of the trousers, or the person looks barefoot. o = { hood, thin, seed, detail: 1 close, 2 far away }
+export function person(mats, o = {}) {
+const sd = o.seed || 0, th = o.thin ? .9 : 1, fold = (x, y, z, a, f) => (noise(x * f + sd, y * f * .55, z * f) - .5) * a + (noise(x * f * 2.3, y * f * 1.1 + sd, z * f * 2.3) - .5) * a * .45;
+const headF = (x, y, z) => { const a = Math.abs(x); let d = ell(x, y - 1.685, z - .005, .076, .098, .096); d = smin(d, ell(x, y - 1.612, z - .032, .052, .055, .058), .045);
+d = smin(d, caps(x, y, z, [0, 1.682, .092], [0, 1.650, .112], .009, .014), .018); d = smin(d, ell(a - .03, y - 1.703, z - .083, .028, .010, .016), .02); d = smax(d, -ell(a - .031, y - 1.686, z - .108, .017, .012, .016), .014); // nose, brow, eye sockets
+d = smin(d, ell(x, y - 1.622, z - .088, .024, .008, .010), .012); d = smin(d, ell(a - .077, y - 1.675, z + .005, .010, .030, .020), .010); return smin(d, caps(x, y, z, [0, 1.60, -.01], [0, 1.44, -.015], .052, .062), .03); };
+const handF = (x, y, z, k) => { const s = k === 'L' ? 1 : -1, X = x * s; let d = ell(X - .302, y - .885, z - .024, .020, .052, .040); for (let f = 0; f < 4; f++) d = smin(d, caps(X, y, z, [.304, .85, -.006 + f * .021], [.297 - .004 * f, .775 + Math.abs(f - 1.4) * .009, .004 + f * .019], .0105, .0075), .008); d = smin(d, caps(X, y, z, [.296, .895, .056], [.284, .835, .080], .012, .009), .012); return smin(d, caps(X, y, z, [.262, 1.06, -.005], [.296, .925, .02], .040, .026), .02); };
+const torso = (x, y, z, g) => { let d = ell(x, y - 1.31, z + .005, .165 * th + g, .22 + g, .115 * th + g); d = smin(d, ell(x, y - 1.06, z, .145 * th + g, .19 + g, .105 * th + g), .08); return smin(d, caps(Math.abs(x), y, z, [.05, 1.475, -.02], [.17, 1.435, -.012], .05 + g, .058 + g), .05); };
+const arm = (x, y, z, k, g) => { const s = k === 'L' ? 1 : -1, X = x * s; return smin(caps(X, y, z, [.175, 1.43, -.01], [.245, 1.17, -.015], .056 * th + g, .044 + g), caps(X, y, z, [.245, 1.17, -.015], [.292, .945, .016], .044 + g, .033 + g), .02); };
+const leg = (x, y, z, k, g) => { const s = k === 'L' ? 1 : -1, X = x * s; return smin(caps(X, y, z, [.092, .90, 0], [.105, .50, .008], .083 * th + g, .054 + g), caps(X, y, z, [.105, .50, .008], [.11, .10, -.02], .054 + g, .040 + g), .02); };
+const crease = (x, y, z, f) => Math.pow(1 - Math.abs(noise(x * f + sd, y * f * .6, z * f + 7) * 2 - 1), 3); // sharp cloth folds
+const coat = (x, y, z) => { const a = Math.abs(x); let d = torso(x, y, z, .012); d = smin(d, rbox(x, y - .95, z, .172 * th, .16, .132 * th, .11), .06); d = smin(d, Math.min(arm(x, y, z, 'L', .013), arm(x, y, z, 'R', .013)), .024);
+const wrist = clamp((1.10 - y) / .15) * clamp((a - .2) / .04), elbow = clamp(1 - Math.abs(y - 1.18) / .12) * clamp((a - .17) / .05), waist = clamp(1 - Math.abs(y - .98) / .16); d += fold(x, y, z, .008, 14) - crease(x, y, z, 13) * (.004 + .009 * wrist + .009 * elbow + .006 * waist);
+d = smin(d, Math.max(Math.abs(Math.hypot(x, (z + .012) * .95) - .078 - (y - 1.5) * .25) - .011, Math.abs(y - 1.515) - .035), .012); // collar
+if (o.hood) { const h = ell(x, y - 1.675, z + .02, .122, .158, .135) - crease(x, y, z, 16) * .006; d = smin(d, smax(smax(h, -(h + .02), .006), z - .062 + (y - 1.68) * .10, .008), .03); }
+else d = smin(d, smax(ell(x, y - 1.47, z + .085, .115, .062, .060), .02 - Math.hypot(x, y - 1.50) + .02, .02), .02); // hood lying on the back
+if (y < .885) d -= .006; // waistband
+d = smin(d, rbox(a - .095, y - 1.00, z - .118 * th, .052, .062, .010, .008), .006); if (z > 0 && !(o.hood && y > 1.5)) d = smax(d, .003 - a, .005); // pockets, zip line
+d = smax(d, .835 + .008 * noise(x * 20, 0, z * 20) - y, .008); return a > .235 ? smax(d, .955 - y, .006) : d; };
+const trousers = (x, y, z) => { let d = Math.min(leg(x, y, z, 'L', .012), leg(x, y, z, 'R', .012)); d = smin(d, ell(x, y - .94, z, .140 * th, .12, .105 * th), .05); d += .014 * clamp((y - .84) / .06) + fold(x, y, z, .007, 17) - crease(x, y, z, 14) * (.004 + .012 * clamp((.30 - y) / .2) + .009 * clamp(1 - Math.abs(y - .5) / .12)); return smax(smax(d, .108 + .012 * clamp((z + .02) / .08) - y, .006), y - 1.05, .006); };
+const boots = (x, y, z) => { const X = Math.abs(x) - .11; let d = smin(ell(X, y - .055, z - .075, .049, .055, .115), caps(X, y, z, [0, .07, -.03], [0, .17, -.015], .047, .038), .04); d = smax(d, y - .16, .006); return smax(d, .018 - y, .003); };
+const soles = (x, y, z) => { const X = Math.abs(x) - .11, o = smin(ell(X, 0, z - .078, .049, 1, .117), len(X, z + .030) - .049, .035) - .003; return smax(smax(o, Math.abs(y - .013) - .013, .004), -rbox(X, y, z - .012, .08, .008, .020, .004), .003); };
+const hair = (x, y, z) => { let d = ell(x, y - 1.70, z + .012, .087, .100, .100) + (noise(x * 55, y * 22, z * 55) - .5) * .014; return smax(d, (z - .052) * .8 + (1.725 - y) * .95, .012); };
+const bones = {}, list = NAMES.map((n) => { const b = bones[n] = new THREE.Bone(); b.name = n; return b; });
+for (const n of NAMES) { const p = PARENT[n], a = J[n], q = p ? J[p] : [0, 0, 0]; bones[n].position.set(a[0] - q[0], a[1] - q[1], a[2] - q[2]); if (p) bones[p].add(bones[n]); }
+const root = new THREE.Group(); root.add(bones.hips); root.updateMatrixWorld(true); const skeleton = new THREE.Skeleton(list);
+const add = (f, lo, hi, cell, mat) => { const g = sculpt(f, lo, hi, cell * (o.detail || 1)), p = g.attributes.position, si = [], sw = [], uv = [];
+for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i), z = p.getZ(i); let w = NAMES.map((n, k) => { const side = n.slice(-1); if ((side === 'L' && x < -.01) || (side === 'R' && x > .01)) return [k, 0]; const e = end(n), d = Math.max(.004, caps(x, y, z, J[n], e, 0, 0) - (/hips|spine|chest/.test(n) ? .07 : /leg/.test(n) ? .03 : 0)); return [k, d ** -5]; }).sort((a, b) => b[1] - a[1]).slice(0, 4); const s = w.reduce((a, b) => a + b[1], 0); si.push(...w.map((a) => a[0])); sw.push(...w.map((a) => a[1] / s)); uv.push(Math.atan2(x - Math.sign(x) * (Math.abs(x) > .21 ? .27 : 0), z) * .16, y); }
+g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(si, 4)); g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(sw, 4)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); const m = new THREE.SkinnedMesh(g, mat); m.castShadow = m.receiveShadow = true; m.frustumCulled = false; m.bind(skeleton, new THREE.Matrix4()); root.add(m); return m; };
+add(headF, [-.12, 1.42, -.13], [.12, 1.82, .16], .0075, mats.skin); for (const k of 'LR') { const s = k === 'L' ? 1 : -1; add((x, y, z) => handF(x, y, z, k), s > 0 ? [.21, .74, -.07] : [-.36, .74, -.07], s > 0 ? [.36, 1.08, .12] : [-.21, 1.08, .12], .0075, mats.skin); }
+add(coat, [-.40, .76, -.20], [.40, 1.88, .20], .0125, mats.coat); add(trousers, [-.24, .04, -.16], [.24, 1.08, .16], .0125, mats.trousers); add(boots, [-.19, -.03, -.13], [.19, .22, .22], .011, mats.boots || new THREE.MeshStandardMaterial({ color: '#17130f', roughness: .45 })); add(soles, [-.19, -.02, -.13], [.19, .05, .24], .008, mats.soles || new THREE.MeshStandardMaterial({ color: '#0a0a0a', roughness: .85 }));
+if (!o.hood) { const h = add(hair, [-.12, 1.56, -.14], [.12, 1.84, .12], .0085, mats.hair), n = o.detail > 1 ? 4 : 14; for (let i = 1; i <= n; i++) { const m = mats.hair.clone(), k = i / n; m.onBeforeCompile = (s) => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vH;').replace('#include <begin_vertex>', `#include <begin_vertex>\nvH = position; transformed += (normal + vec3(0., -.55, -.25) * ${k.toFixed(3)}) * ${(k * .013).toFixed(5)};`); // short hair: thin shells full of holes
+s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vH;').replace('#include <map_fragment>', `vec3 hc = floor(vH * vec3(620., 260., 620.)); float hr = fract(sin(dot(hc, vec3(12.99, 78.23, 37.72))) * 43758.5); if (hr < ${(k * .92).toFixed(3)}) discard; diffuseColor.rgb *= ${(.55 + k * .8).toFixed(3)} * (.8 + .4 * hr);`); }; m.customProgramCacheKey = () => 'hair' + i + '/' + n; const q = new THREE.SkinnedMesh(h.geometry, m); q.frustumCulled = false; q.receiveShadow = true; q.bind(skeleton, new THREE.Matrix4()); root.add(q); } }
+return { root, bones }; // many people: build 3 or 4, then copy them with SkeletonUtils.clone(root) from three/addons (shares the shapes)
+// move it with bones.armL.rotation etc. Walk: legL.x = -sin(t)*.5, shinL.x = max(0, sin(t+.9))*.9, armL.x = +sin(t)*.4, hips.position.y -= abs(sin(t))*.02, spine leans forward .06
+}
+// STAND: a relaxed person, call it every frame. side = 1 / -1 the leg that carries the weight, time in seconds, wind 0..1, hands = 'pockets' | 'down', look = [turn, nod] of the head. No two sides of a real person are alike: hip out, shoulder down, one knee loose
+const reach = (root, b, k, goal) => { const c = [.35, 0, (k === 'L' ? 1 : -1) * .28, -.9, 0], v = new THREE.Vector3(), g = new THREE.Vector3(...goal), far = () => { b['arm' + k].rotation.set(c[0], c[1], c[2]); b['fore' + k].rotation.set(c[3], 0, c[4]); b.hips.updateMatrixWorld(true); return root.worldToLocal(b['hand' + k].getWorldPosition(v)).distanceTo(g); }; root.updateMatrixWorld(true); let best = far(); for (let s = .2; s > .004; s *= .7) for (let i = 0; i < 5; i++) for (const d of [s, -s]) { c[i] += d; const e = far(); if (e < best - 1e-5) best = e; else c[i] -= d; } return c; }; // bends arm and elbow until the hand is at the goal
+export function stand({ root, bones: b }, { side = 1, time = 0, wind = .4, hands = 'pockets', look = [0, 0] } = {}) {
+const s = Math.sin, br = s(time * 1.6), sw = s(time * .43) * .5 + s(time * .27 + 1) * .5, S = side; if (b.hips.userData.y == null) b.hips.userData.y = b.hips.position.y;
+b.hips.position.set(S * (.035 + sw * .006), b.hips.userData.y - .012, 0); b.hips.rotation.set(0, S * .06, S * .075 + sw * .008); b.spine.rotation.set(.02, -S * .03, -S * .07); b.chest.rotation.set(-.03 + br * .008, -S * .05, -S * .05 - sw * .01); b.neck.rotation.set(.05, look[0] * .4, S * .03); b.head.rotation.set(look[1] + .02 + sw * .01, look[0] * .6 + sw * .03, S * .02);
+const on = S > 0 ? 'L' : 'R', off = S > 0 ? 'R' : 'L'; b['leg' + on].rotation.set(.01, 0, -S * .11); b['shin' + on].rotation.set(.02, 0, 0); b['foot' + on].rotation.set(-.03, S * .18, S * .03); b['leg' + off].rotation.set(-.20, -S * .22, -S * .02 - S * .10); b['shin' + off].rotation.set(.30, 0, 0); b['foot' + off].rotation.set(-.10, -S * .15, S * .05);
+for (const [k, q] of [['L', 1], ['R', -1]]) { const p = hands === 'pockets'; b['arm' + k].rotation.set(p ? .22 + br * .01 : .05, p ? -q * .1 : 0, q * (p ? .10 : .05) + br * .006); b['fore' + k].rotation.set(p ? -.72 : -.16, p ? -q * .1 : 0, p ? -q * .34 : -q * .04); b['hand' + k].scale.setScalar(p ? .02 : 1); if (p) { const c = root.userData['arm' + k] ||= reach(root, b, k, [q * .150, .965, .080]); b['arm' + k].rotation.set(c[0] + br * .008, c[1], c[2]); b['fore' + k].rotation.set(c[3], 0, c[4]); } }
+const u = root.userData; if (!u.wind) { u.wind = { t: { value: 0 }, a: { value: 0 } }; root.traverse((o) => { const m = o.material; if (!o.isSkinnedMesh || m.userData.wind) return; m.userData.wind = 1; const old = m.onBeforeCompile, key = m.customProgramCacheKey(); m.onBeforeCompile = (sh, r) => { old && old.call(m, sh, r); sh.uniforms.uWt = u.wind.t; sh.uniforms.uWa = u.wind.a; sh.vertexShader = 'uniform float uWt, uWa;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+{ float hem = smoothstep(1.02, .82, position.y) * step(.80, position.y) * step(abs(position.x), .235), leg = smoothstep(.55, .12, position.y) * step(.09, position.y), top = smoothstep(1.76, 1.80, position.y), k = (hem * .010 + leg * .006 + top * .004) * uWa; transformed += normal * k * (sin(uWt * 7. + position.y * 22. + position.x * 14.) + .6 * sin(uWt * 11.3 + position.z * 31.)) + vec3(.0, .0, -1.) * k * .6; }`); }; m.customProgramCacheKey = () => key + 'wind'; m.needsUpdate = true; }); } u.wind.t.value = time; u.wind.a.value = wind;
+}
+```
+
+```js car.js
+// CAR: a smooth coupe of its own design, 4.4 m, nose toward +z, wheels on y = 0. Paint, glass and trim are separate shapes, so gaps and window frames are real.
+import * as THREE from 'three';
+import { sculpt, smin, smax, rbox, caps, ell, clamp, mix } from './sculpt.js';
+const curve = (P) => (z) => { let i = 0; while (i < P.length - 2 && z > P[i + 1][0]) i++; const a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], t = clamp((z - b[0]) / (c[0] - b[0])), m0 = (c[1] - a[1]) / (c[0] - a[0]) * (c[0] - b[0]), m1 = (d[1] - b[1]) / (d[0] - b[0]) * (c[0] - b[0]), u = t * t, v = u * t; return (2 * v - 3 * u + 1) * b[1] + (v - 2 * u + t) * m0 + (3 * u - 2 * v) * c[1] + (v - u) * m1; };
+// change these three lines and it is another car: shoulder height, half width, roof line (z from tail to nose)
+let DECK = curve([[-2.2, .84], [-1.9, .93], [-1.3, .95], [-.4, .90], [.6, .87], [1.4, .79], [1.95, .66], [2.2, .55]]), WIDE = curve([[-2.2, .74], [-1.95, .86], [-1.35, .93], [-.3, .87], [.6, .87], [1.35, .92], [1.9, .82], [2.2, .62]]), ROOF = curve([[-1.75, .92], [-1.35, 1.04], [-.75, 1.235], [-.2, 1.30], [.25, 1.26], [.75, 1.06], [1.15, .86]]);
+export const AXLE = [-1.32, 1.36], TRACK = .80, WHEEL_R = .345;
+const BASE = { DECK, WIDE, ROOF };
+export function car(mats, o = {}) { DECK = o.deck ? curve(o.deck) : BASE.DECK; WIDE = o.wide ? curve(o.wide) : BASE.WIDE; ROOF = o.roof ? curve(o.roof) : BASE.ROOF; const fine = o.fine || 1; // mats = { paint, glass, black, chrome, rubber, rim, lampFront, lampRear }. o.deck / o.wide / o.roof = other curves, same form as above: another body. fine = 1 near, 1.8 for rivals
+const g = new THREE.Group(), lo = [-1.06, .08, -2.36], hi = [1.06, 1.42, 2.36];
+const cabin = (x, y, z, s) => { const top = ROOF(clamp(z, -1.75, 1.15)) - s, t = clamp((y - .86) / .44), w = mix(.80, .565, t) - s; return smax(smax(Math.abs(x) - w + Math.pow(Math.abs(z + .3) * .42, 3), y - top + x * x * .10, .13), Math.max(z - 1.17, -1.78 - z), .05) * .86; };
+const lower = (x, y, z) => { const c = clamp(z, -2.2, 2.2), a = Math.abs(x), deck = DECK(c) - x * x * .085, w = WIDE(c); const side = a - w + .10 * Math.pow(clamp((y - .56) / .45), 2) + .11 * Math.pow(clamp((.44 - y) / .34), 2) - .016 * Math.exp(-(((y - .70) / .035) ** 2)); // tumblehome, tucked sill, one sharp crease
+let d = smax(side, y - deck, .055); d = smax(d, .15 - y, .03); d = smax(d, Math.abs(z) - 2.2 + .20 * (a / .9) ** 4 + .14 * Math.pow(clamp((y - .5) / .4), 2) * (z > 0 ? 1.5 : .3) + .10 * clamp((.36 - y) / .2), .06);
+for (const A of AXLE) { d = smin(d, smax(Math.abs(Math.hypot(y - WHEEL_R, z - A) - .415) - .03, Math.max(a - .935, .70 - a, .24 - y), .025), .07); }
+return d; };
+const arches = (x, y, z) => Math.min(...AXLE.map((A) => Math.max(Math.hypot(y - WHEEL_R, z - A) - .395, .60 - Math.abs(x))));
+const win = (x, y, z) => { const a = Math.abs(x), s = Math.max(.895 + .03 * clamp(-z) - y, y - ROOF(clamp(z, -1.75, 1.15)) + .075, z - .66 + (y - .9) * 1.25, -1.24 - z + (y - .9) * 1.3), post = Math.abs(z + .42) - .035; const side = Math.max(s, -post, .42 - a);
+const f = Math.max(a - .69 + (y - .9) * .38, y - 1.215, .90 - y, .30 - z), r = Math.max(a - .62 + (y - .9) * .4, y - 1.19, .985 - y, z + .75); return Math.min(side, f, r); };
+const lampF = (x, y, z) => rbox(Math.abs(x) - .60, y - .605 - (Math.abs(x) - .6) * .10, z - 2.0, .19, .042, .30, .03), lampR = (x, y, z) => rbox(x, y - .765, z + 2.15, .70, .028, .16, .02);
+const grille = (x, y, z) => rbox(x, y - .33, z - 2.2, .58, .085, .22, .05), vent = (x, y, z) => rbox(Math.abs(x) - .70, y - .36, z - 2.05, .07, .10, .25, .04), tail = (x, y, z) => rbox(x, y - .30, z + 2.2, .62, .10, .18, .04), plate = (x, y, z) => rbox(x, y - .55, z + 2.24, .27, .07, .10, .01);
+const solid = (x, y, z) => smin(lower(x, y, z), cabin(x, y, z, 0), .045), cut = (d, t, k = .008) => smax(d, -t, k);
+const paint = (x, y, z) => { let d = solid(x, y, z); d = cut(d, arches(x, y, z), .012); d = cut(d, Math.max(win(x, y, z), -(solid(x, y, z) + .028)), .006); for (const f of [lampF, lampR, grille, vent, tail, plate]) d = cut(d, Math.max(f(x, y, z), -(d + .05))); return d; };
+const add = (f, mat, cell = .02, a = lo, b = hi) => { const m = new THREE.Mesh(sculpt(f, a, b, cell), mat); m.castShadow = m.receiveShadow = true; g.add(m); return m; };
+add(paint, mats.paint, .014 * fine); add((x, y, z) => smax(cabin(x, y, z, .012), .80 - y, .01), mats.glass, .025, [-.9, .78, -1.9], [.9, 1.36, 1.3]);
+add((x, y, z) => Math.max(solid(x, y, z) + .042, .88 - y > 0 ? -1 : y - .80), mats.black, .03); // dark inside the gaps, grille and arches
+add((x, y, z) => Math.max(lampF(x, y, z), solid(x, y, z) + .010), mats.lampFront, .012, [-.85, .5, 1.5], [.85, .72, 2.3]); add((x, y, z) => Math.max(lampR(x, y, z), solid(x, y, z) + .008), mats.lampRear, .012, [-.8, .7, -2.35], [.8, .83, -1.9]);
+const M = (geo, mat, x, y, z, p = g) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.castShadow = true; p.add(m); return m; };
+for (const s of [-1, 1]) { add((x, y, z) => smin(ell(x - s * .98, y - .965, z - .50, .115, .062, .085), caps(x, y, z, [s * .78, .90, .50], [s * .92, .945, .50], .018, .02), .02), mats.paint, .012, [s > 0 ? .74 : -1.12, .85, .38], [s > 0 ? 1.12 : -.74, 1.05, .62]); const pipe = M(new THREE.TorusGeometry(.045, .008, 10, 28), mats.chrome, s * .46, .27, -2.17); pipe.scale.x = 1.35; for (let k = 0; k < 4; k++) M(new THREE.BoxGeometry(.012, .07, .16), mats.black, s * (.07 + k * .10), .235, -2.03); }
+const seam = (pts, r = .0042) => { const q = []; for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < 10; k++) { const p = pts[i].map((v, a) => mix(v, pts[i + 1][a], k / 10)); for (let n = 0; n < 8; n++) { const e = .004, [x, y, z] = p, d = solid(x, y, z), a = solid(x + e, y, z) - solid(x - e, y, z), b = solid(x, y + e, z) - solid(x, y - e, z), c = solid(x, y, z + e) - solid(x, y, z - e), l = Math.hypot(a, b, c) || 1; p[0] -= a / l * d; p[1] -= b / l * d; p[2] -= c / l * d; } q.push(new THREE.Vector3(...p)); } M(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(q), q.length * 2, r, 5), mats.black, 0, 0, 0); }; // a dark line laid onto the body: door gaps, bonnet, boot
+for (const s of [-1, 1]) { seam([[s, .89, .70], [s, .60, .66], [s, .30, .62], [s, .24, .52], [s, .24, -.36], [s, .30, -.46], [s, .60, -.52], [s, .90, -.50]]); seam([[s * .70, .92, .78], [s * .69, .85, 1.3], [s * .60, .72, 1.85], [s * .45, .66, 2.0]]); seam([[s * .60, 1, -1.62], [s * .62, .95, -1.85], [s * .62, .84, -2.15]]); M(new THREE.CapsuleGeometry(.009, .13, 4, 10).rotateX(Math.PI / 2), mats.paint, s * .878, .765, -.32); }
+seam([[-.45, .66, 2.0], [0, .68, 2.05], [.45, .66, 2.0]]);
+for (let k = 0; k < 5; k++) M(new THREE.BoxGeometry(1.1, .006, .02), mats.chrome, 0, .27 + k * .03, 2.10);
+g.wheels = []; const tyre = new THREE.LatheGeometry([[.225, -.105], [.25, -.118], [.30, -.120], [.333, -.105], [.345, -.07], [.345, -.026], [.336, -.022], [.336, -.012], [.345, -.008], [.345, .008], [.336, .012], [.336, .022], [.345, .026], [.345, .07], [.333, .105], [.30, .120], [.25, .118], [.225, .105]].map(([r, y]) => new THREE.Vector2(r, y)), 56).rotateZ(Math.PI / 2);
+for (const A of AXLE) for (const s of [-1, 1]) { const w = new THREE.Group(); w.position.set(s * TRACK, WHEEL_R, A); g.add(w); g.wheels.push(w); M(tyre, mats.rubber, 0, 0, 0, w); M(new THREE.LatheGeometry([[.05, .055], [.20, .03], [.222, .085], [.235, .112], [.240, .10], [.225, -.10]].map(([r, y]) => new THREE.Vector2(r, y * s)), 48).rotateZ(-Math.PI / 2), mats.rim, 0, 0, 0, w).material.side = THREE.DoubleSide;
+for (let k = 0; k < 10; k++) { const p = M(new THREE.CylinderGeometry(.011, .019, .19, 8), mats.rim, 0, 0, 0, w), a = Math.floor(k / 2) * 1.2566 + (k % 2 ? .2 : -.2); p.position.set(s * .075, Math.cos(a) * .13, Math.sin(a) * .13); p.rotation.x = a; p.scale.x = 1.5; } M(new THREE.CylinderGeometry(.045, .05, .05, 20).rotateZ(Math.PI / 2), mats.rim, s * .075, 0, 0, w); M(new THREE.CylinderGeometry(.165, .165, .02, 36).rotateZ(Math.PI / 2), mats.chrome, s * .01, 0, 0, w); }
+return g; // g.wheels: spin with rotation.x; put a wheel in a turned group to steer
+}
+```
+
+```js steel.js
+// STEEL: for angular vehicles and machines made of flat sheets. A mirror that sees the real place, bare brushed steel, folded sheets with gaps, big tyres.
+import * as THREE from 'three';
+// a mirror picture taken from where the hero stands: road, rocks, sea and sky lie in its panels, not only sky. One side per frame, so it costs little
+export class Mirror {
+constructor(renderer, scene, hero, { size = 256, height = 1.1, far = 1500 } = {}) { Object.assign(this, { renderer, scene, hero, height, i: 0 }); this.rt = new THREE.WebGLCubeRenderTarget(size, { type: THREE.HalfFloatType, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter }); this.cube = new THREE.CubeCamera(.3, far, this.rt); this.cube.coordinateSystem = renderer.coordinateSystem; this.cube.updateCoordinateSystem(); }
+use(...materials) { for (const m of materials) { m.envMap = this.rt.texture; m.envMapIntensity = 1; m.needsUpdate = true; } return this; } // all shiny parts of the hero: steel, paint, glass, rims
+update(all = false) { // call once per frame before look.render(); update(true) once at the start and after a cut
+const { renderer: r, hero, cube, rt } = this, sm = r.shadowMap.autoUpdate, t = r.getRenderTarget(), tm = r.toneMapping, v = hero.visible; hero.getWorldPosition(cube.position); cube.position.y += this.height; cube.updateMatrixWorld(true); hero.visible = false; r.shadowMap.autoUpdate = false; r.toneMapping = THREE.NoToneMapping;
+for (let n = all ? 6 : 1; n--; ) { const f = this.i; rt.texture.generateMipmaps = f === 5; r.setRenderTarget(rt, f); r.render(this.scene, cube.children[f]); this.i = (f + 1) % 6; if (!this.i) rt.texture.needsPMREMUpdate = true; }
+hero.visible = v; r.shadowMap.autoUpdate = sm; r.toneMapping = tm; r.setRenderTarget(t);
+}
+}
+// bare brushed sheet steel. The grain runs along `grain` in the object's own space. waves = the slight unevenness every real flat sheet has, it makes the mirror picture bend: do not leave it out. wet = drops and run marks, dirt = road film rising from below (metres, .3 to .5), shine = the bright band of the horizon in the metal, 0 = only what is really there
+export function steel({ color = '#b4b6b8', rough = .23, grain = [0, 0, 1], waves = 1, wet = .5, marks = .6, dirt = .45, shine = 1, ...rest } = {}) {
+const m = new THREE.MeshPhysicalMaterial({ color, roughness: rough, metalness: 1, anisotropy: .75, ...rest });
+m.onBeforeCompile = (s) => { s.uniforms.uG = { value: new THREE.Vector3(...grain).normalize() }; s.uniforms.uSh = { value: shine }; s.uniforms.uK = { value: new THREE.Vector4(waves, wet, marks, dirt) };
+s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 crown; varying vec3 vOp, vOn, vCr; varying mat3 vNM;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvCr = crown; vOp = position; vOn = normal; vNM = normalMatrix;');
+s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vOp, vOn, vCr; varying mat3 vNM; uniform vec3 uG; uniform vec4 uK; uniform float uSh; vec2 gP; float gDrop, gRun, gFilm; vec3 gT, gB;
+float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + 1.), f.x), f.y); }
+float wav(vec2 p){ return n2(p * 1.7) + n2(p * 3.9 + 7.) * .35; }
+vec3 drops(vec2 p, float size){ vec2 g = p / size, c = floor(g), f = fract(g) - .5; vec2 o = (vec2(h2(c), h2(c + 9.)) - .5) * .5; float r = .10 + .26 * h2(c + 4.), d = length(f - o) / r; float on = step(h2(c + 2.), .55) * (1. - smoothstep(.85, 1., d)); return vec3((f - o) / r * on, on); }`)
+.replace('#include <normal_fragment_begin>', `#include <normal_fragment_begin>
+{ vec3 N = normalize(vOn); vec3 a = uG - N * dot(uG, N); a = length(a) < .05 ? normalize(cross(N, vec3(1., .01, 0.))) : normalize(a); vec3 b = cross(N, a); gP = vec2(dot(vOp, a), dot(vOp, b)); gT = normalize(vNM * a); gB = normalize(vNM * b); tbn = mat3(gT, gB, normal);
+float px = length(fwidth(gP)), e = .02; vec2 w = vec2(wav(gP + vec2(e, 0.)) - wav(gP - vec2(e, 0.)), wav(gP + vec2(0., e)) - wav(gP - vec2(0., e))) / (2. * e) * .0055 * uK.x; w += (vec2(n2(gP * .9 + 3.), n2(gP * .9 + 17.)) - .5) * .11 * uK.x; // waves of the sheet: up to 1 degree
+float up = smoothstep(.25, .8, N.y); vec3 d1 = drops(gP, .022), d2 = drops(gP + 3.3, .011); float near = 1. - smoothstep(.0025, .007, px); gDrop = max(d1.z, d2.z) * uK.y * near; vec2 dn = (d1.xy + d2.xy) * .55 * uK.y * near;
+float line = floor(vOp.z / .035), run = step(h2(vec2(line, 3.)), .22 * uK.y) * smoothstep(.5, .1, abs(fract(vOp.z / .035) - .5 + (n2(vec2(line, vOp.y * 9.)) - .5) * .5)) * smoothstep(.2, .6, n2(vec2(line * 7., vOp.y * 2.3))); gRun = run * (1. - up) * step(abs(N.z), .6);
+float hair = n2(vec2(gP.x * 3., gP.y * 900.)) - .5; w.y += hair * .05 * (1. - smoothstep(.0006, .003, px)); float scr = smoothstep(.985, 1., n2(vec2(gP.x * 2. + gP.y * .6, gP.y * 160. - gP.x * 9.))); w.y += scr * .12 * (1. - smoothstep(.002, .008, px));
+normal = normalize(normal + vNM * vCr + gT * (w.x + dn.x) + gB * (w.y + dn.y)); }`)
+.replace('#include <roughnessmap_fragment>', `float roughnessFactor = roughness; { vec3 N = normalize(vOn); vec3 a = uG - N * dot(uG, N); a = length(a) < .05 ? normalize(cross(N, vec3(1., .01, 0.))) : normalize(a); vec2 p = vec2(dot(vOp, a), dot(vOp, cross(N, a)));
+float streak = n2(vec2(p.x * .8, p.y * 60.)) * .6 + n2(vec2(p.x * 2.5, p.y * 260.)) * .4, smear = smoothstep(.55, .85, n2(p * 5.) * .7 + n2(p * 17.) * .3) * uK.z, touch = smoothstep(.62, .75, n2(p * 11. + 5.)) * smoothstep(.35, .1, abs(vOp.y - .98)) * uK.z; gFilm = smoothstep(uK.w + .15, uK.w - .30, vOp.y + (n2(p * vec2(2., 6.)) - .5) * .35) * step(.01, uK.w);
+roughnessFactor += (streak - .5) * .07 + smear * .05 + touch * .06 + gFilm * .16; diffuseColor.rgb *= 1. - smear * .03 - touch * .03 + (streak - .5) * .03; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.20, .185, .165), gFilm * .40); roughnessFactor = clamp(roughnessFactor, .05, 1.); }`)
+.replace('#include <metalnessmap_fragment>', 'float metalnessFactor = metalness * (1. - gFilm * .35);')
+.replace('#include <lights_physical_fragment>', 'roughnessFactor = mix(roughnessFactor, .06, max(gDrop, gRun * .22));\n#include <lights_physical_fragment>\n#ifdef USE_ANISOTROPY\n material.anisotropyT = gT; material.anisotropyB = gB;\n#endif')
+.replace('#include <lights_fragment_maps>', '#include <lights_fragment_maps>\n{ float e = inverseTransformDirection(reflect(-geometryViewDir, normal), viewMatrix).y; radiance *= mix(1., mix(.62, 1., smoothstep(-.55, -.25, e)) + 1.15 * exp(-pow((e + .06) / (e < -.06 ? .20 : .12), 2.)), uSh); }'); };
+m.customProgramCacheKey = () => 'steel'; return m;
+}
+// one folded sheet: corners [x, y, z] in one plane, in order round the edge (it may have cut-outs, like a wheel arch). gap = half the dark joint to its neighbour, edge = the small rounded fold that catches the light (.012 if the camera stays 5 m away), crown = how much the sheet swells: a flat sheet mirrors one dull spot, a swollen one mirrors road, horizon and sky at once
+export function plate(corners, material, { gap = .003, thick = .012, edge = .009, crown = .19, out = null } = {}) {
+const P = corners.map((c) => new THREE.Vector3(...c)), n = new THREE.Vector3(), c = P.reduce((a, b) => a.add(b), new THREE.Vector3()).divideScalar(P.length); P.forEach((p, i) => { const q = P[(i + 1) % P.length]; n.x += (p.y - q.y) * (p.z + q.z); n.y += (p.z - q.z) * (p.x + q.x); n.z += (p.x - q.x) * (p.y + q.y); }); n.normalize(); if (n.dot(out ? new THREE.Vector3(...out) : c.clone().sub(new THREE.Vector3(0, .8, 0))) < 0) n.negate(); // out = a direction that points outside, if the sheet is not seen from the middle of the object
+const x = P[1].clone().sub(P[0]).normalize(), y = n.clone().cross(x), S = P.map((p) => { const d = p.clone().sub(P[0]); return new THREE.Vector2(d.dot(x), d.dot(y)); }); if (THREE.ShapeUtils.area(S) < 0) S.reverse(); const cut = gap + edge, I = S.map((p, i) => { const a = S[(i + S.length - 1) % S.length], b = S[(i + 1) % S.length], u = p.clone().sub(a).normalize(), v = b.clone().sub(p).normalize(), nu = new THREE.Vector2(-u.y, u.x), nv = new THREE.Vector2(-v.y, v.x), k = cut / Math.max(.25, 1 + nu.dot(nv)); return p.clone().add(nu.add(nv).multiplyScalar(k)); });
+const g = new THREE.ExtrudeGeometry(new THREE.Shape(I), { depth: thick, bevelSize: edge, bevelThickness: edge, bevelSegments: 3, curveSegments: 1 }); g.translate(0, 0, -thick - edge); { const q = g.attributes.position, a = new THREE.Box2().setFromPoints(I), m = a.getCenter(new THREE.Vector2()), h = a.getSize(new THREE.Vector2()).multiplyScalar(.5), C = new Float32Array(q.count * 3); for (let i = 0; i < q.count; i++) { const u = (q.getX(i) - m.x) / h.x * crown * Math.min(1, h.x / .25), v = (q.getY(i) - m.y) / h.y * crown * Math.min(1, h.y / .12); C.set([x.x * u + y.x * v, x.y * u + y.y * v, x.z * u + y.z * v], i * 3); } g.setAttribute('crown', new THREE.BufferAttribute(C, 3)); } g.applyMatrix4(new THREE.Matrix4().makeBasis(x, y, n).setPosition(P[0])); const o = new THREE.Mesh(g, material); o.castShadow = o.receiveShadow = true; return o;
+}
+// an off-road wheel, axle along x, outside at +x (turn it by Math.PI round y for the other side). r = radius, w = width. mats = { rubber, rim, black }
+export function wheel(mats, { r = .44, w = .29, spokes = 7, cover = false } = {}) {
+const g = new THREE.Group(), M = (geo, mat, x = 0, y = 0, z = 0) => { const o = new THREE.Mesh(geo, mat); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; g.add(o); return o; }, L = (pts, k = 64) => new THREE.LatheGeometry(pts.map(([a, b]) => new THREE.Vector2(a, b)), k).rotateZ(-Math.PI / 2), h = w / 2, q = r * .60;
+M(L([[q, -h * .9], [q + .02, -h], [r - .05, -h * 1.02], [r - .016, -h * .84], [r - .012, 0], [r - .016, h * .84], [r - .05, h * 1.02], [q + .035, h * 1.0], [q + .02, h * .94], [q, h * .9]]), mats.rubber);
+const n = 34, B = new THREE.InstancedMesh(new THREE.BoxGeometry(w * .2, .016, 2 * Math.PI * r / n * .66), mats.rubber, n * 5), O = new THREE.Object3D(); for (let i = 0, k = 0; i < n; i++) for (let j = 0; j < 5; j++) { const a = (i + (j % 2) * .5 + (j === 0 || j === 4 ? .25 : 0)) / n * 2 * Math.PI, side = (j - 2) / 2; O.position.set(side * h * .82, Math.cos(a) * (r - .009 - Math.abs(side) ** 4 * .008), Math.sin(a) * (r - .009 - Math.abs(side) ** 4 * .008)); O.rotation.set(a, 0, 0); O.rotateY((j % 2 ? .5 : -.35) * (side || 1)); O.updateMatrix(); B.setMatrixAt(k++, O.matrix); } B.castShadow = true; g.add(B); // tread blocks
+M(L([[q * .2, h * .35], [q * .8, h * .25], [q * .92, h * .55], [q, h * .92], [q * 1.03, h * .9], [q * .97, -h * .9]]), mats.black).material.side = THREE.DoubleSide;
+if (cover) { const s = []; for (let i = 0; i < 7; i++) { const a = i / 7 * 2 * Math.PI, b = (i + .5) / 7 * 2 * Math.PI; s.push(new THREE.Vector2(Math.cos(a) * q * .98, Math.sin(a) * q * .98), new THREE.Vector2(Math.cos(b) * q * .86, Math.sin(b) * q * .86)); } M(new THREE.ExtrudeGeometry(new THREE.Shape(s), { depth: .02, bevelSize: .006, bevelThickness: .008, bevelSegments: 2 }).rotateY(Math.PI / 2), mats.black, h * .7); }
+for (let i = 0; i < spokes; i++) { const a = i / spokes * 2 * Math.PI, s = M(new THREE.CapsuleGeometry(.019, q * .72, 3, 8), mats.rim, h * .72, Math.cos(a) * q * .55, Math.sin(a) * q * .55); s.rotation.x = a; s.scale.set(.9, 1, 1.5); } M(new THREE.CylinderGeometry(q * .24, q * .28, .04, 28).rotateZ(Math.PI / 2), mats.rim, h * .74); M(new THREE.CylinderGeometry(q * .62, q * .62, .02, 40).rotateZ(Math.PI / 2), mats.rim, h * .1);
+return g;
+}
+```
+
+```js get.mjs
+// GET: downloads free CC0 scans from Poly Haven and packs them into ONE file, assets.js, that works offline and by double click.
+// It writes only two files: assets.js where you stand, and (for models) simplify.mjs beside itself, a small MIT library that thins out big scans.
+// node get.mjs tex:asphalt_02 tex:rock_face_03@2k sky:belfast_sunset_puresky model:boulder_01 model:coast_rocks_01:20000 (last number = triangles to keep)
+import fs from 'node:fs';
+const UA = { headers: { 'User-Agent': 'make-it-realistic-game/1.0' } }, OUT = fs.existsSync('assets.js') ? JSON.parse(fs.readFileSync('assets.js', 'utf8').replace(/^[^{]*/, '').replace(/;\s*$/, '')) : {};
+const buf = async (u) => { for (let i = 0; ; i++) { const r = await fetch(u, UA).catch((e) => ({ ok: false, status: e.message })); if (r.ok) return Buffer.from(await r.arrayBuffer()); if (i === 2) throw new Error(`${r.status} ${u}`); } };
+const fewer = (ix, pos, want) => { const a = simp.simplify(ix, pos, 3, want, 1)[0]; if (a.length < want * 1.3) return a; const b = simp.simplify(ix, pos, 3, want, 1, ['Prune'])[0]; return b.length > want * .5 ? b : a; };
+const uri = (b, t) => `data:${t};base64,${b.toString('base64')}`; let simp;
+async function slim(json, bins, keep) { // joins the primitives of a big scan into fewer triangles
+if (!simp) { const f = new URL('./simplify.mjs', import.meta.url); if (!fs.existsSync(f)) fs.writeFileSync(f, await buf('https://cdn.jsdelivr.net/npm/meshoptimizer@0.22.0/meshopt_simplifier.module.js').catch(() => buf('https://unpkg.com/meshoptimizer@0.22.0/meshopt_simplifier.module.js'))); simp = (await import(f.href)).MeshoptSimplifier; await simp.ready; simp.useExperimentalFeatures = true; }
+const T = { 5121: Uint8Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array }, N = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
+const read = (i) => { const a = json.accessors[i], v = json.bufferViews[a.bufferView], n = N[a.type], C = T[a.componentType], o = (v.byteOffset || 0) + (a.byteOffset || 0), src = bins[v.buffer]; const st = v.byteStride || n * C.BYTES_PER_ELEMENT, out = new C(a.count * n); for (let k = 0; k < a.count; k++) out.set(new C(src.buffer.slice(src.byteOffset + o + k * st, src.byteOffset + o + k * st + n * C.BYTES_PER_ELEMENT)), k * n); return out; };
+const prims = json.meshes.flatMap((m) => m.primitives), total = prims.reduce((s, p) => s + json.accessors[p.indices].count, 0) / 3, acc = [], views = [], parts = []; let off = 0;
+const put = (arr, type, extra) => { while (off % 4) { parts.push(Buffer.alloc(1)); off++; } const b = Buffer.from(arr.buffer, arr.byteOffset, arr.byteLength); views.push({ buffer: 0, byteOffset: off, byteLength: b.length }); parts.push(b); off += b.length; acc.push({ bufferView: views.length - 1, componentType: Object.entries(T).find(([, C]) => arr instanceof C)[0] * 1, count: arr.length / N[type], type, ...extra }); return acc.length - 1; };
+for (const p of prims) { const pos = read(p.attributes.POSITION), ix = Uint32Array.from(read(p.indices)), want = Math.max(36, Math.floor(ix.length * Math.min(1, keep / total) / 3) * 3), res = want < ix.length ? fewer(ix, pos, want) : ix, map = new Map(), idx = res.map((v) => { if (!map.has(v)) map.set(v, map.size); return map.get(v); });
+for (const k of Object.keys(p.attributes)) { if (!/POSITION|NORMAL|TEXCOORD_0|COLOR_0/.test(k)) { delete p.attributes[k]; continue; } const a = read(p.attributes[k]), n = N[json.accessors[p.attributes[k]].type], o = new a.constructor(map.size * n); for (const [v, q] of map) for (let c = 0; c < n; c++) o[q * n + c] = a[v * n + c]; let ex = {}; if (json.accessors[p.attributes[k]].normalized) ex.normalized = true; if (k === 'POSITION') { ex.min = [0, 1, 2].map((c) => o.reduce((m, x, i) => i % 3 === c ? Math.min(m, x) : m, 1e9)); ex.max = [0, 1, 2].map((c) => o.reduce((m, x, i) => i % 3 === c ? Math.max(m, x) : m, -1e9)); } p.attributes[k] = put(o, json.accessors[p.attributes[k]].type, ex); }
+p.indices = put(idx, 'SCALAR'); delete p.extensions; p.tris = idx.length / 3; }
+json.accessors = acc; json.bufferViews = views; const b = Buffer.concat(parts); json.buffers = [{ byteLength: b.length, uri: uri(b, 'application/octet-stream') }]; delete json.extensionsRequired; console.log(` ${total | 0} -> ${prims.reduce((s, p) => s + p.tris, 0) | 0} triangles`); prims.forEach((p) => delete p.tris);
+}
+for (const arg of process.argv.slice(2)) try {
+const [kind, name, keep] = arg.split(':'), [slug, res = kind === 'sky' ? '2k' : '1k'] = name.split('@'), f = JSON.parse(await buf('https://api.polyhaven.com/files/' + slug));
+if (kind === 'tex') { const pick = { diff: f.Diffuse || f.diffuse || f.col_01 || f.coll1 || f.col1, nor: f.nor_gl, arm: f.arm }; for (const [k, v] of Object.entries(pick)) { const q = v && (v[res] || v['1k']); if (q) OUT[`${slug}_${k}`] = uri(await buf(q.jpg.url), 'image/jpeg'); } }
+if (kind === 'sky') { OUT[slug] = uri(await buf(f.hdri[res].hdr.url), 'application/octet-stream'); }
+if (kind === 'model') { const g = (f.gltf['1k'] || Object.values(f.gltf)[0]).gltf, json = JSON.parse(await buf(g.url)), inc = Object.fromEntries(await Promise.all(Object.entries(g.include).map(async ([k, v]) => [k, await buf(v.url)]))); for (const i of json.images || []) i.uri = uri(inc[decodeURIComponent(i.uri)], 'image/jpeg'); await slim(json, json.buffers.map((b) => inc[decodeURIComponent(b.uri)]), +keep || 15000); OUT[slug] = uri(Buffer.from(JSON.stringify(json)), 'model/gltf+json'); }
+console.log('ok', arg);
+} catch (e) { console.log('FAILED', arg, e.message); }
+fs.writeFileSync('assets.js', 'globalThis.ASSETS=' + JSON.stringify(OUT) + ';'); console.log('assets.js', (fs.statSync('assets.js').size / 1e6).toFixed(1), 'MB', Object.keys(OUT).join(' '));
+```
+
+```js one.mjs
+// ONE: node one.mjs index.html game.html : puts code, kit, scans and three.js itself into one HTML file. Opens with a double click, works offline.
+import fs from 'node:fs'; import path from 'node:path';
+const [, , src, out] = process.argv, dir = path.dirname(path.resolve(src)); let h = fs.readFileSync(src, 'utf8'); const mm = h.match(/<script type="importmap">([\s\S]*?)<\/script>/), im = mm ? JSON.parse(mm[1]).imports : {}, seen = {}, web = (u) => /^https?:/.test(u);
+const get = async (u) => { if (!web(u)) return fs.readFileSync(u, 'utf8'); for (const v of [u, u, u.replace('cdn.jsdelivr.net/npm', 'unpkg.com')]) { const r = await fetch(v).catch(() => 0); if (r && r.ok) return r.text(); } throw new Error('no answer from ' + u); };
+const where = (s, base) => { if (web(s)) return web(base) ? null : s; if (/^\.{0,2}\//.test(s)) return web(base) ? new URL(s, base).href : path.resolve(base ? path.dirname(base) : dir, s); if (im[s]) return where(im[s], ''); const k = Object.keys(im).find((p) => p.endsWith('/') && s.startsWith(p)); return k ? where(im[k] + s.slice(k.length), '') : null; };
+const fix = async (code, base) => { code = base ? code.replace(/^[ \t]*\/\*[\s\S]*?\*\//gm, '').replace(/^[ \t]*\/\/.*$/gm, '') : code; const R = /((?:^|[;}\n])\s*(?:import|export)\b[^"'`;]*?\bfrom\s*|(?:^|[;}\n])\s*import\s*|\bimport\s*\(\s*)(["'])([^"'\n]+)\2/g; for (const s of new Set([...code.matchAll(R)].map((m) => m[3]))) { const u = where(s, base); if (u) await add(u); } return code.replace(R, (m, a, q, s) => { const u = where(s, base); return u ? `${a}${q}${seen[u].id}${q}` : m; }); };
+async function add(u) { if (seen[u]) return; seen[u] = { id: 'm/' + Object.keys(seen).length }; seen[u].code = await fix(await get(u), u); }
+for (const m of [...h.matchAll(/<script type="module">([\s\S]*?)<\/script>/g)]) { const c = await fix(m[1], ''); h = h.replace(m[1], () => c); }
+for (const m of [...h.matchAll(/<script src="([^"]+)"><\/script>/g)]) { const c = await get(where(m[1].replace(/^(?!https?:|\.|\/)/, './'), '')); h = h.replace(m[0], () => `<script>${c.replace(/<\/script/g, '<\\/script')}</script>`); }
+const map = Object.fromEntries(Object.values(seen).map((s) => [s.id, 'data:text/javascript;base64,' + Buffer.from(s.code).toString('base64')])); const tag = `<script type="importmap">${JSON.stringify({ imports: map })}</script>`; h = mm ? h.replace(mm[0], () => tag) : h.replace('<script', () => tag + '<script');
+const lib = Object.keys(seen).find((u) => /three@[^/]+\//.test(u)); if (lib) { const t = await get(lib.match(/^.*three@[^/]+\//)[0] + 'LICENSE').catch(() => 'The MIT License. Copyright 2010-2026 three.js authors. Text: https://github.com/mrdoob/three.js/blob/dev/LICENSE'); h = h.trimEnd() + `\n<!-- This page contains three.js (https://threejs.org):\n${t.replace(/--+/g, '-').trim()}\n-->\n`; } // the MIT licence asks that its text stays with every copy
+fs.writeFileSync(out, h); console.log(out, (h.length / 1e6).toFixed(1), 'MB,', Object.keys(seen).length, 'modules inside');
+```
+---
+
+## PART 4. OTHER ENGINES
+
+This file was made for and tested on browser games written with Claude in three.js. For plain canvas 2D games or games in Unity, Godot, Unreal or Roblox the kit does not run and nothing here has been tested. The method and the numbers in Part 2 are still right as directions: use the engine's own sky, material and camera tools in place of the kit, and tell the user that this way is untested.
+
+END OF FILE
