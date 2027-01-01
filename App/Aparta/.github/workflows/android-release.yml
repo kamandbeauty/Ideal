@@ -1,0 +1,64 @@
+name: Android APK and AAB
+
+on:
+  workflow_dispatch:
+  push:
+    branches: ['arena/82d35a90-ideal']
+    paths-ignore: ['android-native/**']
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Verify the runner Android SDK
+        run: |
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/aapt2"
+      - run: npm ci
+      - name: Build web assets and sync Android
+        run: |
+          npm run build
+          npx cap sync android
+      - name: Configure optional release signing
+        env:
+          IDEAL_KEYSTORE_BASE64: ${{ secrets.IDEAL_KEYSTORE_BASE64 }}
+          IDEAL_KEYSTORE_PASSWORD: ${{ secrets.IDEAL_KEYSTORE_PASSWORD }}
+          IDEAL_KEY_ALIAS: ${{ secrets.IDEAL_KEY_ALIAS }}
+          IDEAL_KEY_PASSWORD: ${{ secrets.IDEAL_KEY_PASSWORD }}
+        run: |
+          if [ -n "$IDEAL_KEYSTORE_BASE64" ]; then
+            test -n "$IDEAL_KEYSTORE_PASSWORD" && test -n "$IDEAL_KEY_ALIAS" && test -n "$IDEAL_KEY_PASSWORD"
+            umask 077
+            printf '%s' "$IDEAL_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/ideal-release.jks"
+            echo "IDEAL_KEYSTORE_PATH=$RUNNER_TEMP/ideal-release.jks" >> "$GITHUB_ENV"
+          else
+            echo 'Release bundle will be unsigned until signing secrets are configured.'
+          fi
+      - name: Build APK and AAB
+        env:
+          IDEAL_KEYSTORE_PASSWORD: ${{ secrets.IDEAL_KEYSTORE_PASSWORD }}
+          IDEAL_KEY_ALIAS: ${{ secrets.IDEAL_KEY_ALIAS }}
+          IDEAL_KEY_PASSWORD: ${{ secrets.IDEAL_KEY_PASSWORD }}
+        working-directory: android
+        run: |
+          ./gradlew assembleDebug
+          ./gradlew bundleRelease
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apartment-yar-android
+          path: |
+            android/app/build/outputs/apk/debug/app-debug.apk
+            android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error

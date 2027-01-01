@@ -1,0 +1,8 @@
+[functions.dispatch-notifications]
+verify_jwt = false
+
+[functions.send-sms]
+verify_jwt = false
+
+[functions.dispatch-balance-sms]
+verify_jwt = false

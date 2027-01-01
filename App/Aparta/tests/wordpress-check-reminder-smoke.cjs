@@ -1,0 +1,24 @@
+const assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs');
+const src=fs.readFileSync(require('node:path').join(__dirname,'../wordpress/ideal-core/ideal.js'),'utf8');
+const storage=new Map();
+let now='2026-12-19T20:31:00Z';
+class TestDate extends Date {constructor(...args){super(...(args.length?args:[now]))} static now(){return +new Date(now)}}
+const root={addEventListener(){},toggleAttribute(){},querySelector(){return null}};
+const localStorage={getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)};
+const context={document:{querySelector:()=>root},window:{idealConfig:{manager:false},localStorage},location:{hash:'',search:''},URLSearchParams,Intl,Date:TestDate,console,Map,WeakMap,Set,WeakSet,TextEncoder,TextDecoder,crypto:globalThis.crypto};
+context.globalThis=context;
+const exportCode=`globalThis.checkTest={checkState,checkReminderSummary,checkReminderMode,setCheckReminderMode,checkReminderView,checkReminderSettings,tehranIsoDate,setContext:(b,g=false)=>{buildings=[b];index=0;guest=g;}, clearWorkspaceContext};`;
+assert.match(src,/\n *load\(\);\n *\}\)\(\);/);
+vm.runInNewContext(src.replace(/\n *load\(\);\n *\}\)\(\);/,'\n '+exportCode+'\n })();'),context);
+const t=context.checkTest;
+const make=(id,due)=>({id,type:'check_create',due});
+const events=[make('d','2026-12-20'),make('l','2026-12-19'),make('f','2026-12-21'),make('c','2026-12-19'),{type:'payment',check_id:'c'},make('r','2026-12-20'),{type:'check_return',check_id:'r'},make('bad','2026-02-31')];
+const a={id:'A',canManage:true,check_reminder_key:'a'.repeat(32),events},b={...a,id:'B',check_reminder_key:'b'.repeat(32)},c={...a,check_reminder_key:'c'.repeat(32)};
+const eq=(a,b)=>assert.equal(JSON.stringify(a),JSON.stringify(b));
+t.setContext(a);assert.equal(t.tehranIsoDate(),'2026-12-20');eq(t.checkReminderSummary(a),{due:1,overdue:1});assert.match(t.checkReminderView(a),/۱ چک سررسید امروز و ۱ چک سررسید گذشته/);
+assert.equal(t.setCheckReminderMode(a,t.tehranIsoDate()),true);assert.equal(t.checkReminderView(a),'');t.setContext(b);assert.ok(t.checkReminderView(b));t.setContext(a);assert.equal(t.checkReminderView(a),'');
+now='2026-12-20T20:31:00Z';assert.equal(t.tehranIsoDate(),'2026-12-21');eq(t.checkReminderSummary(a),{due:1,overdue:2});assert.ok(t.checkReminderView(a));
+t.setCheckReminderMode(a,'never');assert.equal(t.checkReminderView(a),'');t.clearWorkspaceContext();t.setContext(c);assert.ok(t.checkReminderView(c));t.setContext(a);assert.equal(t.checkReminderView(a),'');assert.match(t.checkReminderSettings(a),/فعال‌کردن یادآوری چک/);t.setCheckReminderMode(a,'');assert.ok(t.checkReminderView(a));assert.equal(storage.size,0);
+t.setContext({...a,canManage:false});assert.equal(t.checkReminderView(a),'');t.setContext(a,true);assert.ok(t.checkReminderView(a));assert.equal(t.setCheckReminderMode(a,'never'),false);assert.equal(storage.size,0);assert.equal(t.checkReminderView(a),'');t.clearWorkspaceContext();t.setContext(a,true);assert.ok(t.checkReminderView(a));
+t.setContext(a);context.window.localStorage={getItem(){throw Error('disabled')},setItem(){throw Error('disabled')},removeItem(){throw Error('disabled')}};assert.ok(t.checkReminderView(a));assert.equal(t.setCheckReminderMode(a,'never'),false);assert.equal(t.checkReminderView(a),'');
+console.log('PASS: Tehran midnight, pending/cleared/returned/future/invalid filtering, daily/permanent opt-out, account/building scope, re-enable, resident/guest isolation, unavailable storage fallback.');

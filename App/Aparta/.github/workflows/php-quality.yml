@@ -1,0 +1,30 @@
+name: PHP quality
+on:
+  push:
+    paths:
+      - '**.php'
+      - 'tools/wp-quality/**'
+      - 'scripts/check-apartano-php-contexts.sh'
+      - '.github/workflows/php-quality.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: gd, mbstring, mysqli, xml, zip
+          tools: composer:v2
+          coverage: none
+      - name: Install audit tools
+        run: composer install --working-dir=tools/wp-quality --no-interaction --prefer-dist
+      - name: Analyze PHP in its runtime contexts
+        shell: bash
+        run: bash scripts/check-apartano-php-contexts.sh

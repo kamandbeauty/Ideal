@@ -1,0 +1,102 @@
+name: Supabase encrypted backup and recovery
+
+on:
+  workflow_call:
+    inputs:
+      backup_commit:
+        description: Immutable application commit for scheduled backups
+        type: string
+        required: true
+    secrets:
+      SUPABASE_DB_URL:
+        required: true
+      SUPABASE_URL:
+        required: true
+      SUPABASE_SERVICE_ROLE_KEY:
+        required: true
+      BACKUP_PASSPHRASE:
+        required: true
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Backup or restore into a separate recovery project
+        type: choice
+        required: true
+        options: [backup, restore]
+        default: backup
+      backup_path:
+        description: Encrypted object path for restore, for example 2026-11-28T03-17-00.000Z.v2.tar.gz.gpg
+        type: string
+      confirm_restore:
+        description: Type RESTORE_TO_RECOVERY_PROJECT to enable recovery
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ideal-supabase-backup-recovery
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: inputs.backup_commit != '' || inputs.mode == 'backup'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check backup configuration
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+        run: |
+          if [ -z "$SUPABASE_DB_URL" ] || [ -z "$SUPABASE_URL" ] || [ -z "$SUPABASE_SERVICE_ROLE_KEY" ] || [ -z "$BACKUP_PASSPHRASE" ]; then
+            echo 'Required backup secrets are missing.' >&2
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.backup_commit || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v3
+        with:
+          version: latest
+      - name: Install encryption tools
+        run: sudo apt-get update && sudo apt-get install -y gpg
+      - name: Create encrypted backup in private Supabase Storage
+        run: node scripts/supabase-backup.mjs backup
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}
+
+  restore:
+    if: inputs.mode == 'restore' && inputs.backup_commit == ''
+    runs-on: ubuntu-latest
+    environment: supabase-recovery
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: supabase/setup-cli@v3
+        with:
+          version: latest
+      - name: Install encryption tools
+        run: sudo apt-get update && sudo apt-get install -y gpg
+      - name: Restore to the separate empty recovery project
+        run: node scripts/supabase-backup.mjs restore "$BACKUP_PATH" "$CONFIRM_RESTORE"
+        env:
+          BACKUP_PATH: ${{ inputs.backup_path }}
+          CONFIRM_RESTORE: ${{ inputs.confirm_restore }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SUPABASE_RESTORE_DB_URL: ${{ secrets.SUPABASE_RESTORE_DB_URL }}
+          SUPABASE_RESTORE_URL: ${{ secrets.SUPABASE_RESTORE_URL }}
+          SUPABASE_RESTORE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_RESTORE_SERVICE_ROLE_KEY }}
+          SUPABASE_RESTORE_PROJECT_IS_EMPTY: ${{ secrets.SUPABASE_RESTORE_PROJECT_IS_EMPTY }}
+          BACKUP_PASSPHRASE: ${{ secrets.BACKUP_PASSPHRASE }}

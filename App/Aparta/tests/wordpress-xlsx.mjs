@@ -1,0 +1,30 @@
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {runInNewContext} from 'node:vm';
+const source=await readFile(new URL('../wordpress/ideal-core/ideal.js',import.meta.url),'utf8');
+const start=source.indexOf('function idealXlsx(sheets)'),end=source.indexOf('\nfunction exportSheets',start);
+assert.ok(start>=0&&end>start,'workbook generator present');
+const make=runInNewContext(source.slice(start,end)+';idealXlsx',{TextEncoder});
+const bytes=Buffer.from(make([{name:'صورتحساب‌ها',rows:[['عنوان','مبلغ'],['=1+1',350000],['آب & برق < نمونه',-2500]]},{name:'صندوق‌ها',rows:[['نام','مانده'],['نقد',100]]}]));
+assert.equal(bytes.readUInt32LE(0),0x04034b50);
+const crc=data=>{let c=0xffffffff;for(const byte of data){c^=byte;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;};
+let pos=0;const files=new Map();
+while(bytes.readUInt32LE(pos)===0x04034b50){
+ const size=bytes.readUInt32LE(pos+18),nameLength=bytes.readUInt16LE(pos+26),extra=bytes.readUInt16LE(pos+28);
+ const name=bytes.subarray(pos+30,pos+30+nameLength).toString('utf8');
+ const bodyStart=pos+30+nameLength+extra,body=bytes.subarray(bodyStart,bodyStart+size);
+ assert.equal(crc(body),bytes.readUInt32LE(pos+14),'valid ZIP CRC');
+ files.set(name,body.toString('utf8'));pos=bodyStart+size;
+}
+assert.equal(bytes.readUInt32LE(pos),0x02014b50,'central directory');
+assert.equal(bytes.readUInt32LE(bytes.length-22),0x06054b50,'end record');
+assert.equal(bytes.readUInt32LE(bytes.length-6),pos,'central directory offset');
+assert.equal(bytes.readUInt16LE(bytes.length-12),files.size);
+assert.ok(files.has('[Content_Types].xml')&&files.has('xl/workbook.xml')&&files.has('xl/worksheets/sheet2.xml'));
+assert.match(files.get('xl/workbook.xml'),/صورتحساب‌ها/);
+const sheet=files.get('xl/worksheets/sheet1.xml');
+assert.match(sheet,/t="inlineStr"><is><t xml:space="preserve">=1\+1<\/t>/,'formula-like text remains a literal');
+assert.match(sheet,/<c r="B2" t="n"><v>350000<\/v>/,'amount numeric');
+assert.match(sheet,/آب &amp; برق &lt; نمونه/,'escaped XML');
+assert.match(sheet,/<v>-2500<\/v>/);
+console.log('XLSX package and numeric/literal cell checks passed.');
